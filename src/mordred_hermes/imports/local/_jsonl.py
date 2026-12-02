@@ -11,7 +11,7 @@ from typing import Any, Final
 # Agent apps inject context into the user's turn as one tagged block
 # (``<environment_context>…</environment_context>``, ``<system-reminder>…``).
 # Those are not the user's words; a turn that is only such a block is skipped.
-_INJECTED: Final = re.compile(r"\A<([A-Za-z][A-Za-z0-9_-]*)[^>]*>.*</\1>\Z", re.DOTALL)
+_WRAPPED_IN_TAG: Final = re.compile(r"\A<([A-Za-z][A-Za-z0-9_-]*)[^>]*>.*</\1>\Z", re.DOTALL)
 
 
 def rows(path: Path) -> Iterator[dict[str, Any]]:
@@ -29,5 +29,6 @@ def rows(path: Path) -> Iterator[dict[str, Any]]:
                 yield value
 
 
-def injected(text: str) -> bool:
-    return bool(_INJECTED.match(text.strip()))
+def is_wrapped_in_tag(text: str) -> bool:
+    """Whether the trimmed text starts with an opening tag and ends with the closing tag of the same name."""
+    return bool(_WRAPPED_IN_TAG.match(text.strip()))

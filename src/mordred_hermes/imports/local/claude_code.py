@@ -16,7 +16,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from ._jsonl import injected, rows
+from ._jsonl import is_wrapped_in_tag, rows
 from ._model import Entry, Transcript, clean_text, iso_seconds, safe_key, title_of
 
 GLOB = "*.jsonl"
@@ -34,7 +34,7 @@ def _text(message: Any) -> str:
         ]
     else:
         return ""
-    return clean_text("\n".join(chunk for chunk in chunks if not injected(chunk)))
+    return clean_text("\n".join(chunk for chunk in chunks if not is_wrapped_in_tag(chunk)))
 
 
 def _is_slash_command(text: str) -> bool:
