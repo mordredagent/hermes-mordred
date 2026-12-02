@@ -33,10 +33,16 @@ def _codex_rows() -> list[dict[str, object]]:
             "payload": {"type": "message", "role": role, "content": [{"type": kind, "text": text}]},
         }
 
+    def make_typed_row(text: str, at: str) -> dict[str, object]:
+        """An `event_msg` row recording what the owner typed."""
+        item = {"type": "UserMessage", "id": "m-1", "content": [{"type": "text", "text": text}]}
+        return {"timestamp": at, "type": "event_msg", "payload": {"type": "item_completed", "item": item}}
+
     return [
-        {"timestamp": "2026-10-01T09:00:00Z", "type": "session_meta", "payload": {"id": "sess-1"}},
+        {"timestamp": "2026-10-01T09:00:00Z", "type": "session_meta", "payload": {"id": "sess-1", "source": "cli"}},
         msg("user", "<environment_context>cwd</environment_context>", "2026-10-01T09:00:01Z"),
         msg("user", "経費精算の締め切りを調べて", "2026-10-01T09:00:02Z"),
+        make_typed_row("経費精算の締め切りを調べて", "2026-10-01T09:00:02Z"),
         {"type": "response_item", "payload": {"type": "reasoning", "summary": []}},
         {"type": "response_item", "payload": {"type": "function_call", "name": "shell"}},
         msg("assistant", "\x1b[1m締め切りは毎月25日\x1b[0mです。", "2026-10-01T09:00:03Z"),
@@ -145,6 +151,37 @@ def test_codex_keeps_only_the_turns(tmp_path: Path) -> None:
         ("agent", "締め切りは毎月25日です。"),
     ]
     assert [e.key for e in transcript.entries] == ["000001", "000002"]
+
+
+def test_codex_owner_turns_are_what_the_owner_typed(tmp_path: Path) -> None:
+    rows = _codex_rows()
+    agents_md = "# AGENTS.md instructions for /repo\n\n<INSTRUCTIONS>\nrules\n</INSTRUCTIONS>"
+    rows.insert(
+        1,
+        {
+            "type": "response_item",
+            "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": agents_md}]},
+        },
+    )
+    [transcript] = codex.read(_jsonl(tmp_path / "rollout-a.jsonl", rows))
+    assert [(e.role, e.text) for e in transcript.entries] == [
+        ("owner", "経費精算の締め切りを調べて"),
+        ("agent", "締め切りは毎月25日です。"),
+    ]
+    assert transcript.title == "経費精算の締め切りを調べて"
+
+
+def test_codex_reads_only_interactive_sessions(tmp_path: Path) -> None:
+    def write_rollout(name: str, source: object) -> Path:
+        """A rollout file whose `session_meta` names `source`."""
+        rows = _codex_rows()
+        rows[0] = {**rows[0], "payload": {"id": name, "source": source}}
+        return _jsonl(tmp_path / f"rollout-{name}.jsonl", rows)
+
+    subagent = {"subagent": {"thread_spawn": {"parent_thread_id": "parent"}}}
+    assert codex.read(write_rollout("exec", "exec")) == []
+    assert codex.read(write_rollout("sub", subagent)) == []
+    assert [t.key for t in codex.read(write_rollout("cli", "cli"))] == ["cli"]
 
 
 def test_claude_code_skips_meta_tools_and_sidechains(tmp_path: Path) -> None:

@@ -80,7 +80,7 @@ def place_recorded_key(source: str) -> str:
 
 
 READER_PREFIX: Final = "reader."
-READER_VERSION: Final = {Source.CODEX: 1, Source.CLAUDE_CODE: 1}
+READER_VERSION: Final = {Source.CODEX: 2, Source.CLAUDE_CODE: 1}
 
 
 def format_reader_version_key(source: str) -> str:
