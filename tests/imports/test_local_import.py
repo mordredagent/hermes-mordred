@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from mordred_hermes.imports.local import LocalImportError, claude_code, codex, grok_bot, run_local_import
-from mordred_hermes.imports.local._model import place_key, place_recorded_key
+from mordred_hermes.imports.local._model import READER_VERSION, place_key, place_recorded_key
 from mordred_hermes.imports.local.runner import local_status
 from mordred_hermes.imports.records import Source, local_conv_uid, local_source_uid, source_of
 from mordred_hermes.imports.store import ImportStore
@@ -293,3 +293,74 @@ def test_an_import_waits_for_the_topics_updaters_write(tmp_path: Path) -> None:
         writer.join()
     assert run_id
     assert WRITE_BUSY_TIMEOUT_S >= 30
+
+
+def _make_codex_turn_rows(answer: str) -> list[dict[str, object]]:
+    """A one-turn Codex rollout whose assistant reply is `answer`."""
+    return [
+        {"timestamp": "2026-10-01T09:00:00Z", "type": "session_meta", "payload": {"id": "sess-1", "source": "cli"}},
+        {
+            "timestamp": "2026-10-01T09:00:02Z",
+            "type": "event_msg",
+            "payload": {
+                "type": "item_completed",
+                "item": {"type": "UserMessage", "id": "m1", "content": [{"type": "text", "text": "question"}]},
+            },
+        },
+        {
+            "timestamp": "2026-10-01T09:00:02Z",
+            "type": "response_item",
+            "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "question"}]},
+        },
+        {
+            "timestamp": "2026-10-01T09:00:03Z",
+            "type": "response_item",
+            "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": answer}]},
+        },
+    ]
+
+
+def _search_sources(store: ImportStore, word: str) -> set[str]:
+    """The sources of the search cards that match `word`."""
+    return {card.source for card in RecallIndex(store).search(word).cards}
+
+
+def test_a_new_reader_version_replaces_the_stored_rows(
+    tmp_path: Path, store: ImportStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "codex"
+    path = _jsonl(root / "2026/10/01/rollout-a.jsonl", _make_codex_turn_rows("staleword"))
+    _run(Source.CODEX, store, tmp_path, root)
+    assert _search_sources(store, "staleword") == {"codex"}
+    # Same size and mtime: only the version change makes the runner read the file again.
+    signature = path.stat()
+    _jsonl(path, _make_codex_turn_rows("freshword"))
+    os.utime(path, ns=(signature.st_atime_ns, signature.st_mtime_ns))
+    monkeypatch.setitem(READER_VERSION, Source.CODEX, READER_VERSION[Source.CODEX] + 1)
+
+    rebuilt = _run(Source.CODEX, store, tmp_path, root)
+    assert _search_sources(store, "staleword") == set()
+    assert _search_sources(store, "freshword") == {"codex"}
+    assert (rebuilt["files_changed"], rebuilt["conflicts"]) == (1, 0)
+    again = _run(Source.CODEX, store, tmp_path, root)
+    assert (again["files_changed"], again["inserted"]) == (0, 0)
+
+
+def test_a_file_unreadable_during_the_rebuild_is_read_by_the_next_run(
+    tmp_path: Path, store: ImportStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "codex"
+    path = _jsonl(root / "2026/10/01/rollout-a.jsonl", _make_codex_turn_rows("keptword"))
+    _run(Source.CODEX, store, tmp_path, root)
+    monkeypatch.setitem(READER_VERSION, Source.CODEX, READER_VERSION[Source.CODEX] + 1)
+
+    path.chmod(0)
+    try:
+        rebuilt = _run(Source.CODEX, store, tmp_path, root)
+    finally:
+        path.chmod(0o600)
+    assert rebuilt["files_unreadable"] == 1
+    assert _search_sources(store, "keptword") == set()
+    after = _run(Source.CODEX, store, tmp_path, root)
+    assert after["files_changed"] == 1
+    assert _search_sources(store, "keptword") == {"codex"}
