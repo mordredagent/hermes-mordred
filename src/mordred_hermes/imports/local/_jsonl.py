@@ -30,5 +30,5 @@ def rows(path: Path) -> Iterator[dict[str, Any]]:
 
 
 def is_wrapped_in_tag(text: str) -> bool:
-    """Whether the trimmed text starts with an opening tag and ends with the closing tag of the same name."""
+    """Whether the trimmed text is `<NAME…>…</NAME>`, with NAME a letter followed by letters, digits, `_` or `-`."""
     return bool(_WRAPPED_IN_TAG.match(text.strip()))
