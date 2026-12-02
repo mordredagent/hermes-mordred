@@ -2,9 +2,12 @@
 
 One row per event; ``user`` and ``assistant`` rows carry ``message.content`` as
 a string or a list of blocks. Only ``text`` blocks are kept (tool use, tool
-results and thinking are skipped), and so are meta rows (``isMeta``) and
-sub-agent rows (``isSidechain``). An entry's key is the row's ``uuid``. The
-first row's ``cwd`` is the folder the session worked in.
+results and thinking are skipped), and so are meta rows (``isMeta``),
+sub-agent rows (``isSidechain``) and compaction summaries (``isCompactSummary``),
+which Claude Code writes as a user row. An entry's key is the row's ``uuid``. The
+first row's ``cwd`` is the folder the session worked in. The title is the custom
+title, else the first line of the first owner entry that is not slash-command
+text, else the first line of the first owner entry.
 """
 
 from __future__ import annotations
@@ -34,6 +37,11 @@ def _text(message: Any) -> str:
     return clean_text("\n".join(chunk for chunk in chunks if not injected(chunk)))
 
 
+def _is_slash_command(text: str) -> bool:
+    """Whether an entry's text is a slash-command record (starts with ``<command-name>`` or ``<command-message>``)."""
+    return text.startswith(("<command-name>", "<command-message>"))
+
+
 def files(root: Path) -> Iterator[Path]:
     yield from sorted(root.rglob(GLOB))
 
@@ -52,7 +60,12 @@ def read(path: Path) -> list[Transcript]:
         if row.get("type") == "custom-title" and isinstance(row.get("customTitle"), str):
             title = row["customTitle"].strip()[:80]
         role = row.get("type")
-        if role not in ("user", "assistant") or row.get("isMeta") or row.get("isSidechain"):
+        if (
+            role not in ("user", "assistant")
+            or row.get("isMeta")
+            or row.get("isSidechain")
+            or row.get("isCompactSummary")
+        ):
             continue
         text = _text(row.get("message"))
         if not text:
@@ -72,8 +85,12 @@ def read(path: Path) -> list[Transcript]:
     if not entries:
         return []
     kept = tuple(entries)
+    typed = tuple(entry for entry in kept if not _is_slash_command(entry.text))
     return [
         Transcript(
-            key=safe_key(session or path.stem, path.stem), title=title or title_of(kept), entries=kept, place=place
+            key=safe_key(session or path.stem, path.stem),
+            title=title or title_of(typed) or title_of(kept),
+            entries=kept,
+            place=place,
         )
     ]
