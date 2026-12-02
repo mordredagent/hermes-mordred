@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from mordred_hermes.imports.local import LocalImportError, claude_code, codex, grok_bot, run_local_import
-from mordred_hermes.imports.local._model import place_key, place_recorded_key
+from mordred_hermes.imports.local._model import READER_VERSION, place_key, place_recorded_key
 from mordred_hermes.imports.local.runner import local_status
 from mordred_hermes.imports.records import Source, local_conv_uid, local_source_uid, source_of
 from mordred_hermes.imports.store import ImportStore
@@ -33,10 +33,16 @@ def _codex_rows() -> list[dict[str, object]]:
             "payload": {"type": "message", "role": role, "content": [{"type": kind, "text": text}]},
         }
 
+    def make_typed_row(text: str, at: str) -> dict[str, object]:
+        """An `event_msg` row recording what the owner typed."""
+        item = {"type": "UserMessage", "id": "m-1", "content": [{"type": "text", "text": text}]}
+        return {"timestamp": at, "type": "event_msg", "payload": {"type": "item_completed", "item": item}}
+
     return [
-        {"timestamp": "2026-10-01T09:00:00Z", "type": "session_meta", "payload": {"id": "sess-1"}},
+        {"timestamp": "2026-10-01T09:00:00Z", "type": "session_meta", "payload": {"id": "sess-1", "source": "cli"}},
         msg("user", "<environment_context>cwd</environment_context>", "2026-10-01T09:00:01Z"),
         msg("user", "経費精算の締め切りを調べて", "2026-10-01T09:00:02Z"),
+        make_typed_row("経費精算の締め切りを調べて", "2026-10-01T09:00:02Z"),
         {"type": "response_item", "payload": {"type": "reasoning", "summary": []}},
         {"type": "response_item", "payload": {"type": "function_call", "name": "shell"}},
         msg("assistant", "\x1b[1m締め切りは毎月25日\x1b[0mです。", "2026-10-01T09:00:03Z"),
@@ -147,6 +153,37 @@ def test_codex_keeps_only_the_turns(tmp_path: Path) -> None:
     assert [e.key for e in transcript.entries] == ["000001", "000002"]
 
 
+def test_codex_owner_turns_are_what_the_owner_typed(tmp_path: Path) -> None:
+    rows = _codex_rows()
+    agents_md = "# AGENTS.md instructions for /repo\n\n<INSTRUCTIONS>\nrules\n</INSTRUCTIONS>"
+    rows.insert(
+        1,
+        {
+            "type": "response_item",
+            "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": agents_md}]},
+        },
+    )
+    [transcript] = codex.read(_jsonl(tmp_path / "rollout-a.jsonl", rows))
+    assert [(e.role, e.text) for e in transcript.entries] == [
+        ("owner", "経費精算の締め切りを調べて"),
+        ("agent", "締め切りは毎月25日です。"),
+    ]
+    assert transcript.title == "経費精算の締め切りを調べて"
+
+
+def test_codex_reads_only_interactive_sessions(tmp_path: Path) -> None:
+    def write_rollout(name: str, source: object) -> Path:
+        """A rollout file whose `session_meta` names `source`."""
+        rows = _codex_rows()
+        rows[0] = {**rows[0], "payload": {"id": name, "source": source}}
+        return _jsonl(tmp_path / f"rollout-{name}.jsonl", rows)
+
+    subagent = {"subagent": {"thread_spawn": {"parent_thread_id": "parent"}}}
+    assert codex.read(write_rollout("exec", "exec")) == []
+    assert codex.read(write_rollout("sub", subagent)) == []
+    assert [t.key for t in codex.read(write_rollout("cli", "cli"))] == ["cli"]
+
+
 def test_claude_code_skips_meta_tools_and_sidechains(tmp_path: Path) -> None:
     [transcript] = claude_code.read(_jsonl(tmp_path / "proj/cc-1.jsonl", _claude_rows()))
     assert transcript.title == "請求書の確認"
@@ -154,6 +191,28 @@ def test_claude_code_skips_meta_tools_and_sidechains(tmp_path: Path) -> None:
         ("u-1", "源泉税の書類はどこ?"),
         ("a-1", "しめきりは来週です。"),
     ]
+
+
+def test_claude_code_keeps_typed_turns_and_titles_by_them(tmp_path: Path) -> None:
+    def make_user_row(uuid: str, text: str, **flags: object) -> dict[str, object]:
+        """A Claude Code `user` row with `text` and extra row fields."""
+        return {"type": "user", "uuid": uuid, "sessionId": "cc-2", "message": {"content": text}, **flags}
+
+    clear = (
+        "<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>"
+    )
+    summary = "This session is being continued from a previous conversation that ran out of context."
+    rows = [
+        make_user_row("u-1", clear),
+        make_user_row("u-2", summary, isCompactSummary=True),
+        make_user_row("u-3", "請求書を探して\n詳しく"),
+    ]
+    [transcript] = claude_code.read(_jsonl(tmp_path / "proj/cc-2.jsonl", rows))
+    assert [e.text for e in transcript.entries] == [clear, "請求書を探して\n詳しく"]
+    assert transcript.title == "請求書を探して"
+
+    [only_commands] = claude_code.read(_jsonl(tmp_path / "proj/cc-3.jsonl", [make_user_row("u-1", clear)]))
+    assert only_commands.title == "<command-name>/clear</command-name>"
 
 
 def test_grok_bot_reads_replicas_with_bot_names(tmp_path: Path) -> None:
@@ -293,3 +352,74 @@ def test_an_import_waits_for_the_topics_updaters_write(tmp_path: Path) -> None:
         writer.join()
     assert run_id
     assert WRITE_BUSY_TIMEOUT_S >= 30
+
+
+def _make_codex_turn_rows(answer: str) -> list[dict[str, object]]:
+    """A one-turn Codex rollout whose assistant reply is `answer`."""
+    return [
+        {"timestamp": "2026-10-01T09:00:00Z", "type": "session_meta", "payload": {"id": "sess-1", "source": "cli"}},
+        {
+            "timestamp": "2026-10-01T09:00:02Z",
+            "type": "event_msg",
+            "payload": {
+                "type": "item_completed",
+                "item": {"type": "UserMessage", "id": "m1", "content": [{"type": "text", "text": "question"}]},
+            },
+        },
+        {
+            "timestamp": "2026-10-01T09:00:02Z",
+            "type": "response_item",
+            "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "question"}]},
+        },
+        {
+            "timestamp": "2026-10-01T09:00:03Z",
+            "type": "response_item",
+            "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": answer}]},
+        },
+    ]
+
+
+def _search_sources(store: ImportStore, word: str) -> set[str]:
+    """The sources of the search cards that match `word`."""
+    return {card.source for card in RecallIndex(store).search(word).cards}
+
+
+def test_a_new_reader_version_replaces_the_stored_rows(
+    tmp_path: Path, store: ImportStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "codex"
+    path = _jsonl(root / "2026/10/01/rollout-a.jsonl", _make_codex_turn_rows("staleword"))
+    _run(Source.CODEX, store, tmp_path, root)
+    assert _search_sources(store, "staleword") == {"codex"}
+    # Same size and mtime: only the version change makes the runner read the file again.
+    signature = path.stat()
+    _jsonl(path, _make_codex_turn_rows("freshword"))
+    os.utime(path, ns=(signature.st_atime_ns, signature.st_mtime_ns))
+    monkeypatch.setitem(READER_VERSION, Source.CODEX, READER_VERSION[Source.CODEX] + 1)
+
+    rebuilt = _run(Source.CODEX, store, tmp_path, root)
+    assert _search_sources(store, "staleword") == set()
+    assert _search_sources(store, "freshword") == {"codex"}
+    assert (rebuilt["files_changed"], rebuilt["conflicts"]) == (1, 0)
+    again = _run(Source.CODEX, store, tmp_path, root)
+    assert (again["files_changed"], again["inserted"]) == (0, 0)
+
+
+def test_a_file_unreadable_during_the_rebuild_is_read_by_the_next_run(
+    tmp_path: Path, store: ImportStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "codex"
+    path = _jsonl(root / "2026/10/01/rollout-a.jsonl", _make_codex_turn_rows("keptword"))
+    _run(Source.CODEX, store, tmp_path, root)
+    monkeypatch.setitem(READER_VERSION, Source.CODEX, READER_VERSION[Source.CODEX] + 1)
+
+    path.chmod(0)
+    try:
+        rebuilt = _run(Source.CODEX, store, tmp_path, root)
+    finally:
+        path.chmod(0o600)
+    assert rebuilt["files_unreadable"] == 1
+    assert _search_sources(store, "keptword") == set()
+    after = _run(Source.CODEX, store, tmp_path, root)
+    assert after["files_changed"] == 1
+    assert _search_sources(store, "keptword") == {"codex"}

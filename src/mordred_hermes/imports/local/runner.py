@@ -8,6 +8,10 @@
   failed import leaves them where they were.
 - Every message is decided by the store's idempotency rules: an entry already
   stored with the same text is a duplicate and is not written again.
+- When a reader's rules change (:data:`READER_VERSION` differs from the stored
+  ``reader.<source>``), the source's stored rows are deleted, every file is read
+  again, and the old cursors are dropped; the new version is written in the
+  commit that moves the cursors, so an interrupted rebuild starts over.
 
 Counts only leave this module; no path, title or text is returned.
 """
@@ -26,7 +30,17 @@ from typing import Any, Final
 
 from ..records import RecordError, Source
 from . import antigravity, claude_code, codex, grok_bot
-from ._model import LOCAL_SOURCES, Transcript, place_key, place_recorded_key, stored_place, to_records
+from ._model import (
+    LOCAL_SOURCES,
+    READER_PREFIX,
+    READER_VERSION,
+    Transcript,
+    format_reader_version_key,
+    place_key,
+    place_recorded_key,
+    stored_place,
+    to_records,
+)
 
 Progress = Callable[[dict[str, int]], None]
 Opener = Callable[[Path], Any]
@@ -164,7 +178,7 @@ def run_local_import(
     result = LocalImportResult(source=kind.value)
     with _writer_lock(home, kind):
         store = (opener or _default_opener)(home)
-        cursors = store.meta_items(f"local.{kind.value}.")
+        cursors, rebuild_meta = _load_cursors(store, kind)
         # A store imported before working folders were kept reads every file once more to record them.
         recorded = place_recorded_key(kind.value)
         places_known = store.meta_items(f"place.{kind.value}.").get(recorded) == "1"
@@ -184,7 +198,7 @@ def run_local_import(
         names = grok_bot.bot_names(base) if kind is Source.GROK_BOT else {}
         run_id = store.run_begin(kind)
         try:
-            meta = _write_changed(store, run_id, kind, changed, names, result, int(now()), progress)
+            meta = {**rebuild_meta, **_write_changed(store, run_id, kind, changed, names, result, int(now()), progress)}
             meta[recorded] = "1"
             store.commit_batch(run_id, _counts(result), meta)
         except BaseException:
@@ -192,6 +206,17 @@ def run_local_import(
                 store.run_fail(run_id, _counts(result))
             raise
     return result
+
+
+def _load_cursors(store: Any, kind: Source) -> tuple[dict[str, str], dict[str, str | None]]:
+    """The cursors and rebuild meta; on a new reader version, deletes the source's rows and returns no cursors."""
+    cursors: dict[str, str] = store.meta_items(f"local.{kind.value}.")
+    version = READER_VERSION.get(kind)
+    key = format_reader_version_key(kind.value)
+    if version is None or store.meta_items(READER_PREFIX).get(key) == str(version):
+        return cursors, {}
+    store.delete_source(kind, "local")
+    return {}, {**dict.fromkeys(cursors, None), key: str(version)}
 
 
 def _write_changed(

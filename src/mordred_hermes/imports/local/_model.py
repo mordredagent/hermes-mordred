@@ -79,6 +79,15 @@ def place_recorded_key(source: str) -> str:
     return f"{PLACE_PREFIX}{source}.recorded"
 
 
+READER_PREFIX: Final = "reader."
+READER_VERSION: Final = {Source.CODEX: 2, Source.CLAUDE_CODE: 2}
+
+
+def format_reader_version_key(source: str) -> str:
+    """The ``import_meta`` key of the reader version a source's stored rows were imported with."""
+    return f"{READER_PREFIX}{source}"
+
+
 def stored_place(place: str) -> str | None:
     """A folder as kept in ``import_meta`` (printable, at most 256 characters), or ``None``."""
     place = place.strip()
