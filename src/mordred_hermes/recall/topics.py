@@ -701,6 +701,12 @@ class LineJob:
 
 
 _LINE_KINDS: Final = ("event", "topic", "episode")
+# An episode alone in its event shows the event's headline (the extension falls back to it), so only
+# episodes that share an event get a line of their own.
+_EPISODES_WITH_LINES: Final = """
+SELECT digest, material, end FROM recall_episodes
+WHERE event_id IN (SELECT event_id FROM recall_episodes GROUP BY event_id HAVING count(*) > 1)
+"""
 
 
 def missing_lines(store: Any, *, limit: int = 64, kinds: Sequence[str] = _LINE_KINDS) -> list[LineJob]:
@@ -714,7 +720,7 @@ def missing_lines(store: Any, *, limit: int = 64, kinds: Sequence[str] = _LINE_K
             SELECT digest, kind, material FROM (
                 SELECT g.digest, g.level AS kind, g.material, g.end FROM recall_groups g
                 UNION ALL
-                SELECT e.digest, 'episode', e.material, e.end FROM recall_episodes e
+                SELECT e.digest, 'episode', e.material, e.end FROM ({_EPISODES_WITH_LINES}) e
             ) WHERE digest NOT IN (SELECT digest FROM recall_lines) AND kind IN ({marks})
             GROUP BY digest ORDER BY max(end) DESC LIMIT ?
             """,  # noqa: S608 - only placeholders and fixed identifiers are interpolated; values are bound
@@ -829,13 +835,14 @@ def line_counts(store: Any) -> dict[str, int]:
         if not _has_schema(conn):
             return {}
         rows = conn.execute(
-            """
+            f"""
             SELECT kind, count(*), sum(digest IN (SELECT digest FROM recall_lines)) FROM (
-                SELECT digest, level AS kind FROM recall_groups UNION ALL SELECT digest, 'episode' FROM recall_episodes
+                SELECT digest, level AS kind FROM recall_groups
+                UNION ALL SELECT digest, 'episode' FROM ({_EPISODES_WITH_LINES})
             ) GROUP BY kind
-            """
+            """  # noqa: S608 - a fixed query is interpolated
         ).fetchall()
-    counts: dict[str, int] = {}
+    counts = {f"{kind}s{suffix}": 0 for kind in _LINE_KINDS for suffix in ("", "_with_lines")}
     for kind, total, done in rows:
         counts[f"{kind}s"] = int(total)
         counts[f"{kind}s_with_lines"] = int(done or 0)

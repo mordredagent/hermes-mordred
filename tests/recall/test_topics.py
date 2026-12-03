@@ -250,7 +250,9 @@ def test_lines_are_asked_once_per_item_and_kept_across_rebuilds(store: ImportSto
     assert counts["events_with_lines"] == counts["events"]
 
     [event] = topics.TopicIndex(store).events("蒸留", now=NOW).events
-    assert event.headline == "event の一行" and event.branches[0].summary == "episode の一行"
+    # The chat is the event's only episode: it gets no line of its own and shows the event's headline.
+    assert counts["episodes"] == 0 and "episode" not in writer.asked
+    assert event.headline == "event の一行" and event.branches[0].summary is None
     assert event.topic is not None and event.topic["headline"] == "topic の一行"
 
     # An unchanged rebuild needs no new line; new material needs only its own.
@@ -260,7 +262,20 @@ def test_lines_are_asked_once_per_item_and_kept_across_rebuilds(store: ImportSto
     topics.build(store)
     asked = len(writer.asked)
     topics.fill_lines(store, writer)
-    assert len(writer.asked) - asked == 3  # the new chat's episode, event and topic only
+    assert len(writer.asked) - asked == 2  # the new chat's event and topic only
+
+
+def test_chats_that_share_an_event_each_get_their_own_line(store: ImportStore) -> None:
+    _chat(store, Source.CLAUDE_CODE, "fpga", "FPGA 推論エンジン", FPGA, start=SENT_AT)
+    _chat(store, Source.GROK_BOT, "bot", "New Bot", GROK, start=SENT_AT + 3600)
+    topics.build(store)
+    writer = _Writer()
+    topics.fill_lines(store, writer)
+    counts = topics.line_counts(store)
+    assert writer.asked.count("episode") == counts["episodes_with_lines"] == counts["episodes"] == 2
+
+    [event] = topics.TopicIndex(store).events("蒸留", now=NOW).events
+    assert event.branches[0].summary == "episode の一行"
 
 
 def test_a_failed_line_is_not_stored_and_is_asked_again(store: ImportStore) -> None:
