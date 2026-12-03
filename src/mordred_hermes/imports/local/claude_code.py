@@ -5,21 +5,28 @@ a string or a list of blocks. Only ``text`` blocks are kept (tool use, tool
 results and thinking are skipped), and so are meta rows (``isMeta``),
 sub-agent rows (``isSidechain``) and compaction summaries (``isCompactSummary``),
 which Claude Code writes as a user row. An entry's key is the row's ``uuid``. The
-first row's ``cwd`` is the folder the session worked in. The title is the custom
-title, else the first line of the first owner entry that is not slash-command
-text, else the first line of the first owner entry.
+first row's ``cwd`` is the folder the session worked in. A slash-command row
+becomes the command as the owner typed it (``/name arguments``), and one without
+arguments (``/clear``, ``/exit``) is skipped. The title is the custom title, else
+the first line of the first owner entry.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from ._jsonl import is_wrapped_in_tag, rows
 from ._model import Entry, Transcript, clean_text, iso_seconds, safe_key, title_of
 
 GLOB = "*.jsonl"
+
+# Claude Code records a slash command as a run of these tags, in either order:
+# ``<command-message>clear</command-message>\n<command-name>/clear</command-name>\n<command-args></command-args>``.
+_COMMAND_TAG: Final = re.compile(r"\s*<(command-(?:name|message|args))>(.*?)</\1>", re.DOTALL)
+_COMMAND_RECORD: Final = re.compile(rf"\A(?:{_COMMAND_TAG.pattern})+", re.DOTALL)
 
 
 def _text(message: Any) -> str:
@@ -37,9 +44,15 @@ def _text(message: Any) -> str:
     return clean_text("\n".join(chunk for chunk in chunks if not is_wrapped_in_tag(chunk)))
 
 
-def _is_slash_command(text: str) -> bool:
-    """Whether an entry's text is a slash-command record (starts with ``<command-name>`` or ``<command-message>``)."""
-    return text.startswith(("<command-name>", "<command-message>"))
+def format_owner_text(text: str) -> str:
+    """Returns an owner row's text; a slash-command row becomes ``/name arguments``, or "" without arguments."""
+    record = _COMMAND_RECORD.match(text)
+    if record is None:
+        return text
+    fields = {tag: value.strip() for tag, value in _COMMAND_TAG.findall(record.group(0))}
+    name = fields.get("command-name", "")
+    arguments = fields.get("command-args", "")
+    return f"{name} {arguments}" if name and arguments else ""
 
 
 def files(root: Path) -> Iterator[Path]:
@@ -68,6 +81,8 @@ def read(path: Path) -> list[Transcript]:
         ):
             continue
         text = _text(row.get("message"))
+        if role == "user":
+            text = format_owner_text(text)
         if not text:
             continue
         key = safe_key(row.get("uuid"), f"n{len(entries) + 1:06d}")
@@ -85,11 +100,10 @@ def read(path: Path) -> list[Transcript]:
     if not entries:
         return []
     kept = tuple(entries)
-    typed = tuple(entry for entry in kept if not _is_slash_command(entry.text))
     return [
         Transcript(
             key=safe_key(session or path.stem, path.stem),
-            title=title or title_of(typed) or title_of(kept),
+            title=title or title_of(kept),
             entries=kept,
             place=place,
         )
