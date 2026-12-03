@@ -194,25 +194,44 @@ def test_claude_code_skips_meta_tools_and_sidechains(tmp_path: Path) -> None:
 
 
 def test_claude_code_keeps_typed_turns_and_titles_by_them(tmp_path: Path) -> None:
-    def make_user_row(uuid: str, text: str, **flags: object) -> dict[str, object]:
-        """A Claude Code `user` row with `text` and extra row fields."""
-        return {"type": "user", "uuid": uuid, "sessionId": "cc-2", "message": {"content": text}, **flags}
+    def make_user_row(uuid: str, content: object, **flags: object) -> dict[str, object]:
+        """A Claude Code `user` row with `content` and extra row fields."""
+        return {"type": "user", "uuid": uuid, "sessionId": "cc-2", "message": {"content": content}, **flags}
 
     clear = (
         "<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>"
     )
+    skill_with_arguments = [
+        {
+            "type": "text",
+            "text": "<command-message>pstack:how</command-message>\n<command-name>/pstack:how</command-name>\n"
+            "<command-args>https://example.com/pull/1\n詳しく</command-args>",
+        },
+        {"type": "text", "text": "Base directory for this skill: /skills/how\n\nExplain the PR."},
+    ]
+    skill_without_arguments = [
+        {
+            "type": "text",
+            "text": "<command-message>pstack:bro</command-message>\n<command-name>/pstack:bro</command-name>\n",
+        },
+        {"type": "text", "text": "Base directory for this skill: /skills/bro"},
+    ]
     summary = "This session is being continued from a previous conversation that ran out of context."
     rows = [
         make_user_row("u-1", clear),
         make_user_row("u-2", summary, isCompactSummary=True),
-        make_user_row("u-3", "請求書を探して\n詳しく"),
+        make_user_row("u-3", skill_without_arguments),
+        make_user_row("u-4", skill_with_arguments),
+        make_user_row("u-5", "請求書を探して\n詳しく"),
     ]
     [transcript] = claude_code.read(_jsonl(tmp_path / "proj/cc-2.jsonl", rows))
-    assert [e.text for e in transcript.entries] == [clear, "請求書を探して\n詳しく"]
-    assert transcript.title == "請求書を探して"
+    assert [e.text for e in transcript.entries] == [
+        "/pstack:how https://example.com/pull/1\n詳しく",
+        "請求書を探して\n詳しく",
+    ]
+    assert transcript.title == "/pstack:how https://example.com/pull/1"
 
-    [only_commands] = claude_code.read(_jsonl(tmp_path / "proj/cc-3.jsonl", [make_user_row("u-1", clear)]))
-    assert only_commands.title == "<command-name>/clear</command-name>"
+    assert claude_code.read(_jsonl(tmp_path / "proj/cc-3.jsonl", [make_user_row("u-1", clear)])) == []
 
 
 def test_grok_bot_reads_replicas_with_bot_names(tmp_path: Path) -> None:
