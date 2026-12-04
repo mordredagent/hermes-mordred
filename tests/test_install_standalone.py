@@ -212,7 +212,7 @@ def test_a_downloaded_copy_is_left_alone_and_reported(tmp_path: Path) -> None:
 
 def test_the_large_model_in_model_dir_is_used_without_asking(tmp_path: Path) -> None:
     models = tmp_path / "models"
-    _model_copy(models, "Ternary-Bonsai-2-27B-mlx-2bit", _revision("LARGE_MODEL_REVISION"))
+    _model_copy(models, "Qwen3-8B-4bit", _revision("LARGE_MODEL_REVISION"))
     result = _call(
         tmp_path,
         models,

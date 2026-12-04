@@ -17,7 +17,7 @@
     "downloadStarted": "{name} wird geladen (ca. {size} MB). Das Installationsprogramm läuft von selbst weiter.",
     "failed": "Mordred konnte nicht installiert werden: {reason}",
     "fileInTheWay": "{path} steht im Weg und wurde nicht von Mordred angelegt. Verschiebe es an einen anderen Ort und öffne danach das Mordred-Installationsprogramm erneut.",
-    "largeModel": "Auch das große Modell laden (Bonsai 27B, ca. 8 GB)? Es schreibt Überschriften und Themen für deinen Verlauf. Du kannst es später hinzufügen, indem du das Mordred-Installationsprogramm erneut öffnest.",
+    "largeModel": "Auch das große Modell laden (Qwen3-8B, ca. 5 GB)? Es schreibt Überschriften und Themen für deinen Verlauf. Du kannst es später hinzufügen, indem du das Mordred-Installationsprogramm erneut öffnest.",
     "needsTools": "Mordred benötigt die Befehlszeilentools von Apple. Installiere sie im gerade geöffneten Fenster und öffne danach das Mordred-Installationsprogramm erneut.",
     "serverDidNotStop": "Der Server von Mordred wurde nicht beendet. Warte eine Minute und öffne danach das Mordred-Installationsprogramm erneut.",
     "stillRunning": "Mordred läuft noch (eine frühere Installation oder ein Hermes-Fenster). Beenden und fortfahren?",

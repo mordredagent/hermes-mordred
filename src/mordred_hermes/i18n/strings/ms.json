@@ -17,7 +17,7 @@
     "downloadStarted": "Memuat turun {name} (kira-kira {size} MB). Pemasang akan terus berjalan dengan sendirinya.",
     "failed": "Mordred tidak dapat dipasang: {reason}",
     "fileInTheWay": "{path} menghalang dan tidak dibuat oleh Mordred. Alihkan ke tempat lain, kemudian buka semula pemasang Mordred.",
-    "largeModel": "Muat turun juga model besar (Bonsai 27B, kira-kira 8 GB)? Model ini menulis tajuk dan topik untuk sejarah anda. Anda boleh menambahkannya kemudian dengan membuka semula pemasang Mordred.",
+    "largeModel": "Muat turun juga model besar (Qwen3-8B, kira-kira 5 GB)? Model ini menulis tajuk dan topik untuk sejarah anda. Anda boleh menambahkannya kemudian dengan membuka semula pemasang Mordred.",
     "needsTools": "Mordred memerlukan Alat Baris Perintah Apple. Pasang alat itu dalam tetingkap yang baru dibuka, kemudian buka semula pemasang Mordred.",
     "serverDidNotStop": "Pelayan Mordred tidak berhenti. Tunggu seminit, kemudian buka semula pemasang Mordred.",
     "stillRunning": "Mordred masih berjalan (pemasangan sebelumnya, atau tetingkap Hermes). Hentikan dan teruskan?",

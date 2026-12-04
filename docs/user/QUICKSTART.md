@@ -20,9 +20,9 @@ uses:
   `~/.hermes`, Hermes Desktop, or `hermes` on `PATH` is left alone, and
   `hermes update` is refused for this copy);
 - Mordred with the browser-extension server, and the Secure Enclave helper;
-- the local Bonsai models: the small one (about 1 GB, translation and
-  recommendations) always, the large one (about 8 GB, headlines and topics)
-  after a dialog asks. Models already in `~/models/bonsai/models` (the pinned
+- the local models: the small Bonsai 2B (about 1 GB, translation and
+  recommendations) always, the larger Qwen3-8B (about 5 GB, headlines and
+  topics) after a dialog asks. Models already in `~/models/bonsai/models` (the pinned
   revisions) are used where they are, never downloaded again. Hermes's own chat
   model is set to the small one.
 

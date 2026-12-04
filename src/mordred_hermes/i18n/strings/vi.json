@@ -17,7 +17,7 @@
     "downloadStarted": "Đang tải về {name} (khoảng {size} MB). Trình cài đặt sẽ tự tiếp tục.",
     "failed": "Không thể cài đặt Mordred: {reason}",
     "fileInTheWay": "{path} đang cản trở và không phải do Mordred tạo ra. Hãy di chuyển mục này sang nơi khác, sau đó mở lại trình cài đặt Mordred.",
-    "largeModel": "Bạn có muốn tải về cả mô hình lớn (Bonsai 27B, khoảng 8 GB) không? Mô hình này viết tiêu đề và chủ đề cho lịch sử của bạn. Bạn có thể thêm sau bằng cách mở lại trình cài đặt Mordred.",
+    "largeModel": "Bạn có muốn tải về cả mô hình lớn (Qwen3-8B, khoảng 5 GB) không? Mô hình này viết tiêu đề và chủ đề cho lịch sử của bạn. Bạn có thể thêm sau bằng cách mở lại trình cài đặt Mordred.",
     "needsTools": "Mordred cần Công cụ dòng lệnh của Apple. Hãy cài đặt trong cửa sổ vừa mở, sau đó mở lại trình cài đặt Mordred.",
     "serverDidNotStop": "Máy chủ của Mordred chưa dừng. Hãy đợi một phút, sau đó mở lại trình cài đặt Mordred.",
     "stillRunning": "Mordred vẫn đang chạy (từ lần cài đặt trước hoặc một cửa sổ Hermes). Dừng Mordred và tiếp tục?",

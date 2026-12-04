@@ -54,7 +54,7 @@ MODEL_ENV: Final = "MORDRED_RECALL_LLM_MODEL"
 _TIMEOUT: Final = 120.0
 _WORKERS: Final = 4
 _MAX_TOKENS: Final = 160
-#: Bonsai 2's instruct (non-thinking) sampling profile.
+#: Qwen3's instruct (non-thinking) sampling profile; Bonsai 2, built on Qwen, uses the same.
 _SAMPLING: Final = {
     "temperature": 0.7,
     "top_p": 0.8,
