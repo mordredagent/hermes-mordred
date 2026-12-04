@@ -553,7 +553,6 @@ def test_the_service_reports_and_pauses_the_running_updater(
         service.background_status()
 
     _chat(store, Source.CLAUDE_CODE, "fpga", "FPGA 推論エンジン", FPGA, start=SENT_AT)
-    topics.build(store)
     monkeypatch.setenv(ENDPOINT_ENV, "http://127.0.0.1:8081/v1")
     monkeypatch.setenv(MODEL_ENV, "bonsai")
     monkeypatch.setattr(background.psutil, "sensors_battery", lambda: None)
