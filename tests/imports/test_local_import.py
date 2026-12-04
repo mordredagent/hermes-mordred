@@ -226,12 +226,15 @@ def test_claude_code_keeps_typed_turns_and_titles_by_them(tmp_path: Path) -> Non
     ]
     [transcript] = claude_code.read(_jsonl(tmp_path / "proj/cc-2.jsonl", rows))
     assert [e.text for e in transcript.entries] == [
+        "/clear",
+        "/pstack:bro",
         "/pstack:how https://example.com/pull/1\n詳しく",
         "請求書を探して\n詳しく",
     ]
-    assert transcript.title == "/pstack:how https://example.com/pull/1"
+    assert transcript.title == "請求書を探して"
 
-    assert claude_code.read(_jsonl(tmp_path / "proj/cc-3.jsonl", [make_user_row("u-1", clear)])) == []
+    [only_clear] = claude_code.read(_jsonl(tmp_path / "proj/cc-3.jsonl", [make_user_row("u-1", clear)]))
+    assert ([e.text for e in only_clear.entries], only_clear.title) == (["/clear"], "/clear")
 
 
 def test_grok_bot_reads_replicas_with_bot_names(tmp_path: Path) -> None:
