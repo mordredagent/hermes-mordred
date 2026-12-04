@@ -125,6 +125,8 @@ _EXTENSION_CAPABILITIES = [
     "recall_translate_v1",
     # ``recall_conversation``: the whole conversation around a part, to read through.
     "recall_conversation_v1",
+    # ``recall_summaries``: the lines of opened episodes, written by the local model when missing.
+    "recall_summaries_v1",
     IMPORTS_CAPABILITY,
     # ``health``: each feature's state (ok / off / down) and reason code (:mod:`.health`).
     HEALTH_CAPABILITY,
@@ -652,6 +654,7 @@ class _Connection:
             "recall_events": self._on_recall_events,
             "recall_open": self._on_recall_open,
             "recall_conversation": self._on_recall_conversation,
+            "recall_summaries": self._on_recall_summaries,
             "recall_dismiss": self._on_recall_dismiss,
             "recall_restore": self._on_recall_restore,
             "recall_hidden": self._on_recall_hidden,
@@ -1257,6 +1260,31 @@ class _Connection:
         else:
             content = self._telegram_seal(ek, json.dumps(found, ensure_ascii=False))
             await self._send({"id": mid, "type": "recall_conversation_result", "ok": True, "content": content})
+
+    async def _on_recall_summaries(self, msg: dict[str, Any]) -> None:
+        from ..recall.service import MAX_SUMMARIES
+
+        mid = msg.get("id")
+        ek = self._telegram_key()
+        if ek is None:
+            await self._send(
+                {"id": mid, "type": "recall_summaries_result", "ok": False, "error": "encryption_key_unavailable"}
+            )
+            return
+        part_uids = msg.get("part_uids")
+        if (
+            not isinstance(part_uids, list)
+            or not 1 <= len(part_uids) <= MAX_SUMMARIES
+            or not all(isinstance(uid, str) and _RECALL_UID_RE.fullmatch(uid) for uid in part_uids)
+        ):
+            await self._send({"id": mid, "type": "recall_summaries_result", "ok": False, "error": "invalid_request"})
+            return
+        found, error = await self._recall_call(lambda svc: svc.summaries(part_uids))
+        if error is not None:
+            await self._send({"id": mid, "type": "recall_summaries_result", "ok": False, "error": error})
+        else:
+            content = self._telegram_seal(ek, json.dumps({"summaries": found}, ensure_ascii=False))
+            await self._send({"id": mid, "type": "recall_summaries_result", "ok": True, "content": content})
 
     async def _on_recall_dismiss(self, msg: dict[str, Any]) -> None:
         mid = msg.get("id")

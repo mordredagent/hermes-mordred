@@ -184,5 +184,6 @@
       {"id": "signing", "state": "ok", "code": null}
     ]
   },
-  {"id": "rc1", "type": "recall_conversation_result", "ok": true, "content": "🔒ENC:v2:a2lk:bm9uY2U:Y2lwaGVy"}
+  {"id": "rc1", "type": "recall_conversation_result", "ok": true, "content": "🔒ENC:v2:a2lk:bm9uY2U:Y2lwaGVy"},
+  {"id": "rs1", "type": "recall_summaries_result", "ok": true, "content": "🔒ENC:v2:a2lk:bm9uY2U:Y2lwaGVy"}
 ]
