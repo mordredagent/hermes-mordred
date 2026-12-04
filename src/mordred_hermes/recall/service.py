@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from . import topics
+from .background import WorkGate, decide_background_status
 from .derive import selection_words
 from .index import RecallIndex, RecallStore
 
@@ -58,6 +59,7 @@ class RecallService:
     def __init__(self, *, opener: StoreOpener | None = None, home: Path | None = None) -> None:
         self._opener = opener or _default_opener
         self._home = home
+        self._updater: topics.TopicsUpdater | None = None
 
     def _store(self) -> RecallStore:
         home = self._home
@@ -172,8 +174,45 @@ class RecallService:
         except LlmConfigError as exc:
             _log.info("recall lines off (%s)", exc.code)
             target = None
-        writer = HeadlineWriter(target, server=self._model_server(target)) if target is not None else None
-        return topics.TopicsUpdater(self._store, writer, interval_s=interval_s)
+        gate = WorkGate()
+        writer = (
+            HeadlineWriter(target, server=self._model_server(target), may_ask=gate.may_ask)
+            if target is not None
+            else None
+        )
+        self._updater = topics.TopicsUpdater(self._store, writer, interval_s=interval_s, gate=gate)
+        return self._updater
+
+    def background_status(self) -> dict[str, Any]:
+        """The background model work's state and the items left, for the extension."""
+        updater = self._model_updater()
+        return self._guarded(lambda index: self._status(updater, index.store))
+
+    def set_background_paused(self, paused: bool) -> dict[str, Any]:
+        """Pauses or resumes the background model work (kept across restarts); the state after the change."""
+        updater = self._model_updater()
+
+        def run(index: RecallIndex) -> dict[str, Any]:
+            updater.gate.set_paused(index.store, paused)
+            return self._status(updater, index.store)
+
+        return self._guarded(run)
+
+    def _model_updater(self) -> topics.TopicsUpdater:
+        """The running updater that asks a local model; ``recall_agent_unavailable`` when there is none."""
+        if self._updater is None or not self._updater.has_model():
+            raise RecallError("recall_agent_unavailable")
+        return self._updater
+
+    @staticmethod
+    def _status(updater: topics.TopicsUpdater, store: Any) -> dict[str, Any]:
+        """The status reply for ``updater``, reading its stored pause and the items left from ``store``."""
+        updater.gate.load(store)
+        left = topics.count_items_left(topics.line_counts(store))
+        status = decide_background_status(
+            paused=updater.gate.is_paused(), on_battery=updater.gate.is_on_battery(), items_left=left
+        )
+        return status.as_dict()
 
     def _model_server(self, target: Any) -> Any:
         """The headline model's server when Hermes is to run it only while there is work (else ``None``)."""

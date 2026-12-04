@@ -429,3 +429,33 @@ def test_page_sessions_cannot_ask_for_translations() -> None:
         {"id": "t", "type": "recall_translate", "text": _sealed("x"), "language": "ja"},
     )
     assert frame == {"id": "t", "type": "error", "reason": "page_session_forbidden"}
+
+
+class _FakeBackground(_FakeRecall):
+    def background_status(self) -> dict[str, Any]:
+        self.calls.append(("background", None))
+        self._check()
+        return {"state": "running", "reason": None, "items_left": 3}
+
+    def set_background_paused(self, paused: bool) -> dict[str, Any]:
+        self.calls.append(("paused", paused))
+        self._check()
+        return {"state": "paused" if paused else "running", "reason": None, "items_left": 3}
+
+
+def test_background_status_pause_and_resume_reach_the_service() -> None:
+    svc = _FakeBackground()
+    for kind in ("recall_background", "recall_background_pause", "recall_background_resume"):
+        _dispatch(_conn(svc), {"id": kind, "type": kind})
+    assert svc.calls == [("background", None), ("paused", True), ("paused", False)]
+    [frame] = _dispatch(_conn(svc), {"id": "b", "type": "recall_background_pause"})
+    assert frame == {
+        "id": "b",
+        "type": "recall_background_result",
+        "ok": True,
+        "status": {"state": "paused", "reason": None, "items_left": 3},
+    }
+    [refused] = _dispatch(
+        _conn(_FakeBackground(fail="recall_agent_unavailable")), {"id": "x", "type": "recall_background"}
+    )
+    assert refused == {"id": "x", "type": "recall_background_result", "ok": False, "error": "recall_agent_unavailable"}
