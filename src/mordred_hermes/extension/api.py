@@ -125,6 +125,8 @@ _EXTENSION_CAPABILITIES = [
     "recall_translate_v1",
     # ``recall_conversation``: the whole conversation around a part, to read through.
     "recall_conversation_v1",
+    # ``recall_background`` / ``_pause`` / ``_resume``: the background model work's state, and the user's pause.
+    "recall_background_v1",
     IMPORTS_CAPABILITY,
     # ``health``: each feature's state (ok / off / down) and reason code (:mod:`.health`).
     HEALTH_CAPABILITY,
@@ -659,6 +661,9 @@ class _Connection:
             "recall_recommend_cancel": self._on_recall_recommend_cancel,
             "recall_translate": self._on_recall_translate,
             "recall_translate_cancel": self._on_recall_translate_cancel,
+            "recall_background": self._on_recall_background,
+            "recall_background_pause": self._on_recall_background_pause,
+            "recall_background_resume": self._on_recall_background_resume,
             "imports_status": self._on_imports_status,
             "imports_call": self._on_imports_call,
             "chat_model_call": self._on_chat_model_call,
@@ -1269,6 +1274,23 @@ class _Connection:
             await self._send({"id": mid, "type": "recall_dismissed", "ok": False, "error": error})
         else:
             await self._send({"id": mid, "type": "recall_dismissed", "ok": True})
+
+    async def _on_recall_background(self, msg: dict[str, Any]) -> None:
+        await self._reply_recall_background(msg.get("id"), lambda svc: svc.background_status())
+
+    async def _on_recall_background_pause(self, msg: dict[str, Any]) -> None:
+        await self._reply_recall_background(msg.get("id"), lambda svc: svc.set_background_paused(True))
+
+    async def _on_recall_background_resume(self, msg: dict[str, Any]) -> None:
+        await self._reply_recall_background(msg.get("id"), lambda svc: svc.set_background_paused(False))
+
+    async def _reply_recall_background(self, mid: Any, run: Callable[[Any], Any]) -> None:
+        """Sends the background work's state after ``run``; only a state and a count, so not sealed."""
+        status, error = await self._recall_call(run)
+        if error is not None:
+            await self._send({"id": mid, "type": "recall_background_result", "ok": False, "error": error})
+        else:
+            await self._send({"id": mid, "type": "recall_background_result", "ok": True, "status": status})
 
     async def _on_recall_recommend(self, msg: dict[str, Any]) -> None:
         mid = msg.get("id")
