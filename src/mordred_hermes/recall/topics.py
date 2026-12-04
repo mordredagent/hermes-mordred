@@ -21,7 +21,8 @@ writes, in one transaction:
 Headlines are written separately by :func:`fill_lines` (a local model, see
 :mod:`.headlines`) and cached by a digest of their material in
 ``recall_lines``, which a rebuild keeps: after an import only new or changed
-events and episodes need the model. :class:`TopicsUpdater` rebuilds when the
+events and topics need the model. An episode's line is written only when someone
+opens it (:mod:`.episode_summaries`). :class:`TopicsUpdater` rebuilds when the
 committed runs change and then fills missing lines, so both stay current.
 
 A search (:class:`TopicIndex`) only reads: the term index gives the events
@@ -700,17 +701,13 @@ class LineJob:
     material: dict[str, Any]
 
 
-_LINE_KINDS: Final = ("event", "topic", "episode")
+#: The kinds the background writes. An episode's line is written only when someone opens it
+#: (:mod:`.episode_summaries`), so most episodes never cost a request.
+_LINE_KINDS: Final = ("event", "topic")
 # The digest whose line names a group ``g``: a topic of one event is named by that event's headline, so
 # only events and topics of several events get a line of their own.
 _NAMING_DIGEST: Final = """CASE WHEN g.level = 'topic' AND g.children = 1
     THEN (SELECT c.digest FROM recall_groups c WHERE c.parent_id = g.group_id) ELSE g.digest END"""
-# An episode alone in its event shows the event's headline (the extension falls back to it), so only
-# episodes that share an event get a line of their own.
-_EPISODES_WITH_LINES: Final = """
-SELECT digest, material, end FROM recall_episodes
-WHERE event_id IN (SELECT event_id FROM recall_episodes GROUP BY event_id HAVING count(*) > 1)
-"""
 
 
 def missing_lines(store: Any, *, limit: int = 64, kinds: Sequence[str] = _LINE_KINDS) -> list[LineJob]:
@@ -721,17 +718,54 @@ def missing_lines(store: Any, *, limit: int = 64, kinds: Sequence[str] = _LINE_K
             return []
         rows = conn.execute(
             f"""
-            SELECT digest, kind, material FROM (
-                SELECT g.digest, g.level AS kind, g.material, g.end FROM recall_groups g
-                WHERE {_NAMING_DIGEST} = g.digest
-                UNION ALL
-                SELECT e.digest, 'episode', e.material, e.end FROM ({_EPISODES_WITH_LINES}) e
-            ) WHERE digest NOT IN (SELECT digest FROM recall_lines) AND kind IN ({marks})
-            GROUP BY digest ORDER BY max(end) DESC LIMIT ?
+            SELECT g.digest, g.level, g.material FROM recall_groups g
+            WHERE {_NAMING_DIGEST} = g.digest AND g.level IN ({marks})
+                AND g.digest NOT IN (SELECT digest FROM recall_lines)
+            GROUP BY g.digest ORDER BY max(g.end) DESC LIMIT ?
             """,  # noqa: S608 - only placeholders and fixed identifiers are interpolated; values are bound
             (*kinds, limit),
         ).fetchall()
     return [LineJob(str(d), str(k), json.loads(m)) for d, k, m in rows]
+
+
+@dataclass(frozen=True)
+class EpisodeLine:
+    """The line of the episode holding ``part_uid``: its stored text, or the job that writes it."""
+
+    part_uid: str
+    job: LineJob
+    text: str | None
+
+
+def find_episode_lines(store: Any, part_uids: Sequence[str]) -> list[EpisodeLine]:
+    """The episodes holding ``part_uids`` that get a line of their own, with the line when it is stored.
+
+    An episode alone in its event shows the event's headline (the extension falls back to it), so only
+    episodes that share an event are returned; a part in no such episode is left out.
+    """
+    if not part_uids:
+        return []
+    marks = ",".join("?" for _ in part_uids)
+    with store.connection() as conn:
+        if not _has_schema(conn):
+            return []
+        rows = conn.execute(
+            f"""
+            SELECT p.part_uid, e.digest, e.material, l.text FROM import_parts p
+            JOIN recall_part_episode pe ON pe.part_id = p.id
+            JOIN recall_episodes e ON e.episode_id = pe.episode_id
+            LEFT JOIN recall_lines l ON l.digest = e.digest
+            WHERE p.part_uid IN ({marks})
+                AND e.event_id IN (SELECT event_id FROM recall_episodes GROUP BY event_id HAVING count(*) > 1)
+            """,  # noqa: S608 - only placeholders are interpolated; values are bound
+            list(part_uids),
+        ).fetchall()
+    return [
+        EpisodeLine(
+            str(uid), LineJob(str(digest), "episode", json.loads(material)), None if text is None else str(text)
+        )
+        for uid, digest, material, text in rows
+    ]
 
 
 def store_lines(store: Any, answers: Iterable[tuple[LineJob, str | None]], model: str) -> int:
@@ -836,6 +870,7 @@ def pending_picks(store: Any) -> int:
 
 
 def line_counts(store: Any) -> dict[str, int]:
+    """Background progress: the events and topics that need a line, and how many have one (episodes are not counted)."""
     with store.connection() as conn:
         if not _has_schema(conn):
             return {}
@@ -843,7 +878,6 @@ def line_counts(store: Any) -> dict[str, int]:
             f"""
             SELECT kind, count(*), sum(digest IN (SELECT digest FROM recall_lines)) FROM (
                 SELECT {_NAMING_DIGEST} AS digest, g.level AS kind FROM recall_groups g
-                UNION ALL SELECT digest, 'episode' FROM ({_EPISODES_WITH_LINES})
             ) GROUP BY kind
             """  # noqa: S608 - fixed queries are interpolated
         ).fetchall()
@@ -1245,7 +1279,7 @@ class TopicsUpdater:
     def run_once(self) -> None:
         """One pass: rebuild if the import tables changed, then the model's work for a few minutes.
 
-        Event and episode lines come first, since a membership question lists
+        Event headlines come first, since a membership question lists
         the events' headlines; then the questions, with a rebuild that applies
         their answers; then the topics' names, so a topic that the answers cut
         apart is named only once, after the cut.
@@ -1268,9 +1302,7 @@ class TopicsUpdater:
             self._unanswered.update(dict.fromkeys(failed, time.monotonic()))
 
     def _model_work(self, store: Any, budget: float, skip: set[str], failed: set[str]) -> None:
-        written = fill_lines(
-            store, self._writer, budget_s=budget, kinds=("event", "episode"), skip=skip | failed, failed=failed
-        )
+        written = fill_lines(store, self._writer, budget_s=budget, kinds=("event",), skip=skip | failed, failed=failed)
         if written:
             _log.info("recall topics: %d lines written", written)
             if self.last_build is not None and self.last_build.waiting:

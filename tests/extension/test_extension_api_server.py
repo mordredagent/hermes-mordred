@@ -200,6 +200,7 @@ def test_full_server_flow():
         "recall_recommend_v1",
         "recall_translate_v1",
         "recall_conversation_v1",
+        "recall_summaries_v1",
         "imports_v1",
         "health_v1",
         "chat_model_v1",

@@ -62,6 +62,11 @@ class _FakeRecall:
         parts = [{"part_uid": part_uid, "text": "会話の全部", "anchor": True}]
         return {"parts": parts, "omitted_before": 0, "omitted_after": 0}
 
+    def summaries(self, part_uids: list[str]) -> dict[str, str | None]:
+        self.calls.append(("summaries", part_uids))
+        self._check()
+        return {uid: "要約" for uid in part_uids}
+
     def dismiss(self, conv_uid: str) -> None:
         self.calls.append(("dismiss", conv_uid))
         self._check()
@@ -156,6 +161,18 @@ def test_a_conversation_is_sealed_whole() -> None:
         [frame] = _dispatch(_conn(svc), {"id": "c", "type": "recall_conversation", **bad})
         assert frame["error"] == "invalid_request"
     assert svc.calls == [("conversation", uid)]
+
+
+def test_episode_summaries_leave_sealed_and_bad_requests_are_refused() -> None:
+    svc = _FakeRecall()
+    uids = ["claude:fpga:m002#a", "grok:bot:m001#a"]
+    [frame] = _dispatch(_conn(svc), {"id": "s", "type": "recall_summaries", "part_uids": uids})
+    assert frame["type"] == "recall_summaries_result" and frame["ok"] is True
+    assert json.loads(decrypt_message(_EK, frame["content"])) == {"summaries": dict.fromkeys(uids, "要約")}
+    for bad in ([], ["a"] * 9, [""], ["a\nb"], [3], "a"):
+        [frame] = _dispatch(_conn(svc), {"id": "s", "type": "recall_summaries", "part_uids": bad})
+        assert frame["error"] == "invalid_request"
+    assert svc.calls == [("summaries", uids)]
 
 
 def test_dismiss_acknowledges() -> None:
