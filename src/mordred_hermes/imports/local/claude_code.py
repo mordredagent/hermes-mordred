@@ -6,9 +6,10 @@ results and thinking are skipped), and so are meta rows (``isMeta``),
 sub-agent rows (``isSidechain``) and compaction summaries (``isCompactSummary``),
 which Claude Code writes as a user row. An entry's key is the row's ``uuid``. The
 first row's ``cwd`` is the folder the session worked in. A slash-command row
-becomes the command as the owner typed it (``/name arguments``), and one without
-arguments (``/clear``, ``/exit``) is skipped. The title is the custom title, else
-the first line of the first owner entry.
+becomes the command as the owner typed it: ``/name arguments``, or ``/name``
+without arguments (``/clear``, ``/exit``). The title is the custom title, else
+the first line of the first owner entry that does not start with ``/``, else the
+first line of the first owner entry.
 """
 
 from __future__ import annotations
@@ -45,14 +46,22 @@ def _text(message: Any) -> str:
 
 
 def format_owner_text(text: str) -> str:
-    """Returns an owner row's text; a slash-command row becomes ``/name arguments``, or "" without arguments."""
+    """Returns an owner row's text; a slash-command row becomes ``/name arguments`` or ``/name`` ("" if nameless)."""
     record = _COMMAND_RECORD.match(text)
     if record is None:
         return text
     fields = {tag: value.strip() for tag, value in _COMMAND_TAG.findall(record.group(0))}
     name = fields.get("command-name", "")
     arguments = fields.get("command-args", "")
-    return f"{name} {arguments}" if name and arguments else ""
+    if not name:
+        return ""
+    return f"{name} {arguments}" if arguments else name
+
+
+def find_title_past_commands(entries: tuple[Entry, ...]) -> str:
+    """Returns the title from the first owner entry not starting with ``/``, else from the first owner entry."""
+    typed = tuple(entry for entry in entries if entry.role == "owner" and not entry.text.startswith("/"))
+    return title_of(typed) or title_of(entries)
 
 
 def files(root: Path) -> Iterator[Path]:
@@ -103,7 +112,7 @@ def read(path: Path) -> list[Transcript]:
     return [
         Transcript(
             key=safe_key(session or path.stem, path.stem),
-            title=title or title_of(kept),
+            title=title or find_title_past_commands(kept),
             entries=kept,
             place=place,
         )
