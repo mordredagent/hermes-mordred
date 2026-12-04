@@ -50,6 +50,7 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from ..imports import analysis
+from .background import WorkGate
 from .events import (
     EXCLUDED_SOURCES,
     MAX_USER_MESSAGES,
@@ -889,6 +890,12 @@ def line_counts(store: Any) -> dict[str, int]:
     return counts
 
 
+def count_items_left(counts: Mapping[str, int]) -> int:
+    """The model work :func:`line_counts` reports as left: lines not yet written plus pending membership questions."""
+    lines = sum(counts.get(f"{kind}s", 0) - counts.get(f"{kind}s_with_lines", 0) for kind in _LINE_KINDS)
+    return lines + counts.get("picks_pending", 0)
+
+
 # -- search --------------------------------------------------------------------------
 
 
@@ -1256,9 +1263,11 @@ class TopicsUpdater:
         *,
         interval_s: float = 60.0,
         on_error: Callable[[str], None] | None = None,
+        gate: WorkGate | None = None,
     ) -> None:
         self._opener = opener
         self._writer = writer
+        self.gate = gate if gate is not None else WorkGate(on_battery=lambda: False)
         self._interval = interval_s
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -1276,6 +1285,10 @@ class TopicsUpdater:
     def stop(self) -> None:
         self._stop.set()
 
+    def has_model(self) -> bool:
+        """True when a local model is configured, so there is model work to run, pause and report."""
+        return self._writer is not None
+
     def run_once(self) -> None:
         """One pass: rebuild if the import tables changed, then the model's work for a few minutes.
 
@@ -1290,6 +1303,9 @@ class TopicsUpdater:
         if built_fingerprint(store) != fingerprint(store) or unknown:
             self._rebuild(store)
         if self._writer is None:
+            return
+        self.gate.load(store)
+        if not self.gate.may_ask():
             return
         budget = self._interval * 5
         now = time.monotonic()

@@ -23,9 +23,11 @@ from mordred_hermes.imports.records import (
     local_source_uid,
 )
 from mordred_hermes.imports.store import ImportStore
-from mordred_hermes.recall import topics
+from mordred_hermes.recall import background, topics
+from mordred_hermes.recall.background import WorkGate
 from mordred_hermes.recall.derive import selection_words
 from mordred_hermes.recall.episode_summaries import EpisodeSummaries
+from mordred_hermes.recall.headlines import ENDPOINT_ENV, MODEL_ENV
 from mordred_hermes.recall.index import RecallIndex
 from mordred_hermes.recall.service import RecallService
 from tests.imports._factories import OWNER, SENT_AT, authored, message, part, participant, tg_conv
@@ -699,3 +701,48 @@ def test_an_updater_error_is_logged_with_its_refusal_code_and_never_its_message(
         code = "has spaces and text"
 
     assert _error_label(Odd()) == "Odd"
+
+
+def test_paused_or_on_battery_asks_nothing_and_resume_continues(store: ImportStore) -> None:
+    _chat(store, Source.CLAUDE_CODE, "fpga", "FPGA 推論エンジン", FPGA, start=SENT_AT)
+    power = {"battery": True}
+    writer = _Writer()
+    gate = WorkGate(on_battery=lambda: power["battery"])
+    updater = topics.TopicsUpdater(lambda: store, writer, gate=gate)
+
+    updater.run_once()
+    assert writer.asked == [] and topics.count_items_left(topics.line_counts(store)) > 0
+
+    power["battery"] = False
+    gate.set_paused(store, True)
+    # A restart keeps the pause: a fresh updater reads it from the store.
+    restarted = topics.TopicsUpdater(lambda: store, writer, gate=WorkGate(on_battery=lambda: False))
+    restarted.run_once()
+    assert writer.asked == []
+
+    restarted.gate.set_paused(store, False)
+    restarted.run_once()
+    assert writer.asked and topics.count_items_left(topics.line_counts(store)) == 0
+
+
+def test_the_service_reports_and_pauses_the_running_updater(
+    tmp_path: Path, store: ImportStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mordred_hermes.recall.service import RecallError
+
+    service = RecallService(opener=lambda _home: store, home=tmp_path)
+    with pytest.raises(RecallError, match="recall_agent_unavailable"):
+        service.background_status()
+
+    _chat(store, Source.CLAUDE_CODE, "fpga", "FPGA 推論エンジン", FPGA, start=SENT_AT)
+    topics.build(store)
+    monkeypatch.setenv(ENDPOINT_ENV, "http://127.0.0.1:8081/v1")
+    monkeypatch.setenv(MODEL_ENV, "bonsai")
+    monkeypatch.setattr(background.psutil, "sensors_battery", lambda: None)
+    updater = service.topics_updater()
+
+    status = service.background_status()
+    assert status["state"] == "running" and status["items_left"] > 0
+    assert service.set_background_paused(True)["state"] == "paused"
+    assert not updater.gate.may_ask()
+    assert service.set_background_paused(False)["state"] == "running"
