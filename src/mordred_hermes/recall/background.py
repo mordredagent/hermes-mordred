@@ -91,5 +91,6 @@ class WorkGate:
         return self._on_battery()
 
     def may_ask(self) -> bool:
-        """True when a model request may be sent now: not paused and on AC power."""
-        return not self._paused.is_set() and not self._on_battery()
+        """True when a model request may be sent now: on AC power and not paused."""
+        # The power reading is slow; the pause is read last so a pause during it still holds.
+        return not self._on_battery() and not self._paused.is_set()
