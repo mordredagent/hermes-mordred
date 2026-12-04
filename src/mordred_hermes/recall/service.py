@@ -229,8 +229,10 @@ class RecallService:
 
     @staticmethod
     def _status(updater: topics.TopicsUpdater, store: Any) -> dict[str, Any]:
-        """The status reply for ``updater``, reading its stored pause and the items left from ``store``."""
+        """The status reply for ``updater``: its stored pause and the items left, building a never-built store first."""
         updater.gate.load(store)
+        if not topics.TopicIndex(store).built():
+            topics.build(store)
         left = topics.count_items_left(topics.line_counts(store))
         status = decide_background_status(
             paused=updater.gate.is_paused(), on_battery=updater.gate.is_on_battery(), items_left=left
