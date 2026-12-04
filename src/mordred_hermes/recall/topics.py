@@ -701,6 +701,10 @@ class LineJob:
 
 
 _LINE_KINDS: Final = ("event", "topic", "episode")
+# The digest whose line names a group ``g``: a topic of one event is named by that event's headline, so
+# only events and topics of several events get a line of their own.
+_NAMING_DIGEST: Final = """CASE WHEN g.level = 'topic' AND g.children = 1
+    THEN (SELECT c.digest FROM recall_groups c WHERE c.parent_id = g.group_id) ELSE g.digest END"""
 # An episode alone in its event shows the event's headline (the extension falls back to it), so only
 # episodes that share an event get a line of their own.
 _EPISODES_WITH_LINES: Final = """
@@ -719,6 +723,7 @@ def missing_lines(store: Any, *, limit: int = 64, kinds: Sequence[str] = _LINE_K
             f"""
             SELECT digest, kind, material FROM (
                 SELECT g.digest, g.level AS kind, g.material, g.end FROM recall_groups g
+                WHERE {_NAMING_DIGEST} = g.digest
                 UNION ALL
                 SELECT e.digest, 'episode', e.material, e.end FROM ({_EPISODES_WITH_LINES}) e
             ) WHERE digest NOT IN (SELECT digest FROM recall_lines) AND kind IN ({marks})
@@ -837,10 +842,10 @@ def line_counts(store: Any) -> dict[str, int]:
         rows = conn.execute(
             f"""
             SELECT kind, count(*), sum(digest IN (SELECT digest FROM recall_lines)) FROM (
-                SELECT digest, level AS kind FROM recall_groups
+                SELECT {_NAMING_DIGEST} AS digest, g.level AS kind FROM recall_groups g
                 UNION ALL SELECT digest, 'episode' FROM ({_EPISODES_WITH_LINES})
             ) GROUP BY kind
-            """  # noqa: S608 - a fixed query is interpolated
+            """  # noqa: S608 - fixed queries are interpolated
         ).fetchall()
     counts = {f"{kind}s{suffix}": 0 for kind in _LINE_KINDS for suffix in ("", "_with_lines")}
     for kind, total, done in rows:
@@ -1104,7 +1109,8 @@ class TopicIndex:
             topic = None
             if parent_id is not None:
                 parent = conn.execute(
-                    "SELECT digest, children FROM recall_groups WHERE group_id = ?", (parent_id,)
+                    f"SELECT {_NAMING_DIGEST}, g.children FROM recall_groups g WHERE g.group_id = ?",  # noqa: S608 - a fixed expression is interpolated; values are bound
+                    (parent_id,),
                 ).fetchone()
                 if parent is not None:
                     topic = {"id": int(parent_id), "headline": lines.get(str(parent[0])), "events": int(parent[1])}

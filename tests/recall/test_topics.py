@@ -246,14 +246,15 @@ def test_lines_are_asked_once_per_item_and_kept_across_rebuilds(store: ImportSto
     writer = _Writer()
     written = topics.fill_lines(store, writer)
     counts = topics.line_counts(store)
-    assert written == len(writer.asked) == counts["events"] + counts["topics"] + counts["episodes"]
+    assert written == len(writer.asked) == counts["events"]
     assert counts["events_with_lines"] == counts["events"]
 
     [event] = topics.TopicIndex(store).events("蒸留", now=NOW).events
-    # The chat is the event's only episode: it gets no line of its own and shows the event's headline.
-    assert counts["episodes"] == 0 and "episode" not in writer.asked
+    # The chat is the event's only episode, and the event its topic's only event: neither gets a line
+    # of its own, and both show the event's headline.
+    assert counts["episodes"] == 0 and writer.asked == ["event"]
     assert event.headline == "event の一行" and event.branches[0].summary is None
-    assert event.topic is not None and event.topic["headline"] == "topic の一行"
+    assert event.topic is not None and event.topic["headline"] == "event の一行"
 
     # An unchanged rebuild needs no new line; new material needs only its own.
     topics.build(store)
@@ -262,7 +263,7 @@ def test_lines_are_asked_once_per_item_and_kept_across_rebuilds(store: ImportSto
     topics.build(store)
     asked = len(writer.asked)
     topics.fill_lines(store, writer)
-    assert len(writer.asked) - asked == 2  # the new chat's event and topic only
+    assert writer.asked[asked:] == ["event"]  # the new chat's event only
 
 
 def test_chats_that_share_an_event_each_get_their_own_line(store: ImportStore) -> None:
@@ -294,7 +295,7 @@ def test_material_a_reachable_model_cannot_answer_is_set_aside(store: ImportStor
     stubborn = _Writer({"event": None})
     failed: set[str] = set()
     written = topics.fill_lines(store, stubborn, failed=failed)
-    assert written > 0 and len(failed) == stubborn.asked.count("event") == topics.line_counts(store)["events"]
+    assert written == 0 and len(failed) == stubborn.asked.count("event") == topics.line_counts(store)["events"]
     asked = len(stubborn.asked)
     assert topics.fill_lines(store, stubborn, skip=failed) == 0
     assert len(stubborn.asked) == asked  # nothing asked again
@@ -480,6 +481,93 @@ def test_a_failed_answer_keeps_the_topic_whole_and_is_asked_again(store: ImportS
     picky = _Picky()
     topics.TopicsUpdater(lambda: store, picky).run_once()
     assert _topic_count(store) == 2 and picky.asked.count("pick") == 2
+
+
+PASTA = [
+    (True, "トマトソースのパスタにバジルを足したい"),
+    (False, "バジルは火を止めてからパスタに混ぜます"),
+]
+
+
+class _Named(_Writer):
+    """Answers each line with its kind and a running number, so each name is told apart."""
+
+    def lines(self, jobs: list[tuple[str, dict[str, Any]]]) -> list[str | None]:
+        out: list[str | None] = []
+        for kind, _material in jobs:
+            self.asked.append(kind)
+            out.append(None if kind in self.answers else f"{kind} {len(self.asked)}")
+        return out
+
+
+def _topic_names(store: ImportStore, word: str) -> list[tuple[int, str | None, str | None]]:
+    """For each topic card found by ``word``: its event count, its name and its first event's headline."""
+    cards = topics.TopicIndex(store).events(word, now=NOW).topics
+    return sorted(
+        ((card["events_total"], card["headline"], card["events"][0]["headline"]) for card in cards),
+        key=lambda row: row[0],
+    )
+
+
+def test_a_topic_of_one_event_is_named_by_its_event_headline(store: ImportStore) -> None:
+    _grab_bag(store)  # one topic of two events
+    _chat(store, Source.CODEX, "pasta", "パスタ", PASTA, start=SENT_AT + 10 * DAY)  # one topic of one event
+    topics.build(store)
+    assert topics.line_counts(store) | {"picks_pending": 0} == {
+        "events": 3, "events_with_lines": 0, "topics": 2, "topics_with_lines": 0,
+        "episodes": 0, "episodes_with_lines": 0, "picks_pending": 0,
+    }  # fmt: skip
+
+    # Event headlines first: the topic of one event is named by its headline, the other still waits.
+    writer = _Named({"topic": None})
+    topics.fill_lines(store, writer)
+    assert writer.asked.count("topic") == 1
+    counts = topics.line_counts(store)
+    assert (counts["topics"], counts["topics_with_lines"]) == (2, 1)
+    [(_, name, headline)] = _topic_names(store, "バジル")
+    assert name == headline is not None and name.startswith("event")
+
+    # Only the topic of several events is asked for a name.
+    writer = _Named()
+    topics.fill_lines(store, writer)
+    assert writer.asked == ["topic"]
+    assert topics.line_counts(store)["topics_with_lines"] == 2
+    [(events, name, _)] = _topic_names(store, "蒸留")
+    assert events == 2 and name == "topic 1"
+
+
+def test_a_topic_of_one_event_has_no_name_until_its_event_headline(store: ImportStore) -> None:
+    _chat(store, Source.CODEX, "pasta", "パスタ", PASTA, start=SENT_AT)
+    topics.build(store)
+    with store.connection() as conn:
+        [(topic,)] = conn.execute("SELECT digest FROM recall_groups WHERE level = 'topic'").fetchall()
+    # A name stored before topics of one event were named by their event (an existing database).
+    topics.store_lines(store, [(topics.LineJob(topic, "topic", {}), "古い名前")], "fake")
+
+    assert _topic_names(store, "バジル") == [(1, None, None)]
+    assert topics.line_counts(store)["topics_with_lines"] == 0
+    topics.fill_lines(store, _Named())
+    assert _topic_names(store, "バジル") == [(1, "event 1", "event 1")]
+    assert topics.line_counts(store)["topics_with_lines"] == 1
+
+
+def test_a_rebuild_that_joins_events_names_the_topic_and_one_that_cuts_them_does_not(store: ImportStore) -> None:
+    _grab_bag(store)
+    picky = _Picky()
+    topics.TopicsUpdater(lambda: store, picky).run_once()
+    # Cut into two topics of one event before any topic was named: no topic name is asked.
+    assert _topic_count(store) == 2 and "topic" not in picky.asked
+    assert topics.line_counts(store)["topics_with_lines"] == 2
+
+    # The answers change (the stored ones are dropped): the rebuild joins the events, and that topic is named.
+    with store.connection() as conn:
+        conn.execute("DELETE FROM recall_lines WHERE kind = 'pick'")
+    topics.build(store)
+    writer = _Writer()
+    topics.TopicsUpdater(lambda: store, writer).run_once()
+    assert _topic_count(store) == 1 and writer.asked.count("topic") == 1
+    [(events, name, _)] = _topic_names(store, "蒸留")
+    assert events == 2 and name == "topic の一行"
 
 
 def test_a_topic_is_described_by_one_message_from_each_episode() -> None:
