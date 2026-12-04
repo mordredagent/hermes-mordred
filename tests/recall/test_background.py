@@ -76,3 +76,12 @@ def test_a_pause_set_before_the_first_load_is_not_undone_by_it(store: ImportStor
     gate.set_paused(store, False)
     gate.load(store)
     assert gate.may_ask()
+
+
+def test_a_pause_during_the_power_reading_holds(store: ImportStore) -> None:
+    def pause_while_reading() -> bool:
+        gate.set_paused(store, True)
+        return False
+
+    gate = WorkGate(on_battery=pause_while_reading)
+    assert not gate.may_ask()
