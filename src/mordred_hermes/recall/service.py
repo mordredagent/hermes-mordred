@@ -11,6 +11,7 @@ the busy timeout is ``store_busy`` (retry shortly), any other refusal
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -29,6 +30,8 @@ MAX_CONTEXT = 5
 #: Text one conversation view carries; a longer conversation is cut around the matched part.
 MAX_CONVERSATION_CHARS = 400_000
 MAX_EVENTS = 10
+#: Episodes one summaries request may name (a detail view shows at most a few).
+MAX_SUMMARIES = 8
 #: A selection this short (whitespace-collapsed) is first searched as typed, like the search box.
 SHORT_SELECTION_CHARS = 24
 
@@ -58,6 +61,9 @@ class RecallService:
     def __init__(self, *, opener: StoreOpener | None = None, home: Path | None = None) -> None:
         self._opener = opener or _default_opener
         self._home = home
+        self._model_lock = threading.Lock()
+        self._model: tuple[Any, Any] | None = None
+        self._episode_summaries: Any = None
 
     def _store(self) -> RecallStore:
         home = self._home
@@ -164,16 +170,36 @@ class RecallService:
 
     def topics_updater(self, *, interval_s: float = 60.0) -> topics.TopicsUpdater:
         """A background updater over this service's store, with the configured local model (if any)."""
+        return topics.TopicsUpdater(self._store, self._headline_writer(), interval_s=interval_s)
+
+    def summaries(self, part_uids: list[str]) -> dict[str, str | None]:
+        """The lines of the episodes holding ``part_uids`` (:mod:`.episode_summaries`), written now when missing."""
+        from .episode_summaries import EpisodeSummaries
+
+        with self._model_lock:
+            if self._episode_summaries is None:
+                self._episode_summaries = EpisodeSummaries(self._headline_writer_locked())
+            summaries = self._episode_summaries
+        return self._guarded(lambda index: summaries.summaries(index.store, part_uids))
+
+    def _headline_writer(self) -> Any:
+        with self._model_lock:
+            return self._headline_writer_locked()
+
+    def _headline_writer_locked(self) -> Any:
+        """A writer for the configured local model (``None`` when unset); every writer shares one model server."""
         from ..extension.telegram.llm import LlmConfigError
         from .headlines import HeadlineWriter, target_from_env
 
-        try:
-            target = target_from_env()
-        except LlmConfigError as exc:
-            _log.info("recall lines off (%s)", exc.code)
-            target = None
-        writer = HeadlineWriter(target, server=self._model_server(target)) if target is not None else None
-        return topics.TopicsUpdater(self._store, writer, interval_s=interval_s)
+        if self._model is None:
+            try:
+                target = target_from_env()
+            except LlmConfigError as exc:
+                _log.info("recall lines off (%s)", exc.code)
+                target = None
+            self._model = (target, self._model_server(target) if target is not None else None)
+        target, server = self._model
+        return HeadlineWriter(target, server=server) if target is not None else None
 
     def _model_server(self, target: Any) -> Any:
         """The headline model's server when Hermes is to run it only while there is work (else ``None``)."""
