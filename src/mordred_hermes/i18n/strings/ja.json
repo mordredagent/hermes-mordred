@@ -17,7 +17,7 @@
     "downloadStarted": "{name} をダウンロードしています（約 {size} MB）。インストーラーはそのまま進みます。",
     "failed": "Mordred を入れられませんでした: {reason}",
     "fileInTheWay": "{path} があり、Mordred が作ったものではないため進めません。別の場所に移してから、Mordred のインストーラーをもう一度開いてください。",
-    "largeModel": "大きいモデル（Bonsai 27B、約 8 GB）もダウンロードしますか？履歴の見出しとトピックを作ります。あとで Mordred のインストーラーをもう一度開いて追加することもできます。",
+    "largeModel": "大きいモデル（Qwen3-8B、約 5 GB）もダウンロードしますか？履歴の見出しとトピックを作ります。あとで Mordred のインストーラーをもう一度開いて追加することもできます。",
     "needsTools": "Mordred には Apple のコマンドラインツールが必要です。いま開いた画面から入れてから、Mordred のインストーラーをもう一度開いてください。",
     "serverDidNotStop": "Mordred のサーバーが止まりませんでした。1 分待ってから、Mordred のインストーラーをもう一度開いてください。",
     "stillRunning": "Mordred がまだ動いています（前のインストール、または Hermes の画面）。止めて続けますか？",

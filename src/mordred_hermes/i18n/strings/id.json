@@ -17,7 +17,7 @@
     "downloadStarted": "Mengunduh {name} (sekitar {size} MB). Penginstal akan terus berjalan dengan sendirinya.",
     "failed": "Mordred tidak dapat diinstal: {reason}",
     "fileInTheWay": "{path} menghalangi dan tidak dibuat oleh Mordred. Pindahkan ke tempat lain, lalu buka lagi penginstal Mordred.",
-    "largeModel": "Unduh juga model besar (Bonsai 27B, sekitar 8 GB)? Model ini menulis judul dan topik untuk riwayat Anda. Anda dapat menambahkannya nanti dengan membuka lagi penginstal Mordred.",
+    "largeModel": "Unduh juga model besar (Qwen3-8B, sekitar 5 GB)? Model ini menulis judul dan topik untuk riwayat Anda. Anda dapat menambahkannya nanti dengan membuka lagi penginstal Mordred.",
     "needsTools": "Mordred memerlukan Alat Baris Perintah dari Apple. Instal alat tersebut di jendela yang baru saja terbuka, lalu buka lagi penginstal Mordred.",
     "serverDidNotStop": "Server Mordred tidak berhenti. Tunggu satu menit, lalu buka lagi penginstal Mordred.",
     "stillRunning": "Mordred masih berjalan (dari instalasi sebelumnya, atau jendela Hermes). Hentikan dan lanjutkan?",

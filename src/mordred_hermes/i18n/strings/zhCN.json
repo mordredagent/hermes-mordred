@@ -17,7 +17,7 @@
     "downloadStarted": "正在下载 {name}（约 {size} MB）。安装器会自动继续进行。",
     "failed": "无法安装 Mordred：{reason}",
     "fileInTheWay": "{path} 已存在且并非由 Mordred 创建，因此无法继续。请将其移到别处，然后再次打开 Mordred 安装器。",
-    "largeModel": "要同时下载大模型（Bonsai 27B，约 8 GB）吗？它会为你的历史记录生成标题和主题。你也可以以后再次打开 Mordred 安装器来添加。",
+    "largeModel": "要同时下载大模型（Qwen3-8B，约 5 GB）吗？它会为你的历史记录生成标题和主题。你也可以以后再次打开 Mordred 安装器来添加。",
     "needsTools": "Mordred 需要 Apple 的命令行工具。请在刚刚打开的窗口中安装，然后再次打开 Mordred 安装器。",
     "serverDidNotStop": "Mordred 的服务器未能停止。请等待一分钟，然后再次打开 Mordred 安装器。",
     "stillRunning": "Mordred 仍在运行（之前的安装或某个 Hermes 窗口）。要停止它并继续吗？",

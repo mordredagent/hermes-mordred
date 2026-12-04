@@ -17,7 +17,7 @@
     "downloadStarted": "Hämtar {name} (cirka {size} MB). Installationsprogrammet fortsätter på egen hand.",
     "failed": "Mordred kunde inte installeras: {reason}",
     "fileInTheWay": "{path} är i vägen och skapades inte av Mordred. Flytta det någon annanstans och öppna sedan installationsprogrammet för Mordred igen.",
-    "largeModel": "Vill du även hämta den stora modellen (Bonsai 27B, cirka 8 GB)? Den skriver rubriker och ämnen för din historik. Du kan lägga till den senare genom att öppna installationsprogrammet för Mordred igen.",
+    "largeModel": "Vill du även hämta den stora modellen (Qwen3-8B, cirka 5 GB)? Den skriver rubriker och ämnen för din historik. Du kan lägga till den senare genom att öppna installationsprogrammet för Mordred igen.",
     "needsTools": "Mordred behöver Apples kommandoradsverktyg. Installera dem i fönstret som just öppnades och öppna sedan installationsprogrammet för Mordred igen.",
     "serverDidNotStop": "Mordreds server stoppades inte. Vänta en minut och öppna sedan installationsprogrammet för Mordred igen.",
     "stillRunning": "Mordred körs fortfarande (en tidigare installation eller ett Hermes-fönster). Vill du stoppa det och fortsätta?",

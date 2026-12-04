@@ -17,7 +17,7 @@
     "downloadStarted": "Baixando {name} (cerca de {size} MB). O instalador continua sozinho.",
     "failed": "Não foi possível instalar o Mordred: {reason}",
     "fileInTheWay": "{path} está atrapalhando e não foi criado pelo Mordred. Mova-o para outro lugar e abra o instalador do Mordred novamente.",
-    "largeModel": "Baixar também o modelo grande (Bonsai 27B, cerca de 8 GB)? Ele cria títulos e tópicos para o seu histórico. Você pode adicioná-lo depois abrindo o instalador do Mordred novamente.",
+    "largeModel": "Baixar também o modelo grande (Qwen3-8B, cerca de 5 GB)? Ele cria títulos e tópicos para o seu histórico. Você pode adicioná-lo depois abrindo o instalador do Mordred novamente.",
     "needsTools": "O Mordred precisa das Ferramentas de Linha de Comando da Apple. Instale-as na janela que acabou de abrir e abra o instalador do Mordred novamente.",
     "serverDidNotStop": "O servidor do Mordred não parou. Aguarde um minuto e abra o instalador do Mordred novamente.",
     "stillRunning": "O Mordred ainda está em execução (de uma instalação anterior ou de uma janela do Hermes). Pará-lo e continuar?",

@@ -17,7 +17,7 @@
     "downloadStarted": "Pobieranie: {name} (około {size} MB). Instalator działa dalej samodzielnie.",
     "failed": "Nie udało się zainstalować aplikacji Mordred: {reason}",
     "fileInTheWay": "Element {path} blokuje instalację i nie został utworzony przez aplikację Mordred. Przenieś go w inne miejsce, a następnie ponownie otwórz instalator Mordred.",
-    "largeModel": "Pobrać także duży model (Bonsai 27B, około 8 GB)? Tworzy on nagłówki i tematy dla Twojej historii. Możesz go dodać później, ponownie otwierając instalator Mordred.",
+    "largeModel": "Pobrać także duży model (Qwen3-8B, około 5 GB)? Tworzy on nagłówki i tematy dla Twojej historii. Możesz go dodać później, ponownie otwierając instalator Mordred.",
     "needsTools": "Aplikacja Mordred wymaga narzędzi wiersza poleceń firmy Apple. Zainstaluj je w oknie, które właśnie się otworzyło, a następnie ponownie otwórz instalator Mordred.",
     "serverDidNotStop": "Serwer aplikacji Mordred nie zatrzymał się. Poczekaj minutę, a następnie ponownie otwórz instalator Mordred.",
     "stillRunning": "Aplikacja Mordred nadal działa (z wcześniejszej instalacji lub w oknie Hermes). Zatrzymać ją i kontynuować?",
