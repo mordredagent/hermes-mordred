@@ -1267,8 +1267,7 @@ class TopicsUpdater:
         )
         if written:
             _log.info("recall topics: %d lines written", written)
-            if self.last_build is not None and self.last_build.waiting:
-                self._rebuild(store)
+            self._rebuild_if_waiting(store)
         if self.last_build is not None and self.last_build.pick_jobs:
             answered = fill_picks(
                 store, self._writer, self.last_build.pick_jobs, budget_s=budget, skip=skip | failed, failed=failed
@@ -1279,6 +1278,12 @@ class TopicsUpdater:
         named = fill_lines(store, self._writer, budget_s=budget, skip=skip | failed, failed=failed)
         if named:
             _log.info("recall topics: %d lines written", named)
+            self._rebuild_if_waiting(store)
+
+    def _rebuild_if_waiting(self, store: Any) -> None:
+        """Rebuilds when the last build held candidates back for headlines, so the next pass asks their questions."""
+        if self.last_build is not None and self.last_build.waiting:
+            self._rebuild(store)
 
     def _rebuild(self, store: Any) -> None:
         self.last_build = build(store)
