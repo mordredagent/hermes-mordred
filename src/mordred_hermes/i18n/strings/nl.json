@@ -17,7 +17,7 @@
     "downloadStarted": "{name} wordt gedownload (ongeveer {size} MB). Het installatieprogramma gaat vanzelf verder.",
     "failed": "Mordred kan niet worden geïnstalleerd: {reason}",
     "fileInTheWay": "{path} staat in de weg en is niet door Mordred aangemaakt. Verplaats het naar een andere plek en open daarna het Mordred-installatieprogramma opnieuw.",
-    "largeModel": "Ook het grote model downloaden (Bonsai 27B, ongeveer 8 GB)? Het schrijft koppen en onderwerpen voor je geschiedenis. Je kunt het later toevoegen door het Mordred-installatieprogramma opnieuw te openen.",
+    "largeModel": "Ook het grote model downloaden (Gemma 4 E4B, ongeveer 7 GB)? Het schrijft koppen en onderwerpen voor je geschiedenis. Je kunt het later toevoegen door het Mordred-installatieprogramma opnieuw te openen.",
     "needsTools": "Mordred heeft de opdrachtregeltools van Apple nodig. Installeer ze in het venster dat zojuist is geopend en open daarna het Mordred-installatieprogramma opnieuw.",
     "serverDidNotStop": "De server van Mordred is niet gestopt. Wacht een minuut en open daarna het Mordred-installatieprogramma opnieuw.",
     "stillRunning": "Mordred is nog actief (een eerdere installatie of een Hermes-venster). Stoppen en doorgaan?",

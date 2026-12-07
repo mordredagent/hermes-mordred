@@ -17,7 +17,7 @@
     "downloadStarted": "Download di {name} in corso (circa {size} MB). Il programma di installazione prosegue da solo.",
     "failed": "Impossibile installare Mordred: {reason}",
     "fileInTheWay": "{path} è d’intralcio e non è stato creato da Mordred. Spostalo altrove, quindi apri di nuovo il programma di installazione di Mordred.",
-    "largeModel": "Vuoi scaricare anche il modello grande (Bonsai 27B, circa 8 GB)? Scrive titoli e argomenti per la tua cronologia. Puoi aggiungerlo in seguito aprendo di nuovo il programma di installazione di Mordred.",
+    "largeModel": "Vuoi scaricare anche il modello grande (Gemma 4 E4B, circa 7 GB)? Scrive titoli e argomenti per la tua cronologia. Puoi aggiungerlo in seguito aprendo di nuovo il programma di installazione di Mordred.",
     "needsTools": "Mordred richiede gli strumenti da riga di comando di Apple. Installali nella finestra appena aperta, quindi apri di nuovo il programma di installazione di Mordred.",
     "serverDidNotStop": "Il server di Mordred non si è interrotto. Attendi un minuto, quindi apri di nuovo il programma di installazione di Mordred.",
     "stillRunning": "Mordred è ancora in esecuzione (un’installazione precedente o una finestra di Hermes). Vuoi interromperlo e continuare?",

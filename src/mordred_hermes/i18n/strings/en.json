@@ -17,7 +17,7 @@
     "downloadStarted": "Downloading {name} (about {size} MB). The installer keeps going on its own.",
     "failed": "Mordred could not be installed: {reason}",
     "fileInTheWay": "{path} is in the way and was not made by Mordred. Move it elsewhere, then open the Mordred installer again.",
-    "largeModel": "Also download the large model (Bonsai 27B, about 8 GB)? It writes headlines and topics for your history. You can add it later by opening the Mordred installer again.",
+    "largeModel": "Also download the large model (Gemma 4 E4B, about 7 GB)? It writes headlines and topics for your history. You can add it later by opening the Mordred installer again.",
     "needsTools": "Mordred needs Apple's Command Line Tools. Install them in the window that just opened, then open the Mordred installer again.",
     "serverDidNotStop": "Mordred's server did not stop. Wait a minute, then open the Mordred installer again.",
     "stillRunning": "Mordred is still running (an earlier install, or a Hermes window). Stop it and continue?",

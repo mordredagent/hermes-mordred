@@ -22,12 +22,12 @@ readonly HERMES_AGENT_REPO="NousResearch/hermes-agent"
 readonly HERMES_AGENT_COMMIT="620ceb86fc753ef538fac5151c13edc0623ef1f6"
 readonly MORDRED_REPO="mordredagent/hermes-mordred"
 readonly MORDRED_REF="main"
-# Bonsai: a small model (translation, recommendations; always running) and a
-# large one (headlines, topics; started only while it has work).
+# A small Bonsai model (translation, recommendations; always running) and a
+# larger Gemma 4 E4B (headlines, topics; started only while it has work).
 readonly SMALL_MODEL_REPO="prism-ml/Ternary-Bonsai-2-2B-mlx-2bit"
 readonly SMALL_MODEL_REVISION="1c6cbae21f8c38830ce337972b46fdae7b18eaaa"
-readonly LARGE_MODEL_REPO="prism-ml/Ternary-Bonsai-2-27B-mlx-2bit"
-readonly LARGE_MODEL_REVISION="24b5937a4a104a44f790b6ccbd0c79b6fabd4299"
+readonly LARGE_MODEL_REPO="mlx-community/gemma-4-E4B-it-qat-4bit"
+readonly LARGE_MODEL_REVISION="0f35c6f6d386f7f74e628bd7c6526ce531212300"
 readonly RUNTIME_REQUIREMENTS="scripts/bonsai-runtime-macos.txt"
 # Where a hand-made Bonsai setup keeps its models; used when --model-dir is not given.
 readonly DEFAULT_MODEL_DIR="${HOME}/models/bonsai/models"
@@ -166,7 +166,7 @@ Options:
   --bin-dir DIR       Where the two commands go (default: ~/.local/bin)
   --from-source DIR   Install hermes-mordred from a local checkout instead of PyPI
   --with-telegram     Also install the Telegram importer
-  --large-model       Download the large model (8 GB) without asking
+  --large-model       Download the large model (7 GB) without asking
   --no-large-model    Do not download the large model
   --model-dir DIR     Use the Bonsai models already in DIR (one folder per model,
                       as `hf download --local-dir` makes them) instead of
@@ -472,15 +472,15 @@ want_large_model() {
   if [[ "$DIALOGS" == 1 ]]; then
     local download
     download="$(msg button.download "Download")"
-    [[ "$(dialog "$(msg installer.largeModel "Also download the large model (Bonsai 27B, about 8 GB)? It writes headlines and topics for your history. You can add it later by opening the Mordred installer again.")" "$(msg button.notNow "Not now")" "$download")" == "$download" ]]
+    [[ "$(dialog "$(msg installer.largeModel "Also download the large model (Gemma 4 E4B, about 7 GB)? It writes headlines and topics for your history. You can add it later by opening the Mordred installer again.")" "$(msg button.notNow "Not now")" "$download")" == "$download" ]]
     return
   fi
   if [[ ! -t 0 ]]; then
-    info "skipping the large model (8 GB); run again with --large-model to add it"
+    info "skipping the large model (7 GB); run again with --large-model to add it"
     return 1
   fi
   local answer
-  printf '\nThe large model (Bonsai 27B, about 8 GB) writes headlines and topics.\n'
+  printf '\nThe large model (Gemma 4 E4B, about 7 GB) writes headlines and topics.\n'
   read -r -p "Download it now? [y/N] " answer
   [[ "$answer" == [yY]* ]]
 }
@@ -771,7 +771,7 @@ main() {
   install_runtime
   download_model "$SMALL_MODEL_REPO" "$SMALL_MODEL_REVISION" 1100
   if want_large_model; then
-    download_model "$LARGE_MODEL_REPO" "$LARGE_MODEL_REVISION" 8200
+    download_model "$LARGE_MODEL_REPO" "$LARGE_MODEL_REVISION" 6600
   fi
   configure_models
   configure_mordred
