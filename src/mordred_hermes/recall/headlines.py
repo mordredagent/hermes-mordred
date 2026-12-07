@@ -3,8 +3,9 @@
 Prototype. :func:`.topics.fill_lines` sends one request per item (an event's
 headline, the name of a topic of several events, an episode's line), so every item gets exactly one
 answer (a single request for several returned the wrong count for 10 of 16
-events). Requests run a few at a time; an answer longer than its limit is
-asked once more to be shortened. Answers are stored by the material's digest
+events). Requests run a few at a time; a headline or topic name longer than its
+limit is asked once more to be shortened, while an episode's line, which someone
+is waiting for, is kept as first written. Answers are stored by the material's digest
 (``recall_lines``), so a search never waits for the model.
 
 It also answers the membership questions of :func:`.topics.fill_picks`: shown
@@ -106,8 +107,9 @@ _SHORTEN: Final = """\
 前の答え: {answer}
 前の答えは{length}字で長すぎます。意味を変えずに{limit}字以内に縮めて、その1文だけを出力してください。"""
 
-#: Per kind: the prompt and the length limit (characters).
-PROMPTS: Final = {"event": (_EVENT, 30), "topic": (_TOPIC, 20), "episode": (_EPISODE, 30)}
+#: Per kind: the prompt, the length limit (characters), and whether an answer over the limit is asked
+#: once more to be shortened. An episode's line is written while someone waits for it, so it is not.
+PROMPTS: Final = {"event": (_EVENT, 30, True), "topic": (_TOPIC, 20, True), "episode": (_EPISODE, 30, False)}
 
 # Which events of a candidate topic share one pursuit. Shown the whole list, the
 # model judges at the list's own grain; asked about two events alone, it called
@@ -203,10 +205,10 @@ class HeadlineWriter:
             return list(pool.map(lambda job: self.line(*job), jobs))
 
     def line(self, kind: str, material: dict[str, Any]) -> str | None:
-        template, limit = PROMPTS[kind]
+        template, limit, shortens = PROMPTS[kind]
         prompt = template.format(limit=limit, rules=_RULES, material=_json(material))
         answer = self._ask(prompt)
-        if answer is not None and len(answer) > limit:
+        if shortens and answer is not None and len(answer) > limit:
             shorter = self._ask(_SHORTEN.format(prompt=prompt, answer=answer, length=len(answer), limit=limit))
             if shorter is not None and len(shorter) < len(answer):
                 answer = shorter

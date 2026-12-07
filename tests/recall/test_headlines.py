@@ -1,4 +1,4 @@
-"""The local-model line writer: one request per item, one shortening retry, loopback only."""
+"""The local-model line writer: one request per item, one shortening retry unless someone waits, loopback only."""
 
 from __future__ import annotations
 
@@ -72,6 +72,13 @@ def test_a_line_over_its_limit_is_asked_once_to_be_shortened() -> None:
     stubborn = _Fake(answer=lambda prompt: long + "え" if "長すぎます" in prompt else long)
     assert HeadlineWriter(TARGET, post=stubborn).line("event", MATERIAL) == long
     assert len(stubborn.requests) == 2
+
+
+def test_an_episode_line_over_its_limit_is_kept_without_a_second_request() -> None:
+    long = "あ" * (PROMPTS["episode"][1] + 10)
+    fake = _Fake(answer=long)
+    assert HeadlineWriter(TARGET, post=fake).line("episode", MATERIAL) == long
+    assert len(fake.requests) == 1
 
 
 def test_a_failing_model_gives_none() -> None:

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import sqlite3
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +25,7 @@ from mordred_hermes.imports.records import (
 from mordred_hermes.imports.store import ImportStore
 from mordred_hermes.recall import topics
 from mordred_hermes.recall.derive import selection_words
+from mordred_hermes.recall.episode_summaries import EpisodeSummaries
 from mordred_hermes.recall.index import RecallIndex
 from mordred_hermes.recall.service import RecallService
 from tests.imports._factories import OWNER, SENT_AT, authored, message, part, participant, tg_conv
@@ -252,7 +256,7 @@ def test_lines_are_asked_once_per_item_and_kept_across_rebuilds(store: ImportSto
     [event] = topics.TopicIndex(store).events("蒸留", now=NOW).events
     # The chat is the event's only episode, and the event its topic's only event: neither gets a line
     # of its own, and both show the event's headline.
-    assert counts["episodes"] == 0 and writer.asked == ["event"]
+    assert writer.asked == ["event"]
     assert event.headline == "event の一行" and event.branches[0].summary is None
     assert event.topic is not None and event.topic["headline"] == "event の一行"
 
@@ -266,17 +270,80 @@ def test_lines_are_asked_once_per_item_and_kept_across_rebuilds(store: ImportSto
     assert writer.asked[asked:] == ["event"]  # the new chat's event only
 
 
-def test_chats_that_share_an_event_each_get_their_own_line(store: ImportStore) -> None:
+def _shared_event_and_lone_episode(store: ImportStore) -> tuple[list[str], str]:
+    """Two chats sharing one event, and a chat alone in its event: the anchors of each one's branches."""
     _chat(store, Source.CLAUDE_CODE, "fpga", "FPGA 推論エンジン", FPGA, start=SENT_AT)
     _chat(store, Source.GROK_BOT, "bot", "New Bot", GROK, start=SENT_AT + 3600)
+    _chat(store, Source.CODEX, "pasta", "パスタ", PASTA, start=SENT_AT + 10 * DAY)
     topics.build(store)
-    writer = _Writer()
-    topics.fill_lines(store, writer)
-    counts = topics.line_counts(store)
-    assert writer.asked.count("episode") == counts["episodes_with_lines"] == counts["episodes"] == 2
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT e.event_id, min(p.part_uid) FROM recall_episodes e "
+            "JOIN recall_part_episode pe ON pe.episode_id = e.episode_id JOIN import_parts p ON p.id = pe.part_id "
+            "GROUP BY e.episode_id ORDER BY e.episode_id"
+        ).fetchall()
+    by_event: dict[int, list[str]] = {}
+    for event_id, part_uid in rows:
+        by_event.setdefault(int(event_id), []).append(str(part_uid))
+    [shared] = [uids for uids in by_event.values() if len(uids) == 2]
+    [[lone]] = [uids for uids in by_event.values() if len(uids) == 1]
+    return shared, lone
 
+
+def test_import_writes_no_episode_line_and_its_progress_completes(store: ImportStore) -> None:
+    _shared_event_and_lone_episode(store)
+    writer = _Writer()
+    topics.TopicsUpdater(lambda: store, writer).run_once()
+    assert "episode" not in writer.asked
+    counts = topics.line_counts(store)
+    assert counts["events_with_lines"] == counts["events"] and counts["topics_with_lines"] == counts["topics"]
+    assert "episodes" not in counts
     [event] = topics.TopicIndex(store).events("蒸留", now=NOW).events
-    assert event.branches[0].summary == "episode の一行"
+    assert [branch.summary for branch in event.branches] == [None]
+
+
+def test_opening_an_episode_writes_its_line_once_and_keeps_it(store: ImportStore) -> None:
+    shared, lone = _shared_event_and_lone_episode(store)
+    writer = _Writer()
+    first = EpisodeSummaries(writer).summaries(store, [*shared, lone])
+    # Only the episodes that share an event are asked; the lone one keeps its event's headline.
+    assert first == {shared[0]: "episode の一行", shared[1]: "episode の一行", lone: None}
+    assert writer.asked == ["episode", "episode"]
+
+    # A later open, and a restart (a new instance over the same store), reuse the stored lines.
+    assert EpisodeSummaries(writer).summaries(store, shared) == dict.fromkeys(shared, "episode の一行")
+    assert writer.asked == ["episode", "episode"]
+    [event] = topics.TopicIndex(store).events("蒸留", now=NOW).events
+    assert [branch.summary for branch in event.branches] == ["episode の一行"]
+
+
+def test_two_opens_of_one_episode_share_one_request(store: ImportStore) -> None:
+    shared, _lone = _shared_event_and_lone_episode(store)
+    release = threading.Event()
+
+    class _Slow(_Writer):
+        def lines(self, jobs: list[tuple[str, dict[str, Any]]]) -> list[str | None]:
+            release.wait(5)
+            return super().lines(jobs)
+
+    writer = _Slow()
+    summaries = EpisodeSummaries(writer)
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        opened = [pool.submit(summaries.summaries, store, shared[:1]) for _ in range(2)]
+        time.sleep(0.2)  # both opens are in before the model answers
+        release.set()
+        assert [future.result(5) for future in opened] == [{shared[0]: "episode の一行"}] * 2
+    assert writer.asked == ["episode"]
+
+
+def test_without_a_usable_model_an_open_keeps_its_fallback(store: ImportStore) -> None:
+    shared, _lone = _shared_event_and_lone_episode(store)
+    assert EpisodeSummaries(None).summaries(store, shared) == dict.fromkeys(shared)
+    failing = _Writer({"episode": None})
+    assert EpisodeSummaries(failing).summaries(store, shared) == dict.fromkeys(shared)
+    # Nothing was stored, so the next open asks again; a stored line is still given without a model.
+    assert EpisodeSummaries(_Writer()).summaries(store, shared[:1]) == {shared[0]: "episode の一行"}
+    assert EpisodeSummaries(None).summaries(store, shared) == {shared[0]: "episode の一行", shared[1]: None}
 
 
 def test_a_failed_line_is_not_stored_and_is_asked_again(store: ImportStore) -> None:
@@ -542,7 +609,7 @@ def test_a_topic_of_one_event_is_named_by_its_event_headline(store: ImportStore)
     topics.build(store)
     assert topics.line_counts(store) | {"picks_pending": 0} == {
         "events": 3, "events_with_lines": 0, "topics": 2, "topics_with_lines": 0,
-        "episodes": 0, "episodes_with_lines": 0, "picks_pending": 0,
+        "picks_pending": 0,
     }  # fmt: skip
 
     # Event headlines first: the topic of one event is named by its headline, the other still waits.
