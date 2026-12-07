@@ -482,6 +482,33 @@ def test_a_failed_answer_keeps_the_topic_whole_and_is_asked_again(store: ImportS
     assert _topic_count(store) == 2 and picky.asked.count("pick") == 2
 
 
+def test_headlines_written_last_in_a_pass_lead_to_questions_on_the_next_pass(store: ImportStore) -> None:
+    """Without a restart or a new import: the headlines arrive in the pass's last line step."""
+    _grab_bag(store)
+
+    class _LateStart(_Picky):
+        """Not reachable for the pass's first line step, then answers everything."""
+
+        reachable = False
+        started = False
+
+        def lines(self, jobs: list[tuple[str, dict[str, Any]]]) -> list[str | None]:
+            if not self.started:
+                self.started = True
+                return [None for _ in jobs]
+            self.reachable = True
+            return super().lines(jobs)
+
+    writer = _LateStart()
+    updater = topics.TopicsUpdater(lambda: store, writer)
+    updater.run_once()
+    assert topics.line_counts(store)["events_with_lines"] == topics.line_counts(store)["events"]
+    assert writer.asked.count("pick") == 0
+
+    updater.run_once()
+    assert writer.asked.count("pick") == 2 and _topic_count(store) == 2
+
+
 def test_a_topic_is_described_by_one_message_from_each_episode() -> None:
     def ep(texts: list[str]) -> Any:
         return type("E", (), {"parts": [type("P", (), {"owner": True, "text": t})() for t in texts]})()
