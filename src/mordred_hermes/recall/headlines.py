@@ -1,7 +1,7 @@
 """Lines for the stored recall events, topics and episodes, written by a model on THIS machine.
 
 Prototype. :func:`.topics.fill_lines` sends one request per item (an event's
-headline, a topic's name, an episode's line), so every item gets exactly one
+headline, the name of a topic of several events, an episode's line), so every item gets exactly one
 answer (a single request for several returned the wrong count for 10 of 16
 events). Requests run a few at a time; an answer longer than its limit is
 asked once more to be shortened. Answers are stored by the material's digest
