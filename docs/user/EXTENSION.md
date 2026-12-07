@@ -253,8 +253,8 @@ paths in the command (the LaunchAgent starts in the Hermes home), for example:
 
 ```bash
 export MORDRED_RECALL_LLM_ENDPOINT=http://127.0.0.1:8081/v1
-export MORDRED_RECALL_LLM_MODEL=$HOME/models/bonsai/models/Ternary-Bonsai-2-27B-mlx-2bit
-export MORDRED_RECALL_LLM_COMMAND="$HOME/models/bonsai/.venv-vlm/bin/python -m mlx_vlm.server \
+export MORDRED_RECALL_LLM_MODEL=$HOME/.mordred-hermes/models/gemma-4-E4B-it-qat-4bit
+export MORDRED_RECALL_LLM_COMMAND="$HOME/.mordred-hermes/models/runtime/bin/python -m mlx_vlm.server \
   --model $MORDRED_RECALL_LLM_MODEL --host 127.0.0.1 --port 8081 --enable-thinking"
 ```
 
@@ -265,7 +265,7 @@ The extension's feature list shows the large model as available ("started
 only while there is work") while it is stopped, and reports recommendations
 running on the large model as `uses_headline_model`: the small model is
 missing. The extension's settings show which of the two models are installed
-(Bonsai 27B for headlines and topics, Bonsai 2B for recommendations and
+(Gemma 4 E4B for headlines and topics, Bonsai 2B for recommendations and
 translation), pointing here for the ones that are not.
 
 ## Gmail: sign in with Google

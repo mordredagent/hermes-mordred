@@ -17,7 +17,7 @@
     "downloadStarted": "{name}을(를) 다운로드하는 중입니다(약 {size} MB). 설치 프로그램은 알아서 계속 진행됩니다.",
     "failed": "Mordred를 설치할 수 없습니다: {reason}",
     "fileInTheWay": "{path}이(가) 이미 있으며 Mordred가 만든 것이 아니어서 진행할 수 없습니다. 다른 곳으로 옮긴 다음 Mordred 설치 프로그램을 다시 여십시오.",
-    "largeModel": "대형 모델(Bonsai 27B, 약 8 GB)도 다운로드하시겠습니까? 이 모델은 기록의 제목과 주제를 만들어 줍니다. 나중에 Mordred 설치 프로그램을 다시 열어 추가할 수도 있습니다.",
+    "largeModel": "대형 모델(Gemma 4 E4B, 약 7 GB)도 다운로드하시겠습니까? 이 모델은 기록의 제목과 주제를 만들어 줍니다. 나중에 Mordred 설치 프로그램을 다시 열어 추가할 수도 있습니다.",
     "needsTools": "Mordred를 사용하려면 Apple의 명령어 라인 도구가 필요합니다. 방금 열린 창에서 설치한 다음 Mordred 설치 프로그램을 다시 여십시오.",
     "serverDidNotStop": "Mordred의 서버가 중단되지 않았습니다. 1분 정도 기다린 다음 Mordred 설치 프로그램을 다시 여십시오.",
     "stillRunning": "Mordred가 아직 실행 중입니다(이전 설치 또는 Hermes 창). 중단하고 계속하시겠습니까?",
