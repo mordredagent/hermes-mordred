@@ -252,8 +252,8 @@ paths in the command (the LaunchAgent starts in the Hermes home), for example:
 
 ```bash
 export MORDRED_RECALL_LLM_ENDPOINT=http://127.0.0.1:8081/v1
-export MORDRED_RECALL_LLM_MODEL=$HOME/models/gemma-4-E4B-it-qat-4bit
-export MORDRED_RECALL_LLM_COMMAND="$HOME/models/bonsai/.venv-vlm/bin/python -m mlx_vlm.server \
+export MORDRED_RECALL_LLM_MODEL=$HOME/.mordred-hermes/models/gemma-4-E4B-it-qat-4bit
+export MORDRED_RECALL_LLM_COMMAND="$HOME/.mordred-hermes/models/runtime/bin/python -m mlx_vlm.server \
   --model $MORDRED_RECALL_LLM_MODEL --host 127.0.0.1 --port 8081 --enable-thinking"
 ```
 
