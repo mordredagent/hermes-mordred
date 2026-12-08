@@ -20,16 +20,20 @@ def store(tmp_path: Path) -> ImportStore:
 
 
 @pytest.mark.parametrize(
-    ("paused", "left", "expected"),
+    ("paused", "left", "pending", "expected"),
     [
-        (False, 5, ("running", 5)),
-        (True, 5, ("paused", 5)),
-        (True, 0, ("paused", 0)),
-        (False, 0, ("done", 0)),
+        (False, 5, False, ("running", 5)),
+        (False, 5, True, ("running", 5)),
+        (True, 5, False, ("paused", 5)),
+        (True, 0, True, ("paused", 0)),
+        (False, 0, True, ("starting", 0)),
+        (False, 0, False, ("done", 0)),
     ],
 )
-def test_the_state_follows_pause_then_nothing_left(paused: bool, left: int, expected: tuple[str, int]) -> None:
-    status = decide_background_status(paused=paused, items_left=left)
+def test_the_state_follows_pause_then_work_left_then_an_uncounted_import(
+    paused: bool, left: int, pending: bool, expected: tuple[str, int]
+) -> None:
+    status = decide_background_status(paused=paused, items_left=left, rebuild_pending=pending)
     assert (status.state, status.items_left) == expected
 
 

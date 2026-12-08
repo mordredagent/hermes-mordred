@@ -744,6 +744,23 @@ def test_the_service_reports_and_pauses_the_running_updater(
     assert service.set_background_paused(False)["state"] == "running"
 
 
+def test_the_service_reports_starting_for_an_import_not_yet_rebuilt(
+    tmp_path: Path, store: ImportStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = RecallService(opener=lambda _home: store, home=tmp_path)
+    monkeypatch.setenv(ENDPOINT_ENV, "http://127.0.0.1:8081/v1")
+    monkeypatch.setenv(MODEL_ENV, "bonsai")
+    service.topics_updater()
+    assert service.background_status()["state"] == "done"
+
+    _chat(store, Source.CLAUDE_CODE, "fpga", "FPGA 推論エンジン", FPGA, start=SENT_AT)
+    assert service.background_status() == {"state": "starting", "items_left": 0}
+
+    topics.build(store)
+    status = service.background_status()
+    assert status["state"] == "running" and status["items_left"] > 0
+
+
 def test_wake_starts_the_next_pass_without_waiting_for_the_interval() -> None:
     import threading
 

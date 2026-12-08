@@ -17,6 +17,7 @@ _PAUSED_VALUE: Final = "1"
 
 STATE_RUNNING: Final = "running"
 STATE_PAUSED: Final = "paused"
+STATE_STARTING: Final = "starting"
 STATE_DONE: Final = "done"
 
 
@@ -30,13 +31,15 @@ class BackgroundStatus:
         return {"state": self.state, "items_left": self.items_left}
 
 
-def decide_background_status(*, paused: bool, items_left: int) -> BackgroundStatus:
-    """The state to show: the user's pause first, then nothing left, else running."""
+def decide_background_status(*, paused: bool, items_left: int, rebuild_pending: bool) -> BackgroundStatus:
+    """The state to show: the user's pause first, then work left, then an import not yet counted, else done."""
     if paused:
         return BackgroundStatus(STATE_PAUSED, items_left)
-    if items_left == 0:
-        return BackgroundStatus(STATE_DONE, 0)
-    return BackgroundStatus(STATE_RUNNING, items_left)
+    if items_left > 0:
+        return BackgroundStatus(STATE_RUNNING, items_left)
+    if rebuild_pending:
+        return BackgroundStatus(STATE_STARTING, 0)
+    return BackgroundStatus(STATE_DONE, 0)
 
 
 class WorkGate:
