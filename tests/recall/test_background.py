@@ -33,7 +33,7 @@ def store(tmp_path: Path) -> ImportStore:
 def test_the_state_follows_pause_then_work_left_then_an_uncounted_import(
     paused: bool, left: int, pending: bool, expected: tuple[str, int]
 ) -> None:
-    status = decide_background_status(paused=paused, items_left=left, rebuild_pending=pending)
+    status = decide_background_status(paused=paused, items_left=left, rebuild_pending=lambda: pending)
     assert (status.state, status.items_left) == expected
 
 
@@ -58,3 +58,11 @@ def test_a_pause_set_before_the_first_load_is_not_undone_by_it(store: ImportStor
     gate.set_paused(store, False)
     gate.load(store)
     assert gate.may_ask()
+
+
+@pytest.mark.parametrize(("paused", "left"), [(True, 0), (False, 5)])
+def test_the_import_tables_are_not_read_when_the_pause_or_work_left_decides(paused: bool, left: int) -> None:
+    def must_not_ask() -> bool:
+        raise AssertionError("rebuild_pending was read")
+
+    decide_background_status(paused=paused, items_left=left, rebuild_pending=must_not_ask)

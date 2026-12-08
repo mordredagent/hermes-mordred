@@ -234,8 +234,11 @@ class RecallService:
         if not topics.TopicIndex(store).built():
             topics.build(store)
         left = topics.count_items_left(topics.line_counts(store))
-        pending = topics.built_fingerprint(store) != topics.fingerprint(store)
-        status = decide_background_status(paused=updater.gate.is_paused(), items_left=left, rebuild_pending=pending)
+        status = decide_background_status(
+            paused=updater.gate.is_paused(),
+            items_left=left,
+            rebuild_pending=lambda: topics.built_fingerprint(store) != topics.fingerprint(store),
+        )
         return status.as_dict()
 
     def _model_server(self, target: Any) -> Any:

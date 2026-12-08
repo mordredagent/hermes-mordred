@@ -50,6 +50,7 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from ..imports import analysis
+from ..imports.records import Source, uid_prefix
 from .background import WorkGate
 from .events import (
     EXCLUDED_SOURCES,
@@ -128,16 +129,23 @@ WHERE r.state = 'committed' AND m.sent_at IS NOT NULL
 ORDER BY m.conv_uid, m.sent_at, m.message_id, p.ordinal
 """
 
-# Excluded sources never enter a build, so their imports leave the fingerprint (and the background status) as is.
-_EXCLUDED_SQL: Final = ", ".join(f"'{source}'" for source in sorted(EXCLUDED_SOURCES))
-_FINGERPRINT_SQL = f"""
-SELECT (SELECT count(*) FROM import_runs WHERE state = 'committed' AND source NOT IN ({_EXCLUDED_SQL})),
-       (SELECT max(finished_at) FROM import_runs WHERE state = 'committed' AND source NOT IN ({_EXCLUDED_SQL})),
-       (SELECT count(*) FROM import_parts p
-          JOIN import_messages m ON m.source_uid = p.source_uid
-          JOIN import_conversations c ON c.conv_uid = m.conv_uid
-         WHERE c.source NOT IN ({_EXCLUDED_SQL}))
-"""  # noqa: S608 - only the fixed excluded-source names are interpolated
+
+def _fingerprint_query() -> tuple[str, tuple[str, ...]]:
+    """The fingerprint query and its arguments; runs and parts of excluded sources leave it, as they leave a build."""
+    sources = sorted(EXCLUDED_SOURCES)
+    marks = ", ".join("?" * len(sources))
+    # Parts are told apart by source_uid prefix: a range on the import_parts_message index, not a join.
+    ranges = [(prefix, prefix[:-1] + chr(ord(prefix[-1]) + 1)) for prefix in (uid_prefix(Source(s)) for s in sources)]
+    excluded_parts = " - (SELECT count(*) FROM import_parts WHERE source_uid >= ? AND source_uid < ?)" * len(ranges)
+    sql = f"""
+SELECT (SELECT count(*) FROM import_runs WHERE state = 'committed' AND source NOT IN ({marks})),
+       (SELECT max(finished_at) FROM import_runs WHERE state = 'committed' AND source NOT IN ({marks})),
+       (SELECT count(*) FROM import_parts){excluded_parts}
+"""  # noqa: S608 - only placeholders are interpolated
+    return sql, (*sources, *sources, *(bound for pair in ranges for bound in pair))
+
+
+_FINGERPRINT_SQL, _FINGERPRINT_ARGS = _fingerprint_query()
 
 # Not part of the import schema: derived rows only, rebuilt from the import tables.
 _SCHEMA: Final = (
@@ -178,7 +186,7 @@ def _has_schema(conn: sqlite3.Connection) -> bool:
 def fingerprint(store: Any) -> str:
     """What a build depends on: the committed runs and the part count."""
     with store.connection() as conn:
-        runs, finished, parts = conn.execute(_FINGERPRINT_SQL).fetchone()
+        runs, finished, parts = conn.execute(_FINGERPRINT_SQL, _FINGERPRINT_ARGS).fetchone()
     return f"{BUILD_VERSION}:{runs}:{finished}:{parts}"
 
 

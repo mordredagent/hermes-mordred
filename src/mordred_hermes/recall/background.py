@@ -8,6 +8,7 @@ it survives a restart.
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -31,13 +32,13 @@ class BackgroundStatus:
         return {"state": self.state, "items_left": self.items_left}
 
 
-def decide_background_status(*, paused: bool, items_left: int, rebuild_pending: bool) -> BackgroundStatus:
-    """The state to show: the user's pause first, then work left, then an import not yet counted, else done."""
+def decide_background_status(*, paused: bool, items_left: int, rebuild_pending: Callable[[], bool]) -> BackgroundStatus:
+    """The state to show: pause, then work left, then an import not yet counted (asked only then), else done."""
     if paused:
         return BackgroundStatus(STATE_PAUSED, items_left)
     if items_left > 0:
         return BackgroundStatus(STATE_RUNNING, items_left)
-    if rebuild_pending:
+    if rebuild_pending():
         return BackgroundStatus(STATE_STARTING, 0)
     return BackgroundStatus(STATE_DONE, 0)
 

@@ -123,6 +123,12 @@ _CONV_PREFIX: Final = {Source.TELEGRAM: "tg:", Source.MAIL: "mail:"} | {
     source: f"{prefix}:" for source, prefix in LOCAL_PREFIX.items()
 }
 
+
+def uid_prefix(source: Source) -> str:
+    """The text every ``conv_uid`` and ``source_uid`` of ``source`` starts with (``tg:`` for Telegram)."""
+    return _CONV_PREFIX[source]
+
+
 _PART_PREFIX: Final = {PartKind.AUTHORED: "a", PartKind.QUOTED: "q", PartKind.FORWARDED: "f"}
 
 _E = TypeVar("_E", bound=Enum)
