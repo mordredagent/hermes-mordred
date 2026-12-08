@@ -761,6 +761,21 @@ def test_the_service_reports_starting_for_an_import_not_yet_rebuilt(
     assert status["state"] == "running" and status["items_left"] > 0
 
 
+def test_a_telegram_import_leaves_the_background_work_done(
+    tmp_path: Path, store: ImportStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = RecallService(opener=lambda _home: store, home=tmp_path)
+    monkeypatch.setenv(ENDPOINT_ENV, "http://127.0.0.1:8081/v1")
+    monkeypatch.setenv(MODEL_ENV, "bonsai")
+    service.topics_updater()
+    assert service.background_status()["state"] == "done"
+
+    run = store.run_begin(Source.TELEGRAM)
+    found = store.write_thread(run, [authored(1, OWNER, "SmolVLM の量子化の件です")], conversation=tg_conv())
+    store.run_commit(run, {"inserted": found.inserted})
+    assert service.background_status() == {"state": "done", "items_left": 0}
+
+
 def test_wake_starts_the_next_pass_without_waiting_for_the_interval() -> None:
     import threading
 

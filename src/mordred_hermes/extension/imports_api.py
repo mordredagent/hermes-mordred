@@ -140,9 +140,7 @@ class ImportsApi:
         self._telegram_service = telegram_service
         self._home = home
         self._platform = platform
-        self._on_job_end = on_job_end
         self._jobs = JobRegistry(emit=lambda _event, _payload: on_job_end())
-        self._sync_watchers: set[asyncio.Task[None]] = set()
         self._telegram_flows: Any = None
         self._mail_flows: Any = None
         self._gmail_sign_ins: Any = None
@@ -281,15 +279,7 @@ class ImportsApi:
             await service.start_sync(options)
         except Exception as exc:
             raise ImportsRefusal(error_code(exc, "telegram_sync_failed")) from None
-        watcher = asyncio.get_running_loop().create_task(self._report_sync_end(service))
-        self._sync_watchers.add(watcher)
-        watcher.add_done_callback(self._sync_watchers.discard)
         return {}
-
-    async def _report_sync_end(self, service: Any) -> None:
-        """Reports a Telegram sync's end like an import job's, once it has finished or failed."""
-        await service.wait_for_sync()
-        self._on_job_end()
 
     # -- mail ---------------------------------------------------------------------------
 

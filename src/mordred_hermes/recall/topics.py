@@ -128,11 +128,16 @@ WHERE r.state = 'committed' AND m.sent_at IS NOT NULL
 ORDER BY m.conv_uid, m.sent_at, m.message_id, p.ordinal
 """
 
-_FINGERPRINT_SQL = """
-SELECT (SELECT count(*) FROM import_runs WHERE state = 'committed'),
-       (SELECT max(finished_at) FROM import_runs WHERE state = 'committed'),
-       (SELECT count(*) FROM import_parts)
-"""
+# Excluded sources never enter a build, so their imports leave the fingerprint (and the background status) as is.
+_EXCLUDED_SQL: Final = ", ".join(f"'{source}'" for source in sorted(EXCLUDED_SOURCES))
+_FINGERPRINT_SQL = f"""
+SELECT (SELECT count(*) FROM import_runs WHERE state = 'committed' AND source NOT IN ({_EXCLUDED_SQL})),
+       (SELECT max(finished_at) FROM import_runs WHERE state = 'committed' AND source NOT IN ({_EXCLUDED_SQL})),
+       (SELECT count(*) FROM import_parts p
+          JOIN import_messages m ON m.source_uid = p.source_uid
+          JOIN import_conversations c ON c.conv_uid = m.conv_uid
+         WHERE c.source NOT IN ({_EXCLUDED_SQL}))
+"""  # noqa: S608 - only the fixed excluded-source names are interpolated
 
 # Not part of the import schema: derived rows only, rebuilt from the import tables.
 _SCHEMA: Final = (
