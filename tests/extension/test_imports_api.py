@@ -311,3 +311,38 @@ def test_a_finished_import_job_reports_its_end(tmp_path: Path, monkeypatch: pyte
 
     assert asyncio.run(scenario()) == []
     assert ends == ["end"]
+
+
+def test_a_finished_telegram_sync_reports_its_end(tmp_path: Path) -> None:
+    class _Syncing(_Telegram):
+        def __init__(self) -> None:
+            self.done = asyncio.Event()
+
+        def sync_options(self, values: dict[str, Any]) -> dict[str, Any]:
+            return values
+
+        async def start_sync(self, options: Any) -> None:
+            return None
+
+        async def wait_for_sync(self) -> None:
+            await self.done.wait()
+
+    service = _Syncing()
+    ends: list[str] = []
+    api = ImportsApi(
+        telegram_service=lambda: service,
+        home=lambda: tmp_path,
+        platform="darwin",
+        on_job_end=lambda: ends.append("end"),
+    )
+
+    async def scenario() -> list[str]:
+        await api.call({"op": "telegram_sync"})
+        await asyncio.sleep(0.01)
+        before = list(ends)
+        service.done.set()
+        await asyncio.sleep(0.01)
+        return before
+
+    assert asyncio.run(scenario()) == []
+    assert ends == ["end"]
