@@ -387,7 +387,9 @@ class ExtensionAPIServer:
         if self._imports_api is None:
             from .imports_api import ImportsApi
 
-            self._imports_api = ImportsApi(telegram_service=lambda: self.telegram_service)
+            self._imports_api = ImportsApi(
+                telegram_service=lambda: self.telegram_service, on_job_end=self._wake_topics_updater
+            )
         return self._imports_api
 
     @property
@@ -427,6 +429,11 @@ class ExtensionAPIServer:
             _log.info("recall topics updater started")
         except Exception:
             _log.exception("recall topics updater not started")
+
+    def _wake_topics_updater(self) -> None:
+        """Lets the updater pick up a just-finished import now instead of after its interval."""
+        if self._topics_updater is not None:
+            self._topics_updater.wake()
 
     async def stop(self) -> None:
         if self._topics_updater is not None:

@@ -280,3 +280,34 @@ def test_gmail_sign_in_needs_a_google_client(tmp_path: Path, monkeypatch: pytest
     with pytest.raises(ImportsRefusal, match="gmail_oauth_unknown"):
         asyncio.run(api.call({"op": "mail_oauth_status", "flow_id": "abcdefgh"}))
     assert asyncio.run(api.call({"op": "mail_oauth_cancel", "flow_id": "abcdefgh"})) == {"cancelled": True}
+
+
+def test_a_finished_import_job_reports_its_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mordred_hermes.imports import local
+    from mordred_hermes.imports.local.runner import LocalImportResult
+
+    def fake_run(source: str, *, home: Path, progress: Any) -> LocalImportResult:
+        return LocalImportResult(source=source, files_seen=1, files_changed=1, inserted=1)
+
+    monkeypatch.setattr(local, "run_local_import", fake_run)
+    ends: list[str] = []
+    api = ImportsApi(
+        telegram_service=_Telegram, home=lambda: tmp_path, platform="darwin", on_job_end=lambda: ends.append("end")
+    )
+
+    async def allowed() -> None:
+        return None
+
+    monkeypatch.setattr(api, "_require_memory", allowed)
+
+    async def scenario() -> list[str]:
+        job = await api.call({"op": "local_import", "source": "codex"})
+        before = list(ends)
+        for _ in range(200):
+            if (await api.call({"op": "job", "job_id": job["job_id"]}))["state"] != "running":
+                return before
+            await asyncio.sleep(0.01)
+        raise AssertionError("job did not finish")
+
+    assert asyncio.run(scenario()) == []
+    assert ends == ["end"]

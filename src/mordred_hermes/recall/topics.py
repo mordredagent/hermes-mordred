@@ -1270,6 +1270,7 @@ class TopicsUpdater:
         self.gate = gate if gate is not None else WorkGate()
         self._interval = interval_s
         self._stop = threading.Event()
+        self._wake = threading.Event()
         self._thread: threading.Thread | None = None
         self._on_error = on_error or (lambda code: _log.info("recall topics: %s", code))
         self.last_build: BuildResult | None = None
@@ -1284,6 +1285,11 @@ class TopicsUpdater:
 
     def stop(self) -> None:
         self._stop.set()
+        self._wake.set()
+
+    def wake(self) -> None:
+        """Starts the next pass now instead of after the interval, for an import that just finished."""
+        self._wake.set()
 
     def has_model(self) -> bool:
         """True when a local model is configured, so there is model work to run, pause and report."""
@@ -1350,7 +1356,8 @@ class TopicsUpdater:
             except Exception as exc:  # keep the thread alive; the store may be locked or unkeyed for now
                 self._on_error(_error_label(exc))
             self._idle()
-            self._stop.wait(self._interval)
+            self._wake.wait(self._interval)
+            self._wake.clear()
         if self._writer is not None and hasattr(self._writer, "close"):
             self._writer.close()
 

@@ -742,3 +742,23 @@ def test_the_service_reports_and_pauses_the_running_updater(
     assert service.set_background_paused(True)["state"] == "paused"
     assert not updater.gate.may_ask()
     assert service.set_background_paused(False)["state"] == "running"
+
+
+def test_wake_starts_the_next_pass_without_waiting_for_the_interval() -> None:
+    import threading
+
+    passes = threading.Semaphore(0)
+
+    class _Counting(topics.TopicsUpdater):
+        def run_once(self) -> None:
+            passes.release()
+
+    updater = _Counting(lambda: None, interval_s=60.0)
+    updater.start()
+    try:
+        assert passes.acquire(timeout=5)
+        assert not passes.acquire(timeout=0.2)
+        updater.wake()
+        assert passes.acquire(timeout=5)
+    finally:
+        updater.stop()
