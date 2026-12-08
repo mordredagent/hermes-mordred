@@ -234,9 +234,7 @@ class RecallService:
         if not topics.TopicIndex(store).built():
             topics.build(store)
         left = topics.count_items_left(topics.line_counts(store))
-        status = decide_background_status(
-            paused=updater.gate.is_paused(), on_battery=updater.gate.is_on_battery(), items_left=left
-        )
+        status = decide_background_status(paused=updater.gate.is_paused(), items_left=left)
         return status.as_dict()
 
     def _model_server(self, target: Any) -> Any:

@@ -1267,7 +1267,7 @@ class TopicsUpdater:
     ) -> None:
         self._opener = opener
         self._writer = writer
-        self.gate = gate if gate is not None else WorkGate(on_battery=lambda: False)
+        self.gate = gate if gate is not None else WorkGate()
         self._interval = interval_s
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
