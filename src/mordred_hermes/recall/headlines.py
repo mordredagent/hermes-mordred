@@ -178,7 +178,13 @@ class HeadlineWriter:
     first request and stopped by :meth:`idle` once unused."""
 
     def __init__(
-        self, target: HeadlineTarget, *, post: Post | None = None, timeout: float = _TIMEOUT, server: Any = None
+        self,
+        target: HeadlineTarget,
+        *,
+        post: Post | None = None,
+        timeout: float = _TIMEOUT,
+        server: Any = None,
+        may_ask: Callable[[], bool] = lambda: True,
     ) -> None:
         if not target.model:
             raise LlmConfigError("local_llm_not_configured")
@@ -186,6 +192,7 @@ class HeadlineWriter:
         self._post = post or _post
         self._timeout = timeout
         self._server = server
+        self._may_ask = may_ask
         #: False once a request of the current batch could not reach the model (as opposed to an unusable answer).
         self.reachable = True
 
@@ -230,6 +237,13 @@ class HeadlineWriter:
         )
         return None if answer is None else _picked(answer, len(items), focus)
 
+    def _can_send(self) -> bool:
+        """True when a request may be sent now; else marks the batch unreachable, so its items are not set aside."""
+        if self._may_ask():
+            return True
+        self.reachable = False
+        return False
+
     def _ask(
         self,
         prompt: str,
@@ -246,7 +260,12 @@ class HeadlineWriter:
             "chat_template_kwargs": {"enable_thinking": False},
             **sampling,
         }
+        if not self._can_send():
+            return None
         with self._server.using() if self._server is not None else contextlib.nullcontext(True) as up:
+            # Starting the server can take minutes: a pause or an unplug in that time still holds.
+            if not self._can_send():
+                return None
             if not up:
                 self.reachable = False  # the server did not start; asked again on a later pass
                 return None

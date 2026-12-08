@@ -154,6 +154,8 @@
   {"id": "recall-open", "type": "recall_opened", "ok": true, "content": "\ud83d\udd12ENC:v2:a2lk:bm9uY2U:Y2lwaGVy"},
   {"id": "recall-open-fail", "type": "recall_opened", "ok": false, "error": "invalid_request"},
   {"id": "recall-dismiss", "type": "recall_dismissed", "ok": true},
+  {"id": "recall-background", "type": "recall_background_result", "ok": true, "status": {"state": "running", "items_left": 42}},
+  {"id": "recall-background-fail", "type": "recall_background_result", "ok": false, "error": "recall_agent_unavailable"},
   {"id": "recall-dismiss-fail", "type": "recall_dismissed", "ok": false, "error": "recall_unavailable"},
   {"id": "recall-restore", "type": "recall_restored", "ok": true},
   {"id": "recall-restore-fail", "type": "recall_restored", "ok": false, "error": "invalid_request"},

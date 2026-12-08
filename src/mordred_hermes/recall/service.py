@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from . import topics
+from .background import WorkGate, decide_background_status
 from .derive import selection_words
 from .index import RecallIndex, RecallStore
 
@@ -64,6 +65,7 @@ class RecallService:
         self._model_lock = threading.Lock()
         self._model: tuple[Any, Any] | None = None
         self._episode_summaries: Any = None
+        self._updater: topics.TopicsUpdater | None = None
 
     def _store(self) -> RecallStore:
         home = self._home
@@ -170,7 +172,10 @@ class RecallService:
 
     def topics_updater(self, *, interval_s: float = 60.0) -> topics.TopicsUpdater:
         """A background updater over this service's store, with the configured local model (if any)."""
-        return topics.TopicsUpdater(self._store, self._headline_writer(), interval_s=interval_s)
+        gate = WorkGate()
+        writer = self._headline_writer(may_ask=gate.may_ask)
+        self._updater = topics.TopicsUpdater(self._store, writer, interval_s=interval_s, gate=gate)
+        return self._updater
 
     def summaries(self, part_uids: list[str]) -> dict[str, str | None]:
         """The lines of the episodes holding ``part_uids`` (:mod:`.episode_summaries`), written now when missing."""
@@ -182,11 +187,11 @@ class RecallService:
             summaries = self._episode_summaries
         return self._guarded(lambda index: summaries.summaries(index.store, part_uids))
 
-    def _headline_writer(self) -> Any:
+    def _headline_writer(self, *, may_ask: Callable[[], bool] = lambda: True) -> Any:
         with self._model_lock:
-            return self._headline_writer_locked()
+            return self._headline_writer_locked(may_ask=may_ask)
 
-    def _headline_writer_locked(self) -> Any:
+    def _headline_writer_locked(self, *, may_ask: Callable[[], bool] = lambda: True) -> Any:
         """A writer for the configured local model (``None`` when unset); every writer shares one model server."""
         from ..extension.telegram.llm import LlmConfigError
         from .headlines import HeadlineWriter, target_from_env
@@ -199,7 +204,42 @@ class RecallService:
                 target = None
             self._model = (target, self._model_server(target) if target is not None else None)
         target, server = self._model
-        return HeadlineWriter(target, server=server) if target is not None else None
+        return HeadlineWriter(target, server=server, may_ask=may_ask) if target is not None else None
+
+    def background_status(self) -> dict[str, Any]:
+        """The background model work's state and the items left, for the extension."""
+        updater = self._model_updater()
+        return self._guarded(lambda index: self._status(updater, index.store))
+
+    def set_background_paused(self, paused: bool) -> dict[str, Any]:
+        """Pauses or resumes the background model work (kept across restarts); the state after the change."""
+        updater = self._model_updater()
+
+        def run(index: RecallIndex) -> dict[str, Any]:
+            updater.gate.set_paused(index.store, paused)
+            return self._status(updater, index.store)
+
+        return self._guarded(run)
+
+    def _model_updater(self) -> topics.TopicsUpdater:
+        """The running updater that asks a local model; ``recall_agent_unavailable`` when there is none."""
+        if self._updater is None or not self._updater.has_model():
+            raise RecallError("recall_agent_unavailable")
+        return self._updater
+
+    @staticmethod
+    def _status(updater: topics.TopicsUpdater, store: Any) -> dict[str, Any]:
+        """The status reply for ``updater``: its pause, the items left, and whether an import awaits a rebuild."""
+        updater.gate.load(store)
+        if not topics.TopicIndex(store).built():
+            topics.build(store)
+        left = topics.count_items_left(topics.line_counts(store))
+        status = decide_background_status(
+            paused=updater.gate.is_paused(),
+            items_left=left,
+            rebuild_pending=lambda: topics.built_fingerprint(store) != topics.fingerprint(store),
+        )
+        return status.as_dict()
 
     def _model_server(self, target: Any) -> Any:
         """The headline model's server when Hermes is to run it only while there is work (else ``None``)."""

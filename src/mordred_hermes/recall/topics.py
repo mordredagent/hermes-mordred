@@ -50,6 +50,8 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from ..imports import analysis
+from ..imports.records import Source, uid_prefix
+from .background import WorkGate
 from .events import (
     EXCLUDED_SOURCES,
     MAX_USER_MESSAGES,
@@ -127,11 +129,23 @@ WHERE r.state = 'committed' AND m.sent_at IS NOT NULL
 ORDER BY m.conv_uid, m.sent_at, m.message_id, p.ordinal
 """
 
-_FINGERPRINT_SQL = """
-SELECT (SELECT count(*) FROM import_runs WHERE state = 'committed'),
-       (SELECT max(finished_at) FROM import_runs WHERE state = 'committed'),
-       (SELECT count(*) FROM import_parts)
-"""
+
+def _fingerprint_query() -> tuple[str, tuple[str, ...]]:
+    """The fingerprint query and its arguments; runs and parts of excluded sources leave it, as they leave a build."""
+    sources = sorted(EXCLUDED_SOURCES)
+    marks = ", ".join("?" * len(sources))
+    # Parts are told apart by source_uid prefix: a range on the import_parts_message index, not a join.
+    ranges = [(prefix, prefix[:-1] + chr(ord(prefix[-1]) + 1)) for prefix in (uid_prefix(Source(s)) for s in sources)]
+    excluded_parts = " - (SELECT count(*) FROM import_parts WHERE source_uid >= ? AND source_uid < ?)" * len(ranges)
+    sql = f"""
+SELECT (SELECT count(*) FROM import_runs WHERE state = 'committed' AND source NOT IN ({marks})),
+       (SELECT max(finished_at) FROM import_runs WHERE state = 'committed' AND source NOT IN ({marks})),
+       (SELECT count(*) FROM import_parts){excluded_parts}
+"""  # noqa: S608 - only placeholders are interpolated
+    return sql, (*sources, *sources, *(bound for pair in ranges for bound in pair))
+
+
+_FINGERPRINT_SQL, _FINGERPRINT_ARGS = _fingerprint_query()
 
 # Not part of the import schema: derived rows only, rebuilt from the import tables.
 _SCHEMA: Final = (
@@ -172,7 +186,7 @@ def _has_schema(conn: sqlite3.Connection) -> bool:
 def fingerprint(store: Any) -> str:
     """What a build depends on: the committed runs and the part count."""
     with store.connection() as conn:
-        runs, finished, parts = conn.execute(_FINGERPRINT_SQL).fetchone()
+        runs, finished, parts = conn.execute(_FINGERPRINT_SQL, _FINGERPRINT_ARGS).fetchone()
     return f"{BUILD_VERSION}:{runs}:{finished}:{parts}"
 
 
@@ -889,6 +903,12 @@ def line_counts(store: Any) -> dict[str, int]:
     return counts
 
 
+def count_items_left(counts: Mapping[str, int]) -> int:
+    """The model work :func:`line_counts` reports as left: lines not yet written plus pending membership questions."""
+    lines = sum(counts.get(f"{kind}s", 0) - counts.get(f"{kind}s_with_lines", 0) for kind in _LINE_KINDS)
+    return lines + counts.get("picks_pending", 0)
+
+
 # -- search --------------------------------------------------------------------------
 
 
@@ -1256,11 +1276,14 @@ class TopicsUpdater:
         *,
         interval_s: float = 60.0,
         on_error: Callable[[str], None] | None = None,
+        gate: WorkGate | None = None,
     ) -> None:
         self._opener = opener
         self._writer = writer
+        self.gate = gate if gate is not None else WorkGate()
         self._interval = interval_s
         self._stop = threading.Event()
+        self._wake = threading.Event()
         self._thread: threading.Thread | None = None
         self._on_error = on_error or (lambda code: _log.info("recall topics: %s", code))
         self.last_build: BuildResult | None = None
@@ -1275,6 +1298,15 @@ class TopicsUpdater:
 
     def stop(self) -> None:
         self._stop.set()
+        self._wake.set()
+
+    def wake(self) -> None:
+        """Starts the next pass now instead of after the interval, for an import that just finished."""
+        self._wake.set()
+
+    def has_model(self) -> bool:
+        """True when a local model is configured, so there is model work to run, pause and report."""
+        return self._writer is not None
 
     def run_once(self) -> None:
         """One pass: rebuild if the import tables changed, then the model's work for a few minutes.
@@ -1290,6 +1322,9 @@ class TopicsUpdater:
         if built_fingerprint(store) != fingerprint(store) or unknown:
             self._rebuild(store)
         if self._writer is None:
+            return
+        self.gate.load(store)
+        if not self.gate.may_ask():
             return
         budget = self._interval * 5
         now = time.monotonic()
@@ -1334,7 +1369,8 @@ class TopicsUpdater:
             except Exception as exc:  # keep the thread alive; the store may be locked or unkeyed for now
                 self._on_error(_error_label(exc))
             self._idle()
-            self._stop.wait(self._interval)
+            self._wake.wait(self._interval)
+            self._wake.clear()
         if self._writer is not None and hasattr(self._writer, "close"):
             self._writer.close()
 

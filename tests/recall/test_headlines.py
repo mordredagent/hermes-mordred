@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import threading
 from typing import Any
 
@@ -122,3 +123,25 @@ def test_the_membership_answer_parser() -> None:
     assert _picked("2", 5, 2) == []  # only itself
     assert _picked("1, 3, 9", 5, 0) == [1, 3]  # 9 is not listed
     assert _picked("わかりません", 5, 0) is None
+
+
+def test_no_request_is_sent_while_the_work_may_not_ask() -> None:
+    fake = _Fake()
+    writer = HeadlineWriter(TARGET, post=fake, may_ask=lambda: False)
+    assert writer.lines([("event", MATERIAL), ("event", MATERIAL)]) == [None, None]
+    assert fake.requests == [] and writer.reachable is False
+
+
+def test_a_pause_while_the_model_server_starts_sends_nothing() -> None:
+    allowed = [True]
+
+    class _SlowServer:
+        @contextlib.contextmanager
+        def using(self) -> Any:
+            allowed[0] = False  # the user pauses (or unplugs) while the server starts
+            yield True
+
+    fake = _Fake()
+    writer = HeadlineWriter(TARGET, post=fake, server=_SlowServer(), may_ask=lambda: allowed[0])
+    assert writer.line("event", MATERIAL) is None
+    assert fake.requests == [] and writer.reachable is False

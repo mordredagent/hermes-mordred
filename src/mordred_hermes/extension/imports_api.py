@@ -133,13 +133,14 @@ class ImportsApi:
         telegram_service: Callable[[], Any],
         home: Callable[[], Path] = _home,
         platform: str = sys.platform,
+        on_job_end: Callable[[], None] = lambda: None,
     ) -> None:
         from ..desktop._jobs import JobRegistry
 
         self._telegram_service = telegram_service
         self._home = home
         self._platform = platform
-        self._jobs = JobRegistry(emit=lambda _event, _payload: None)
+        self._jobs = JobRegistry(emit=lambda _event, _payload: on_job_end())
         self._telegram_flows: Any = None
         self._mail_flows: Any = None
         self._gmail_sign_ins: Any = None
