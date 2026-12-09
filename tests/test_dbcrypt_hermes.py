@@ -133,3 +133,36 @@ def test_runtime_monitor_logs_unsupported_session_schema_without_path(native_roo
         assert str(native_root[0]) not in caplog.text
     finally:
         authority.close()
+
+
+def test_runtime_monitor_accepts_session_schema_table_without_a_row(native_root):
+    from mordred_hermes.dbcrypt._connection import open_protected
+    from mordred_hermes.dbcrypt._monitor import monitor_runtime
+
+    authority = Authority.acquire(native_root[0])
+    try:
+        conn = open_protected(native_root[0] / "state.db", authority=authority)
+        conn.execute("CREATE TABLE schema_version(version INTEGER NOT NULL)")
+        conn.commit()
+        conn.close()
+        assert monitor_runtime(authority) == ()
+        assert not authority.terminal
+    finally:
+        authority.close()
+
+
+def test_runtime_monitor_refuses_session_schema_table_with_two_rows(native_root):
+    from mordred_hermes.dbcrypt._connection import open_protected
+    from mordred_hermes.dbcrypt._monitor import monitor_runtime
+
+    authority = Authority.acquire(native_root[0])
+    try:
+        conn = open_protected(native_root[0] / "state.db", authority=authority)
+        conn.execute("CREATE TABLE schema_version(version INTEGER NOT NULL)")
+        conn.execute("INSERT INTO schema_version VALUES (31), (31)")
+        conn.commit()
+        conn.close()
+        assert [finding.code for finding in monitor_runtime(authority)] == ["wrong_key"]
+        assert authority.terminal
+    finally:
+        authority.close()

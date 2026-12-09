@@ -38,7 +38,7 @@ class UnsupportedSessionSchema(DatabaseRefused):
 
     def __init__(self, observed: int | None) -> None:
         super().__init__("unsupported Hermes session schema")
-        # None when the stored value is not exactly one integer row.
+        # None when the table holds several rows or a value that is not an integer.
         self.observed = observed
         self.supported_max = _MAX_SESSION_SCHEMA_VERSION
 
@@ -744,9 +744,13 @@ def _verify_database(connection: ProtectedConnection) -> None:
         present = raw.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_version'").fetchone()
         if present:
             versions = raw.execute("SELECT version FROM schema_version").fetchall()
-            observed = versions[0][0] if len(versions) == 1 and type(versions[0][0]) is int else None
-            if observed is None or not 0 <= observed <= _MAX_SESSION_SCHEMA_VERSION:
-                raise UnsupportedSessionSchema(observed)
+            # Hermes's async-delegation store creates this table without a row
+            # before SessionDB first opens state.db. Hermes then treats the
+            # store as new, the same as when the table is absent.
+            if versions:
+                observed = versions[0][0] if len(versions) == 1 and type(versions[0][0]) is int else None
+                if observed is None or not 0 <= observed <= _MAX_SESSION_SCHEMA_VERSION:
+                    raise UnsupportedSessionSchema(observed)
 
 
 class _MemoryBinding:
