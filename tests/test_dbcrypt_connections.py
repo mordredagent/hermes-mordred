@@ -1141,18 +1141,24 @@ def test_actual_activity_keyed_opener_accepts_guarded_connection(native_root, au
         memory.close()
 
 
-def test_only_exact_guarded_factory_is_admitted(native_root, authority):
+@pytest.mark.parametrize("positional", [True, False])
+def test_guarded_subclass_factory_is_admitted_but_never_constructed(native_root, authority, positional):
     module = native_module(authority)
 
-    class UnsafeSubclass(module.Connection):
-        pass
+    class TrackingSubclass(module.Connection):
+        def __init__(self, *args, **kwargs):
+            raise AssertionError("the shim must not construct a caller's factory")
+
+        def execute(self, *args, **kwargs):
+            raise AssertionError("the shim must not return a caller's subclass")
 
     path = native_root[0] / "state.db"
-    with pytest.raises(DatabaseRefused):
-        module.connect(path, 5.0, 0, "", True, UnsafeSubclass)
-    assert not path.exists()
-    conn = module.connect(path, factory=module.Connection)
+    if positional:
+        conn = module.connect(path, 5.0, 0, "", True, TrackingSubclass)
+    else:
+        conn = module.connect(path, factory=TrackingSubclass)
     try:
+        assert type(conn) is module.Connection
         assert conn.execute("SELECT 1").connection is conn
     finally:
         conn.close()
