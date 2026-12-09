@@ -35,10 +35,14 @@ def _libc() -> c.CDLL:
 
 
 def read_volume_uuid(fd: int) -> bytes | None:
-    """Return the 16-byte UUID of the volume holding ``fd``, or None when the volume reports none."""
+    """Return the 16-byte UUID of the volume holding ``fd``, or None when the volume or libc reports none."""
+    try:
+        library = _libc()
+    except OSError:
+        return None
     request = _AttrList(_ATTR_BIT_MAP_COUNT, 0, 0, _ATTR_VOL_INFO | _ATTR_VOL_UUID, 0, 0, 0)
     buffer = c.create_string_buffer(_LENGTH_SIZE + _UUID_SIZE)
-    if _libc().fgetattrlist(fd, c.byref(request), buffer, len(buffer), 0) != 0:
+    if library.fgetattrlist(fd, c.byref(request), buffer, len(buffer), 0) != 0:
         return None
     if int.from_bytes(buffer.raw[:_LENGTH_SIZE], "little") < _LENGTH_SIZE + _UUID_SIZE:
         return None
