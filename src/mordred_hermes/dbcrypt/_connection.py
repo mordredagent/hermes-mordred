@@ -27,9 +27,22 @@ from . import _authority
 from ._authority import Authority
 from ._policy import in_scope, refuse_windows_remote_path
 
-# Qualified against Hermes's installed declarative schema. Future versions need
-# explicit compatibility qualification before opening an existing state.db.
-_MAX_SESSION_SCHEMA_VERSION = 22
+# The session schema of the Hermes commit that scripts/install-standalone.sh
+# pins. Future versions need explicit compatibility qualification before
+# opening an existing state.db.
+_MAX_SESSION_SCHEMA_VERSION = 31
+
+
+class UnsupportedSessionSchema(DatabaseRefused):
+    """state.db holds a session schema version outside the qualified range."""
+
+    def __init__(self, observed: int | None) -> None:
+        super().__init__("unsupported Hermes session schema")
+        # None when the stored value is not exactly one integer row.
+        self.observed = observed
+        self.supported_max = _MAX_SESSION_SCHEMA_VERSION
+
+
 # An inherited SQLite handle must neither execute nor finalize in a child.
 # Quarantine both connections and cursors before Python resumes after fork;
 # captured _exit runs before module/C finalizers on an orderly child exit.
@@ -731,12 +744,9 @@ def _verify_database(connection: ProtectedConnection) -> None:
         present = raw.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_version'").fetchone()
         if present:
             versions = raw.execute("SELECT version FROM schema_version").fetchall()
-            if (
-                len(versions) != 1
-                or type(versions[0][0]) is not int
-                or not 0 <= versions[0][0] <= _MAX_SESSION_SCHEMA_VERSION
-            ):
-                raise DatabaseRefused("unsupported Hermes session schema")
+            observed = versions[0][0] if len(versions) == 1 and type(versions[0][0]) is int else None
+            if observed is None or not 0 <= observed <= _MAX_SESSION_SCHEMA_VERSION:
+                raise UnsupportedSessionSchema(observed)
 
 
 class _MemoryBinding:

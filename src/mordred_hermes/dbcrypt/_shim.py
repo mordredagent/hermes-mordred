@@ -312,7 +312,11 @@ def _native_connect(authority: Authority) -> Callable[..., Any]:
         if options.keys() & kwargs.keys():
             raise TypeError("duplicate connection argument")
         options.update(kwargs)
-        if options.get("factory", ProtectedConnection) is not ProtectedConnection:
+        # A guarded subclass is admitted but never constructed: the openers below
+        # always allocate the exact ProtectedConnection. Hermes passes its tracking
+        # subclass here and retags the returned connection itself.
+        factory = options.get("factory", ProtectedConnection)
+        if not isinstance(factory, type) or not issubclass(factory, ProtectedConnection):
             raise DatabaseRefused("custom connection factories cannot bypass authority")
         if options.get("detect_types", 0):
             raise DatabaseRefused("custom SQL converters are unsupported")
