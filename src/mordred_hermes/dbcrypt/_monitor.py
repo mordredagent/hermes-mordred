@@ -223,16 +223,31 @@ def reset_cache() -> None:
         _DEEP_CACHE.clear()
 
 
+def describe_runtime_failure(error: BaseException, candidate: Path | None) -> str:
+    """Summarize a failed runtime verification for the log, without paths or exception text."""
+    from ._connection import UnsupportedSessionSchema
+
+    # open_protected hides the admission error; it stays reachable as the context.
+    cause = error.__context__
+    database = "none" if candidate is None else "state.db" if candidate.name == "state.db" else "other"
+    summary = f"database={database} error={type(error).__name__} cause={type(cause).__name__}"
+    if isinstance(cause, UnsupportedSessionSchema):
+        summary += f" observed_schema={cause.observed} supported_max={cause.supported_max}"
+    return summary
+
+
 def monitor_runtime(authority: Authority) -> tuple[Finding, ...]:
     """Native runtime verification uses the owning driver with real SQLite locks."""
     from ._connection import _sqlite_busy, open_protected
 
     findings: list[Finding] = []
+    candidate: Path | None = None
     try:
         authority.check()
         # Do not use the legacy immutable/plaintext classifier or its raw key.
         candidates = {*_top_level(authority.root), *_deep(authority.root)}
         for path in sorted(candidates):
+            candidate = path
             try:
                 # Never wait for a writer while holding its authority operation
                 # mutex. A later monitor call retries the authenticated scan.
@@ -243,8 +258,10 @@ def monitor_runtime(authority: Authority) -> tuple[Finding, ...]:
                 findings.append(Finding("busy", "database verification deferred while SQLite is busy"))
                 continue
             conn.close()
+        candidate = None
         authority.check()
-    except Exception:
+    except Exception as error:
+        _migrate._LOG.warning("runtime database verification failed: %s", describe_runtime_failure(error, candidate))
         authority.invalidate("runtime database verification failed")
         return (Finding("wrong_key", "database runtime authority or authenticated schema is invalid"),)
     return tuple(findings)

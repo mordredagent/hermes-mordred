@@ -92,3 +92,44 @@ def test_unsupported_session_schema_refused_without_repair(native_root, monkeypa
         assert (path.stat().st_ino, path.read_bytes()) == before
     finally:
         authority.close()
+
+
+def _write_session_schema_version(path, authority, version):
+    """Store a schema_version row in an encrypted state.db through the protected connection."""
+    from mordred_hermes.dbcrypt._connection import open_protected
+
+    conn = open_protected(path, authority=authority)
+    conn.execute("CREATE TABLE schema_version(version INTEGER)")
+    conn.execute("INSERT INTO schema_version VALUES (?)", (version,))
+    conn.commit()
+    conn.close()
+
+
+def test_runtime_monitor_accepts_pinned_hermes_session_schema(native_root):
+    from mordred_hermes.dbcrypt._monitor import monitor_runtime
+
+    authority = Authority.acquire(native_root[0])
+    try:
+        _write_session_schema_version(native_root[0] / "state.db", authority, 31)
+        assert monitor_runtime(authority) == ()
+        assert not authority.terminal
+    finally:
+        authority.close()
+
+
+def test_runtime_monitor_logs_unsupported_session_schema_without_path(native_root, caplog):
+    from mordred_hermes.dbcrypt._monitor import monitor_runtime
+
+    authority = Authority.acquire(native_root[0])
+    try:
+        _write_session_schema_version(native_root[0] / "state.db", authority, 32)
+        with caplog.at_level("WARNING", logger="mordred.dbcrypt"):
+            findings = monitor_runtime(authority)
+        assert [finding.code for finding in findings] == ["wrong_key"]
+        assert authority.terminal
+        assert "database=state.db" in caplog.text
+        assert "cause=UnsupportedSessionSchema" in caplog.text
+        assert "observed_schema=32 supported_max=31" in caplog.text
+        assert str(native_root[0]) not in caplog.text
+    finally:
+        authority.close()
