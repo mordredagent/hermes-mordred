@@ -8,11 +8,19 @@ import stat
 import sys
 import time
 from pathlib import Path
-from typing import Literal
 
 from ._database_contracts import DatabaseBusy, DatabaseRefused, RootIdentity
 
 LOCK_NAME = "db-encryption.lock"
+
+
+def _root_identity(fd: int, info: os.stat_result) -> RootIdentity:
+    """Build the recorded identity of an open root; macOS uses the boot-stable volume UUID, not ``st_dev``."""
+    if sys.platform == "darwin":
+        from ._macos_volume import read_stable_volume_id
+
+        return RootIdentity("darwin", read_stable_volume_id(fd, info.st_dev), str(info.st_ino), str(info.st_uid))
+    return RootIdentity("linux", info.st_dev, str(info.st_ino), str(info.st_uid))
 
 
 class PosixDatabaseLock:
@@ -24,8 +32,8 @@ class PosixDatabaseLock:
             root_info = os.fstat(self._root)
             if root_info.st_uid != os.getuid() or root_info.st_mode & 0o022:
                 raise DatabaseRefused("database root must be owned and not writable by other users")
-            platform: Literal["darwin", "linux"] = "darwin" if sys.platform == "darwin" else "linux"
-            self.identity = RootIdentity(platform, root_info.st_dev, str(root_info.st_ino), str(root_info.st_uid))
+            self.identity = _root_identity(self._root, root_info)
+            self._root_dev = root_info.st_dev
             with contextlib.suppress(FileExistsError):
                 os.mkdir("mordred", mode=0o700, dir_fd=self._root)
             self._directory = self._open("mordred", os.O_RDONLY | os.O_DIRECTORY, dir_fd=self._root)
@@ -86,7 +94,7 @@ class PosixDatabaseLock:
                 or root.st_mode & 0o022
                 or (root.st_dev, str(root.st_ino), str(root.st_uid))
                 != (
-                    self.identity.volume,
+                    self._root_dev,
                     self.identity.file_id,
                     self.identity.owner,
                 )
@@ -127,8 +135,7 @@ def identify_root(root: Path) -> RootIdentity:
             info = os.fstat(fd)
             if info.st_uid != os.getuid() or info.st_mode & 0o022:
                 raise DatabaseRefused("database root must be owned and not writable by other users")
-            platform: Literal["darwin", "linux"] = "darwin" if sys.platform == "darwin" else "linux"
-            return RootIdentity(platform, info.st_dev, str(info.st_ino), str(info.st_uid))
+            return _root_identity(fd, info)
         finally:
             os.close(fd)
     except OSError as exc:

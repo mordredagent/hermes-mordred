@@ -14,6 +14,7 @@ import contextlib
 import os
 import stat
 import threading
+import time
 import weakref
 from collections.abc import Iterator, Mapping
 from pathlib import Path
@@ -22,12 +23,26 @@ from urllib.parse import quote
 
 from .._core._database_contracts import DatabaseRefused
 from ..keyvault._database_authority import resolve_database_domain
+from . import _authority
 from ._authority import Authority
 from ._policy import in_scope, refuse_windows_remote_path
 
-# Qualified against Hermes's installed declarative schema. Future versions need
-# explicit compatibility qualification before opening an existing state.db.
-_MAX_SESSION_SCHEMA_VERSION = 22
+# The session schema of the Hermes commit that scripts/install-standalone.sh
+# pins. Future versions need explicit compatibility qualification before
+# opening an existing state.db.
+_MAX_SESSION_SCHEMA_VERSION = 31
+
+
+class UnsupportedSessionSchema(DatabaseRefused):
+    """state.db holds a session schema version outside the qualified range."""
+
+    def __init__(self, observed: int | None) -> None:
+        super().__init__("unsupported Hermes session schema")
+        # None when the stored value is not exactly one integer row.
+        self.observed = observed
+        self.supported_max = _MAX_SESSION_SCHEMA_VERSION
+
+
 # An inherited SQLite handle must neither execute nor finalize in a child.
 # Quarantine both connections and cursors before Python resumes after fork;
 # captured _exit runs before module/C finalizers on an orderly child exit.
@@ -380,6 +395,7 @@ class ProtectedConnection:
     _active: int
     _denied: bool
     _row_factory: Any
+    _bound_at: float | None
     _io_lock: threading.RLock
     _state_lock: threading.Lock
     _cursors: weakref.WeakSet[ProtectedCursor]
@@ -397,11 +413,16 @@ class ProtectedConnection:
             import sqlcipher3.dbapi2 as sc
 
             raise sc.ProgrammingError("SQLite objects created in a thread can only be used in that same thread")
+        # The path identity is re-observed on the authority's recheck window, not on every callback.
+        now = time.monotonic()
+        if self._bound_at is not None and now - self._bound_at < _authority.recheck_seconds():
+            return
         try:
             self._binding.check()
         except (OSError, DatabaseRefused):
             self._authority.invalidate("database path changed")
             raise DatabaseRefused("database path authority changed") from None
+        self._bound_at = now
 
     @contextlib.contextmanager
     def _operation(self) -> Iterator[None]:
@@ -712,18 +733,20 @@ def _verify_database(connection: ProtectedConnection) -> None:
     if not raw.execute("PRAGMA cipher_version").fetchone():
         raise DatabaseRefused("SQLCipher is unavailable")
     raw.execute("SELECT count(*) FROM sqlite_master").fetchone()
-    if raw.execute("PRAGMA cipher_integrity_check").fetchall():
-        raise DatabaseRefused("database authentication check failed")
+    leaf = connection._binding.leaf
+    verified = None if leaf is None else (str(connection._binding.path), tuple(leaf))
+    if verified is None or verified not in connection._authority.verified_files:
+        if raw.execute("PRAGMA cipher_integrity_check").fetchall():
+            raise DatabaseRefused("database authentication check failed")
+        if verified is not None:
+            connection._authority.verified_files.add(verified)
     if connection._binding.path.name == "state.db":
         present = raw.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_version'").fetchone()
         if present:
             versions = raw.execute("SELECT version FROM schema_version").fetchall()
-            if (
-                len(versions) != 1
-                or type(versions[0][0]) is not int
-                or not 0 <= versions[0][0] <= _MAX_SESSION_SCHEMA_VERSION
-            ):
-                raise DatabaseRefused("unsupported Hermes session schema")
+            observed = versions[0][0] if len(versions) == 1 and type(versions[0][0]) is int else None
+            if observed is None or not 0 <= observed <= _MAX_SESSION_SCHEMA_VERSION:
+                raise UnsupportedSessionSchema(observed)
 
 
 class _MemoryBinding:
@@ -865,6 +888,7 @@ def _open_bound(
     result._closed = result._revoked = result._denied = False
     result._active = 1
     result._row_factory, result._raw = None, None
+    result._bound_at = None
     # Thread policy is enforced at the facade; raw calls serialize on the
     # per-handle lock, and revocation closes only a claimed idle handle.
     result._io_lock, result._state_lock = threading.RLock(), threading.Lock()
