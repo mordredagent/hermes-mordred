@@ -51,6 +51,7 @@ def found(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, int, bool]]:
     monkeypatch.setattr(turn_context, "model_may_read", lambda: True)
     monkeypatch.setattr(turn_context, "_settings", lambda: (True, turn_context.DEFAULT_PLATFORMS))
     monkeypatch.setattr("mordred_hermes.privacy_check.hooks.enter_reader_mode_for_context", lambda _sid, _src: True)
+    monkeypatch.setattr(turn_context, "configured_endpoint_kind", lambda: "venice")
     turn_context._shown.clear()
     return calls
 
@@ -191,3 +192,20 @@ def test_a_correction_request_is_not_searched(found: list[tuple[str, int, bool]]
 def test_the_header_no_longer_orders_answering_from_the_entries() -> None:
     assert "Answer from these entries" not in turn_context.HEADER
     assert "may be unrelated" in turn_context.HEADER
+
+
+@pytest.mark.parametrize(
+    ("kind", "expected"),
+    [("local", turn_context.LOCAL_MAX_EVENTS), ("venice", turn_context.MAX_EVENTS), (None, turn_context.MAX_EVENTS)],
+)
+def test_only_a_model_on_this_mac_gets_more_events(kind: str | None, expected: int) -> None:
+    assert turn_context.max_events_for_endpoint(kind) == expected
+
+
+def test_a_local_model_turn_asks_the_store_for_more_events(
+    found: list[tuple[str, int, bool]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(turn_context, "configured_endpoint_kind", lambda: "local")
+
+    assert turn_context.pre_llm_call(user_message="量子化で検索して", session_id="s7", platform="extension") is not None
+    assert found == [("量子化で検索して", turn_context.LOCAL_MAX_EVENTS, True)]

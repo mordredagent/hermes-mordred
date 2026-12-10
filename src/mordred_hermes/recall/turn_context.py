@@ -57,6 +57,8 @@ NEVER_PLATFORMS: Final[frozenset[str]] = frozenset({"subagent", "cron", "curator
 #: Source name for the reader-mode record and its audit entry.
 READER_SOURCE: Final = "mordred_recall_context"
 MAX_EVENTS: Final = 3
+#: A model on this Mac rarely calls the search tool itself, so its block carries more events.
+LOCAL_MAX_EVENTS: Final = 5
 MAX_BRANCHES: Final = 2
 EXCERPT_CHARS: Final = 220
 MAX_MESSAGE_CHARS: Final = 2000
@@ -133,12 +135,24 @@ def search_text(message: str) -> str:
     return " ".join(message.split())[:MAX_MESSAGE_CHARS]
 
 
+def configured_endpoint_kind() -> str | None:
+    """Where the configured Hermes model runs: ``"local"``, ``"venice"``, or ``None`` when it may not read."""
+    from ..extension.telegram import hermes_tools
+
+    _model, base_url = hermes_tools._configured_model()
+    return hermes_tools._classify_endpoint(base_url)
+
+
+def max_events_for_endpoint(kind: str | None) -> int:
+    """How many events the turn block carries for a model running at ``kind``."""
+    return LOCAL_MAX_EVENTS if kind == "local" else MAX_EVENTS
+
+
 def model_may_read() -> bool:
     """Whether the configured Hermes model may read imported history (loopback, or Venice-private)."""
     from ..extension.telegram import hermes_tools
 
-    _model, base_url = hermes_tools._configured_model()
-    kind = hermes_tools._classify_endpoint(base_url)
+    kind = configured_endpoint_kind()
     if kind is None:
         return False
     if kind == "local":
@@ -253,12 +267,13 @@ def _turn_block(user_message: Any, session_id: Any, platform: Any, conversation:
         return None
     from .service import RecallError, RecallService
 
+    limit = max_events_for_endpoint(configured_endpoint_kind())
     try:
-        result = RecallService().events(text, limit=MAX_EVENTS, selection=True)
+        result = RecallService().events(text, limit=limit, selection=True)
     except RecallError as exc:
         _log.debug("mordred recall: turn not searched (%s)", exc.code)
         return None
-    events = _unseen(session_id, list(result.get("events") or [])[:MAX_EVENTS])
+    events = _unseen(session_id, list(result.get("events") or [])[:limit])
     events = answered_by_conversation(text, events, _recent_text(conversation, user_message))
     if not events:
         return None
