@@ -49,6 +49,8 @@ import threading
 from pathlib import Path
 from typing import Any, Final
 
+from ..config.recall import LOCAL_MAX_EVENTS, MAX_EVENTS
+
 _log = logging.getLogger(__name__)
 
 CONFIG_SECTION: Final = "mordred_recall"
@@ -56,9 +58,6 @@ DEFAULT_PLATFORMS: Final[frozenset[str]] = frozenset({"extension"})
 NEVER_PLATFORMS: Final[frozenset[str]] = frozenset({"subagent", "cron", "curator"})
 #: Source name for the reader-mode record and its audit entry.
 READER_SOURCE: Final = "mordred_recall_context"
-MAX_EVENTS: Final = 3
-#: A model on this Mac rarely calls the search tool itself, so its block carries more events.
-LOCAL_MAX_EVENTS: Final = 5
 MAX_BRANCHES: Final = 2
 EXCERPT_CHARS: Final = 220
 MAX_MESSAGE_CHARS: Final = 2000
