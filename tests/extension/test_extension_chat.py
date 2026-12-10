@@ -343,6 +343,27 @@ def test_the_model_is_sent_the_last_turns_only_and_the_store_keeps_every_turn(mo
     ]
 
 
+def test_a_local_model_is_sent_the_answer_of_the_last_turn_only(monkeypatch, _mem_history):
+    _mem_history["messages"] = [
+        msg
+        for i in range(3)
+        for msg in ({"role": "user", "content": f"q{i}"}, {"role": "assistant", "content": f"a{i}"})
+    ]
+    fake = _FakeAgent()
+    fake.base_url = "http://127.0.0.1:47712/v1"
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state: fake)
+    handler = extension_chat.make_gateway_chat_handler(runner=object())
+
+    asyncio.run(_collect(handler("next", {})))
+
+    assert fake.seen_histories[0] == [
+        {"role": "user", "content": "q0"},
+        {"role": "user", "content": "q1"},
+        {"role": "user", "content": "q2"},
+        {"role": "assistant", "content": "a2"},
+    ]
+
+
 def test_the_extension_chat_gets_its_answering_rules(monkeypatch):
     import gateway.run as gateway_run
     import run_agent

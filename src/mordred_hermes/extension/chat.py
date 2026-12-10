@@ -68,6 +68,11 @@ MAX_REPAIRS = 2
 # store keeps every turn, they are just not sent.
 HISTORY_TURNS = 6
 
+# Exchanges whose answers a local model is sent; earlier ones keep the question only.
+# A 2B model copies its earlier answers instead of searching: with two earlier answers
+# in the transcript Bonsai 2B called no tool (0 of 3 runs), with one it searched (3 of 3).
+LOCAL_ANSWER_TURNS = 1
+
 # Keep strong references to detached-turn drainer tasks (RUF006): a task held
 # only by the event loop can be garbage-collected mid-flight.
 _background_tasks: set[asyncio.Task[None]] = set()
@@ -97,7 +102,7 @@ def make_gateway_chat_handler(
             # Encrypted-at-rest history is the source of truth: it persists across
             # restarts and is shared by every paired surface (§ chat persistence).
             history = extension_history.load_messages()
-            sent = model_history(history)
+            sent = model_history(history, LOCAL_ANSWER_TURNS if answers_from_sources_only(agent) else HISTORY_TURNS)
             plan = answer_guard.plan_turn(content, getattr(agent, "valid_tool_names", None) or (), sent)
             note = answer_guard.note(plan)
             set_note_after_block(_EXT_SESSION_ID, note)
@@ -412,12 +417,13 @@ def _messages_added_this_turn(history_base: list[Any], msgs: list[Any]) -> list[
     return msgs[common:]
 
 
-def model_history(history: list[Any]) -> list[Any]:
+def model_history(history: list[Any], answer_turns: int = HISTORY_TURNS) -> list[Any]:
     """What the model is sent of ``history``: the last :data:`HISTORY_TURNS` exchanges.
 
     Earlier turns keep their words only: their tool calls and tool results are
     left out, and a search screen's block stays only in the newest message that
-    has one (the one a follow-up is about).
+    has one (the one a follow-up is about). Only the last ``answer_turns``
+    exchanges (at least one) keep their answers; older ones keep the question alone.
     """
     from ..recall.turn_context import strip_search_block
 
@@ -428,6 +434,8 @@ def model_history(history: list[Any]) -> list[Any]:
     with_search = [
         i for i, m in enumerate(window) if m.get("role") == "user" and strip_search_block(_text(m)) != _text(m)
     ]
+    window_starts = [i for i, m in enumerate(window) if m.get("role") == "user"]
+    answers_from = window_starts[-answer_turns] if answer_turns < len(window_starts) else 0
     out: list[Any] = []
     for i, msg in enumerate(window):
         role = msg.get("role")
@@ -436,7 +444,7 @@ def model_history(history: list[Any]) -> list[Any]:
             if isinstance(content, str) and with_search and i != with_search[-1]:
                 content = strip_search_block(content)
             out.append({"role": "user", "content": content})
-        elif role == "assistant" and _text(msg).strip():
+        elif role == "assistant" and i >= answers_from and _text(msg).strip():
             out.append({"role": "assistant", "content": msg.get("content")})
     return out
 
