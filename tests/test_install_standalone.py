@@ -561,7 +561,7 @@ def _background_call(tmp_path: Path, *lines: str) -> subprocess.CompletedProcess
         tmp_path / "none",
         'launchctl() { echo "$*" >>"$HOME/launchctl"; [[ "$1" != print ]]; }',
         'dialog() { echo "$DIALOG_SECONDS $1" >>"$HOME/dialogs"; }',
-        'defaults() { :; }',  # Linux has none
+        "defaults() { :; }",  # Linux has none
         "check_host() { :; }",
         "check_ports() { :; }",
         'install_hermes() { echo "INSTALLED IN THE FOREGROUND"; exit 9; }',
