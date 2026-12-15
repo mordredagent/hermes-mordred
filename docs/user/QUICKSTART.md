@@ -36,6 +36,12 @@ nothing), so whoever has the file has the keyvault: keep a copy somewhere other
 than the Mac, and keep it private. Last, the small model and the extension
 server are set to start at login.
 
+If you installed Mordred into another Hermes before (with `scripts/install.sh`),
+that install stays as it is. When its `hermes-mordred` command is in
+`~/.local/bin`, the installer renames it to `hermes-mordred-legacy`, because
+`hermes-mordred` now belongs to the new folder. Use the renamed command for the
+older install, for example `hermes-mordred-legacy uninstall`.
+
 The package is not signed yet: macOS asks you to allow it once in System
 Settings > Privacy & Security ("Open Anyway").
 
