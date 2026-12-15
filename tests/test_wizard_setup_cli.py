@@ -1392,6 +1392,37 @@ class TestCliSetupAdapter:
         assert isinstance(captured["policy_writer"], PolicyWriter)
 
 
+@pytest.mark.parametrize(("argv", "expected"), [(["--standalone-installer"], True), ([], False)])
+def test_standalone_installer_flag_reaches_the_env_and_memory_seals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, argv: list[str], expected: bool
+) -> None:
+    from mordred_hermes.wizard import env_decrypt_cli, memory_cli
+
+    parser = argparse.ArgumentParser(prog="hermes-mordred")
+    cli._setup_subparser(parser)
+    captured: dict[str, Any] = {}
+    monkeypatch.setattr(setup_cli, "_hermes_home", lambda: tmp_path)
+    monkeypatch.setattr(setup_cli, "resolve_root", lambda override: tmp_path / "mordred" / "keyvault")
+    monkeypatch.setattr(setup_cli, "_default_workspace_paths", lambda: _workspace(tmp_path))
+    monkeypatch.setattr(setup_cli, "run_setup", lambda **kwargs: (captured.update(kwargs), 0)[-1])
+    assert setup_cli.cli_setup(parser.parse_args(["setup", *argv])) == 0
+
+    monkeypatch.setattr(encryption_cli, "_enrolled_names", lambda _root: {".env"})
+    (tmp_path / ".env").write_text("FOO=bar\n", encoding="utf-8")  # plaintext at rest: the env step runs
+    seals: dict[str, object] = {}
+    monkeypatch.setattr(env_decrypt_cli, "enable", lambda **kw: (seals.update(env=kw["standalone_installer"]), 0)[-1])
+    monkeypatch.setattr(memory_cli, "enable", lambda **kw: (seals.update(memory=kw["standalone_installer"]), 0)[-1])
+    for resolve in (setup_cli._resolve_step_env_encryption, setup_cli._resolve_step_memory_encryption):
+        resolve(
+            home=tmp_path,
+            root=_vault_root(tmp_path),
+            platform="darwin",
+            prompt_io=_DefaultEchoPromptIO(),
+            options=captured["options"],
+        )
+    assert seals == {"env": expected, "memory": expected}
+
+
 def test_a_missed_first_touch_id_stops_setup_before_any_step(tmp_path, monkeypatch, capsys):
     import sys as _sys
 

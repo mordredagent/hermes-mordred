@@ -224,6 +224,9 @@ class SetupOptions:
     #: ``--no-prompts``: nothing is asked in the terminal (Touch ID dialogs still appear). A new
     #: keyvault gets a generated passphrase, saved inside ``backup_file`` (required).
     no_prompts: bool = False
+    #: ``--standalone-installer``: the macOS package installer runs setup for its own home, so the
+    #: seals check only this home's own gateway (see ``_runtime_gate.runtime_gate``).
+    standalone_installer: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1025,6 +1028,7 @@ def _run_env_encryption(
     platform: str,
     prompt_io: PromptIO,
     flow_session: FlowSession | None = None,
+    standalone_installer: bool = False,
 ) -> int:
     """Enroll+seal ``.env``. Thin seam over ``env_decrypt_cli.enable``.
 
@@ -1036,7 +1040,12 @@ def _run_env_encryption(
     from . import env_decrypt_cli
 
     return env_decrypt_cli.enable(
-        home=home, root=root, platform=platform, prompt_io=prompt_io, flow_session=flow_session
+        home=home,
+        root=root,
+        platform=platform,
+        prompt_io=prompt_io,
+        flow_session=flow_session,
+        standalone_installer=standalone_installer,
     )
 
 
@@ -1096,7 +1105,12 @@ def _resolve_step_env_encryption(
             # unattended-keys policy now, before this step creates the vault's key.
             flow_session.unattended = _resolve_unattended_keys(options=options, prompt_io=prompt_io)
         return _run_env_encryption(
-            home=home, root=root, platform=platform, prompt_io=prompt_io, flow_session=flow_session
+            home=home,
+            root=root,
+            platform=platform,
+            prompt_io=prompt_io,
+            flow_session=flow_session,
+            standalone_installer=options.standalone_installer,
         )
 
     return _run_gated_encryption_step(
@@ -1162,6 +1176,7 @@ def _run_memory_encryption(
     platform: str,
     prompt_io: PromptIO,
     flow_session: FlowSession | None = None,
+    standalone_installer: bool = False,
 ) -> int:
     """Arm memory encryption. Thin seam over ``memory_cli.enable``.
 
@@ -1171,7 +1186,14 @@ def _run_memory_encryption(
     """
     from . import memory_cli
 
-    return memory_cli.enable(home=home, root=root, platform=platform, prompt_io=prompt_io, flow_session=flow_session)
+    return memory_cli.enable(
+        home=home,
+        root=root,
+        platform=platform,
+        prompt_io=prompt_io,
+        flow_session=flow_session,
+        standalone_installer=standalone_installer,
+    )
 
 
 def _resolve_step_memory_encryption(
@@ -1219,7 +1241,12 @@ def _resolve_step_memory_encryption(
         step=_STEP_MEMORY_ENCRYPTION,
         target="memory",
         run=lambda: _run_memory_encryption(
-            home=home, root=root, platform=platform, prompt_io=prompt_io, flow_session=flow_session
+            home=home,
+            root=root,
+            platform=platform,
+            prompt_io=prompt_io,
+            flow_session=flow_session,
+            standalone_installer=options.standalone_installer,
         ),
         non_interactive=options.non_interactive,
         non_interactive_detail=(
@@ -1490,6 +1517,7 @@ def cli_setup(args: argparse.Namespace) -> int:
         store_seed_for_hd=bool(getattr(args, "store_seed_for_hd", True)),
         backup_file=Path(args.backup_file) if getattr(args, "backup_file", None) else None,
         no_prompts=no_prompts,
+        standalone_installer=bool(getattr(args, "standalone_installer", False)),
     )
     prompt_io: PromptIO = _RefusingPromptIO() if non_interactive or no_prompts else resolve_prompt_io(None)
     from ._windows_gates import host_platform

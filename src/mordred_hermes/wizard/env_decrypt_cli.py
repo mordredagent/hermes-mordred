@@ -62,6 +62,7 @@ def _runtime_gate(
     platform: str,
     runtime_probe: RuntimeProbe | None,
     force_runtime_unverified: bool,
+    standalone_installer: bool = False,
 ) -> int:
     """Fail-closed macOS gate for the destructive seal.
 
@@ -79,6 +80,7 @@ def _runtime_gate(
         platform=platform,
         runtime_probe=runtime_probe,
         force_runtime_unverified=force_runtime_unverified,
+        standalone_installer=standalone_installer,
         default_probe=_default_runtime_probe,
         target=".env",
         mechanism=(
@@ -335,6 +337,7 @@ def enable(
     runtime_probe: RuntimeProbe | None = None,
     force_runtime_unverified: bool = False,
     flow_session: FlowSession | None = None,
+    standalone_installer: bool = False,
 ) -> int:
     """Enroll ``<home>/.env`` into the vault and turn runtime injection on.
 
@@ -356,7 +359,9 @@ def enable(
     ``hermes gateway`` interpreter from a different environment, because that is
     the process which must unseal the file in practice. ``runtime_probe`` is
     injectable for tests; ``force_runtime_unverified`` bypasses both checks
-    (advanced; seals anyway).
+    (advanced; seals anyway). ``standalone_installer`` (the macOS package
+    installer's ``setup``) limits the running-gateway check to this home's own
+    gateway (see :func:`._runtime_gate.runtime_gate`).
 
     ``flow_session`` (a guided flow: ``setup``, ``encryption enable all``, the
     Telegram / Desktop setup) shares the flow's passphrase, open vault and key
@@ -386,7 +391,11 @@ def enable(
     # Gating here — before the reseal branch and the enroll/delete below — covers
     # every destructive path. Off macOS the plaintext is kept anyway, so no gate.
     gate = _runtime_gate(
-        home=home, platform=platform, runtime_probe=runtime_probe, force_runtime_unverified=force_runtime_unverified
+        home=home,
+        platform=platform,
+        runtime_probe=runtime_probe,
+        force_runtime_unverified=force_runtime_unverified,
+        standalone_installer=standalone_installer,
     )
     if gate != 0:
         return gate

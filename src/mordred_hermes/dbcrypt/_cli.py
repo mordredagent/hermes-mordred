@@ -82,6 +82,7 @@ def _setup_options(setup: _ObservationParser) -> None:
     seed.add_argument("--store-seed-for-hd", action="store_true")
     seed.add_argument("--paper-only", action="store_true")
     setup.add_argument("--backup-file")
+    setup.add_argument("--standalone-installer", action="store_true")
 
 
 def _passive_or_maintenance(  # noqa: C901, PLR0915 - finite CLI grammar

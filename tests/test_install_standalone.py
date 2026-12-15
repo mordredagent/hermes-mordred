@@ -375,6 +375,21 @@ def test_unattended_keys_get_no_touch_id_notice(tmp_path: Path) -> None:
     assert not (tmp_path / "home" / "dialogs").exists()
 
 
+@pytest.mark.parametrize(
+    ("home_line", "flagged"),
+    [
+        ("", True),
+        ('MORDRED_HOME="$HOME/custom"', False),
+        ('mkdir -p "$HOME/real"; ln -s "$HOME/real" "$HOME/.mordred-hermes"', False),
+    ],
+    ids=["default-home", "custom-home", "linked-default-home"],
+)
+def test_setup_checks_only_its_own_gateway_in_the_default_home(tmp_path: Path, home_line: str, flagged: bool) -> None:
+    result = _setup_call(tmp_path, home_line, "run_setup")
+    assert result.returncode == 0, result.stderr
+    assert ("--standalone-installer" in (tmp_path / "home" / "calls").read_text()) is flagged
+
+
 def test_a_missed_touch_id_without_dialogs_stops_the_install(tmp_path: Path) -> None:
     (tmp_path / "home").mkdir()
     (tmp_path / "home" / "statuses").write_text("75\n")

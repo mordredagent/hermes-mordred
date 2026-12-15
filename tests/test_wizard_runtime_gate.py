@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+from mordred_hermes.keyvault import _runtime_probe
 from mordred_hermes.keyvault._runtime_probe import GatewayRuntime
 from mordred_hermes.wizard._runtime_gate import GatewayDiscovery, RuntimeProbe, runtime_gate
 
@@ -352,3 +353,79 @@ class TestRunningGatewayCheck:
         )
         assert rc == 1
         assert probe.calls == [None, foreign]
+
+
+class TestStandaloneInstallerGatewayCheck:
+    """``standalone_installer``: the macOS package installer's setup checks only its own home's gateway (issue #364).
+
+    Discovery is not injected here: both production discovery functions are
+    replaced, so the test sees which one the gate chooses.
+    """
+
+    def _setup(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+        primary = tmp_path / "managed" / "bin" / "python3"
+        primary.parent.mkdir(parents=True)
+        primary.write_text("")
+        monkeypatch.setenv("MORDRED_HERMES_RUNTIME_PYTHON", str(primary))
+        scanned = tmp_path / "desktop" / "venv" / "bin" / "python"
+        recorded = tmp_path / "own" / "venv" / "bin" / "python"
+        monkeypatch.setattr(
+            _runtime_probe,
+            "discover_running_gateway_runtimes",
+            lambda home=None: [GatewayRuntime(pid=4242, python=scanned)],
+        )
+        monkeypatch.setattr(
+            _runtime_probe,
+            "discover_state_file_gateway_runtimes",
+            lambda home: [GatewayRuntime(pid=777, python=recorded)] if (home / "gateway_state.json").exists() else [],
+        )
+        return scanned, recorded
+
+    def _gate(self, home: Path, probe: _RecordingProbe, *, platform: str, standalone_installer: bool) -> int:
+        return runtime_gate(
+            home=home,
+            platform=platform,
+            runtime_probe=probe,
+            force_runtime_unverified=False,
+            default_probe=_boom_probe,
+            target="thing.yaml",
+            mechanism=_MECHANISM,
+            rerun_tail=_TAIL,
+            supported_platforms=("darwin", "linux"),
+            standalone_installer=standalone_installer,
+        )
+
+    @pytest.mark.parametrize(
+        ("platform", "standalone_installer", "rc"),
+        [
+            ("darwin", True, 0),  # another Hermes (e.g. Desktop) never reads this home
+            ("darwin", False, 1),  # without the option every running gateway is checked
+            ("linux", True, 1),  # the option is honored on macOS only
+        ],
+    )
+    def test_scanned_foreign_gateway(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        platform: str,
+        standalone_installer: bool,
+        rc: int,
+    ) -> None:
+        scanned, _ = self._setup(tmp_path, monkeypatch)
+        probe = _RecordingProbe({scanned: (False, "no mordred")})
+        assert self._gate(tmp_path, probe, platform=platform, standalone_installer=standalone_installer) == rc
+        assert (scanned in probe.calls) is (rc == 1)
+
+    def test_recorded_gateway_that_cannot_unseal_refuses_with_stop_and_reopen_advice(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _, recorded = self._setup(tmp_path, monkeypatch)
+        (tmp_path / "gateway_state.json").write_text("{}")
+        probe = _RecordingProbe({recorded: (False, "no mordred")})
+        assert self._gate(tmp_path, probe, platform="darwin", standalone_installer=True) == 1
+        assert probe.calls == [None, recorded]
+        err = capsys.readouterr().err
+        assert "pid 777" in err
+        assert "Stop this gateway, then open the Mordred installer again." in err
+        assert "uv pip install" not in err
+        assert "into that interpreter" not in err

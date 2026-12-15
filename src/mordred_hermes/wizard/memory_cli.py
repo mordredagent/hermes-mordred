@@ -259,7 +259,9 @@ def _default_runtime_probe(*, home: Path, runtime_python: Path | None = None) ->
     return runtime_memory_encryption_available(home=home, runtime_python=runtime_python)
 
 
-def _runtime_gate(*, home: Path, platform: str, force_runtime_unverified: bool) -> int:
+def _runtime_gate(
+    *, home: Path, platform: str, force_runtime_unverified: bool, standalone_installer: bool = False
+) -> int:
     """Fail-closed check that sealed memories can still be read back at startup.
 
     Same two-part shape as the ``.env`` seal (:func:`._runtime_gate.runtime_gate`):
@@ -273,6 +275,7 @@ def _runtime_gate(*, home: Path, platform: str, force_runtime_unverified: bool) 
         platform=platform,
         runtime_probe=None,
         force_runtime_unverified=force_runtime_unverified,
+        standalone_installer=standalone_installer,
         default_probe=_default_runtime_probe,
         supported_platforms=_GATE_PLATFORMS,
         target="agent memory",
@@ -420,13 +423,16 @@ def enable(
     platform: str | None = None,
     force_runtime_unverified: bool = False,
     flow_session: FlowSession | None = None,
+    standalone_installer: bool = False,
 ) -> int:
     """Arm the memory hook and seal the memory files already on disk.
 
     Nothing is written until every gate passes (see the module docstring):
     wrappable seam, macOS, an enrolled-and-injecting ``env`` target, and a
     runtime — including any live gateway — that can open sealed files.
-    ``force_runtime_unverified`` skips only that last probe.
+    ``force_runtime_unverified`` skips only that last probe; ``standalone_installer``
+    (the macOS package installer's ``setup``) limits its gateway check to this
+    home's own gateway.
 
     If no vault exists yet, one is created first (prompting once for a recovery
     passphrase), so a fresh install need not run ``vault init`` by hand.
@@ -456,7 +462,12 @@ def enable(
                 "a new subprocess cannot prove which hook an existing process has loaded",
             )
 
-    gate = _runtime_gate(home=home, platform=resolved, force_runtime_unverified=force_runtime_unverified)
+    gate = _runtime_gate(
+        home=home,
+        platform=resolved,
+        force_runtime_unverified=force_runtime_unverified,
+        standalone_installer=standalone_installer,
+    )
     if gate != 0:
         return gate
 
