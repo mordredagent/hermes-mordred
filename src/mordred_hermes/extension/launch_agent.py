@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from ..config.launchers import EXTENSION_MODULE_ARGS, HERMES_LAUNCHER, MANAGED_INTERPRETER, MISSING_LAUNCHER
+from ..config import launchers
 
 BASE_LABEL: Final = "com.mordred.hermes.extension"
 #: The console script the agent runs. Hermes's runtime bootstrap (the ``.pth``
@@ -52,7 +52,7 @@ THROTTLE_SECONDS: Final = 30
 #: How long ``install`` waits for launchd to let go of a replaced agent.
 UNLOAD_WAIT_SECONDS: Final = 15.0
 _UNLOAD_POLL_SECONDS: Final = 0.5
-_COPIED: Final = ("HERMES_HOME", "PATH", "PYTHONPATH", "LANG")
+_COPIED: Final = ("HERMES_HOME", "PATH", launchers.PYTHON_PATH, "LANG")
 #: A name part (between underscores) that marks a secret: ``*_API_KEY``, ``*_CLIENT_SECRET``, …
 _SECRET_NAME: Final = re.compile(
     r"(?:^|_)(?:KEY|SECRET|TOKEN|PASSWORD|PASSPHRASE|HASH|CREDENTIALS?)(?:_|$)", re.IGNORECASE
@@ -116,16 +116,17 @@ class AgentSpec:
 
     def program_arguments(self) -> list[str]:
         serve = [*self.command, "--host", self.host, "--port", str(self.port)]
-        if self.env_script is None:
+        managed = self.command[1:] == launchers.EXTENSION_MODULE_ARGS
+        save_path = managed and (self.env_script is not None or launchers.PYTHON_PATH in self.env)
+        if self.env_script is None and not save_path:
             return serve
-        # Arguments, not interpolation: no path is ever parsed by the shell.
-        # ``set -a`` exports what the file assigns, as a shell user's ``export`` would.
+        source = launchers.SOURCE_SETTINGS if self.env_script else ""
+        preserve = launchers.SAVE_AGENT_PATH if save_path else ""
         return [
-            "/bin/sh",
-            "-c",
-            'set -a && . "$1" && set +a && shift && exec "$@"',
-            "mordred-extension-serve",
-            str(self.env_script),
+            *launchers.SHELL_COMMAND,
+            source + preserve + launchers.EXEC_SERVER,
+            launchers.SERVER_COMMAND_NAME,
+            *([str(self.env_script)] if self.env_script else []),
             *serve,
         ]
 
@@ -150,11 +151,12 @@ class AgentSpec:
 
 def select_server_command(home: Path, interpreter: Path) -> tuple[str, ...]:
     """Use Hermes bootstrap for this home's rotating venv, or the fixed environment's console script."""
-    if interpreter.is_relative_to(home) and interpreter.relative_to(home).match(MANAGED_INTERPRETER):
-        launcher = home / HERMES_LAUNCHER
+    location = interpreter.parent.resolve() / interpreter.name
+    if location.is_relative_to(home) and location.relative_to(home).match(launchers.MANAGED_INTERPRETER):
+        launcher = home / launchers.HERMES_LAUNCHER
         if not launcher.is_file() or not os.access(launcher, os.X_OK):
-            raise AgentError(MISSING_LAUNCHER.format(launcher=launcher))
-        return (str(launcher), *EXTENSION_MODULE_ARGS)
+            raise AgentError(launchers.MISSING_LAUNCHER.format(launcher=launcher))
+        return (str(launcher), *launchers.EXTENSION_MODULE_ARGS)
     cli = interpreter.parent / CLI_NAME
     if not cli.is_file():
         raise AgentError(f"{CLI_NAME} is not installed next to {interpreter}; reinstall hermes-mordred.")

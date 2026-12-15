@@ -538,26 +538,29 @@ write_managed_launcher() {
   [[ -x "$store_python" ]] || return 1
   {
     printf '%s\n' '#!/usr/bin/env bash' "${LAUNCHER_MARKER} Safe to delete." 'unset PYTHONPATH PYTHONHOME' &&
-    printf 'export HERMES_HOME=%q\nexec %q -I -S -c ' "$home" "$store_python" &&
+    printf 'install_home=%q\nexec %q -I -S -c ' "$home" "$store_python" &&
     cat <<'EOF'
 'import os, sys
 from pathlib import Path
-root = Path(os.environ["HERMES_HOME"]) / "hermes-agent"
+caller = os.environ.copy()
+os.environ["HERMES_HOME"] = sys.argv[1]
+root = Path(sys.argv[1]) / "hermes-agent"
 sys.path.insert(0, str(root))
 from pm.environments import committed_venv
 venv = committed_venv(root)
 if venv is None:
     sys.exit("No active Hermes environment. Run the Mordred installer again.")
 cli = venv / "bin" / "hermes-mordred"
-os.execv(cli, [str(cli), *sys.argv[1:]])' "$@"
+os.execve(cli, [str(cli), *sys.argv[2:]], caller)' "$install_home" "$@"
 EOF
   } >"$target" && chmod 755 "$target"
 }
 
 write_launcher_file() {
   local target="$1" installed_cli="$2" hermes_launcher="$3" home="${HERMES_HOME:-$HOME/.hermes}"
-  if [[ "$hermes_launcher" == "$home/hermes-agent/.hermes/bin/hermes" &&
-        "$installed_cli" == "$home"/installs/*/environments/*/venv/bin/hermes-mordred &&
+  if [[ "$hermes_launcher" -ef "$home/hermes-agent/.hermes/bin/hermes" &&
+        -d "$home" ]] && home="$(cd "$home" && pwd -P)" &&
+     [[ "$installed_cli" == "$home"/installs/*/environments/*/venv/bin/hermes-mordred &&
         -f "$home/hermes-agent/pm/environments.py" ]]; then
     write_managed_launcher "$target" "$installed_cli" "$hermes_launcher" "$home"
     return

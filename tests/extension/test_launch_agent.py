@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import plistlib
 import subprocess
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -261,7 +262,11 @@ def test_managed_agent_runs_after_the_install_environment_is_removed(tmp_path: P
     launcher.parent.mkdir(parents=True)
     launcher.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
     launcher.chmod(0o755)
-    spec = build_spec(home=home, environ=ENV, host="127.0.0.1", port=47711, python=str(python))
+    alias = tmp_path / "alias"
+    alias.symlink_to(home, target_is_directory=True)
+    spec = build_spec(
+        home=alias, environ=ENV, host="127.0.0.1", port=47711, python=str(alias / python.relative_to(home))
+    )
     doc = plistlib.loads(spec.plist())
     python.parent.rename(python.parent.with_name("removed"))
     run = subprocess.run(
@@ -283,3 +288,40 @@ def test_managed_agent_refuses_a_missing_launcher_without_falling_back_to_the_ve
     with pytest.raises(AgentError, match="managed Hermes launcher"):
         launch_agent.select_server_command(tmp_path, python)
     assert launch_agent.select_server_command(tmp_path / "other", python)[0] == str(python)
+
+
+@pytest.mark.parametrize("use_script", [False, True])
+def test_managed_gateway_can_import_from_the_configured_pythonpath(tmp_path: Path, use_script: bool) -> None:
+    """Probe an application import after the managed launcher clears Python's search path."""
+    home = tmp_path / "home"
+    python = _venv(home / "installs/abc/environments/first")
+    launcher = home / "hermes-agent/.hermes/bin/hermes"
+    launcher.parent.mkdir(parents=True)
+    modules = tmp_path / "local modules"
+    modules.mkdir()
+    (modules / "gateway_probe.py").write_text("VALUE = 'loaded'")
+    script = tmp_path / "settings.sh"
+    script.write_text(f"PYTHONPATH='{modules}'\n")
+    launcher.write_text(f"""#!/bin/sh
+unset PYTHONPATH
+exec "{sys.executable}" -I -c '
+from mordred_hermes.extension import __main__ as gateway
+def probe(**kwargs):
+    import gateway_probe
+    print(gateway_probe.VALUE)
+    return 0
+gateway.serve = probe
+gateway.main([])
+'
+""")
+    launcher.chmod(0o755)
+    spec = build_spec(
+        home=home,
+        environ={**ENV, "PYTHONPATH": "/unused" if use_script else str(modules)},
+        host="127.0.0.1",
+        port=47711,
+        python=str(python),
+        env_script=script if use_script else None,
+    )
+    run = subprocess.run(spec.program_arguments(), env=spec.env, capture_output=True, text=True)
+    assert run.stdout.strip() == "loaded", run.stderr

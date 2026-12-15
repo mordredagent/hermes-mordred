@@ -1280,7 +1280,9 @@ printf "    '%s',\\n" '{old}/lib/python3.14/site-packages'
         "    value = (root / 'selected').read_text()\n"
         "    return pathlib.Path(value) if value else None\n"
     )
-    result = _run(fixture, HERMES_HOME=str(home))
+    alias = fixture.home / "alias"
+    alias.symlink_to(home, target_is_directory=True)
+    result = _run(fixture, HERMES_HOME=str(alias))
     assert result.returncode == 0, result.stderr
     command = launcher.with_name("hermes-mordred")
     _write_executable(launcher, "#!/bin/sh\nexit 90\n")
@@ -1288,15 +1290,22 @@ printf "    '%s',\\n" '{old}/lib/python3.14/site-packages'
         _write_executable(
             root / "bin/hermes-mordred",
             f"""#!/bin/sh
-printf '{root.parent.name}:%s:' "$1"
+printf '{root.parent.name}:%s:%s:' "$HERMES_HOME" "$1"
 cat
 exit 7
 """,
         )
+    profile = home / "profiles/work"
     for selected in (old, new, new):
         selection.write_text(str(selected))
-        run = subprocess.run([command, "a b"], input="frame", capture_output=True, text=True, env=fixture.env)
-        assert (run.returncode, run.stdout) == (7, f"{selected.parent.name}:a b:frame"), run.stderr
+        run = subprocess.run(
+            [command, "a b"],
+            input="frame",
+            capture_output=True,
+            text=True,
+            env={**fixture.env, "HERMES_HOME": str(profile)},
+        )
+        assert (run.returncode, run.stdout) == (7, f"{selected.parent.name}:{profile}:a b:frame"), run.stderr
         if selected == new and old.exists():
             shutil.rmtree(old)
     selection.write_text("")
