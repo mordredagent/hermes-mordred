@@ -21,17 +21,28 @@ pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash
 
 
 def _run(
-    tmp_path: Path, *args: str, system: str = "Darwin", machine: str = "arm64"
+    tmp_path: Path, *args: str, system: str = "Darwin", machine: str = "arm64", tools_installed: bool = True
 ) -> subprocess.CompletedProcess[str]:
-    """Run the installer with a stand-in ``uname`` and an empty home; nothing it could install exists."""
+    """Run the installer with a stand-in ``uname`` and an empty home; nothing it could install exists.
+
+    ``xcode-select`` and ``osascript`` are stand-ins that log their arguments to ``$HOME/xcode-select`` and
+    ``$HOME/osascript``; ``xcode-select -p`` fails unless ``tools_installed``.
+    """
     shims = tmp_path / "shims"
     shims.mkdir(exist_ok=True)
     uname = shims / "uname"
     uname.write_text(f'#!/bin/sh\nif [ "$1" = -m ]; then echo {machine}; else echo {system}; fi\n')
     uname.chmod(0o755)
-    for name in ("curl", "defaults"):  # no download, and English whatever this Mac's language is
+    path_status = 0 if tools_installed else 2
+    for name, body in (
+        ("curl", "exit 1"),  # no download
+        ("defaults", "exit 0"),  # no languages: English whatever this Mac's language is
+        ("git", "exit 0"),  # a fresh Mac's /usr/bin/git: present even without the tools
+        ("xcode-select", f'echo "$*" >>"$HOME/xcode-select"\n[ "$1" = -p ] && exit {path_status}\nexit 0'),
+        ("osascript", 'echo "$*" >>"$HOME/osascript"\ncat >/dev/null'),
+    ):
         shim = shims / name
-        shim.write_text("#!/bin/sh\nexit 1\n")
+        shim.write_text(f"#!/bin/sh\n{body}\n")
         shim.chmod(0o755)
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
@@ -82,6 +93,34 @@ def test_only_apple_silicon_macs_are_supported(tmp_path: Path, system: str, mach
     assert result.returncode == 1
     assert "macOS" in result.stderr or "Apple silicon" in result.stderr
     assert not (tmp_path / "home" / ".mordred-hermes").exists()
+
+
+NEEDS_TOOLS = "Mordred needs Apple's Command Line Tools."
+
+
+def test_missing_command_line_tools_open_apples_installer_once_and_stop(tmp_path: Path) -> None:
+    result = _run(tmp_path, "--dialogs", tools_installed=False)
+    assert result.returncode == 1
+    assert (tmp_path / "home" / "xcode-select").read_text().splitlines().count("--install") == 1
+    assert NEEDS_TOOLS in (tmp_path / "home" / "osascript").read_text()
+    assert not (tmp_path / "home" / ".mordred-hermes").exists()
+
+
+def test_missing_command_line_tools_without_dialogs_stop_with_instructions(tmp_path: Path) -> None:
+    result = _run(tmp_path, tools_installed=False)
+    assert result.returncode == 1
+    assert "xcode-select --install" in result.stderr
+    assert "--install" not in (tmp_path / "home" / "xcode-select").read_text()
+    assert not (tmp_path / "home" / "osascript").exists()
+    assert not (tmp_path / "home" / ".mordred-hermes").exists()
+
+
+def test_installed_command_line_tools_pass_the_check(tmp_path: Path) -> None:
+    result = _run(tmp_path, "--dialogs", "--home", str(tmp_path / "home" / ".hermes"))
+    assert result.returncode == 1
+    assert "must not be ~/.hermes" in result.stderr  # the next check after the tools
+    assert "--install" not in (tmp_path / "home" / "xcode-select").read_text()
+    assert NEEDS_TOOLS not in (tmp_path / "home" / "osascript").read_text()
 
 
 def test_the_other_hermes_home_is_refused(tmp_path: Path) -> None:
