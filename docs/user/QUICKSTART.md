@@ -36,7 +36,9 @@ with the keyvault's backup, in **one file**,
 `~/Downloads/mordred-keyvault-backup.mrkv`. That file alone restores the
 keyvault on another Mac (`hermes-mordred keyvault recover --blob FILE` asks
 nothing), so whoever has the file has the keyvault: keep a copy somewhere other
-than the Mac, and keep it private. Last, the small model and the extension
+than the Mac, and keep it private. On the first install, macOS may ask whether
+`python3` (with a version number) may access your Downloads folder: choose Allow,
+so that Mordred can save this file. Last, the small model and the extension
 server are set to start at login.
 
 If you installed Mordred into another Hermes before (with `scripts/install.sh`),

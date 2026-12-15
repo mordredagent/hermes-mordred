@@ -766,7 +766,12 @@ run_setup() {
   else
     say "Setting up Mordred's keys and encryption (confirm once with Touch ID)"
   fi
-  local attempt status setup_args=()
+  local attempt status setup_args=() notice
+  notice="$(msg installer.touchIdNext "Next, confirm with Touch ID: once now to set up Mordred's keys, and once more in a moment when Mordred starts. Press OK, then touch the sensor when the Touch ID window appears.")"
+  if [[ ! -e "$MORDRED_HOME/mordred/vault" && "$BACKUP_FILE" == "$HOME/Downloads/"* ]]; then
+    # macOS names the program that asks, so the user would not know it is Mordred.
+    notice+=$'\n\n'"$(msg installer.downloadsNext "If macOS asks whether python3 (with a version number) may access your Downloads folder, choose Allow. Mordred saves your backup file there.")"
+  fi
   if is_default_home; then
     setup_args+=(--standalone-installer)
   fi
@@ -774,10 +779,14 @@ run_setup() {
     if [[ "$DIALOGS" == 1 && "${KEY_ARGS[*]-}" != *--unattended-keys* ]]; then
       # The Touch ID window opens on its own while the installer is in front;
       # a dialog first makes sure someone is looking when it does.
-      dialog "$(msg installer.touchIdNext "Next, confirm with Touch ID: once now to set up Mordred's keys, and once more in a moment when Mordred starts. Press OK, then touch the sensor when the Touch ID window appears.")" "$(msg button.ok "OK")" >/dev/null
+      dialog "$notice" "$(msg button.ok "OK")" >/dev/null
     fi
     status=0
     hermes-mordred setup --skip-hermes-setup --no-prompts --backup-file "$BACKUP_FILE" ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} ${setup_args[@]+"${setup_args[@]}"} || status=$?
+    # 77: macOS does not let setup save the backup file, and does not ask again after a refusal.
+    if [[ "$status" == 77 ]]; then
+      fail "$(msg installer.backupFolderRefused "Mordred may not save your backup file in {folder}. In System Settings > Privacy & Security > Files and Folders, allow the folder for the entry that starts with python3. Then open the Mordred installer again." folder "$(dirname "$BACKUP_FILE")")"
+    fi
     # 75: the first Touch ID was missed or cancelled, before anything was set up.
     [[ "$status" == 75 ]] || return "$status"
     local retry not_confirmed

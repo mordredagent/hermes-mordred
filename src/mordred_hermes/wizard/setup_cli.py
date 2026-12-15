@@ -1339,6 +1339,8 @@ def run_setup(
     """
     with FlowSession(unattended=options.unattended_keys) as session:
         if options.no_prompts:
+            if _is_new_backup_refused(home=home, options=options):
+                return BACKUP_FOLDER_REFUSED
             _seed_no_prompt_passphrase(home=home, options=options, session=session)
         with _setup_window(home=home, options=options) as confirmed:
             if not confirmed:
@@ -1366,6 +1368,23 @@ def run_setup(
 # ``setup --no-prompts`` exit status when its first Touch ID was missed or
 # cancelled: nothing was changed, so the installer offers to try again.
 PRESENCE_NOT_CONFIRMED = 75
+
+# ``setup --no-prompts`` exit status when the folder of a new backup file refuses
+# access: nothing was changed, so the installer says how to allow it.
+BACKUP_FOLDER_REFUSED = 77
+
+
+def _is_new_backup_refused(*, home: Path, options: SetupOptions) -> bool:
+    """Whether this run would make a keyvault whose backup file it may not save (reported)."""
+    from ._keyvault_init_backup import is_backup_folder_refused
+
+    if options.backup_file is None or _probe_keyvault(home=home)[0] != "absent":
+        return False
+    if not is_backup_folder_refused(options.backup_file):
+        return False
+    folder = _term.terminal_safe(str(options.backup_file.expanduser().parent))
+    _term.emit_error(f"the backup file cannot be saved in {folder}: access was refused. Nothing was set up.")
+    return True
 
 
 def _attended_no_prompt_run(options: SetupOptions) -> bool:

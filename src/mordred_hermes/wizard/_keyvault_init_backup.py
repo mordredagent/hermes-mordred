@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import contextlib
 import sys
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -90,6 +91,25 @@ def _refusal(home: Path | None, backup_file: Path) -> int | None:
     if guard is not None:
         return guard
     return None if _preflight_output(backup_file) else 1
+
+
+def is_backup_folder_refused(backup_file: Path) -> bool:
+    """Whether this process may not save the backup file in its folder, tried with a file it removes again.
+
+    On macOS the first try in ~/Downloads makes the system ask the user. Other
+    errors answer ``False``: the steps that save the file report them.
+    """
+    from ..keyvault._plaintext_capture import _sync_directory
+
+    folder = backup_file.expanduser().parent
+    try:
+        with tempfile.NamedTemporaryFile(prefix=".mordred-access-", dir=folder):
+            _sync_directory(folder)
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return False
 
 
 def _passphrase_for(

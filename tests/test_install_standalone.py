@@ -400,6 +400,39 @@ def test_a_missed_touch_id_without_dialogs_stops_the_install(tmp_path: Path) -> 
     assert (tmp_path / "home" / "calls").read_text().count("--no-prompts") == 1
 
 
+def test_a_refused_backup_folder_is_explained_and_not_retried(tmp_path: Path) -> None:
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home" / "statuses").write_text("77\n0\n")
+    result = _setup_call(tmp_path, "run_setup")
+    assert result.returncode == 1
+    assert f"may not save your backup file in {tmp_path / 'home'}" in result.stderr
+    assert "Files and Folders" in result.stderr
+    assert (tmp_path / "home" / "calls").read_text().count("--no-prompts") == 1
+
+
+@pytest.mark.parametrize(
+    ("backup", "vault", "told"),
+    [("Downloads/b.mrkv", False, True), ("Downloads/b.mrkv", True, False), ("b.mrkv", False, False)],
+    ids=["first-install", "reinstall", "another-folder"],
+)
+def test_the_downloads_question_is_announced_when_macos_may_ask_it(
+    tmp_path: Path, backup: str, vault: bool, told: bool
+) -> None:
+    if vault:
+        (tmp_path / "home" / ".mordred-hermes" / "mordred" / "vault").mkdir(parents=True)
+    result = _setup_call(
+        tmp_path,
+        f'resolve_backup_file() {{ BACKUP_FILE="$HOME/{backup}"; }}',
+        'dialog() { echo "dialog: $1" >>"$HOME/dialogs"; }',
+        "DIALOGS=1",
+        "run_setup",
+    )
+    assert result.returncode == 0, result.stderr
+    dialogs = (tmp_path / "home" / "dialogs").read_text()
+    assert "Next, confirm with Touch ID" in dialogs
+    assert ("may access your Downloads folder" in dialogs) is told
+
+
 def test_another_setup_failure_is_not_retried(tmp_path: Path) -> None:
     (tmp_path / "home").mkdir()
     (tmp_path / "home" / "statuses").write_text("1\n")

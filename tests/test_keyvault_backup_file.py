@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import os
 import stat
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -327,3 +329,48 @@ def test_a_self_contained_backup_that_cannot_be_written_points_at_the_installer(
     assert "Open the Mordred installer again: it starts the keys over" in err
     assert "hermes-mordred" not in err  # nothing to type: the installer's next run recovers
     assert not backup.exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX folder permissions")
+def test_no_prompts_stops_before_any_change_when_the_backup_folder_refuses_access(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home, folder = tmp_path / "home", tmp_path / "Downloads"
+    home.mkdir()
+    folder.mkdir()
+    options = setup_cli.SetupOptions(no_prompts=True, backup_file=folder / "b.mrkv")
+    assert not setup_cli._is_new_backup_refused(home=home, options=options)
+    assert list(folder.iterdir()) == []
+
+    folder.chmod(0o500)
+    try:
+        if os.access(folder, os.W_OK):
+            pytest.skip("this user ignores folder permissions")
+        rc = setup_cli.run_setup(
+            home=home,
+            root=home / "mordred" / "vault",
+            platform=sys.platform,
+            workspace=None,  # type: ignore[arg-type]
+            prompt_io=NoPrompts(),
+            policy_writer=None,  # type: ignore[arg-type]
+            setup_runner=None,  # type: ignore[arg-type]
+            options=options,
+        )
+    finally:
+        folder.chmod(0o700)
+    assert rc == 77  # the installer's status for "say how to allow it"
+    assert "access was refused" in capsys.readouterr().err
+    assert list(home.iterdir()) == []
+
+
+def test_a_rerun_with_a_keyvault_does_not_try_the_backup_folder(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    backup = tmp_path / "b.mrkv"
+    assert _self_contained_init(home, backup, FakeBackend()) == 0
+    tmp_path.chmod(0o500)
+    try:
+        options = setup_cli.SetupOptions(no_prompts=True, backup_file=backup)
+        assert not setup_cli._is_new_backup_refused(home=home, options=options)
+    finally:
+        tmp_path.chmod(0o700)
