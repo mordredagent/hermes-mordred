@@ -21,7 +21,6 @@ import contextlib
 import errno
 import importlib
 import logging
-import os
 import signal
 import sys
 import threading
@@ -484,9 +483,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--port", type=int, default=_DEFAULT_PORT, help=f"Bind port (default: {_DEFAULT_PORT})")
     args = parser.parse_args(argv)
-    if search_path := launchers.take_agent_pythonpath():
-        sys.path.extend(search_path.split(os.pathsep))
-        os.environ[launchers.PYTHON_PATH] = search_path
+    sys.path.extend(launchers.restore_agent_pythonpath())
     return serve(host=args.host, port=args.port)
 
 

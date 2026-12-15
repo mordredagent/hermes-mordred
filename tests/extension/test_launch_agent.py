@@ -292,7 +292,7 @@ def test_managed_agent_refuses_a_missing_launcher_without_falling_back_to_the_ve
 
 @pytest.mark.parametrize("use_script", [False, True])
 def test_managed_gateway_can_import_from_the_configured_pythonpath(tmp_path: Path, use_script: bool) -> None:
-    """Probe an application import after the managed launcher clears Python's search path."""
+    """Probe an application import after Hermes replaces the path with its own dependencies."""
     home = tmp_path / "home"
     python = _venv(home / "installs/abc/environments/first")
     launcher = home / "hermes-agent/.hermes/bin/hermes"
@@ -303,12 +303,13 @@ def test_managed_gateway_can_import_from_the_configured_pythonpath(tmp_path: Pat
     script = tmp_path / "settings.sh"
     script.write_text(f"PYTHONPATH='{modules}'\n")
     launcher.write_text(f"""#!/bin/sh
-unset PYTHONPATH
+export PYTHONPATH=/hermes/runtime
 exec "{sys.executable}" -I -c '
+import os
 from mordred_hermes.extension import __main__ as gateway
 def probe(**kwargs):
     import gateway_probe
-    print(gateway_probe.VALUE)
+    print(gateway_probe.VALUE, os.environ["PYTHONPATH"])
     return 0
 gateway.serve = probe
 gateway.main([])
@@ -324,4 +325,4 @@ gateway.main([])
         env_script=script if use_script else None,
     )
     run = subprocess.run(spec.program_arguments(), env=spec.env, capture_output=True, text=True)
-    assert run.stdout.strip() == "loaded", run.stderr
+    assert run.stdout.strip() == f"loaded /hermes/runtime:{modules}", run.stderr

@@ -18,6 +18,11 @@ SHELL_COMMAND: Final = ("/bin/sh", "-c")
 SERVER_COMMAND_NAME: Final = "mordred-extension-serve"
 
 
-def take_agent_pythonpath() -> str:
-    """Read the login service's search path once, after Hermes has initialized its own imports."""
-    return os.environ.pop(_AGENT_PATH, "")
+def restore_agent_pythonpath() -> list[str]:
+    """Keep Hermes dependencies first for child tools and return the extra paths for the running gateway."""
+    extra = os.environ.pop(_AGENT_PATH, "")
+    if not extra:
+        return []
+    runtime = os.environ.get(PYTHON_PATH)
+    os.environ[PYTHON_PATH] = os.pathsep.join((runtime, extra)) if runtime else extra
+    return extra.split(os.pathsep)
