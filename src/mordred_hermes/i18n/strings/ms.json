@@ -9,12 +9,15 @@
     "tryAgain": "Cuba Lagi"
   },
   "installer": {
+    "alreadyRunning": "Mordred sedang dipasang. Satu mesej akan memberitahu anda apabila selesai.",
+    "backupFolderRefused": "Mordred tidak dibenarkan menyimpan fail sandaran anda dalam {folder}. Dalam Seting Sistem > Privasi & Keselamatan > Fail dan Folder, benarkan folder itu untuk entri yang bermula dengan “python3”. Kemudian buka semula pemasang Mordred.",
     "closeAndRetry": "Mordred masih berjalan. Tutup Mordred, kemudian buka semula pemasang Mordred.",
     "couldNotStop": "Mordred tidak dapat dihentikan. Mulakan semula Mac, kemudian buka semula pemasang Mordred.",
     "done": "Mordred telah dipasang dan akan bermula apabila anda log masuk. Fail sandarannya ialah {path}: fail itu sahaja sudah cukup untuk memulihkan kunci anda pada Mac lain, jadi simpan salinannya di tempat yang selamat dan peribadi.",
     "downloadFailed": "{name} tidak berjaya dimuat turun. Semak rangkaian, kemudian buka semula pemasang Mordred: pemasang akan bersambung dari tempat ia berhenti.",
     "downloadProgress": "Memuat turun {name}: {percent}% selesai.",
     "downloadStarted": "Memuat turun {name} (kira-kira {size} MB). Pemasang akan terus berjalan dengan sendirinya.",
+    "downloadsNext": "Jika macOS bertanya sama ada “python3” (dengan nombor versi) boleh mengakses folder Muat Turun anda, benarkan. Mordred menyimpan fail sandaran anda di situ.",
     "failed": "Mordred tidak dapat dipasang: {reason}",
     "fileInTheWay": "{path} menghalang dan tidak dibuat oleh Mordred. Alihkan ke tempat lain, kemudian buka semula pemasang Mordred.",
     "largeModel": "Muat turun juga model besar (Gemma 4 E4B, kira-kira 7 GB)? Model ini menulis tajuk dan topik untuk sejarah anda. Anda boleh menambahkannya kemudian dengan membuka semula pemasang Mordred.",

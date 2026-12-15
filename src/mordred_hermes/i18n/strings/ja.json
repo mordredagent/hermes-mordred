@@ -9,12 +9,15 @@
     "tryAgain": "もう一度"
   },
   "installer": {
+    "alreadyRunning": "Mordred はすでにインストール中です。終わったらメッセージでお知らせします。",
+    "backupFolderRefused": "バックアップファイルを {folder} に保存する許可がありません。「システム設定」>「プライバシーとセキュリティ」>「ファイルとフォルダ」で、「python3」で始まる項目にこのフォルダーを許可してください。その後、Mordred のインストーラーをもう一度開いてください。",
     "closeAndRetry": "Mordred がまだ動いています。閉じてから、Mordred のインストーラーをもう一度開いてください。",
     "couldNotStop": "Mordred を止められませんでした。Mac を再起動してから、Mordred のインストーラーをもう一度開いてください。",
     "done": "Mordred を入れました。ログインすると自動で起動します。バックアップファイルは {path} です。このファイルだけで別の Mac に鍵を戻せるので、安全で人に見られない場所にコピーを保管してください。",
     "downloadFailed": "{name} をダウンロードできませんでした。ネットワークを確かめてから、Mordred のインストーラーをもう一度開いてください。止まったところから続けます。",
     "downloadProgress": "{name} をダウンロード中: {percent}% 完了。",
     "downloadStarted": "{name} をダウンロードしています（約 {size} MB）。インストーラーはそのまま進みます。",
+    "downloadsNext": "「python3」（後ろに番号が付きます）が「ダウンロード」フォルダーへのアクセスを求めたら、許可してください。Mordred がそこにバックアップファイルを保存します。",
     "failed": "Mordred を入れられませんでした: {reason}",
     "fileInTheWay": "{path} があり、Mordred が作ったものではないため進めません。別の場所に移してから、Mordred のインストーラーをもう一度開いてください。",
     "largeModel": "大きいモデル（Gemma 4 E4B、約 7 GB）もダウンロードしますか？履歴の見出しとトピックを作ります。あとで Mordred のインストーラーをもう一度開いて追加することもできます。",

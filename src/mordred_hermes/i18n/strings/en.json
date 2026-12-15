@@ -9,12 +9,15 @@
     "tryAgain": "Try Again"
   },
   "installer": {
+    "alreadyRunning": "Mordred is already being installed. A message tells you when it is done.",
+    "backupFolderRefused": "Mordred may not save your backup file in {folder}. In System Settings > Privacy & Security > Files and Folders, allow the folder for the entry that starts with python3. Then open the Mordred installer again.",
     "closeAndRetry": "Mordred is still running. Close it, then open the Mordred installer again.",
     "couldNotStop": "Mordred could not be stopped. Restart the Mac, then open the Mordred installer again.",
     "done": "Mordred is installed and starts when you log in. Its backup file is {path}: that file alone restores your keys on another Mac, so keep a copy somewhere safe and private.",
     "downloadFailed": "{name} did not download. Check the network, then open the Mordred installer again: it continues where it stopped.",
     "downloadProgress": "Downloading {name}: {percent}% done.",
     "downloadStarted": "Downloading {name} (about {size} MB). The installer keeps going on its own.",
+    "downloadsNext": "If macOS asks whether python3 (with a version number) may access your Downloads folder, choose Allow. Mordred saves your backup file there.",
     "failed": "Mordred could not be installed: {reason}",
     "fileInTheWay": "{path} is in the way and was not made by Mordred. Move it elsewhere, then open the Mordred installer again.",
     "largeModel": "Also download the large model (Gemma 4 E4B, about 7 GB)? It writes headlines and topics for your history. You can add it later by opening the Mordred installer again.",

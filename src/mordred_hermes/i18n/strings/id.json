@@ -9,12 +9,15 @@
     "tryAgain": "Coba Lagi"
   },
   "installer": {
+    "alreadyRunning": "Mordred sedang diinstal. Sebuah pesan akan memberi tahu Anda saat selesai.",
+    "backupFolderRefused": "Mordred tidak diizinkan menyimpan file cadangan Anda di {folder}. Di Pengaturan Sistem > Privasi & Keamanan > File dan Folder, izinkan folder tersebut untuk entri yang diawali dengan “python3”. Lalu buka lagi penginstal Mordred.",
     "closeAndRetry": "Mordred masih berjalan. Tutup Mordred, lalu buka lagi penginstal Mordred.",
     "couldNotStop": "Mordred tidak dapat dihentikan. Mulai ulang Mac, lalu buka lagi penginstal Mordred.",
     "done": "Mordred telah diinstal dan akan berjalan saat Anda masuk. File cadangannya adalah {path}: file itu saja sudah cukup untuk memulihkan kunci Anda di Mac lain, jadi simpan salinannya di tempat yang aman dan pribadi.",
     "downloadFailed": "{name} tidak berhasil diunduh. Periksa jaringan, lalu buka lagi penginstal Mordred: penginstal akan melanjutkan dari titik terakhir.",
     "downloadProgress": "Mengunduh {name}: {percent}% selesai.",
     "downloadStarted": "Mengunduh {name} (sekitar {size} MB). Penginstal akan terus berjalan dengan sendirinya.",
+    "downloadsNext": "Jika macOS menanyakan apakah “python3” (dengan nomor versi) boleh mengakses folder Unduhan Anda, izinkan. Mordred menyimpan file cadangan Anda di sana.",
     "failed": "Mordred tidak dapat diinstal: {reason}",
     "fileInTheWay": "{path} menghalangi dan tidak dibuat oleh Mordred. Pindahkan ke tempat lain, lalu buka lagi penginstal Mordred.",
     "largeModel": "Unduh juga model besar (Gemma 4 E4B, sekitar 7 GB)? Model ini menulis judul dan topik untuk riwayat Anda. Anda dapat menambahkannya nanti dengan membuka lagi penginstal Mordred.",

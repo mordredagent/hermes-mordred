@@ -9,12 +9,15 @@
     "tryAgain": "Erneut versuchen"
   },
   "installer": {
+    "alreadyRunning": "Mordred wird bereits installiert. Eine Meldung sagt dir, wenn es fertig ist.",
+    "backupFolderRefused": "Mordred darf deine Backup-Datei nicht in {folder} speichern. Erlaube den Ordner unter „Systemeinstellungen“ > „Datenschutz & Sicherheit“ > „Dateien & Ordner“ für den Eintrag, der mit „python3“ beginnt. Öffne dann das Mordred-Installationsprogramm erneut.",
     "closeAndRetry": "Mordred läuft noch. Beende Mordred und öffne danach das Mordred-Installationsprogramm erneut.",
     "couldNotStop": "Mordred konnte nicht beendet werden. Starte den Mac neu und öffne danach das Mordred-Installationsprogramm erneut.",
     "done": "Mordred ist installiert und startet, wenn du dich anmeldest. Die Backup-Datei ist {path}: Allein mit dieser Datei lassen sich deine Schlüssel auf einem anderen Mac wiederherstellen. Bewahre daher eine Kopie an einem sicheren, privaten Ort auf.",
     "downloadFailed": "{name} wurde nicht geladen. Prüfe die Netzwerkverbindung und öffne danach das Mordred-Installationsprogramm erneut: Es macht dort weiter, wo es aufgehört hat.",
     "downloadProgress": "{name} wird geladen: {percent} % fertig.",
     "downloadStarted": "{name} wird geladen (ca. {size} MB). Das Installationsprogramm läuft von selbst weiter.",
+    "downloadsNext": "Wenn macOS fragt, ob „python3“ (mit einer Versionsnummer) auf deinen Ordner „Downloads“ zugreifen darf, erlaube es. Mordred speichert dort deine Backup-Datei.",
     "failed": "Mordred konnte nicht installiert werden: {reason}",
     "fileInTheWay": "{path} steht im Weg und wurde nicht von Mordred angelegt. Verschiebe es an einen anderen Ort und öffne danach das Mordred-Installationsprogramm erneut.",
     "largeModel": "Auch das große Modell laden (Gemma 4 E4B, ca. 7 GB)? Es schreibt Überschriften und Themen für deinen Verlauf. Du kannst es später hinzufügen, indem du das Mordred-Installationsprogramm erneut öffnest.",

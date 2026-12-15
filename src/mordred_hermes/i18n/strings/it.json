@@ -9,12 +9,15 @@
     "tryAgain": "Riprova"
   },
   "installer": {
+    "alreadyRunning": "Mordred è già in fase di installazione. Un messaggio ti avviserà al termine.",
+    "backupFolderRefused": "Mordred non è autorizzato a salvare il file di backup in {folder}. In Impostazioni di Sistema > Privacy e sicurezza > File e cartelle, consenti la cartella per la voce che inizia con “python3”. Poi apri di nuovo il programma di installazione di Mordred.",
     "closeAndRetry": "Mordred è ancora in esecuzione. Chiudilo, quindi apri di nuovo il programma di installazione di Mordred.",
     "couldNotStop": "Impossibile interrompere Mordred. Riavvia il Mac, quindi apri di nuovo il programma di installazione di Mordred.",
     "done": "Mordred è installato e si avvia quando esegui il login. Il suo file di backup è {path}: basta questo file per ripristinare le tue chiavi su un altro Mac, quindi conservane una copia in un luogo sicuro e privato.",
     "downloadFailed": "Impossibile scaricare {name}. Controlla la rete, quindi apri di nuovo il programma di installazione di Mordred: riprenderà da dove si è interrotto.",
     "downloadProgress": "Download di {name}: {percent}% completato.",
     "downloadStarted": "Download di {name} in corso (circa {size} MB). Il programma di installazione prosegue da solo.",
+    "downloadsNext": "Se macOS chiede se “python3” (con un numero di versione) può accedere alla cartella Download, consenti l’accesso. Mordred vi salva il file di backup.",
     "failed": "Impossibile installare Mordred: {reason}",
     "fileInTheWay": "{path} è d’intralcio e non è stato creato da Mordred. Spostalo altrove, quindi apri di nuovo il programma di installazione di Mordred.",
     "largeModel": "Vuoi scaricare anche il modello grande (Gemma 4 E4B, circa 7 GB)? Scrive titoli e argomenti per la tua cronologia. Puoi aggiungerlo in seguito aprendo di nuovo il programma di installazione di Mordred.",

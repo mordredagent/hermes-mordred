@@ -18,6 +18,8 @@ payload="$stage/root/Library/Application Support/Mordred/installer/source"
 mkdir -p "$payload" "$stage/scripts" "$stage/packages"
 # What the installer builds from: the tracked and new files, without tests and docs.
 (cd "$root" && git ls-files -co --exclude-standard | grep -v -e '^tests/' -e '^docs/' | rsync -a --files-from=- ./ "$payload/")
+# The installer reads the payload as the logged-in user, not as root.
+chmod -R a+rX "$stage/root"
 cp "$here/postinstall" "$stage/scripts/postinstall"
 chmod 755 "$stage/scripts/postinstall"
 

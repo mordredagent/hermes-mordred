@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import plistlib
 import re
 import shutil
 import socket
@@ -399,6 +400,39 @@ def test_a_missed_touch_id_without_dialogs_stops_the_install(tmp_path: Path) -> 
     assert (tmp_path / "home" / "calls").read_text().count("--no-prompts") == 1
 
 
+def test_a_refused_backup_folder_is_explained_and_not_retried(tmp_path: Path) -> None:
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home" / "statuses").write_text("77\n0\n")
+    result = _setup_call(tmp_path, "run_setup")
+    assert result.returncode == 1
+    assert f"may not save your backup file in {tmp_path / 'home'}" in result.stderr
+    assert "Files and Folders" in result.stderr
+    assert (tmp_path / "home" / "calls").read_text().count("--no-prompts") == 1
+
+
+@pytest.mark.parametrize(
+    ("backup", "vault", "told"),
+    [("Downloads/b.mrkv", False, True), ("Downloads/b.mrkv", True, False), ("b.mrkv", False, False)],
+    ids=["first-install", "reinstall", "another-folder"],
+)
+def test_the_downloads_question_is_announced_when_macos_may_ask_it(
+    tmp_path: Path, backup: str, vault: bool, told: bool
+) -> None:
+    if vault:
+        (tmp_path / "home" / ".mordred-hermes" / "mordred" / "vault").mkdir(parents=True)
+    result = _setup_call(
+        tmp_path,
+        f'resolve_backup_file() {{ BACKUP_FILE="$HOME/{backup}"; }}',
+        'dialog() { echo "dialog: $1" >>"$HOME/dialogs"; }',
+        "DIALOGS=1",
+        "run_setup",
+    )
+    assert result.returncode == 0, result.stderr
+    dialogs = (tmp_path / "home" / "dialogs").read_text()
+    assert "Next, confirm with Touch ID" in dialogs
+    assert ("may access your Downloads folder" in dialogs) is told
+
+
 def test_another_setup_failure_is_not_retried(tmp_path: Path) -> None:
     (tmp_path / "home").mkdir()
     (tmp_path / "home" / "statuses").write_text("1\n")
@@ -515,3 +549,87 @@ def test_a_leftover_process_without_dialogs_stops_the_install(tmp_path: Path) ->
         assert holder.poll() is None  # left alone
     finally:
         holder.kill()
+
+
+def _background_call(tmp_path: Path, *lines: str) -> subprocess.CompletedProcess[str]:
+    """``main --background`` with stand-ins for the checks and for launchd, whose calls go to a file in the home."""
+    source = tmp_path / "payload"
+    (source / "scripts").mkdir(parents=True)
+    (source / "marker").write_text("new")
+    return _call(
+        tmp_path,
+        tmp_path / "none",
+        'launchctl() { echo "$*" >>"$HOME/launchctl"; [[ "$1" != print ]]; }',
+        'dialog() { echo "$DIALOG_SECONDS $1" >>"$HOME/dialogs"; }',
+        "defaults() { :; }",  # Linux has none
+        "check_host() { :; }",
+        "check_ports() { :; }",
+        'install_hermes() { echo "INSTALLED IN THE FOREGROUND"; exit 9; }',
+        *lines,
+        f'main --from-source "{source}" --dialogs --background',
+    )
+
+
+def test_background_starts_a_job_from_its_own_copy_and_returns(tmp_path: Path) -> None:
+    job = tmp_path / "home" / "Library" / "Caches" / "com.mordred.installer"
+    job.mkdir(parents=True)
+    (job / "left-over").write_text("old")
+
+    result = _background_call(tmp_path)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (job / "source" / "marker").read_text() == "new"
+    assert not (job / "left-over").exists()
+    plist = plistlib.loads((job / "job.plist").read_bytes())
+    script = str(job / "source" / "scripts" / "install-standalone.sh")
+    assert plist["ProgramArguments"][-5:] == [
+        "/bin/bash",
+        script,
+        "--from-source",
+        str(job / "source"),
+        "--dialogs",
+    ]
+    log = str(tmp_path / "home" / "Library" / "Logs" / "Mordred" / "install.log")
+    assert plist["EnvironmentVariables"]["MORDRED_INSTALL_LOG"] == plist["StandardOutPath"] == log
+    calls = (tmp_path / "home" / "launchctl").read_text().splitlines()
+    domain = f"gui/{os.getuid()}"
+    # A finished job stays registered: it has to go before the same label can start.
+    assert calls.index(f"bootout {domain}/com.mordred.installer.run") < calls.index(
+        f"bootstrap {domain} {job / 'job.plist'}"
+    )
+
+
+def test_background_leaves_a_running_install_alone(tmp_path: Path) -> None:
+    job = tmp_path / "home" / "Library" / "Caches" / "com.mordred.installer"
+    job.mkdir(parents=True)
+    (job / "in-use").write_text("running")
+
+    result = _background_call(tmp_path, 'agent_pid() { [[ "$1" == com.mordred.installer.run ]] && echo 4242; }')
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (job / "in-use").read_text() == "running"
+    assert not (tmp_path / "home" / "launchctl").exists()
+    assert "Mordred is already being installed." in (tmp_path / "home" / "dialogs").read_text()
+
+
+def test_background_reports_a_failed_check_and_starts_nothing(tmp_path: Path) -> None:
+    result = _background_call(tmp_path, 'check_ports() { fail "no free port"; }')
+
+    assert result.returncode == 1
+    assert "no free port" in (tmp_path / "home" / "dialogs").read_text()
+    assert "bootstrap" not in (
+        (tmp_path / "home" / "launchctl").read_text() if (tmp_path / "home" / "launchctl").exists() else ""
+    )
+
+
+def test_an_unanswered_result_dialog_does_not_keep_the_install_running(tmp_path: Path) -> None:
+    result = _call(
+        tmp_path,
+        tmp_path / "none",
+        'dialog() { echo "$DIALOG_SECONDS" >>"$HOME/seconds"; while [[ ! -e "$HOME/answer" ]]; do sleep 0.1; done; }',
+        'show_result "Mordred is installed."',
+        'echo "returned"; touch "$HOME/answer"; wait',
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "returned\n"
+    assert int((tmp_path / "home" / "seconds").read_text()) > 24 * 60 * 60  # still there the next day
