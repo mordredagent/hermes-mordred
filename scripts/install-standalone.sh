@@ -347,10 +347,10 @@ is_install_sh_launcher() {
   [[ -f "$1" && ! -L "$1" ]] && head -n 5 "$1" 2>/dev/null | grep -qF -e "$INSTALL_SH_MARKER" -e "$INSTALL_SH_LEGACY_MARKER"
 }
 
-# Stops the install when a command's path, or the name its previous launcher would be kept under, holds a file Mordred did not make.
-# Why: write_wrapper overwrites the first and renames onto the second, so the user's own file would be lost.
-# main calls this before anything is installed, so the user learns of the conflict at once, not after minutes of downloads;
-# write_wrapper calls it again because the files may have changed during those minutes.
+# Stops the install if the user has their own file at a path we are about to write.
+# Without this check, write_wrapper would overwrite that file.
+# main runs it first, so the user does not wait for a long install that then fails.
+# write_wrapper runs it again, in case a file appeared during the install.
 require_wrapper_path_usable() {
   local path="$BIN_DIR/$1"
   if is_install_sh_launcher "$path"; then
