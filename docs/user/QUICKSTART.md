@@ -38,9 +38,9 @@ server are set to start at login.
 
 If you installed Mordred into another Hermes before (with `scripts/install.sh`),
 that install stays as it is. When its `hermes-mordred` command is in
-`~/.local/bin`, the installer renames it to `hermes-mordred-legacy`, because
+`~/.local/bin`, the installer renames it to `hermes-mordred-previously-installed`, because
 `hermes-mordred` now belongs to the new folder. Use the renamed command for the
-older install, for example `hermes-mordred-legacy uninstall`.
+older install, for example `hermes-mordred-previously-installed uninstall`.
 
 The package is not signed yet: macOS asks you to allow it once in System
 Settings > Privacy & Security ("Open Anyway").

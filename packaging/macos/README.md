@@ -30,7 +30,7 @@ Mordred.pkg
    - hermes-mordred from the copied source;
    - the Secure Enclave helper, built on this Mac with Swift;
    - the two commands in `~/.local/bin` (a launcher from `scripts/install.sh`
-     is kept there as `hermes-mordred-legacy`; a file Mordred did not make stops
+     is kept there as `hermes-mordred-previously-installed`; a file Mordred did not make stops
      the installer before it installs anything);
    - the Bonsai runtime and models;
    - the setup (keys and encryption);
