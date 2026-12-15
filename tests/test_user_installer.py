@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import os
 import platform
 import re
 import shutil
 import stat
 import subprocess
+import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -1242,3 +1244,61 @@ def test_install_never_resolves_hermes_and_pins_what_hermes_has(tmp_path: Path) 
     assert "--constraint" in deps_install and "telethon>=1.36" in deps_install and "hermes-mordred" not in deps_install
     constraints = (tmp_path / "state" / "constraints").read_text(encoding="utf-8").split()
     assert constraints == ["ruamel.yaml==0.18.16", "cryptography==46.0.7"]
+
+
+def test_managed_launcher_follows_the_selected_environment_without_starting_hermes(tmp_path: Path) -> None:
+    """Run the same installed launcher before and after Hermes replaces its environment."""
+    fixture = _fixture(tmp_path, launcher_style="none")
+    home = fixture.home / "managed home"
+    checkout = home / "hermes-agent"
+    launcher = checkout / ".hermes/bin/hermes"
+    generations = home / "installs/abc/environments"
+    old = generations / "first/venv"
+    new = generations / "second/venv"
+    for root in (old, new):
+        _make_env(root)
+        (root / "bin/python").symlink_to(Path(sys.executable).resolve())
+    _write_executable(
+        launcher,
+        f"""#!/bin/sh
+if [ "$1" = --print-runtime-command ]; then
+  echo '{json.dumps([str(Path(sys.executable).resolve())])}'
+  exit 0
+fi
+printf "    '%s',\\n" '{old}/lib/python3.14/site-packages'
+""",
+    )
+    selection = checkout / "selected"
+    selection.write_text(str(old))
+    (checkout / "pm").mkdir()
+    (checkout / "pm/__init__.py").touch()
+    (checkout / "pm/environments.py").write_text(
+        "import os, sys, pathlib\n"
+        "assert sys.flags.isolated and 'site' not in sys.modules\n"
+        "def committed_venv(root):\n"
+        "    assert pathlib.Path(os.environ['HERMES_HOME']) == root.parent\n"
+        "    value = (root / 'selected').read_text()\n"
+        "    return pathlib.Path(value) if value else None\n"
+    )
+    result = _run(fixture, HERMES_HOME=str(home))
+    assert result.returncode == 0, result.stderr
+    command = launcher.with_name("hermes-mordred")
+    _write_executable(launcher, "#!/bin/sh\nexit 90\n")
+    for root in (old, new):
+        _write_executable(
+            root / "bin/hermes-mordred",
+            f"""#!/bin/sh
+printf '{root.parent.name}:%s:' "$1"
+cat
+exit 7
+""",
+        )
+    for selected in (old, new, new):
+        selection.write_text(str(selected))
+        run = subprocess.run([command, "a b"], input="frame", capture_output=True, text=True, env=fixture.env)
+        assert (run.returncode, run.stdout) == (7, f"{selected.parent.name}:a b:frame"), run.stderr
+        if selected == new and old.exists():
+            shutil.rmtree(old)
+    selection.write_text("")
+    failed = subprocess.run([command], capture_output=True, text=True, env=fixture.env)
+    assert failed.returncode != 0 and "environment" in failed.stderr

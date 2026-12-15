@@ -251,3 +251,35 @@ def test_start_up_opens_the_database_key_inside_its_window(monkeypatch, caplog):
     assert calls == ["unwrap"]
     monkeypatch.setattr(dbcrypt._runtime, "_PROVIDER", None)
     main._open_database_key()
+
+
+def test_managed_agent_runs_after_the_install_environment_is_removed(tmp_path: Path) -> None:
+    """A login after rotation must use this home's Hermes launcher and retain the server options."""
+    home = tmp_path / "managed home"
+    python = _venv(home / "installs/abc/environments/first")
+    launcher = home / "hermes-agent/.hermes/bin/hermes"
+    launcher.parent.mkdir(parents=True)
+    launcher.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+    launcher.chmod(0o755)
+    spec = build_spec(home=home, environ=ENV, host="127.0.0.1", port=47711, python=str(python))
+    doc = plistlib.loads(spec.plist())
+    python.parent.rename(python.parent.with_name("removed"))
+    run = subprocess.run(
+        doc["ProgramArguments"], env=doc["EnvironmentVariables"], capture_output=True, text=True, check=True
+    )
+    assert run.stdout.splitlines() == [
+        "--run-module",
+        "mordred_hermes.extension",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "47711",
+    ]
+
+
+def test_managed_agent_refuses_a_missing_launcher_without_falling_back_to_the_venv(tmp_path: Path) -> None:
+    """A missing launcher must not leave a plist pinned to a temporary interpreter."""
+    python = _venv(tmp_path / "installs/abc/environments/first")
+    with pytest.raises(AgentError, match="managed Hermes launcher"):
+        launch_agent.select_server_command(tmp_path, python)
+    assert launch_agent.select_server_command(tmp_path / "other", python)[0] == str(python)
