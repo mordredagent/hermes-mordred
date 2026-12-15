@@ -41,6 +41,9 @@ that install stays as it is. When its `hermes-mordred` command is in
 `~/.local/bin`, the installer renames it to `hermes-mordred-previously-installed`, because
 `hermes-mordred` now belongs to the new folder. Use the renamed command for the
 older install, for example `hermes-mordred-previously-installed uninstall`.
+After you uninstall the older install, delete
+`~/.local/bin/hermes-mordred-previously-installed` yourself. The uninstall
+command does not remove it.
 
 The package is not signed yet: macOS asks you to allow it once in System
 Settings > Privacy & Security ("Open Anyway").
