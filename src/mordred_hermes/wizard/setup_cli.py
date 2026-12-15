@@ -1338,8 +1338,8 @@ def run_setup(
     module docstring). It is closed before this function returns.
     """
     with FlowSession(unattended=options.unattended_keys) as session:
-        if options.no_prompts and _seed_no_prompt_passphrase(home=home, options=options, session=session) is not None:
-            return 1
+        if options.no_prompts:
+            _seed_no_prompt_passphrase(home=home, options=options, session=session)
         with _setup_window(home=home, options=options) as confirmed:
             if not confirmed:
                 return PRESENCE_NOT_CONFIRMED
@@ -1406,30 +1406,36 @@ def _encrypt_databases(home: Path) -> int:
     return databases_encrypt(home=home)
 
 
-def _seed_no_prompt_passphrase(*, home: Path, options: SetupOptions, session: FlowSession) -> int | None:
-    """``--no-prompts``: give the run its passphrase without asking; 1 (reported) when it cannot.
+def _seed_no_prompt_passphrase(*, home: Path, options: SetupOptions, session: FlowSession) -> None:
+    """``--no-prompts``: give the run its passphrase without asking.
 
     A keyvault this run creates gets a generated passphrase, saved inside the
-    backup file. A later run reads it back from that file, for a vault still
-    to be created. Without either, the session stays empty: a step that needs
-    the passphrase then meets the refusing prompt and is reported as manual.
+    backup file. A later run reads it back from that file, but only when a
+    vault is still to be created: the file is in ~/Downloads by default, and
+    macOS asks the user before a background install may read there. Without
+    either, a step that needs the passphrase meets the refusing prompt and is
+    reported as manual.
     """
     from ..keyvault import _backup_file
 
     if _probe_keyvault(home=home)[0] == "absent":
         session.remember_passphrase(_backup_file.generate_passphrase())
-        return None
-    path = options.backup_file.expanduser() if options.backup_file is not None else None
-    if path is None or not path.is_file():
+    elif options.backup_file is not None:
+        path = options.backup_file.expanduser()
+        session.set_passphrase_source(lambda: _read_backup_passphrase(path))
+
+
+def _read_backup_passphrase(path: Path) -> str | None:
+    """The passphrase saved inside the backup file; ``None`` when there is no file or it cannot be read (reported)."""
+    from ..keyvault import _backup_file
+
+    if not path.is_file():
         return None
     try:
-        passphrase, _blob = _backup_file.unpack(path.read_bytes())
+        return _backup_file.unpack(path.read_bytes())[0]
     except (OSError, _backup_file.BackupFileCorrupt):
         _term.emit_error(f"cannot read the backup file {_term.terminal_safe(str(path))}.")
-        return 1
-    if passphrase is not None:
-        session.remember_passphrase(passphrase)
-    return None
+        return None
 
 
 def _run_steps(

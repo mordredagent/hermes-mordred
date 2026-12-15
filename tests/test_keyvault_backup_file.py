@@ -285,14 +285,33 @@ def test_no_prompts_generates_for_a_new_keyvault_and_reads_the_file_later(tmp_pa
     home.mkdir()
     options = setup_cli.SetupOptions(no_prompts=True, backup_file=backup)
     with FlowSession() as first:
-        assert setup_cli._seed_no_prompt_passphrase(home=home, options=options, session=first) is None
+        setup_cli._seed_no_prompt_passphrase(home=home, options=options, session=first)
         assert first.passphrase and len(first.passphrase) >= 40
 
     assert _self_contained_init(home, backup, FakeBackend()) == 0
     stored, _blob = _backup_file.unpack(backup.read_bytes())
     with FlowSession() as later:  # the keyvault exists now: the file's passphrase, not a new one
-        assert setup_cli._seed_no_prompt_passphrase(home=home, options=options, session=later) is None
+        setup_cli._seed_no_prompt_passphrase(home=home, options=options, session=later)
         assert later.passphrase == stored
+
+
+def test_no_prompts_leaves_the_backup_file_alone_until_a_step_needs_the_passphrase(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from mordred_hermes.keyvault import _backup_file
+    from mordred_hermes.wizard._flow_session import FlowSession
+
+    home, backup = tmp_path / "home", tmp_path / "b.mrkv"
+    home.mkdir()
+    assert _self_contained_init(home, backup, FakeBackend()) == 0
+    backup.write_bytes(_backup_file.MAGIC + b"\x00\x05ab")  # reading it reports an error
+    capsys.readouterr()
+    options = setup_cli.SetupOptions(no_prompts=True, backup_file=backup)
+    with FlowSession() as session:
+        setup_cli._seed_no_prompt_passphrase(home=home, options=options, session=session)
+        assert "cannot read the backup file" not in capsys.readouterr().err
+        assert session.passphrase is None
+        assert "cannot read the backup file" in capsys.readouterr().err
 
 
 def test_a_self_contained_backup_that_cannot_be_written_points_at_the_installer(
