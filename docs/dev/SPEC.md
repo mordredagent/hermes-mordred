@@ -142,6 +142,11 @@ compatibility policy.
   running under another account, or argv shapes outside that set, are not
   probed. A scan that finds nothing is not a refusal, and
   `--force-runtime-unverified` seals without either check.
+  The macOS package installer runs `setup` with `--standalone-installer` for its
+  own home (`~/.mordred-hermes`). Then only the primary runtime and the gateway
+  recorded in that home's `gateway_state.json` are probed, because the home is
+  dedicated to the bundled Hermes. A user who points another Hermes at that home
+  on purpose is not protected by the process-table scan.
 - The `config` target protects `config.yaml` between managed process runs, not
   throughout a run. Its startup hook materializes a mode-`0600` plaintext file
   for the managed process lifetime and reseals it on clean exit; an unclean

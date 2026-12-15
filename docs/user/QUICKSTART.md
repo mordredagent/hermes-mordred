@@ -45,6 +45,10 @@ After you uninstall the older install, delete
 `~/.local/bin/hermes-mordred-previously-installed` yourself. The uninstall
 command does not remove it.
 
+Other running Hermes gateways, for example Hermes Desktop, do not block the
+installer. With a custom `--home`, the installer still checks every running
+gateway and may ask you to stop one.
+
 The package is not signed yet: macOS asks you to allow it once in System
 Settings > Privacy & Security ("Open Anyway").
 

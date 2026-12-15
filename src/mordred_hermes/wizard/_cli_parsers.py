@@ -476,6 +476,12 @@ def _add_setup(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
         default=None,
         help="New keyvault keys require a per-use Touch ID / passcode prompt (default)",
     )
+    p.add_argument(
+        "--standalone-installer",
+        action="store_true",
+        help="Set by the macOS package installer for its own Hermes home: setup then checks only that "
+        "home's own gateway",
+    )
     _add_seed_storage_options(p, seed_label="generated keyvault seed")
     p.set_defaults(func=_handle_setup)
 

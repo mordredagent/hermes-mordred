@@ -743,14 +743,23 @@ def _gateway_python_for_row(pid: int | None, args: str) -> Path | None:
     return None if fallback is None else _accept_interpreter(fallback)
 
 
+def _read_state_file_rows(home: Path) -> list[tuple[int | None, str]]:
+    """The ``ps`` row of the live pid in ``<home>/gateway_state.json`` when this user owns it; else empty."""
+    state_pid = _state_file_pid(home)
+    if state_pid is None:
+        return []
+    return _parse_pid_rows(_ps(["-p", str(state_pid), "-o", "uid=,args="]), state_pid)
+
+
 def _collect_gateway_runtimes(home: Path) -> list[GatewayRuntime]:
     """Both discovery sources, deduplicated by environment + interpreter name."""
-    rows: list[tuple[int | None, str]] = []
-    state_pid = _state_file_pid(home)
-    if state_pid is not None:
-        rows.extend(_parse_pid_rows(_ps(["-p", str(state_pid), "-o", "uid=,args="]), state_pid))
+    rows = _read_state_file_rows(home)
     rows.extend(_parse_scan_rows(_ps(["-axo", "pid=,uid=,args="])))
+    return _build_gateway_runtimes(rows)
 
+
+def _build_gateway_runtimes(rows: list[tuple[int | None, str]]) -> list[GatewayRuntime]:
+    """The vetted gateway interpreters of ``ps`` rows, deduplicated by environment + interpreter name."""
     # Dedupe on (environment, interpreter name): two gateway processes from one
     # venv need one probe, while /usr/bin/python3.11 and /usr/bin/python3.13 share
     # a directory but not a site-packages and must stay separate candidates.
@@ -812,6 +821,11 @@ def map_desktop_gateways_to_expected_runtime(
         else gateway
         for gateway in gateways
     ]
+
+
+def discover_state_file_gateway_runtimes(home: Path) -> list[GatewayRuntime]:
+    """Only the gateway recorded in ``<home>/gateway_state.json``, vetted like a scanned one; no ``ps`` scan."""
+    return _build_gateway_runtimes(_read_state_file_rows(home))
 
 
 def discover_running_gateway_runtimes(home: Path | None = None) -> list[GatewayRuntime]:

@@ -71,6 +71,13 @@ def _default_gateway_discovery(*, home: Path) -> list[GatewayRuntime]:
     return discover_running_gateway_runtimes(home=home)
 
 
+def _state_file_gateway_discovery(*, home: Path) -> list[GatewayRuntime]:
+    """Production discovery of only the gateway recorded in this home's ``gateway_state.json``."""
+    from ..keyvault._runtime_probe import discover_state_file_gateway_runtimes
+
+    return discover_state_file_gateway_runtimes(home)
+
+
 def _install_lines(python: Path) -> str:
     """The two-line "install the wheel here" remedy for ``python``."""
     extra = "macos" if sys.platform == "darwin" else "keyvault,telegram"
@@ -115,9 +122,18 @@ def _emit_gateway_refusal(
     detail: str,
     mechanism: str,
     rerun_tail: str,
+    standalone_installer: bool,
 ) -> None:
-    """Refusal for the running-gateway check, naming the live interpreter (and pid)."""
+    """Refusal for the running-gateway check, naming the interpreter and pid; the installer is told to stop it."""
     where = f"{gateway.python}" + (f" (pid {gateway.pid})" if gateway.pid is not None else "")
+    if standalone_installer:
+        _term.emit_error(
+            f"refusing to vault-seal {target} — the hermes gateway of this home is RUNNING from an\n"
+            f"  interpreter that cannot handle the seal: {where}.\n"
+            f"  probe: {detail}.\n"
+            "  Stop this gateway, then open the Mordred installer again."
+        )
+        return
     _term.emit_error(
         f"refusing to vault-seal {target} — a hermes gateway is RUNNING from a different\n"
         f"  interpreter that cannot handle the seal: {where}.\n"
@@ -166,6 +182,7 @@ def _gateway_gate(
     target: str,
     mechanism: str,
     rerun_tail: str,
+    standalone_installer: bool,
 ) -> int:
     """Probe every running gateway interpreter that differs from the primary one.
 
@@ -197,13 +214,20 @@ def _gateway_gate(
         if ok:
             continue
         _emit_gateway_refusal(
-            home=home, target=target, gateway=gateway, detail=detail, mechanism=mechanism, rerun_tail=rerun_tail
+            home=home,
+            target=target,
+            gateway=gateway,
+            detail=detail,
+            mechanism=mechanism,
+            rerun_tail=rerun_tail,
+            standalone_installer=standalone_installer,
         )
         return 1
     return 0
 
 
 _WINDOWS = "win32"
+_MACOS = "darwin"
 
 
 def _refuse_windows_bypass(target: str) -> int:
@@ -245,6 +269,7 @@ def runtime_gate(
     rerun_tail: str,
     gateway_discovery: GatewayDiscovery | None = None,
     supported_platforms: tuple[str, ...] = ("darwin",),
+    standalone_installer: bool = False,
 ) -> int:
     """Fail-closed macOS gate for a destructive seal of ``target``.
 
@@ -257,7 +282,10 @@ def runtime_gate(
     ``mechanism`` is the caller's explanation of its startup shim and
     ``rerun_tail`` closes with its re-run / force guidance; both are
     newline-terminated-line blocks slotted verbatim into the message.
-    ``gateway_discovery`` is injectable for tests.
+    ``gateway_discovery`` is injectable for tests. ``standalone_installer`` (set
+    by the macOS package installer's ``setup`` for its own home; ignored off
+    macOS) narrows the gateway check to the gateway recorded in this home's
+    ``gateway_state.json``: other Hermes gateways on the Mac never read it.
 
     On ``win32`` the flag always refuses, and a caller that lists ``win32``
     gets only the stopped-gateway gate (see the module docstring).
@@ -273,11 +301,14 @@ def runtime_gate(
     if not ok:
         _emit_runtime_refusal(home=home, target=target, detail=detail, mechanism=mechanism, rerun_tail=rerun_tail)
         return 1
+    state_file_only = standalone_installer and platform == _MACOS
+    default_discovery = _state_file_gateway_discovery if state_file_only else _default_gateway_discovery
     return _gateway_gate(
         home=home,
         probe=probe,
-        discovery=gateway_discovery or _default_gateway_discovery,
+        discovery=gateway_discovery or default_discovery,
         target=target,
         mechanism=mechanism,
         rerun_tail=rerun_tail,
+        standalone_installer=state_file_only,
     )
