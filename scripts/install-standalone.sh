@@ -348,6 +348,9 @@ is_install_sh_launcher() {
 }
 
 # Stops the install when a command's path, or the name its previous launcher would be kept under, holds a file Mordred did not make.
+# Why: write_wrapper overwrites the first and renames onto the second, so the user's own file would be lost.
+# main calls this before anything is installed, so the user learns of the conflict at once, not after minutes of downloads;
+# write_wrapper calls it again because the files may have changed during those minutes.
 require_wrapper_path_usable() {
   local path="$BIN_DIR/$1"
   if is_install_sh_launcher "$path"; then
