@@ -9,6 +9,7 @@
     "tryAgain": "Tentar Novamente"
   },
   "installer": {
+    "alreadyRunning": "O Mordred já está sendo instalado. Uma mensagem avisará quando terminar.",
     "closeAndRetry": "O Mordred ainda está em execução. Feche-o e abra o instalador do Mordred novamente.",
     "couldNotStop": "Não foi possível parar o Mordred. Reinicie o Mac e abra o instalador do Mordred novamente.",
     "done": "O Mordred foi instalado e abre sozinho quando você inicia a sessão. O arquivo de backup dele é {path}: só esse arquivo já restaura suas chaves em outro Mac, então guarde uma cópia em um lugar seguro e privado.",

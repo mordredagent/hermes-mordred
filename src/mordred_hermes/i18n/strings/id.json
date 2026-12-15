@@ -9,6 +9,7 @@
     "tryAgain": "Coba Lagi"
   },
   "installer": {
+    "alreadyRunning": "Mordred sedang diinstal. Sebuah pesan akan memberi tahu Anda saat selesai.",
     "closeAndRetry": "Mordred masih berjalan. Tutup Mordred, lalu buka lagi penginstal Mordred.",
     "couldNotStop": "Mordred tidak dapat dihentikan. Mulai ulang Mac, lalu buka lagi penginstal Mordred.",
     "done": "Mordred telah diinstal dan akan berjalan saat Anda masuk. File cadangannya adalah {path}: file itu saja sudah cukup untuk memulihkan kunci Anda di Mac lain, jadi simpan salinannya di tempat yang aman dan pribadi.",

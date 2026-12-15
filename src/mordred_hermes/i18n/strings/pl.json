@@ -9,6 +9,7 @@
     "tryAgain": "Spróbuj ponownie"
   },
   "installer": {
+    "alreadyRunning": "Mordred jest już instalowany. Po zakończeniu pojawi się komunikat.",
     "closeAndRetry": "Aplikacja Mordred nadal działa. Zamknij ją, a następnie ponownie otwórz instalator Mordred.",
     "couldNotStop": "Nie udało się zatrzymać aplikacji Mordred. Uruchom ponownie komputer Mac, a następnie ponownie otwórz instalator Mordred.",
     "done": "Aplikacja Mordred jest zainstalowana i uruchamia się po zalogowaniu. Jej plik kopii zapasowej to {path}: sam ten plik wystarczy, aby odtworzyć Twoje klucze na innym komputerze Mac, więc przechowuj jego kopię w bezpiecznym i prywatnym miejscu.",

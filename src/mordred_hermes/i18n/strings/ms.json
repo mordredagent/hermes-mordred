@@ -9,6 +9,7 @@
     "tryAgain": "Cuba Lagi"
   },
   "installer": {
+    "alreadyRunning": "Mordred sedang dipasang. Satu mesej akan memberitahu anda apabila selesai.",
     "closeAndRetry": "Mordred masih berjalan. Tutup Mordred, kemudian buka semula pemasang Mordred.",
     "couldNotStop": "Mordred tidak dapat dihentikan. Mulakan semula Mac, kemudian buka semula pemasang Mordred.",
     "done": "Mordred telah dipasang dan akan bermula apabila anda log masuk. Fail sandarannya ialah {path}: fail itu sahaja sudah cukup untuk memulihkan kunci anda pada Mac lain, jadi simpan salinannya di tempat yang selamat dan peribadi.",

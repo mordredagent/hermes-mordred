@@ -9,6 +9,7 @@
     "tryAgain": "Thử lại"
   },
   "installer": {
+    "alreadyRunning": "Mordred đang được cài đặt. Một thông báo sẽ cho bạn biết khi hoàn tất.",
     "closeAndRetry": "Mordred vẫn đang chạy. Hãy đóng Mordred, sau đó mở lại trình cài đặt Mordred.",
     "couldNotStop": "Không thể dừng Mordred. Hãy khởi động lại máy Mac, sau đó mở lại trình cài đặt Mordred.",
     "done": "Mordred đã được cài đặt và sẽ khởi động khi bạn đăng nhập. Tệp sao lưu của Mordred là {path}: chỉ riêng tệp này là đủ để khôi phục các khóa của bạn trên một máy Mac khác, vì vậy hãy giữ một bản sao ở nơi an toàn và riêng tư.",

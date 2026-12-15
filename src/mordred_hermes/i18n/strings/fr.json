@@ -9,6 +9,7 @@
     "tryAgain": "Réessayer"
   },
   "installer": {
+    "alreadyRunning": "Mordred est déjà en cours d’installation. Un message vous indiquera quand ce sera terminé.",
     "closeAndRetry": "Mordred est toujours en cours d’exécution. Fermez-le, puis ouvrez à nouveau le programme d’installation de Mordred.",
     "couldNotStop": "Impossible d’arrêter Mordred. Redémarrez le Mac, puis ouvrez à nouveau le programme d’installation de Mordred.",
     "done": "Mordred est installé et s’ouvre lorsque vous vous connectez. Son fichier de sauvegarde est {path} : ce fichier suffit à lui seul pour restaurer vos clés sur un autre Mac, alors conservez-en une copie dans un endroit sûr et privé.",

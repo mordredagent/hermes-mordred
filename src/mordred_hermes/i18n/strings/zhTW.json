@@ -9,6 +9,7 @@
     "tryAgain": "再試一次"
   },
   "installer": {
+    "alreadyRunning": "Mordred 正在安裝中。完成後會有訊息通知你。",
     "closeAndRetry": "Mordred 仍在執行。請將其關閉，然後再次打開 Mordred 安裝程式。",
     "couldNotStop": "無法停止 Mordred。請重新啟動 Mac，然後再次打開 Mordred 安裝程式。",
     "done": "Mordred 已安裝，登入時會自動啟動。它的備份檔案是 {path}：只要這個檔案就能在另一台 Mac 上還原你的密鑰，請將副本保存在安全且私密的地方。",

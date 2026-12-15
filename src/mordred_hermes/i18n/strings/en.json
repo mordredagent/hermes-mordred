@@ -9,6 +9,7 @@
     "tryAgain": "Try Again"
   },
   "installer": {
+    "alreadyRunning": "Mordred is already being installed. A message tells you when it is done.",
     "closeAndRetry": "Mordred is still running. Close it, then open the Mordred installer again.",
     "couldNotStop": "Mordred could not be stopped. Restart the Mac, then open the Mordred installer again.",
     "done": "Mordred is installed and starts when you log in. Its backup file is {path}: that file alone restores your keys on another Mac, so keep a copy somewhere safe and private.",

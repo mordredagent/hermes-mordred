@@ -9,6 +9,7 @@
     "tryAgain": "もう一度"
   },
   "installer": {
+    "alreadyRunning": "Mordred はすでにインストール中です。終わったらメッセージでお知らせします。",
     "closeAndRetry": "Mordred がまだ動いています。閉じてから、Mordred のインストーラーをもう一度開いてください。",
     "couldNotStop": "Mordred を止められませんでした。Mac を再起動してから、Mordred のインストーラーをもう一度開いてください。",
     "done": "Mordred を入れました。ログインすると自動で起動します。バックアップファイルは {path} です。このファイルだけで別の Mac に鍵を戻せるので、安全で人に見られない場所にコピーを保管してください。",

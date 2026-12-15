@@ -62,6 +62,13 @@ SERVICES=1
 RUN_SETUP=1
 EXTRA_ARGS=(--with-extension)
 WORK_DIR=""
+BACKGROUND=0
+# The launchd job that --background starts, and the folder that holds its copy of the source and its plist.
+readonly INSTALL_JOB_LABEL="com.mordred.installer.run"
+readonly INSTALL_JOB_DIR="$HOME/Library/Caches/com.mordred.installer"
+# How long a dialog waits for an answer. A result waits longer: nobody may be at the Mac when the install ends.
+DIALOG_SECONDS=1800
+readonly RESULT_DIALOG_SECONDS=604800
 
 say() { printf '\n==> %s\n' "$*"; }
 info() { printf 'mordred: %s\n' "$*"; }
@@ -120,18 +127,24 @@ fail() {
   if [[ "$DIALOGS" == 1 ]]; then
     # The Mac installer itself shows only "the installation failed": this
     # dialog says why, and opens the full log (postinstall names it).
-    local answer text show ok
-    text="$(msg installer.failed "Mordred could not be installed: {reason}" reason "$*")"
-    show="$(msg button.showLog "Show Log")"
-    ok="$(msg button.ok "OK")"
-    if [[ -n "${MORDRED_INSTALL_LOG:-}" && -f "$MORDRED_INSTALL_LOG" ]]; then
-      answer="$(dialog "$text" "$show" "$ok")"
-      [[ "$answer" != "$show" ]] || open -a Console "$MORDRED_INSTALL_LOG" >/dev/null 2>&1 || true
-    else
-      dialog "$text" "$ok" >/dev/null || true
-    fi
+    show_result "$(msg installer.failed "Mordred could not be installed: {reason}" reason "$*")" "$(msg button.showLog "Show Log")"
   fi
   exit 1
+}
+
+# Show a result dialog and return at once, so that an unanswered dialog does not keep the install job running.
+# LOG_BUTTON, when given and there is a log, is a button that opens the log.
+show_result() {
+  local text="$1" log_button="${2:-}" ok
+  ok="$(msg button.ok "OK")"
+  [[ -n "${MORDRED_INSTALL_LOG:-}" && -f "$MORDRED_INSTALL_LOG" ]] || log_button=""
+  (
+    if [[ -z "$log_button" ]]; then
+      DIALOG_SECONDS="$RESULT_DIALOG_SECONDS" dialog "$text" "$ok"
+    elif [[ "$(DIALOG_SECONDS="$RESULT_DIALOG_SECONDS" dialog "$text" "$log_button" "$ok")" == "$log_button" ]]; then
+      open -a Console "$MORDRED_INSTALL_LOG" || true
+    fi
+  ) </dev/null >&2 &
 }
 
 # A macOS dialog (the Mac installer has no terminal). The text goes in as an
@@ -150,11 +163,11 @@ EOF
 dialog() {
   local text="$1"
   shift
-  osascript - "$text" "$@" <<'EOF' 2>/dev/null || true
+  osascript - "$DIALOG_SECONDS" "$text" "$@" <<'EOF' 2>/dev/null || true
 on run argv
-  set theButtons to items 2 thru -1 of argv
+  set theButtons to items 3 thru -1 of argv
   try
-    set answer to display dialog (item 1 of argv) buttons theButtons default button (item -1 of theButtons) with title "Mordred" giving up after 1800
+    set answer to display dialog (item 2 of argv) buttons theButtons default button (item -1 of theButtons) with title "Mordred" giving up after ((item 1 of argv) as integer)
     return button returned of answer
   on error
     return ""
@@ -197,6 +210,9 @@ Options:
   --unattended-keys   Keys never ask for Touch ID (for tests and unattended Macs);
                       by default they confirm with Touch ID
   --dialogs           Ask and report with macOS dialogs (the Mac installer)
+  --background        Check this Mac, then install in a login-session job and
+                      return at once (the Mac installer); takes only
+                      --from-source and --dialogs with it
   -h, --help          Show this help and exit
 EOF
 }
@@ -226,6 +242,7 @@ parse_args() {
       --no-setup) RUN_SETUP=0; shift ;;
       --unattended-keys) KEY_ARGS=(--unattended-keys); shift ;;
       --dialogs) DIALOGS=1; shift ;;
+      --background) BACKGROUND=1; shift ;;
       -h | --help) usage; exit 0 ;;
       *) fail "unknown option: $1 (see --help)" ;;
     esac
@@ -458,8 +475,8 @@ use_existing_model() {
   fi
 }
 
-# Download a model, reporting how far it got: the Mac installer itself shows
-# only "Running package scripts" for the whole download.
+# Download a model, reporting how far it got: with the Mac installer, these
+# notifications are all the user sees of the download.
 download_model() {
   local repo="$1" revision="$2" size_mb="$3" dest="$MORDRED_HOME/models/${1#*/}"
   local name="${1#*/}" pid status=0 done_mb percent reported=0 last_print=0
@@ -781,11 +798,60 @@ unexpected_failure() {
   fail "$(msg installer.unexpected "A step stopped unexpectedly (line {line}). Open the log to see which; then open the Mordred installer again: it continues where it stopped." line "$1")"
 }
 
+# Start this installer again as a launchd job of the login session. macOS stops a
+# package script after 10 minutes, and the install can take longer (issue #370).
+# The plist stays outside ~/Library/LaunchAgents, so the job does not run at login.
+start_install_job() {
+  local plist="$INSTALL_JOB_DIR/job.plist" source="$INSTALL_JOB_DIR/source"
+  local log="${MORDRED_INSTALL_LOG:-$HOME/Library/Logs/Mordred/install.log}"
+  # A finished job stays registered, and launchd refuses to start its label again.
+  unload_agent "$INSTALL_JOB_LABEL"
+  rm -rf "$INSTALL_JOB_DIR"
+  mkdir -p "$INSTALL_JOB_DIR" "$(dirname "$log")"
+  # A copy: opening the package again replaces SOURCE_DIR, and building writes next to the source.
+  cp -R "$SOURCE_DIR" "$source"
+  cat >"$plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$INSTALL_JOB_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/caffeinate</string><string>-i</string>
+    <string>/bin/bash</string><string>$source/scripts/install-standalone.sh</string>
+    <string>--from-source</string><string>$source</string><string>--dialogs</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>LANG</key><string>${LANG:-en_US.UTF-8}</string>
+    <key>MORDRED_INSTALL_LOG</key><string>$log</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>AbandonProcessGroup</key><true/>
+  <key>StandardOutPath</key><string>$log</string>
+  <key>StandardErrorPath</key><string>$log</string>
+</dict>
+</plist>
+EOF
+  launchctl bootstrap "gui/$(id -u)" "$plist"
+  info "the install continues in the background; its log is $log"
+}
+
 main() {
   parse_args "$@"
   if [[ "$DIALOGS" == 1 ]]; then
     set -E
     trap 'unexpected_failure "$LINENO"' ERR
+  fi
+  if [[ "$BACKGROUND" == 1 ]]; then
+    [[ $# == 4 && -n "$SOURCE_DIR" && "$DIALOGS" == 1 ]] || fail "--background takes exactly --from-source DIR and --dialogs"
+    if [[ -n "$(agent_pid "$INSTALL_JOB_LABEL")" ]]; then
+      info "an install is already running; nothing was started"
+      show_result "$(msg installer.alreadyRunning "Mordred is already being installed. A message tells you when it is done.")"
+      return 0
+    fi
   fi
   check_host
   MORDRED_HOME="$(absolute_path "$MORDRED_HOME")"
@@ -807,6 +873,10 @@ main() {
   trap 'rm -rf "$WORK_DIR"' EXIT
   use_home
   check_ports
+  if [[ "$BACKGROUND" == 1 ]]; then
+    start_install_job
+    return 0
+  fi
 
   install_hermes
   install_mordred
@@ -838,7 +908,7 @@ main() {
 
   say "Done"
   if [[ "$DIALOGS" == 1 && "$RUN_SETUP" == 1 ]]; then
-    dialog "$(msg installer.done "Mordred is installed and starts when you log in. Its backup file is {path}: that file alone restores your keys on another Mac, so keep a copy somewhere safe and private." path "$BACKUP_FILE")" "$(msg button.ok "OK")" >/dev/null
+    show_result "$(msg installer.done "Mordred is installed and starts when you log in. Its backup file is {path}: that file alone restores your keys on another Mac, so keep a copy somewhere safe and private." path "$BACKUP_FILE")"
   fi
   info "Mordred lives in $MORDRED_HOME. Commands: mordred-hermes (Hermes), hermes-mordred (Mordred)."
   info "Check it with: hermes-mordred status"

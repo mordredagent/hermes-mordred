@@ -10,8 +10,11 @@
 On a Mac with Apple silicon, open **Mordred.pkg** and follow the installer.
 Nothing has to be installed first, and nothing is typed: when macOS asks,
 confirm with Touch ID. The installer runs for the person logged in at the
-screen and takes a few minutes. Its log is
-`~/Library/Logs/Mordred/install.log`.
+screen. Its window finishes soon, and the setup continues in the background: a
+message tells you when Mordred is installed. How long it takes depends on your
+connection. Stay logged in and keep Mordred.pkg until then. If the setup stops,
+for example after a restart, open Mordred.pkg again: it continues where it
+stopped. The log is `~/Library/Logs/Mordred/install.log`.
 
 It puts everything in one folder, `~/.mordred-hermes`, that no other Hermes
 uses:

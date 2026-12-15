@@ -9,6 +9,7 @@
     "tryAgain": "Yeniden Dene"
   },
   "installer": {
+    "alreadyRunning": "Mordred zaten yükleniyor. Bittiğinde bir ileti gösterilir.",
     "closeAndRetry": "Mordred hâlâ çalışıyor. Mordred'i kapatın, ardından Mordred yükleyicisini yeniden açın.",
     "couldNotStop": "Mordred durdurulamadı. Mac'i yeniden başlatın, ardından Mordred yükleyicisini yeniden açın.",
     "done": "Mordred yüklendi ve oturum açtığınızda başlar. Yedek dosyası: {path}. Anahtarlarınızı başka bir Mac'te geri yüklemek için tek başına bu dosya yeterlidir; bu yüzden bir kopyasını güvenli ve gizli bir yerde saklayın.",

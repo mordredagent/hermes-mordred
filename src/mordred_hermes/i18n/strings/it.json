@@ -9,6 +9,7 @@
     "tryAgain": "Riprova"
   },
   "installer": {
+    "alreadyRunning": "Mordred è già in fase di installazione. Un messaggio ti avviserà al termine.",
     "closeAndRetry": "Mordred è ancora in esecuzione. Chiudilo, quindi apri di nuovo il programma di installazione di Mordred.",
     "couldNotStop": "Impossibile interrompere Mordred. Riavvia il Mac, quindi apri di nuovo il programma di installazione di Mordred.",
     "done": "Mordred è installato e si avvia quando esegui il login. Il suo file di backup è {path}: basta questo file per ripristinare le tue chiavi su un altro Mac, quindi conservane una copia in un luogo sicuro e privato.",
