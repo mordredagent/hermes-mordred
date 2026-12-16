@@ -2301,3 +2301,28 @@ completion acceptance matrix track later work and current open gates.
   channels/threads and append the live result. Automated crypto round trips do
   not establish browser acceptance. Live-adapter edit/media/prompt methods
   remain outside this change.
+
+- **2026-12-16 — Failed macOS reinstall keeps `.env` encrypted and restores the extension server (issue #374).**
+  Source `8c9f98095` (`dev` with PR #378, PR #379 and PR #380) on macOS 27.2.1,
+  arm64, Hermes 0.21.5 (`620ceb86`). `scripts/install-standalone.sh` ran with
+  `--from-source`, a separate home, ports 47811-47813 and `--no-services`. The
+  extension server ran as a real launchd agent. A person answered the real
+  Touch ID prompts.
+
+  1. First install, Touch ID confirmed: exit 0, `env [on]`, no plaintext `.env`.
+  2. Reinstall, Touch ID cancelled for setup and for the restarted server:
+     exit 1. The server came back with a new pid (93217 to 93950) and listened on
+     47811 with the vault locked. `env` stayed `[on]`, with no plaintext `.env`.
+  3. Reinstall, Touch ID confirmed: exit 0, new pid (94959), vault open. Setup
+     saved the recall settings in the encrypted `.env`. No plaintext `.env`.
+  4. Reinstall with `--no-setup`: exit 0, the installer reported that the
+     previous values stay in effect, the server kept its pid, no plaintext `.env`.
+
+  The first attempt at step 1 stopped with exit 1: setup refused to encrypt
+  `.env` because the gateway of another Hermes home was running without Mordred.
+  Only the default home skips that check. The step passed after that gateway was
+  stopped. The checks for a plaintext `.env` ran before and after each
+  reinstall, not while the installer ran.
+
+  **Not run:** Unlock in the browser extension, the package installer with its
+  dialogs, and an install with login services.
