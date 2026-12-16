@@ -753,10 +753,10 @@ stop_own_extension_agent() {
 
 # Wait until launchd runs the stopped server with a new pid, loading it once the old one is gone; fails when it never runs.
 start_stopped_server() {
-  local checks pid
+  local checks current_server_pid
   for ((checks = 0; checks < RESTART_CHECKS; checks++)); do
-    pid="$(agent_pid "$STOPPED_SERVER_LABEL")"
-    [[ -z "$pid" || "$pid" == "$STOPPED_SERVER_PID" ]] || return 0
+    current_server_pid="$(agent_pid "$STOPPED_SERVER_LABEL")"
+    [[ -z "$current_server_pid" || "$current_server_pid" == "$STOPPED_SERVER_PID" ]] || return 0
     if ! launchctl print "gui/$(id -u)/$STOPPED_SERVER_LABEL" >/dev/null 2>&1; then
       launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/$STOPPED_SERVER_LABEL.plist" >/dev/null 2>&1 || true
     fi
