@@ -741,12 +741,12 @@ unload_agent() {
 # setup's encryption steps refuse while a Hermes process runs: stop it first.
 # Call it in the main shell: a subshell would lose what restore_extension_server needs.
 stop_own_extension_agent() {
-  local label pid
+  local label running_server_pid
   label="$(extension_agent_label)"
-  pid="$(agent_pid "$label")"
-  [[ -n "$pid" ]] || return 0
+  running_server_pid="$(agent_pid "$label")"
+  [[ -n "$running_server_pid" ]] || return 0
   STOPPED_SERVER_LABEL="$label"
-  STOPPED_SERVER_PID="$pid"
+  STOPPED_SERVER_PID="$running_server_pid"
   unload_agent "$label"
   info "stopped this home's extension server for the setup"
 }
