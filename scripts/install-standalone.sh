@@ -61,6 +61,8 @@ EXTENSION_IDS=()
 SERVICES=1
 RUN_SETUP=1
 EXTRA_ARGS=(--with-extension)
+# Recall's model settings for setup to save in the encrypted .env (save_recall_settings).
+RECALL_SETUP_ARGS=()
 WORK_DIR=""
 BACKGROUND=0
 # The launchd job that --background starts, and the folder that holds its copy of the source and its plist.
@@ -340,8 +342,22 @@ install_hermes() {
   local installer="$WORK_DIR/hermes-install.sh"
   curl -fsSL "https://raw.githubusercontent.com/${HERMES_AGENT_REPO}/${HERMES_AGENT_COMMIT}/scripts/install.sh" \
     -o "$installer" || fail "could not download the Hermes Agent installer"
-  bash "$installer" --commit "$HERMES_AGENT_COMMIT" --hermes-home "$MORDRED_HOME" --dir "$checkout" --non-interactive
+  local had_env=0 installer_status=0
+  [[ ! -e "$MORDRED_HOME/.env" ]] || had_env=1
+  bash "$installer" --commit "$HERMES_AGENT_COMMIT" --hermes-home "$MORDRED_HOME" --dir "$checkout" --non-interactive || installer_status=$?
+  [[ "$had_env" == 1 ]] || remove_env_template "$checkout/.env.example"
+  [[ "$installer_status" == 0 ]] || return "$installer_status"
   [[ -x "$checkout/.hermes/bin/hermes" ]] || fail "Hermes Agent did not install its launcher"
+}
+
+# Delete the .env that Hermes's installer copies from TEMPLATE (or leaves empty) when there is none. In a home with
+# a vault, the real .env can be in the vault, and setup would merge the template's values over it.
+remove_env_template() {
+  local template="$1" env_file="$MORDRED_HOME/.env"
+  [[ -e "$MORDRED_HOME/mordred/vault" && -f "$env_file" ]] || return 0
+  if [[ ! -s "$env_file" ]] || cmp -s "$env_file" "$template"; then
+    rm -f "$env_file"
+  fi
 }
 
 install_mordred() {
@@ -546,8 +562,36 @@ want_large_model() {
   [[ "$answer" == [yY]* ]]
 }
 
+# Whether this home's .env is encrypted and in use from the vault: enrolled, and not turned off by the user.
+is_env_encryption_active() {
+  local encryption_statuses first_target env_active
+  encryption_statuses="$(hermes-mordred encryption status --json)" || fail "could not read the encryption status of $MORDRED_HOME"
+  # `env` is the first target in the list.
+  first_target="$(plutil -extract 0.target raw -o - - <<<"$encryption_statuses" 2>/dev/null || true)"
+  env_active="$(plutil -extract 0.active raw -o - - <<<"$encryption_statuses" 2>/dev/null || true)"
+  [[ "$first_target" == env && -n "$env_active" ]] || fail "could not read the encryption status of $MORDRED_HOME"
+  [[ "$env_active" == true ]]
+}
+
+# Save NAME VALUE pairs in .env. While .env is encrypted, setup saves them in the vault, so no plaintext is written here.
+save_recall_settings() {
+  if ! is_env_encryption_active; then
+    while [[ $# -ge 2 ]]; do
+      hermes config set "$1" "$2" >/dev/null
+      shift 2
+    done
+  elif [[ "$RUN_SETUP" == 1 ]]; then
+    while [[ $# -ge 2 ]]; do
+      RECALL_SETUP_ARGS+=(--recall-setting "$1=$2")
+      shift 2
+    done
+  else
+    info "--no-setup: .env is encrypted, so recall's model settings were not changed; the previous values stay in effect. Run the installer without --no-setup to apply new ones."
+  fi
+}
+
 configure_models() {
-  local small large
+  local small large recall_settings
   small="$(model_path "$SMALL_MODEL_REPO")"
   large="$(model_path "$LARGE_MODEL_REPO")"
   local python="$MORDRED_HOME/models/runtime/bin/python"
@@ -556,18 +600,23 @@ configure_models() {
   hermes config set model.provider custom >/dev/null
   hermes config set model.base_url "http://127.0.0.1:${SMALL_PORT}/v1" >/dev/null
   hermes config set model.default "$small" >/dev/null
-  hermes config set MORDRED_RECALL_AGENT_ENDPOINT "http://127.0.0.1:${SMALL_PORT}/v1" >/dev/null
-  hermes config set MORDRED_RECALL_AGENT_MODEL "$small" >/dev/null
+  recall_settings=(
+    MORDRED_RECALL_AGENT_ENDPOINT "http://127.0.0.1:${SMALL_PORT}/v1"
+    MORDRED_RECALL_AGENT_MODEL "$small"
+  )
   if [[ -d "$large" ]]; then
-    hermes config set MORDRED_RECALL_LLM_ENDPOINT "http://127.0.0.1:${LARGE_PORT}/v1" >/dev/null
-    hermes config set MORDRED_RECALL_LLM_MODEL "$large" >/dev/null
     # Hermes starts the large model only while it has work, and stops it when idle.
     local command
     # Split like a shell would (shlex) when Hermes runs it: quote the paths.
     printf -v command '%q -m mlx_vlm.server --model %q --host 127.0.0.1 --port %s --enable-thinking' \
       "$python" "$large" "$LARGE_PORT"
-    hermes config set MORDRED_RECALL_LLM_COMMAND "$command" >/dev/null
+    recall_settings+=(
+      MORDRED_RECALL_LLM_ENDPOINT "http://127.0.0.1:${LARGE_PORT}/v1"
+      MORDRED_RECALL_LLM_MODEL "$large"
+      MORDRED_RECALL_LLM_COMMAND "$command"
+    )
   fi
+  save_recall_settings "${recall_settings[@]}"
 }
 
 # The answers `hermes-mordred setup` would otherwise ask for, with the defaults
@@ -831,7 +880,8 @@ run_setup() {
       dialog "$notice" "$(msg button.ok "OK")" >/dev/null
     fi
     status=0
-    hermes-mordred setup --skip-hermes-setup --no-prompts --backup-file "$BACKUP_FILE" ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} ${setup_args[@]+"${setup_args[@]}"} || status=$?
+    hermes-mordred setup --skip-hermes-setup --no-prompts --backup-file "$BACKUP_FILE" ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} ${setup_args[@]+"${setup_args[@]}"} \
+      ${RECALL_SETUP_ARGS[@]+"${RECALL_SETUP_ARGS[@]}"} || status=$?
     # 77: macOS does not let setup save the backup file, and does not ask again after a refusal.
     if [[ "$status" == 77 ]]; then
       fail "$(msg installer.backupFolderRefused "Mordred may not save your backup file in {folder}. In System Settings > Privacy & Security > Files and Folders, allow the folder for the entry that starts with python3. Then open the Mordred installer again." folder "$(dirname "$BACKUP_FILE")")"

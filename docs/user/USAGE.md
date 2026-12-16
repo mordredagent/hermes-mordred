@@ -149,6 +149,10 @@ remaining manual commands. Key policy flags affect newly created keys only;
 `--store-seed-for-hd` is the default and `--paper-only` opts out of storing the
 seed for later HD-wallet derivation.
 
+`--recall-setting NAME=VALUE` is for the Mac installer. It saves a
+`MORDRED_RECALL_*` setting in the encrypted `.env` without a plaintext copy on
+disk. Setup fails if `.env` encryption is not active.
+
 ### `configure` — interactive setup
 Writes `config.yaml` + `policy.json`. Interactive by default; scriptable with
 `--non-interactive` (unspecified flags keep existing values).

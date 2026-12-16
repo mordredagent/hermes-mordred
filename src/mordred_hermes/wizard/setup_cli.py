@@ -149,8 +149,8 @@ from __future__ import annotations
 import argparse
 import contextlib
 import sys
-from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -227,6 +227,8 @@ class SetupOptions:
     #: ``--standalone-installer``: the macOS package installer runs setup for its own home, so the
     #: seals check only this home's own gateway (see ``_runtime_gate.runtime_gate``).
     standalone_installer: bool = False
+    #: ``--recall-setting``: recall's model settings to save in the encrypted ``.env``.
+    recall_settings: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1049,6 +1051,19 @@ def _run_env_encryption(
     )
 
 
+def _save_recall_settings(*, home: Path, root: Path, platform: str, options: SetupOptions) -> int:
+    """Save ``--recall-setting`` values in the encrypted ``.env``. Thin seam over ``env_decrypt_cli.save_settings``."""
+    from . import env_decrypt_cli
+
+    return env_decrypt_cli.save_settings(
+        home=home,
+        root=root,
+        platform=platform,
+        settings=options.recall_settings,
+        standalone_installer=options.standalone_installer,
+    )
+
+
 def _resolve_step_env_encryption(
     *,
     home: Path,
@@ -1070,6 +1085,19 @@ def _resolve_step_env_encryption(
     eligible, reason = production_file_vault_eligibility(platform)
     if not eligible:
         return StepResult(_STEP_ENV_ENCRYPTION, "skipped", f"{reason} Retained state is preserved unchanged.")
+    if options.recall_settings:
+        # Before the probe: a sealed `.env` is already "done", and the settings still have to be saved.
+        return _run_gated_encryption_step(
+            step=_STEP_ENV_ENCRYPTION,
+            target="env",
+            run=lambda: _save_recall_settings(home=home, root=root, platform=platform, options=options),
+            non_interactive=options.non_interactive,
+            non_interactive_detail=(
+                "saving the recall settings needs an OS device-key unlock that --non-interactive cannot supply"
+            ),
+            abort_detail="the recall settings were not saved",
+            ran_detail="the recall settings are saved in the encrypted `.env`",
+        )
     complete, detail = _probe_env_encryption(home=home, root=root, platform=platform)
     if complete:
         return StepResult(_STEP_ENV_ENCRYPTION, "done", detail)
@@ -1543,6 +1571,7 @@ def cli_setup(args: argparse.Namespace) -> int:
         backup_file=Path(args.backup_file) if getattr(args, "backup_file", None) else None,
         no_prompts=no_prompts,
         standalone_installer=bool(getattr(args, "standalone_installer", False)),
+        recall_settings=dict(getattr(args, "recall_settings", None) or ()),
     )
     prompt_io: PromptIO = _RefusingPromptIO() if non_interactive or no_prompts else resolve_prompt_io(None)
     from ._windows_gates import host_platform

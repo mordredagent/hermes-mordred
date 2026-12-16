@@ -648,3 +648,25 @@ class TestRunningGatewayGate:
         )
         assert rc == 0
         assert not (home / ".env").exists()  # sealed anyway, as documented
+
+
+def test_settings_do_not_remove_a_plaintext_the_runtime_could_not_replace(tmp_path: Path) -> None:
+    root, home = tmp_path / "v", tmp_path / "home"
+    home.mkdir()
+    backend, store = FakeBackend(), FakeAnchorStore()
+    _seal(root, home, backend, store, _ENV_MULTI)
+    (home / ".env").write_bytes(b"C=3\n")
+
+    rc = env_decrypt_cli.save_settings(
+        home=home,
+        root=root,
+        platform="darwin",
+        settings={"B": "new"},
+        backend=backend,
+        store=store,
+        runtime_probe=lambda **_kw: (False, "mordred is not installed there"),
+    )
+
+    assert rc == 1
+    assert (home / ".env").read_bytes() == b"C=3\n"
+    assert _vault_env(root, backend, store) == _ENV_MULTI

@@ -34,6 +34,7 @@ import argparse
 
 from ..__about__ import __version__
 from .._core._policy_types import ACTIVE_PATHS, POLICY_MODES
+from ..config.recall import BAD_RECALL_SETTING, RECALL_ENV_PREFIX, RECALL_SETTING_OPTION
 
 
 def _setup_subparser(parser: argparse.ArgumentParser, *, required: bool = True) -> None:
@@ -430,6 +431,15 @@ def _add_status(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     p.set_defaults(func=_handle_status)
 
 
+def parse_recall_setting(setting_argument: str) -> tuple[str, str]:
+    """Split a ``MORDRED_RECALL_NAME=VALUE`` argument into its name and value; refuses any other name."""
+    name, separator, value = setting_argument.partition("=")
+    suffix = name.removeprefix(RECALL_ENV_PREFIX)
+    if not separator or suffix == name or not suffix.isidentifier():
+        raise argparse.ArgumentTypeError(BAD_RECALL_SETTING)
+    return name, value
+
+
 def _add_setup(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p = sub.add_parser(
         "setup",
@@ -481,6 +491,15 @@ def _add_setup(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
         action="store_true",
         help="Set by the macOS package installer for its own Hermes home: setup then checks only that "
         "home's own gateway",
+    )
+    p.add_argument(
+        RECALL_SETTING_OPTION,
+        dest="recall_settings",
+        action="append",
+        type=parse_recall_setting,
+        metavar="NAME=VALUE",
+        help="Save a MORDRED_RECALL_* setting in the encrypted .env (repeatable); fails when .env "
+        "encryption is not active. Set by the macOS package installer",
     )
     _add_seed_storage_options(p, seed_label="generated keyvault seed")
     p.set_defaults(func=_handle_setup)
