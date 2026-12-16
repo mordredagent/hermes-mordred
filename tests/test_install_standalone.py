@@ -756,7 +756,7 @@ def test_an_install_leaves_the_extension_server_as_it_was(
     assert result.returncode == status, result.stdout + result.stderr
     assert ((home / "server").read_text().strip() if (home / "server").exists() else None) == server
     assert (home / "launchctl").read_text().splitlines().count("bootstrap") == loads
-    assert result.stdout.count("started this home's extension server again") == loads
+    assert result.stdout.count("started this home's extension server again") == (server is not None)
     assert not (home / "work").exists()
     if status and "--dialogs" in args:
         assert len((home / "dialogs").read_text().splitlines()) == 1
@@ -775,3 +775,22 @@ def test_a_server_that_does_not_start_again_is_reported(tmp_path: Path) -> None:
     assert "Mordred's server could not be started again." in result.stderr
     assert (tmp_path / "home" / "dialogs").read_text().count("could not be started again") == 1
     assert not (tmp_path / "home" / "work").exists()
+
+
+def test_a_new_server_that_launchd_loads_but_that_does_not_run_is_reported(tmp_path: Path) -> None:
+    result = _reinstall_call(
+        tmp_path,
+        """launchctl() {
+          echo "$1" >>"$HOME/launchctl"
+          case "$1" in
+            print) [[ -e "$HOME/server" ]] && { [[ -e "$HOME/crashed" ]] || echo "  pid = 1001"; } ;;
+            bootout) rm "$HOME/server" ;;
+          esac
+        }""",
+        'hermes-mordred() { [[ "$*" != "extension agent install"* ]] || touch "$HOME/server" "$HOME/crashed"; }',
+        args="",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Mordred's server could not be started again." in result.stderr
+    assert "bootstrap" not in (tmp_path / "home" / "launchctl").read_text()

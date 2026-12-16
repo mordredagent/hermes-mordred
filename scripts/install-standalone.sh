@@ -956,7 +956,8 @@ main() {
     install_small_model_agent
     say "Starting the extension server at login"
     hermes-mordred extension agent install --port "$EXTENSION_PORT"
-    STOPPED_SERVER_LABEL=""
+    # launchd accepted the new server; this waits until it runs, and reports it when it does not.
+    restore_extension_server
     say "Letting the Mordred extension find this Mac"
     hermes-mordred extension browsers install ${EXTENSION_IDS[@]+"${EXTENSION_IDS[@]}"}
   fi
