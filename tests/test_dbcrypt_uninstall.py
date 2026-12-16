@@ -348,7 +348,7 @@ def open_wal_with_sidecars(path):
 
 
 def test_preflight_accepts_wal_index_rewritten_by_its_own_read(tmp_path, monkeypatch):
-    """Preflight issues a permit although its own read rewrites the held WAL index."""
+    """Preflight succeeds when its own read updates the WAL index timestamps."""
     from mordred_hermes.dbcrypt._uninstall import preflight
 
     monkeypatch.setattr(_migrate, "holders", lambda paths: [])
