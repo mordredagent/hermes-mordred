@@ -22,6 +22,7 @@ Heavy imports stay function-local so this module imports on any platform.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from ..keyvault._runtime_env import _env_optout_marker_path
@@ -38,7 +39,7 @@ if TYPE_CHECKING:
     from ._flow_session import FlowSession
     from .configure import PromptIO
 
-__all__ = ["disable", "enable", "purge", "reseal"]
+__all__ = ["disable", "enable", "purge", "reseal", "save_settings"]
 
 _ENV_NAME = ".env"
 
@@ -220,6 +221,45 @@ def reseal(
         return reseal_env(home=home, root=root, backend=backend, store=store)
     except DatabaseRefused as exc:
         _term.emit_error(f"cannot reseal .env into the vault: {exc} — leaving the plaintext in place.")
+        return 1
+
+
+def save_settings(
+    *,
+    home: Path,
+    root: Path,
+    platform: str,
+    settings: Mapping[str, str],
+    backend: NativeBackend | None = None,
+    store: AnchorStore | None = None,
+    runtime_probe: RuntimeProbe | None = None,
+    standalone_installer: bool = False,
+) -> int:
+    """Save ``settings`` in the vault's ``.env`` while its encryption is active; returns 1 when they were not saved.
+
+    A plaintext ``.env`` on disk is merged and removed, so it needs the same runtime check as :func:`enable`.
+    """
+    refusal = excluded_refusal("env_config_workspace_seals", "setup (recall settings)")
+    if refusal is not None:
+        return refusal
+    from .._core._database_contracts import DatabaseRefused
+    from ..keyvault._env_reseal import update_sealed_env
+
+    (home / _RESEAL_TMP_NAME).unlink(missing_ok=True)
+    if (home / _ENV_NAME).exists():
+        gate = _runtime_gate(
+            home=home,
+            platform=platform,
+            runtime_probe=runtime_probe,
+            force_runtime_unverified=False,
+            standalone_installer=standalone_installer,
+        )
+        if gate != 0:
+            return gate
+    try:
+        return update_sealed_env(home=home, root=root, settings=settings, backend=backend, store=store)
+    except DatabaseRefused as exc:
+        _term.emit_error(f"cannot save the settings in the vault: {exc}")
         return 1
 
 

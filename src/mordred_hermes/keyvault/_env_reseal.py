@@ -40,6 +40,7 @@ original ``wizard/env_decrypt_cli.py`` this was extracted from.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -59,7 +60,7 @@ if TYPE_CHECKING:
     from .vault import OpenVault
     from .wrap import NativeBackend
 
-__all__ = ["add_vault_mordred_keys", "is_mordred_owned_env_key", "reseal_env"]
+__all__ = ["add_vault_mordred_keys", "is_mordred_owned_env_key", "reseal_env", "update_sealed_env"]
 
 _ENV_NAME = ".env"
 
@@ -227,6 +228,54 @@ def _reseal_within_open(opened: OpenVault, overrides: dict[str, str]) -> tuple[b
     return True, ".env resealed: merged the new value(s) into the vault and removed the plaintext."
 
 
+def _merge_into_vault(
+    root: Path, overrides: dict[str, str], *, backend: NativeBackend | None, store: AnchorStore | None
+) -> tuple[bool, str | None] | None:
+    """Open the vault once and merge ``overrides`` into its ``.env``; ``None`` when that failed (reported)."""
+    from . import anchor, vault
+    from ._exceptions import WrapError
+
+    opened = _open_hot_or_report(root, backend=backend, store=store)
+    if opened is None:
+        _term.emit_error(
+            ".env is enrolled but the vault could not be opened to update it "
+            "— leaving any plaintext in place (run `encryption status`)."
+        )
+        return None
+    try:
+        with opened:
+            return _reseal_within_open(opened, overrides)
+    except (vault.VaultError, anchor.AnchorError, WrapError, OSError) as exc:
+        _term.emit_error(f"cannot reseal .env into the vault: {exc} — leaving any plaintext in place.")
+        return None
+
+
+def update_sealed_env(
+    *,
+    home: Path,
+    root: Path,
+    settings: Mapping[str, str],
+    backend: NativeBackend | None = None,
+    store: AnchorStore | None = None,
+) -> int:
+    """Write ``settings`` into the vault's ``.env`` without a plaintext on disk; returns 1 when they were not saved.
+
+    A plaintext ``.env`` that is already on disk is merged first and removed, so ``settings`` win over its values.
+    Refuses when ``.env`` encryption is not active (not enrolled, or opted out).
+    """
+    from ._windows_capability import refuse_excluded_on_windows
+
+    refuse_excluded_on_windows("env_config_workspace_seals", "update_sealed_env")
+    if _env_optout_marker_path(home).exists() or not _env_enrolled(root):
+        _term.emit_error(".env encryption is not active, so the settings were not saved.")
+        return 1
+    env_path = home / _ENV_NAME
+    if env_path.exists() or env_path.is_symlink():
+        return reseal_env(home=home, root=root, backend=backend, store=store, settings=settings)
+    merged = _merge_into_vault(root, dict(settings), backend=backend, store=store)
+    return 0 if merged is not None and merged[0] else 1
+
+
 def _restore_or_preserve_capture(candidate: Path, env_path: Path) -> None:
     """Restore a failed capture without overwriting a concurrent live file."""
     try:
@@ -272,6 +321,7 @@ def reseal_env(
     root: Path,
     backend: NativeBackend | None = None,
     store: AnchorStore | None = None,
+    settings: Mapping[str, str] | None = None,
 ) -> int:
     """Reconcile a plaintext ``.env`` that reappeared while the vault still seals it.
 
@@ -295,6 +345,10 @@ def reseal_env(
     re-enroll itself fails; on a read-back mismatch or an unremovable plaintext
     it returns 0 — in every non-clean case the plaintext is kept so no secret is
     stranded.
+
+    ``settings`` (:func:`update_sealed_env`) are merged last, over the plaintext's
+    values. With them, every case that keeps the plaintext returns 1: they were
+    not saved.
     """
     from ._windows_capability import refuse_excluded_on_windows
 
@@ -307,13 +361,14 @@ def reseal_env(
     ):
         return 0
 
+    kept = 1 if settings else 0
     try:
         captured_path = capture_plaintext(env_path)
     except OSError as exc:
         _term.emit_warn(f"cannot safely capture .env for reseal: {exc} — leaving it in place.")
-        return 0
+        return kept
     if captured_path is None:
-        return 0
+        return kept
 
     # Every return/exception before verified enrollment restores the captured
     # inode without replacing a concurrent new live file. This outer guard is
@@ -327,7 +382,7 @@ def reseal_env(
             disk_text = disk_bytes.decode("utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             _term.emit_warn(f"cannot reseal .env (unreadable / non-UTF-8 plaintext): {exc}.")
-            return 0
+            return kept
 
         from io import StringIO
 
@@ -336,31 +391,18 @@ def reseal_env(
         overrides = {
             k: v for k, v in dotenv_values(stream=StringIO(disk_text), interpolate=False).items() if v is not None
         }
+        overrides |= settings or {}
 
         # One device-key unlock (one Touch ID) covers read-base → enroll-merged →
         # verify-read-back through the *same* open (see :func:`_reseal_within_open`).
         # Enrolling the merged bytes directly means the full plaintext is never staged
         # in a temp file at rest, so an interrupted reseal leaves no plaintext behind.
-        from . import anchor, vault
-        from ._exceptions import WrapError
-
-        opened = _open_hot_or_report(root, backend=backend, store=store)
-        if opened is None:
-            _term.emit_error(
-                ".env is enrolled but the vault could not be opened to reseal a stray plaintext "
-                "— leaving the plaintext in place (run `encryption status`)."
-            )
+        merged = _merge_into_vault(root, overrides, backend=backend, store=store)
+        if merged is None:
             return 1
-
-        try:
-            with opened:
-                remove_plaintext, success_msg = _reseal_within_open(opened, overrides)
-        except (vault.VaultError, anchor.AnchorError, WrapError, OSError) as exc:
-            _term.emit_error(f"cannot reseal .env into the vault: {exc} — leaving the plaintext in place.")
-            return 1
-
+        remove_plaintext, success_msg = merged
         if not remove_plaintext:
-            return 0  # a warning was already emitted; the plaintext is kept
+            return kept  # a warning was already emitted; the plaintext is kept
 
         # Read-back verification proved the vault now contains the captured
         # values. From here the candidate is safe to discard; a host write that

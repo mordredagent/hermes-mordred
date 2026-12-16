@@ -1138,6 +1138,27 @@ class TestEnvEncryptionStep:
         assert result.action == "ran"
 
 
+def test_recall_settings_are_saved_although_env_is_already_sealed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from mordred_hermes.wizard import env_decrypt_cli
+
+    saved: list[object] = []
+    monkeypatch.setattr(setup_cli, "_probe_env_encryption", lambda **kw: (True, "env ready"))
+    monkeypatch.setattr(env_decrypt_cli, "save_settings", lambda **kw: (saved.append(kw["settings"]), 0)[-1])
+
+    result = setup_cli._resolve_step_env_encryption(
+        home=tmp_path,
+        root=_vault_root(tmp_path),
+        platform="darwin",
+        prompt_io=_RefusingPromptIO(),
+        options=setup_cli.SetupOptions(recall_settings={"MORDRED_RECALL_AGENT_MODEL": "m"}),
+    )
+
+    assert saved == [{"MORDRED_RECALL_AGENT_MODEL": "m"}]
+    assert result.action == "ran"
+
+
 class TestNonInteractiveEnvGate:
     """F9: --non-interactive must never reach enable()'s OS-level device-key
     unlock (Touch ID / passcode) when there is real work to do -- the gate is
@@ -1336,6 +1357,25 @@ class TestCliWiring:
         cli._setup_subparser(parser)
         with pytest.raises(SystemExit):
             parser.parse_args(["setup", *flags])
+
+    def test_recall_settings_keep_everything_after_the_first_equals_sign(self) -> None:
+        parser = argparse.ArgumentParser(prog="hermes-mordred")
+        cli._setup_subparser(parser)
+        option = "MORDRED_RECALL_LLM_COMMAND=/py -m server --model a=b"
+        ns = parser.parse_args(["setup", "--recall-setting", option, "--recall-setting", "MORDRED_RECALL_LLM_MODEL=m"])
+        assert ns.recall_settings == [
+            ("MORDRED_RECALL_LLM_COMMAND", "/py -m server --model a=b"),
+            ("MORDRED_RECALL_LLM_MODEL", "m"),
+        ]
+
+    @pytest.mark.parametrize(
+        "text", ["MORDRED_RECALL_LLM_MODEL", "HERMES_MEMORY_KEY=x", "MORDRED_RECALL_=x", "MORDRED_RECALL_A\nB=x"]
+    )
+    def test_anything_but_a_recall_setting_is_refused(self, text: str) -> None:
+        parser = argparse.ArgumentParser(prog="hermes-mordred")
+        cli._setup_subparser(parser)
+        with pytest.raises(SystemExit):
+            parser.parse_args(["setup", "--recall-setting", text])
 
     def test_unattended_keys_flag_resolves_to_explicit_bool(self) -> None:
         parser = argparse.ArgumentParser(prog="hermes-mordred")

@@ -775,3 +775,109 @@ def test_a_server_that_does_not_start_again_is_reported(tmp_path: Path) -> None:
     assert "Mordred's server could not be started again." in result.stderr
     assert (tmp_path / "home" / "dialogs").read_text().count("could not be started again") == 1
     assert not (tmp_path / "home" / "work").exists()
+
+
+def _configure_call(tmp_path: Path, statuses: str, *lines: str) -> subprocess.CompletedProcess[str]:
+    """``configure_models`` and ``run_setup`` with stand-ins that log how ``hermes`` and ``setup`` were called."""
+    (tmp_path / "home").mkdir(exist_ok=True)
+    (tmp_path / "home" / "encryption").write_text(statuses)
+    return _call(
+        tmp_path,
+        tmp_path / "none",
+        "set -e",
+        'hermes() { echo "$*" >>"$HOME/hermes"; }',
+        "resolve_backup_file() { :; }",
+        'hermes-mordred() { if [[ "$1" == encryption ]]; then cat "$HOME/encryption"; '
+        'else printf "%s\\n" "$@" >>"$HOME/setup"; fi; }',
+        'mkdir -p "$MORDRED_HOME/models/gemma-4-E4B-it-qat-4bit"',
+        *lines,
+        "configure_models",
+        '[[ "$RUN_SETUP" != 1 ]] || run_setup',
+    )
+
+
+RECALL_NAMES = [
+    "MORDRED_RECALL_AGENT_ENDPOINT",
+    "MORDRED_RECALL_AGENT_MODEL",
+    "MORDRED_RECALL_LLM_ENDPOINT",
+    "MORDRED_RECALL_LLM_MODEL",
+    "MORDRED_RECALL_LLM_COMMAND",
+]
+
+
+@pytest.mark.skipif(shutil.which("plutil") is None, reason="macOS plutil")
+@pytest.mark.parametrize(
+    ("active", "run_setup", "on_disk", "in_vault"),
+    [
+        ("false", 1, RECALL_NAMES, []),
+        ("true", 1, [], RECALL_NAMES),
+        ("true", 0, [], []),
+    ],
+    ids=["not-encrypted", "encrypted", "encrypted-without-setup"],
+)
+def test_recall_settings_reach_an_encrypted_env_only_through_setup(
+    tmp_path: Path, active: str, run_setup: int, on_disk: list[str], in_vault: list[str]
+) -> None:
+    statuses = f'[{{"target": "env", "active": {active}}}, {{"target": "config", "active": false}}]'
+    result = _configure_call(tmp_path, statuses, f"RUN_SETUP={run_setup}")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    home = tmp_path / "home"
+    written = [line.split()[2] for line in (home / "hermes").read_text().splitlines()]
+    assert [name for name in written if name.startswith("MORDRED_")] == on_disk
+    assert "model.default" in written  # Hermes's own settings live in config.yaml
+    arguments = (home / "setup").read_text().splitlines() if (home / "setup").exists() else []
+    passed = [arguments[i + 1] for i, argument in enumerate(arguments) if argument == "--recall-setting"]
+    assert [setting.partition("=")[0] for setting in passed] == in_vault
+    assert ("the previous values stay in effect" in result.stdout) is (active == "true" and not run_setup)
+
+
+@pytest.mark.skipif(shutil.which("plutil") is None, reason="macOS plutil")
+@pytest.mark.parametrize("statuses", ["", "[]", '[{"target": "config", "active": false}]'])
+def test_an_unreadable_encryption_status_stops_before_recall_settings_are_written(
+    tmp_path: Path, statuses: str
+) -> None:
+    result = _configure_call(tmp_path, statuses)
+
+    assert result.returncode == 1
+    assert "could not read the encryption status" in result.stderr
+    assert "MORDRED_RECALL_" not in (tmp_path / "home" / "hermes").read_text()
+
+
+@pytest.mark.parametrize(
+    ("before", "vault", "upstream", "after"),
+    [
+        (None, True, 'cp "$dir/.env.example" "$home/.env"', None),
+        (None, True, 'touch "$home/.env"', None),
+        (None, True, 'cp "$dir/.env.example" "$home/.env"; exit 7', None),
+        (None, True, 'echo KEY=1 >"$home/.env"', "KEY=1\n"),
+        ("A=1\n", True, ":", "A=1\n"),
+        ("TEMPLATE=1\n", True, ":", "TEMPLATE=1\n"),
+        (None, False, 'cp "$dir/.env.example" "$home/.env"', "TEMPLATE=1\n"),
+    ],
+    ids=["template", "empty", "failed-install", "other-content", "kept", "kept-equal-to-template", "no-vault"],
+)
+def test_hermes_installer_leaves_no_env_template_in_a_home_with_a_vault(
+    tmp_path: Path, before: str | None, vault: bool, upstream: str, after: str | None
+) -> None:
+    home = tmp_path / "home" / ".mordred-hermes"
+    home.mkdir(parents=True)
+    if vault:
+        (home / "mordred" / "vault").mkdir(parents=True)
+    if before is not None:
+        (home / ".env").write_text(before)
+    stand_in = (
+        'home="$4"; dir="$6"; mkdir -p "$dir/.hermes/bin"; echo TEMPLATE=1 >"$dir/.env.example"; '
+        'touch "$dir/.hermes/bin/hermes"; chmod +x "$dir/.hermes/bin/hermes"; ' + upstream
+    )
+    (tmp_path / "upstream.sh").write_text(stand_in + "\n")
+    result = _call(
+        tmp_path,
+        tmp_path / "none",
+        'WORK_DIR="$HOME"',
+        f'curl() {{ cp "{tmp_path / "upstream.sh"}" "${{@: -1}}"; }}',
+        "install_hermes",
+    )
+
+    assert result.returncode == (7 if "exit 7" in upstream else 0), result.stdout + result.stderr
+    assert ((home / ".env").read_text() if (home / ".env").exists() else None) == after
