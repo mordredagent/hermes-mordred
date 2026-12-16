@@ -222,6 +222,19 @@ inspection, plugin discovery, migration, and extension launcher commands.
 Interactive flows fail safely without a TTY and destructive actions require
 explicit confirmation or `--yes`.
 
+The macOS package installer (`scripts/install-standalone.sh`) crosses the
+wizard and keyvault boundaries. Issue #374 lands in two steps after this
+contract:
+
+1. The installer records whether this home's extension server runs before it
+   asks launchd to stop it. An exit handler starts that server again unless the
+   install already restarted it. This step can ship alone.
+2. The installer reads the `active` field of the `env` target from
+   `hermes-mordred encryption status --json`. When it is true, the installer
+   passes the `MORDRED_RECALL_*` settings to `setup`, and `keyvault` merges them
+   into the enrolled `.env` with one vault opening. The installer, wizard, and
+   keyvault parts land together, so that the vault update has a caller.
+
 ### 1.4 Tests
 
 Keep policy decisions pure and table-tested. Cover audit serialization,
