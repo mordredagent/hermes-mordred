@@ -142,6 +142,28 @@ compatibility policy.
   running under another account, or argv shapes outside that set, are not
   probed. A scan that finds nothing is not a refusal, and
   `--force-runtime-unverified` seals without either check.
+  The macOS package installer runs `setup` with `--standalone-installer` for its
+  own home (`~/.mordred-hermes`). Then only the primary runtime and the gateway
+  recorded in that home's `gateway_state.json` are probed, because the home is
+  dedicated to the bundled Hermes. A user who points another Hermes at that home
+  on purpose is not protected by the process-table scan.
+- A macOS package install that fails must not leave an existing home worse than
+  it was (issue #374):
+  - If the installer stopped this home's extension server, it starts the server
+    again before it exits. It never starts a server that was not running. It
+    reports a server that it cannot start again. The restarted server can ask
+    for Touch ID. If the user declines, the server runs with the vault locked.
+  - While `.env` encryption is active (`.env` is enrolled and the opt-out marker
+    is absent), the installer never writes its `MORDRED_RECALL_*` settings to a
+    plaintext `.env`. It passes them to `setup`, which writes them into the
+    vault's copy inside the same Touch ID window. Other entries in the vault's
+    copy are kept. If a plaintext `.env` is also on disk, `setup` merges its
+    entries first and the installer's settings last.
+  - With `--no-setup` while `.env` encryption is active, the installer skips
+    these settings and says that the previous values stay in effect. To apply
+    new values, run the installer with setup enabled.
+  - On a home without `.env` encryption, or with the opt-out marker, the
+    installer writes the settings to the plaintext `.env`.
 - The `config` target protects `config.yaml` between managed process runs, not
   throughout a run. Its startup hook materializes a mode-`0600` plaintext file
   for the managed process lifetime and reseals it on clean exit; an unclean

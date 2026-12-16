@@ -149,8 +149,8 @@ from __future__ import annotations
 import argparse
 import contextlib
 import sys
-from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -224,6 +224,11 @@ class SetupOptions:
     #: ``--no-prompts``: nothing is asked in the terminal (Touch ID dialogs still appear). A new
     #: keyvault gets a generated passphrase, saved inside ``backup_file`` (required).
     no_prompts: bool = False
+    #: ``--standalone-installer``: the macOS package installer runs setup for its own home, so the
+    #: seals check only this home's own gateway (see ``_runtime_gate.runtime_gate``).
+    standalone_installer: bool = False
+    #: ``--recall-setting``: recall's model settings to save in the encrypted ``.env``.
+    recall_settings: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1025,6 +1030,7 @@ def _run_env_encryption(
     platform: str,
     prompt_io: PromptIO,
     flow_session: FlowSession | None = None,
+    standalone_installer: bool = False,
 ) -> int:
     """Enroll+seal ``.env``. Thin seam over ``env_decrypt_cli.enable``.
 
@@ -1036,7 +1042,25 @@ def _run_env_encryption(
     from . import env_decrypt_cli
 
     return env_decrypt_cli.enable(
-        home=home, root=root, platform=platform, prompt_io=prompt_io, flow_session=flow_session
+        home=home,
+        root=root,
+        platform=platform,
+        prompt_io=prompt_io,
+        flow_session=flow_session,
+        standalone_installer=standalone_installer,
+    )
+
+
+def _save_recall_settings(*, home: Path, root: Path, platform: str, options: SetupOptions) -> int:
+    """Save ``--recall-setting`` values in the encrypted ``.env``. Thin seam over ``env_decrypt_cli.save_settings``."""
+    from . import env_decrypt_cli
+
+    return env_decrypt_cli.save_settings(
+        home=home,
+        root=root,
+        platform=platform,
+        settings=options.recall_settings,
+        standalone_installer=options.standalone_installer,
     )
 
 
@@ -1061,6 +1085,19 @@ def _resolve_step_env_encryption(
     eligible, reason = production_file_vault_eligibility(platform)
     if not eligible:
         return StepResult(_STEP_ENV_ENCRYPTION, "skipped", f"{reason} Retained state is preserved unchanged.")
+    if options.recall_settings:
+        # Before the probe: a sealed `.env` is already "done", and the settings still have to be saved.
+        return _run_gated_encryption_step(
+            step=_STEP_ENV_ENCRYPTION,
+            target="env",
+            run=lambda: _save_recall_settings(home=home, root=root, platform=platform, options=options),
+            non_interactive=options.non_interactive,
+            non_interactive_detail=(
+                "saving the recall settings needs an OS device-key unlock that --non-interactive cannot supply"
+            ),
+            abort_detail="the recall settings were not saved",
+            ran_detail="the recall settings are saved in the encrypted `.env`",
+        )
     complete, detail = _probe_env_encryption(home=home, root=root, platform=platform)
     if complete:
         return StepResult(_STEP_ENV_ENCRYPTION, "done", detail)
@@ -1096,7 +1133,12 @@ def _resolve_step_env_encryption(
             # unattended-keys policy now, before this step creates the vault's key.
             flow_session.unattended = _resolve_unattended_keys(options=options, prompt_io=prompt_io)
         return _run_env_encryption(
-            home=home, root=root, platform=platform, prompt_io=prompt_io, flow_session=flow_session
+            home=home,
+            root=root,
+            platform=platform,
+            prompt_io=prompt_io,
+            flow_session=flow_session,
+            standalone_installer=options.standalone_installer,
         )
 
     return _run_gated_encryption_step(
@@ -1162,6 +1204,7 @@ def _run_memory_encryption(
     platform: str,
     prompt_io: PromptIO,
     flow_session: FlowSession | None = None,
+    standalone_installer: bool = False,
 ) -> int:
     """Arm memory encryption. Thin seam over ``memory_cli.enable``.
 
@@ -1171,7 +1214,14 @@ def _run_memory_encryption(
     """
     from . import memory_cli
 
-    return memory_cli.enable(home=home, root=root, platform=platform, prompt_io=prompt_io, flow_session=flow_session)
+    return memory_cli.enable(
+        home=home,
+        root=root,
+        platform=platform,
+        prompt_io=prompt_io,
+        flow_session=flow_session,
+        standalone_installer=standalone_installer,
+    )
 
 
 def _resolve_step_memory_encryption(
@@ -1219,7 +1269,12 @@ def _resolve_step_memory_encryption(
         step=_STEP_MEMORY_ENCRYPTION,
         target="memory",
         run=lambda: _run_memory_encryption(
-            home=home, root=root, platform=platform, prompt_io=prompt_io, flow_session=flow_session
+            home=home,
+            root=root,
+            platform=platform,
+            prompt_io=prompt_io,
+            flow_session=flow_session,
+            standalone_installer=options.standalone_installer,
         ),
         non_interactive=options.non_interactive,
         non_interactive_detail=(
@@ -1311,8 +1366,10 @@ def run_setup(
     module docstring). It is closed before this function returns.
     """
     with FlowSession(unattended=options.unattended_keys) as session:
-        if options.no_prompts and _seed_no_prompt_passphrase(home=home, options=options, session=session) is not None:
-            return 1
+        if options.no_prompts:
+            if _is_new_backup_refused(home=home, options=options):
+                return BACKUP_FOLDER_REFUSED
+            _seed_no_prompt_passphrase(home=home, options=options, session=session)
         with _setup_window(home=home, options=options) as confirmed:
             if not confirmed:
                 return PRESENCE_NOT_CONFIRMED
@@ -1339,6 +1396,23 @@ def run_setup(
 # ``setup --no-prompts`` exit status when its first Touch ID was missed or
 # cancelled: nothing was changed, so the installer offers to try again.
 PRESENCE_NOT_CONFIRMED = 75
+
+# ``setup --no-prompts`` exit status when the folder of a new backup file refuses
+# access: nothing was changed, so the installer says how to allow it.
+BACKUP_FOLDER_REFUSED = 77
+
+
+def _is_new_backup_refused(*, home: Path, options: SetupOptions) -> bool:
+    """Whether this run would make a keyvault whose backup file it may not save (reported)."""
+    from ._keyvault_init_backup import is_backup_folder_refused
+
+    if options.backup_file is None or _probe_keyvault(home=home)[0] != "absent":
+        return False
+    if not is_backup_folder_refused(options.backup_file):
+        return False
+    folder = _term.terminal_safe(str(options.backup_file.expanduser().parent))
+    _term.emit_error(f"the backup file cannot be saved in {folder}: access was refused. Nothing was set up.")
+    return True
 
 
 def _attended_no_prompt_run(options: SetupOptions) -> bool:
@@ -1379,30 +1453,36 @@ def _encrypt_databases(home: Path) -> int:
     return databases_encrypt(home=home)
 
 
-def _seed_no_prompt_passphrase(*, home: Path, options: SetupOptions, session: FlowSession) -> int | None:
-    """``--no-prompts``: give the run its passphrase without asking; 1 (reported) when it cannot.
+def _seed_no_prompt_passphrase(*, home: Path, options: SetupOptions, session: FlowSession) -> None:
+    """``--no-prompts``: give the run its passphrase without asking.
 
     A keyvault this run creates gets a generated passphrase, saved inside the
-    backup file. A later run reads it back from that file, for a vault still
-    to be created. Without either, the session stays empty: a step that needs
-    the passphrase then meets the refusing prompt and is reported as manual.
+    backup file. A later run reads it back from that file, but only when a
+    vault is still to be created: the file is in ~/Downloads by default, and
+    macOS asks the user before a background install may read there. Without
+    either, a step that needs the passphrase meets the refusing prompt and is
+    reported as manual.
     """
     from ..keyvault import _backup_file
 
     if _probe_keyvault(home=home)[0] == "absent":
         session.remember_passphrase(_backup_file.generate_passphrase())
-        return None
-    path = options.backup_file.expanduser() if options.backup_file is not None else None
-    if path is None or not path.is_file():
+    elif options.backup_file is not None:
+        path = options.backup_file.expanduser()
+        session.set_passphrase_source(lambda: _read_backup_passphrase(path))
+
+
+def _read_backup_passphrase(path: Path) -> str | None:
+    """The passphrase saved inside the backup file; ``None`` when there is no file or it cannot be read (reported)."""
+    from ..keyvault import _backup_file
+
+    if not path.is_file():
         return None
     try:
-        passphrase, _blob = _backup_file.unpack(path.read_bytes())
+        return _backup_file.unpack(path.read_bytes())[0]
     except (OSError, _backup_file.BackupFileCorrupt):
         _term.emit_error(f"cannot read the backup file {_term.terminal_safe(str(path))}.")
-        return 1
-    if passphrase is not None:
-        session.remember_passphrase(passphrase)
-    return None
+        return None
 
 
 def _run_steps(
@@ -1490,6 +1570,8 @@ def cli_setup(args: argparse.Namespace) -> int:
         store_seed_for_hd=bool(getattr(args, "store_seed_for_hd", True)),
         backup_file=Path(args.backup_file) if getattr(args, "backup_file", None) else None,
         no_prompts=no_prompts,
+        standalone_installer=bool(getattr(args, "standalone_installer", False)),
+        recall_settings=dict(getattr(args, "recall_settings", None) or ()),
     )
     prompt_io: PromptIO = _RefusingPromptIO() if non_interactive or no_prompts else resolve_prompt_io(None)
     from ._windows_gates import host_platform

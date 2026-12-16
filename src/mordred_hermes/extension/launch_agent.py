@@ -14,8 +14,8 @@ One agent per Hermes home: the label is ``com.mordred.hermes.extension`` for
 ``~/.hermes`` and gets a short hash of the home's path for any other home, so a
 development home and the real one never replace each other's agent.
 
-The plist never holds a secret. It names the interpreter and the ``hermes-mordred``
-script of the same environment (``extension serve``), and
+The plist never holds a secret. It uses the managed Hermes launcher or a fixed
+interpreter and its ``hermes-mordred`` script, and
 copies a few settings from the installing shell: ``HERMES_HOME``, ``PATH``,
 ``PYTHONPATH``, ``LANG`` and the ``MORDRED_*`` settings, except any whose name
 says it is a key, secret, token, password or hash. Secrets belong in the vault's
@@ -38,6 +38,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
+from ..config import launchers
+
 BASE_LABEL: Final = "com.mordred.hermes.extension"
 #: The console script the agent runs. Hermes's runtime bootstrap (the ``.pth``
 #: that installs database encryption into the process) recognises a process by
@@ -50,7 +52,7 @@ THROTTLE_SECONDS: Final = 30
 #: How long ``install`` waits for launchd to let go of a replaced agent.
 UNLOAD_WAIT_SECONDS: Final = 15.0
 _UNLOAD_POLL_SECONDS: Final = 0.5
-_COPIED: Final = ("HERMES_HOME", "PATH", "PYTHONPATH", "LANG")
+_COPIED: Final = ("HERMES_HOME", "PATH", launchers.PYTHON_PATH, "LANG")
 #: A name part (between underscores) that marks a secret: ``*_API_KEY``, ``*_CLIENT_SECRET``, …
 _SECRET_NAME: Final = re.compile(
     r"(?:^|_)(?:KEY|SECRET|TOKEN|PASSWORD|PASSPHRASE|HASH|CREDENTIALS?)(?:_|$)", re.IGNORECASE
@@ -102,7 +104,7 @@ def copied_environment(environ: Mapping[str, str], home: Path) -> dict[str, str]
 class AgentSpec:
     label: str
     home: Path
-    python: str
+    command: tuple[str, ...]
     host: str
     port: int
     env: dict[str, str]
@@ -112,24 +114,19 @@ class AgentSpec:
     def log_path(self) -> Path:
         return self.home / "logs" / LOG_NAME
 
-    @property
-    def cli(self) -> str:
-        """``hermes-mordred`` next to the interpreter (the same environment)."""
-        return str(Path(self.python).parent / CLI_NAME)
-
     def program_arguments(self) -> list[str]:
-        serve = [self.cli, "extension", "serve", "--host", self.host, "--port", str(self.port)]
-        if self.env_script is None:
-            return [self.python, *serve]
-        # Arguments, not interpolation: no path is ever parsed by the shell.
-        # ``set -a`` exports what the file assigns, as a shell user's ``export`` would.
+        serve = [*self.command, "--host", self.host, "--port", str(self.port)]
+        managed = self.command[1:] == launchers.EXTENSION_MODULE_ARGS
+        save_path = managed and (self.env_script is not None or launchers.PYTHON_PATH in self.env)
+        if self.env_script is None and not save_path:
+            return serve
+        source = launchers.SOURCE_SETTINGS if self.env_script else ""
+        preserve = launchers.SAVE_AGENT_PATH if save_path else ""
         return [
-            "/bin/sh",
-            "-c",
-            'set -a && . "$1" && set +a && shift && exec "$@"',
-            "mordred-extension-serve",
-            str(self.env_script),
-            self.python,
+            *launchers.SHELL_COMMAND,
+            source + preserve + launchers.EXEC_SERVER,
+            launchers.SERVER_COMMAND_NAME,
+            *([str(self.env_script)] if self.env_script else []),
             *serve,
         ]
 
@@ -152,6 +149,20 @@ class AgentSpec:
         )
 
 
+def select_server_command(home: Path, interpreter: Path) -> tuple[str, ...]:
+    """Use Hermes bootstrap for this home's rotating venv, or the fixed environment's console script."""
+    location = interpreter.parent.resolve() / interpreter.name
+    if location.is_relative_to(home) and location.relative_to(home).match(launchers.MANAGED_INTERPRETER):
+        launcher = home / launchers.HERMES_LAUNCHER
+        if not launcher.is_file() or not os.access(launcher, os.X_OK):
+            raise AgentError(launchers.MISSING_LAUNCHER.format(launcher=launcher))
+        return (str(launcher), *launchers.EXTENSION_MODULE_ARGS)
+    cli = interpreter.parent / CLI_NAME
+    if not cli.is_file():
+        raise AgentError(f"{CLI_NAME} is not installed next to {interpreter}; reinstall hermes-mordred.")
+    return (str(interpreter), str(cli), "extension", "serve")
+
+
 def build_spec(
     *,
     home: Path,
@@ -172,10 +183,8 @@ def build_spec(
         script = env_script.expanduser().resolve()
         if not script.is_file():
             raise AgentError(f"--env-script {env_script} is not a file.")
-    interpreter = python or sys.executable
-    if not (Path(interpreter).parent / CLI_NAME).is_file():
-        raise AgentError(f"{CLI_NAME} is not installed next to {interpreter}; reinstall hermes-mordred.")
-    for what, path in (("the Hermes home", home), ("--env-script", script), ("the Python interpreter", interpreter)):
+    command = select_server_command(home.resolve(), Path(python or sys.executable))
+    for what, path in (("the Hermes home", home), ("--env-script", script), ("the server executable", command[0])):
         if path is not None and (folder := protected_folder(Path(path))) is not None:
             raise AgentError(
                 f"{what} is inside ~/{folder}, which macOS keeps from login services "
@@ -185,7 +194,7 @@ def build_spec(
     return AgentSpec(
         label=label_for(home),
         home=home.resolve(),
-        python=interpreter,
+        command=command,
         host=host,
         port=port,
         env=copied_environment(environ, home),

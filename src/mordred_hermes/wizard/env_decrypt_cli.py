@@ -22,6 +22,7 @@ Heavy imports stay function-local so this module imports on any platform.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from ..keyvault._runtime_env import _env_optout_marker_path
@@ -38,7 +39,7 @@ if TYPE_CHECKING:
     from ._flow_session import FlowSession
     from .configure import PromptIO
 
-__all__ = ["disable", "enable", "purge", "reseal"]
+__all__ = ["disable", "enable", "purge", "reseal", "save_settings"]
 
 _ENV_NAME = ".env"
 
@@ -62,6 +63,7 @@ def _runtime_gate(
     platform: str,
     runtime_probe: RuntimeProbe | None,
     force_runtime_unverified: bool,
+    standalone_installer: bool = False,
 ) -> int:
     """Fail-closed macOS gate for the destructive seal.
 
@@ -79,6 +81,7 @@ def _runtime_gate(
         platform=platform,
         runtime_probe=runtime_probe,
         force_runtime_unverified=force_runtime_unverified,
+        standalone_installer=standalone_installer,
         default_probe=_default_runtime_probe,
         target=".env",
         mechanism=(
@@ -221,6 +224,45 @@ def reseal(
         return 1
 
 
+def save_settings(
+    *,
+    home: Path,
+    root: Path,
+    platform: str,
+    settings: Mapping[str, str],
+    backend: NativeBackend | None = None,
+    store: AnchorStore | None = None,
+    runtime_probe: RuntimeProbe | None = None,
+    standalone_installer: bool = False,
+) -> int:
+    """Save ``settings`` in the vault's ``.env`` while its encryption is active; returns 1 when they were not saved.
+
+    A plaintext ``.env`` on disk is merged and removed, so it needs the same runtime check as :func:`enable`.
+    """
+    refusal = excluded_refusal("env_config_workspace_seals", "setup (recall settings)")
+    if refusal is not None:
+        return refusal
+    from .._core._database_contracts import DatabaseRefused
+    from ..keyvault._env_reseal import update_sealed_env
+
+    (home / _RESEAL_TMP_NAME).unlink(missing_ok=True)
+    if (home / _ENV_NAME).exists():
+        gate = _runtime_gate(
+            home=home,
+            platform=platform,
+            runtime_probe=runtime_probe,
+            force_runtime_unverified=False,
+            standalone_installer=standalone_installer,
+        )
+        if gate != 0:
+            return gate
+    try:
+        return update_sealed_env(home=home, root=root, settings=settings, backend=backend, store=store)
+    except DatabaseRefused as exc:
+        _term.emit_error(f"cannot save the settings in the vault: {exc}")
+        return 1
+
+
 def _should_reseal_instead(*, platform: str, home: Path, root: Path) -> bool:
     """Whether ``enable`` should merge-reseal instead of enrolling from scratch.
 
@@ -335,6 +377,7 @@ def enable(
     runtime_probe: RuntimeProbe | None = None,
     force_runtime_unverified: bool = False,
     flow_session: FlowSession | None = None,
+    standalone_installer: bool = False,
 ) -> int:
     """Enroll ``<home>/.env`` into the vault and turn runtime injection on.
 
@@ -356,7 +399,9 @@ def enable(
     ``hermes gateway`` interpreter from a different environment, because that is
     the process which must unseal the file in practice. ``runtime_probe`` is
     injectable for tests; ``force_runtime_unverified`` bypasses both checks
-    (advanced; seals anyway).
+    (advanced; seals anyway). ``standalone_installer`` (the macOS package
+    installer's ``setup``) limits the running-gateway check to this home's own
+    gateway (see :func:`._runtime_gate.runtime_gate`).
 
     ``flow_session`` (a guided flow: ``setup``, ``encryption enable all``, the
     Telegram / Desktop setup) shares the flow's passphrase, open vault and key
@@ -386,7 +431,11 @@ def enable(
     # Gating here — before the reseal branch and the enroll/delete below — covers
     # every destructive path. Off macOS the plaintext is kept anyway, so no gate.
     gate = _runtime_gate(
-        home=home, platform=platform, runtime_probe=runtime_probe, force_runtime_unverified=force_runtime_unverified
+        home=home,
+        platform=platform,
+        runtime_probe=runtime_probe,
+        force_runtime_unverified=force_runtime_unverified,
+        standalone_installer=standalone_installer,
     )
     if gate != 0:
         return gate

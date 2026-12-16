@@ -29,6 +29,7 @@ from types import FrameType
 from typing import TYPE_CHECKING, Any
 
 from .._core import _term
+from ..config import launchers
 
 if TYPE_CHECKING:
     from .api import ExtensionAPIServer
@@ -482,6 +483,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--port", type=int, default=_DEFAULT_PORT, help=f"Bind port (default: {_DEFAULT_PORT})")
     args = parser.parse_args(argv)
+    sys.path.extend(launchers.restore_agent_pythonpath())
     return serve(host=args.host, port=args.port)
 
 

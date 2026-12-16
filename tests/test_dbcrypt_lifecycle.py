@@ -528,6 +528,7 @@ raw.close()
         ["--attended-keys"],
         ["--store-seed-for-hd"],
         ["--paper-only"],
+        ["--standalone-installer"],
         ["--non-interactive", "--skip-hermes-setup", "--attended-keys", "--paper-only"],
     ],
 )

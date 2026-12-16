@@ -530,8 +530,41 @@ is_installer_launcher() {
     -e "$LAUNCHER_MARKER" -e "$LEGACY_LAUNCHER_MARKER"
 }
 
+# Write a launcher that can find the selected CLI even after the installer venv is deleted.
+write_managed_launcher() {
+  local target="$1" installed_cli="$2" hermes_launcher="$3" home="$4" store_python
+  store_python="$("$hermes_launcher" --print-runtime-command |
+    "${installed_cli%/*}/python" -I -S -c 'import json, sys; print(json.load(sys.stdin)[0])')" || return 1
+  [[ -x "$store_python" ]] || return 1
+  {
+    printf '%s\n' '#!/usr/bin/env bash' "${LAUNCHER_MARKER} Safe to delete." 'unset PYTHONPATH PYTHONHOME' &&
+    printf 'install_home=%q\nexec %q -I -S -c ' "$home" "$store_python" &&
+    cat <<'EOF'
+'import os, sys
+from pathlib import Path
+caller = os.environ.copy()
+os.environ["HERMES_HOME"] = sys.argv[1]
+root = Path(sys.argv[1]) / "hermes-agent"
+sys.path.insert(0, str(root))
+from pm.environments import committed_venv
+venv = committed_venv(root)
+if venv is None:
+    sys.exit("No active Hermes environment. Run the Mordred installer again.")
+cli = venv / "bin" / "hermes-mordred"
+os.execve(cli, [str(cli), *sys.argv[2:]], caller)' "$install_home" "$@"
+EOF
+  } >"$target" && chmod 755 "$target"
+}
+
 write_launcher_file() {
-  local target="$1" installed_cli="$2"
+  local target="$1" installed_cli="$2" hermes_launcher="$3" home="${HERMES_HOME:-$HOME/.hermes}"
+  if [[ "$hermes_launcher" -ef "$home/hermes-agent/.hermes/bin/hermes" &&
+        -d "$home" ]] && home="$(cd "$home" && pwd -P)" &&
+     [[ "$installed_cli" == "$home"/installs/*/environments/*/venv/bin/hermes-mordred &&
+        -f "$home/hermes-agent/pm/environments.py" ]]; then
+    write_managed_launcher "$target" "$installed_cli" "$hermes_launcher" "$home"
+    return
+  fi
   cat >"$target" <<EOF && chmod 755 "$target"
 #!/usr/bin/env bash
 ${LAUNCHER_MARKER} Safe to delete.
@@ -590,7 +623,7 @@ install_launcher() {
     return
   fi
 
-  if ! write_launcher_file "$tmp" "$installed_cli" || ! mv -f "$tmp" "$link_path"; then
+  if ! write_launcher_file "$tmp" "$installed_cli" "$hermes_launcher" || ! mv -f "$tmp" "$link_path"; then
     rm -f "$tmp"
     warn "could not write the launcher at ${link_path}; run ${installed_cli} directly"
     printf '%s\n' "$installed_cli"

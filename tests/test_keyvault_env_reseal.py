@@ -37,7 +37,7 @@ from pathlib import Path
 import pytest
 
 from mordred_hermes.keyvault import _env_reseal, _env_write_guard, _identity, vault
-from mordred_hermes.keyvault._env_reseal import reseal_env
+from mordred_hermes.keyvault._env_reseal import reseal_env, update_sealed_env
 from mordred_hermes.keyvault._runtime_env import _env_optout_marker_path
 
 from ._helpers import _init_empty_vault
@@ -199,6 +199,47 @@ class TestResealEnvCore:
             anchor_label=anchor_label,
         ) as opened:
             assert opened.read_file(".env") == b"A=1\nB=2\nC=3\n"
+
+
+class TestUpdateSealedEnv:
+    def test_settings_are_saved_in_the_vault_and_never_on_disk(self, tmp_path: Path) -> None:
+        root, home, backend, store = _sealed_env(tmp_path, _ENV_MULTI)
+
+        rc = update_sealed_env(home=home, root=root, settings={"B": "/a b=c", "D": "4"}, backend=backend, store=store)
+
+        assert rc == 0
+        assert _vault_env(root, backend, store) == b'A=1\nB="/a b=c"\nD=4\n'
+        assert not (home / ".env").exists()
+
+    def test_settings_win_over_a_leftover_plaintext_with_one_unlock(self, tmp_path: Path) -> None:
+        root, home, backend, store = _sealed_env(tmp_path, _ENV_MULTI)
+        (home / ".env").write_bytes(b"B=stale\nC=3\n")
+
+        before = sum(1 for call in backend.calls if call[0] == "ecdh")
+        rc = update_sealed_env(home=home, root=root, settings={"B": "new"}, backend=backend, store=store)
+        after = sum(1 for call in backend.calls if call[0] == "ecdh")
+
+        assert rc == 0
+        assert after - before == 1
+        assert _vault_env(root, backend, store) == b"A=1\nB=new\nC=3\n"
+        assert not (home / ".env").exists()
+
+    def test_a_plaintext_that_cannot_be_merged_is_kept_and_reported_as_a_failure(self, tmp_path: Path) -> None:
+        root, home, backend, store = _sealed_env(tmp_path, _ENV_MULTI)
+        (home / ".env").write_bytes(b"C=\xff\n")
+
+        assert update_sealed_env(home=home, root=root, settings={"B": "new"}, backend=backend, store=store) == 1
+        assert (home / ".env").read_bytes() == b"C=\xff\n"
+        assert _vault_env(root, backend, store) == _ENV_MULTI
+
+    def test_settings_are_refused_after_an_opt_out(self, tmp_path: Path) -> None:
+        root, home, backend, store = _sealed_env(tmp_path, _ENV_MULTI)
+        marker = _env_optout_marker_path(home)
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text("opt-out\n", encoding="utf-8")
+
+        assert update_sealed_env(home=home, root=root, settings={"B": "new"}, backend=backend, store=store) == 1
+        assert _vault_env(root, backend, store) == _ENV_MULTI
 
 
 # -----------------------------------------------------------------------------

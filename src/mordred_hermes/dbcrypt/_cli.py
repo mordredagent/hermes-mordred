@@ -8,6 +8,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NoReturn
 
+from ..config.recall import RECALL_SETTING_OPTION
+
 # Match the root options from hermes_cli._parser without importing Hermes
 # during site initialization. Consume values rather than searching argv:
 # a model name or a one-shot prompt may itself contain "mordred".
@@ -82,6 +84,8 @@ def _setup_options(setup: _ObservationParser) -> None:
     seed.add_argument("--store-seed-for-hd", action="store_true")
     seed.add_argument("--paper-only", action="store_true")
     setup.add_argument("--backup-file")
+    setup.add_argument("--standalone-installer", action="store_true")
+    setup.add_argument(RECALL_SETTING_OPTION, action="append")
 
 
 def _passive_or_maintenance(  # noqa: C901, PLR0915 - finite CLI grammar

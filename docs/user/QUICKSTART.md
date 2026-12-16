@@ -8,10 +8,13 @@
 ## One-step install on a Mac (Apple silicon)
 
 On a Mac with Apple silicon, open **Mordred.pkg** and follow the installer.
-Nothing has to be installed first, and nothing is typed: when macOS asks,
-confirm with Touch ID. The installer runs for the person logged in at the
-screen and takes a few minutes. Its log is
-`~/Library/Logs/Mordred/install.log`.
+Nothing has to be installed first, and nothing is typed: you confirm with
+Touch ID twice, near the end. The installer runs for the person logged in at the
+screen. Its window finishes soon, and the setup continues in the background: a
+message tells you when Mordred is installed. How long it takes depends on your
+connection. Stay logged in and keep Mordred.pkg until then. If the setup stops,
+for example after a restart, open Mordred.pkg again: it continues where it
+stopped. The log is `~/Library/Logs/Mordred/install.log`.
 
 It puts everything in one folder, `~/.mordred-hermes`, that no other Hermes
 uses:
@@ -33,8 +36,23 @@ with the keyvault's backup, in **one file**,
 `~/Downloads/mordred-keyvault-backup.mrkv`. That file alone restores the
 keyvault on another Mac (`hermes-mordred keyvault recover --blob FILE` asks
 nothing), so whoever has the file has the keyvault: keep a copy somewhere other
-than the Mac, and keep it private. Last, the small model and the extension
+than the Mac, and keep it private. On the first install, macOS may ask whether
+`python3` (with a version number) may access your Downloads folder: choose Allow,
+so that Mordred can save this file. Last, the small model and the extension
 server are set to start at login.
+
+If you installed Mordred into another Hermes before (with `scripts/install.sh`),
+that install stays as it is. When its `hermes-mordred` command is in
+`~/.local/bin`, the installer renames it to `hermes-mordred-previously-installed`, because
+`hermes-mordred` now belongs to the new folder. Use the renamed command for the
+older install, for example `hermes-mordred-previously-installed uninstall`.
+After you uninstall the older install, delete
+`~/.local/bin/hermes-mordred-previously-installed` yourself. The uninstall
+command does not remove it.
+
+Other running Hermes gateways, for example Hermes Desktop, do not block the
+installer. With a custom `--home`, the installer still checks every running
+gateway and may ask you to stop one.
 
 The package is not signed yet: macOS asks you to allow it once in System
 Settings > Privacy & Security ("Open Anyway").

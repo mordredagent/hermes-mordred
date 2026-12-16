@@ -35,6 +35,7 @@ closed ("stale vault handle") exactly as it would for any open handle.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, cast
@@ -69,10 +70,11 @@ class _LentVault:
 class FlowSession:
     """In-memory state shared by the steps of one guided flow (see module doc)."""
 
-    __slots__ = ("_passphrase", "_vault", "_vault_root", "unattended")
+    __slots__ = ("_passphrase", "_passphrase_source", "_vault", "_vault_root", "unattended")
 
     def __init__(self, *, unattended: bool | None = None) -> None:
         self._passphrase: str | None = None
+        self._passphrase_source: Callable[[], str | None] | None = None
         self._vault: OpenVault | None = None
         self._vault_root: Path | None = None
         #: Authorization policy for device keys this flow creates: ``True`` =
@@ -85,8 +87,16 @@ class FlowSession:
 
     @property
     def passphrase(self) -> str | None:
-        """The passphrase chosen and confirmed earlier in this flow, if any."""
+        """The passphrase chosen and confirmed earlier in this flow, else the one its source gives, if any."""
+        source = self._passphrase_source
+        if self._passphrase is None and source is not None:
+            self._passphrase_source = None
+            self.remember_passphrase(source() or "")
         return self._passphrase
+
+    def set_passphrase_source(self, read_passphrase: Callable[[], str | None]) -> None:
+        """Get the passphrase from ``read_passphrase``, called at most once and only when a step needs it."""
+        self._passphrase_source = read_passphrase
 
     def remember_passphrase(self, passphrase: str) -> None:
         """Keep a just-confirmed passphrase for later steps; empty is ignored."""
@@ -114,6 +124,7 @@ class FlowSession:
         """Close the vault handle (zeroes the master) and drop the passphrase."""
         vault, self._vault, self._vault_root = self._vault, None, None
         self._passphrase = None
+        self._passphrase_source = None
         if vault is not None:
             vault.close()
 

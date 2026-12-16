@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import plistlib
 import re
 import shutil
 import socket
@@ -20,14 +21,29 @@ pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash
 
 
 def _run(
-    tmp_path: Path, *args: str, system: str = "Darwin", machine: str = "arm64"
+    tmp_path: Path, *args: str, system: str = "Darwin", machine: str = "arm64", tools_installed: bool = True
 ) -> subprocess.CompletedProcess[str]:
-    """Run the installer with a stand-in ``uname`` and an empty home; nothing it could install exists."""
+    """Run the installer with a stand-in ``uname`` and an empty home; nothing it could install exists.
+
+    ``xcode-select`` and ``osascript`` are stand-ins that log their arguments to ``$HOME/xcode-select`` and
+    ``$HOME/osascript``; ``xcode-select -p`` fails unless ``tools_installed``.
+    """
     shims = tmp_path / "shims"
     shims.mkdir(exist_ok=True)
     uname = shims / "uname"
     uname.write_text(f'#!/bin/sh\nif [ "$1" = -m ]; then echo {machine}; else echo {system}; fi\n')
     uname.chmod(0o755)
+    path_status = 0 if tools_installed else 2
+    for name, body in (
+        ("curl", "exit 1"),  # no download
+        ("defaults", "exit 0"),  # no languages: English whatever this Mac's language is
+        ("git", "exit 0"),  # a fresh Mac's /usr/bin/git: present even without the tools
+        ("xcode-select", f'echo "$*" >>"$HOME/xcode-select"\n[ "$1" = -p ] && exit {path_status}\nexit 0'),
+        ("osascript", 'echo "$*" >>"$HOME/osascript"\ncat >/dev/null'),
+    ):
+        shim = shims / name
+        shim.write_text(f"#!/bin/sh\n{body}\n")
+        shim.chmod(0o755)
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
     env = {"HOME": str(home), "PATH": f"{shims}{os.pathsep}{os.environ.get('PATH', '')}", "LANG": "C"}
@@ -79,11 +95,106 @@ def test_only_apple_silicon_macs_are_supported(tmp_path: Path, system: str, mach
     assert not (tmp_path / "home" / ".mordred-hermes").exists()
 
 
+NEEDS_TOOLS = "Mordred needs Apple's Command Line Tools."
+
+
+def test_missing_command_line_tools_open_apples_installer_once_and_stop(tmp_path: Path) -> None:
+    result = _run(tmp_path, "--dialogs", tools_installed=False)
+    assert result.returncode == 1
+    assert (tmp_path / "home" / "xcode-select").read_text().splitlines().count("--install") == 1
+    assert NEEDS_TOOLS in (tmp_path / "home" / "osascript").read_text()
+    assert not (tmp_path / "home" / ".mordred-hermes").exists()
+
+
+def test_missing_command_line_tools_without_dialogs_stop_with_instructions(tmp_path: Path) -> None:
+    result = _run(tmp_path, tools_installed=False)
+    assert result.returncode == 1
+    assert "xcode-select --install" in result.stderr
+    assert "--install" not in (tmp_path / "home" / "xcode-select").read_text()
+    assert not (tmp_path / "home" / "osascript").exists()
+    assert not (tmp_path / "home" / ".mordred-hermes").exists()
+
+
+def test_installed_command_line_tools_pass_the_check(tmp_path: Path) -> None:
+    result = _run(tmp_path, "--dialogs", "--home", str(tmp_path / "home" / ".hermes"))
+    assert result.returncode == 1
+    assert "must not be ~/.hermes" in result.stderr  # the next check after the tools
+    assert "--install" not in (tmp_path / "home" / "xcode-select").read_text()
+    assert NEEDS_TOOLS not in (tmp_path / "home" / "osascript").read_text()
+
+
 def test_the_other_hermes_home_is_refused(tmp_path: Path) -> None:
     result = _run(tmp_path, "--home", str(tmp_path / "home" / ".hermes"))
     assert result.returncode == 1
     assert "must not be ~/.hermes" in result.stderr
     assert not (tmp_path / "home" / ".hermes").exists()
+
+
+def _install_sh_marker(name: str) -> str:
+    """A marker as ``scripts/install.sh`` defines it, so the two scripts cannot drift apart."""
+    text = (ROOT / "scripts" / "install.sh").read_text()
+    match = re.search(rf"^readonly {name}='([^']+)'", text, flags=re.MULTILINE)
+    assert match
+    return match.group(1)
+
+
+def _old_launcher(path: Path, marker_name: str = "LAUNCHER_MARKER") -> str:
+    """Write the launcher an earlier ``install.sh`` left; returns its text."""
+    text = f'#!/usr/bin/env bash\n{_install_sh_marker(marker_name)} Safe to delete.\necho "old install: $*"\n'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    path.chmod(0o755)
+    return text
+
+
+@pytest.mark.parametrize("in_the_way", ["mordred-hermes", "hermes-mordred", "hermes-mordred-previously-installed"])
+def test_a_file_mordred_did_not_make_stops_the_install_before_it_starts(tmp_path: Path, in_the_way: str) -> None:
+    bin_dir = tmp_path / "home" / ".local" / "bin"
+    launcher = bin_dir / "hermes-mordred"
+    old = _old_launcher(launcher)
+    (bin_dir / in_the_way).write_text("#!/bin/sh\necho mine\n")
+
+    result = _run(tmp_path)
+
+    assert result.returncode == 1
+    assert f"{bin_dir / in_the_way} is in the way" in result.stderr
+    assert (bin_dir / in_the_way).read_text() == "#!/bin/sh\necho mine\n"
+    if in_the_way != "hermes-mordred":
+        assert launcher.read_text() == old
+    assert not (tmp_path / "home" / ".mordred-hermes").exists()
+
+
+@pytest.mark.parametrize("name", ["hermes-mordred", "hermes-mordred-previously-installed"])
+def test_a_link_to_an_old_launcher_is_not_replaced(tmp_path: Path, name: str) -> None:
+    bin_dir = tmp_path / "home" / ".local" / "bin"
+    _old_launcher(bin_dir / "hermes-mordred")
+    _old_launcher(tmp_path / "elsewhere")
+    link = bin_dir / name
+    link.unlink(missing_ok=True)
+    link.symlink_to(tmp_path / "elsewhere")
+
+    result = _run(tmp_path)
+
+    assert result.returncode == 1
+    assert f"{link} is in the way" in result.stderr
+    assert link.is_symlink()
+
+
+@pytest.mark.parametrize("marker_name", ["LAUNCHER_MARKER", "LEGACY_LAUNCHER_MARKER"])
+def test_an_install_sh_launcher_is_kept_under_another_name(tmp_path: Path, marker_name: str) -> None:
+    bin_dir = tmp_path / "home" / ".local" / "bin"
+    launcher = bin_dir / "hermes-mordred"
+    _old_launcher(launcher, marker_name)
+
+    # Twice: running the installer again must not replace the kept launcher with its own.
+    result = _call(tmp_path, tmp_path / "none", "install_wrappers", "install_wrappers")
+
+    assert result.returncode == 0, result.stderr
+    assert "# Generated by hermes-mordred install-standalone.sh." in launcher.read_text()
+    kept = bin_dir / "hermes-mordred-previously-installed"
+    assert f"is now {kept}" in result.stdout
+    ran = subprocess.run([str(kept), "uninstall"], capture_output=True, text=True, check=True)
+    assert ran.stdout == "old install: uninstall\n"
 
 
 def test_a_checkout_that_is_not_hermes_mordred_is_refused(tmp_path: Path) -> None:
@@ -304,6 +415,21 @@ def test_unattended_keys_get_no_touch_id_notice(tmp_path: Path) -> None:
     assert not (tmp_path / "home" / "dialogs").exists()
 
 
+@pytest.mark.parametrize(
+    ("home_line", "flagged"),
+    [
+        ("", True),
+        ('MORDRED_HOME="$HOME/custom"', False),
+        ('mkdir -p "$HOME/real"; ln -s "$HOME/real" "$HOME/.mordred-hermes"', False),
+    ],
+    ids=["default-home", "custom-home", "linked-default-home"],
+)
+def test_setup_checks_only_its_own_gateway_in_the_default_home(tmp_path: Path, home_line: str, flagged: bool) -> None:
+    result = _setup_call(tmp_path, home_line, "run_setup")
+    assert result.returncode == 0, result.stderr
+    assert ("--standalone-installer" in (tmp_path / "home" / "calls").read_text()) is flagged
+
+
 def test_a_missed_touch_id_without_dialogs_stops_the_install(tmp_path: Path) -> None:
     (tmp_path / "home").mkdir()
     (tmp_path / "home" / "statuses").write_text("75\n")
@@ -311,6 +437,39 @@ def test_a_missed_touch_id_without_dialogs_stops_the_install(tmp_path: Path) -> 
     assert result.returncode == 1
     assert "Touch ID was not confirmed" in result.stderr
     assert (tmp_path / "home" / "calls").read_text().count("--no-prompts") == 1
+
+
+def test_a_refused_backup_folder_is_explained_and_not_retried(tmp_path: Path) -> None:
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home" / "statuses").write_text("77\n0\n")
+    result = _setup_call(tmp_path, "run_setup")
+    assert result.returncode == 1
+    assert f"may not save your backup file in {tmp_path / 'home'}" in result.stderr
+    assert "Files and Folders" in result.stderr
+    assert (tmp_path / "home" / "calls").read_text().count("--no-prompts") == 1
+
+
+@pytest.mark.parametrize(
+    ("backup", "vault", "told"),
+    [("Downloads/b.mrkv", False, True), ("Downloads/b.mrkv", True, False), ("b.mrkv", False, False)],
+    ids=["first-install", "reinstall", "another-folder"],
+)
+def test_the_downloads_question_is_announced_when_macos_may_ask_it(
+    tmp_path: Path, backup: str, vault: bool, told: bool
+) -> None:
+    if vault:
+        (tmp_path / "home" / ".mordred-hermes" / "mordred" / "vault").mkdir(parents=True)
+    result = _setup_call(
+        tmp_path,
+        f'resolve_backup_file() {{ BACKUP_FILE="$HOME/{backup}"; }}',
+        'dialog() { echo "dialog: $1" >>"$HOME/dialogs"; }',
+        "DIALOGS=1",
+        "run_setup",
+    )
+    assert result.returncode == 0, result.stderr
+    dialogs = (tmp_path / "home" / "dialogs").read_text()
+    assert "Next, confirm with Touch ID" in dialogs
+    assert ("may access your Downloads folder" in dialogs) is told
 
 
 def test_another_setup_failure_is_not_retried(tmp_path: Path) -> None:
@@ -429,3 +588,315 @@ def test_a_leftover_process_without_dialogs_stops_the_install(tmp_path: Path) ->
         assert holder.poll() is None  # left alone
     finally:
         holder.kill()
+
+
+def _background_call(tmp_path: Path, *lines: str) -> subprocess.CompletedProcess[str]:
+    """``main --background`` with stand-ins for the checks and for launchd, whose calls go to a file in the home."""
+    source = tmp_path / "payload"
+    (source / "scripts").mkdir(parents=True)
+    (source / "marker").write_text("new")
+    return _call(
+        tmp_path,
+        tmp_path / "none",
+        'launchctl() { echo "$*" >>"$HOME/launchctl"; [[ "$1" != print ]]; }',
+        'dialog() { echo "$DIALOG_SECONDS $1" >>"$HOME/dialogs"; }',
+        "defaults() { :; }",  # Linux has none
+        "check_host() { :; }",
+        "check_ports() { :; }",
+        'install_hermes() { echo "INSTALLED IN THE FOREGROUND"; exit 9; }',
+        *lines,
+        f'main --from-source "{source}" --dialogs --background',
+    )
+
+
+def test_background_starts_a_job_from_its_own_copy_and_returns(tmp_path: Path) -> None:
+    job = tmp_path / "home" / "Library" / "Caches" / "com.mordred.installer"
+    job.mkdir(parents=True)
+    (job / "left-over").write_text("old")
+
+    result = _background_call(tmp_path)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (job / "source" / "marker").read_text() == "new"
+    assert not (job / "left-over").exists()
+    plist = plistlib.loads((job / "job.plist").read_bytes())
+    script = str(job / "source" / "scripts" / "install-standalone.sh")
+    assert plist["ProgramArguments"][-5:] == [
+        "/bin/bash",
+        script,
+        "--from-source",
+        str(job / "source"),
+        "--dialogs",
+    ]
+    log = str(tmp_path / "home" / "Library" / "Logs" / "Mordred" / "install.log")
+    assert plist["EnvironmentVariables"]["MORDRED_INSTALL_LOG"] == plist["StandardOutPath"] == log
+    calls = (tmp_path / "home" / "launchctl").read_text().splitlines()
+    domain = f"gui/{os.getuid()}"
+    # A finished job stays registered: it has to go before the same label can start.
+    assert calls.index(f"bootout {domain}/com.mordred.installer.run") < calls.index(
+        f"bootstrap {domain} {job / 'job.plist'}"
+    )
+
+
+def test_background_leaves_a_running_install_alone(tmp_path: Path) -> None:
+    job = tmp_path / "home" / "Library" / "Caches" / "com.mordred.installer"
+    job.mkdir(parents=True)
+    (job / "in-use").write_text("running")
+
+    result = _background_call(tmp_path, 'agent_pid() { [[ "$1" == com.mordred.installer.run ]] && echo 4242; }')
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (job / "in-use").read_text() == "running"
+    assert not (tmp_path / "home" / "launchctl").exists()
+    assert "Mordred is already being installed." in (tmp_path / "home" / "dialogs").read_text()
+
+
+def test_background_reports_a_failed_check_and_starts_nothing(tmp_path: Path) -> None:
+    result = _background_call(tmp_path, 'check_ports() { fail "no free port"; }')
+
+    assert result.returncode == 1
+    assert "no free port" in (tmp_path / "home" / "dialogs").read_text()
+    assert "bootstrap" not in (
+        (tmp_path / "home" / "launchctl").read_text() if (tmp_path / "home" / "launchctl").exists() else ""
+    )
+
+
+def test_an_unanswered_result_dialog_does_not_keep_the_install_running(tmp_path: Path) -> None:
+    result = _call(
+        tmp_path,
+        tmp_path / "none",
+        'dialog() { echo "$DIALOG_SECONDS" >>"$HOME/seconds"; while [[ ! -e "$HOME/answer" ]]; do sleep 0.1; done; }',
+        'show_result "Mordred is installed."',
+        'echo "returned"; touch "$HOME/answer"; wait',
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "returned\n"
+    assert int((tmp_path / "home" / "seconds").read_text()) > 24 * 60 * 60  # still there the next day
+
+
+def _reinstall_call(tmp_path: Path, *lines: str, args: str = "--dialogs") -> subprocess.CompletedProcess[str]:
+    """``main`` over an installed home, with stand-ins for every install step and for launchd.
+
+    ``$HOME/server`` holds the extension server's pid while launchd has it. The server runs as 1001 before the
+    install, as 2002 after the script loads it, and as 3003 after ``extension agent install``.
+    """
+    steps = "check_host check_ports install_hermes install_mordred install_helper install_wrappers install_runtime"
+    steps += " download_model want_large_model configure_models configure_mordred run_setup install_small_model_agent"
+    return _call(
+        tmp_path,
+        tmp_path / "none",
+        f'for step in {steps}; do eval "$step() {{ :; }}"; done',
+        'mktemp() { mkdir "$HOME/work"; echo "$HOME/work"; }',
+        "sleep() { :; }",
+        'dialog() { echo "$1" >>"$HOME/dialogs"; }',
+        "defaults() { :; }",  # Linux has none
+        'echo 1001 >"$HOME/server"',
+        """launchctl() {
+          echo "$1" >>"$HOME/launchctl"
+          case "$1" in
+            print) [[ -e "$HOME/server" ]] && echo "  pid = $(cat "$HOME/server")" ;;
+            bootout) rm -f "$HOME/server" ;;
+            bootstrap) echo 2002 >"$HOME/server" ;;
+          esac
+        }""",
+        'hermes-mordred() { [[ "$*" != "extension agent install"* ]] || echo 3003 >"$HOME/server"; }',
+        *lines,
+        f"main {args}",
+    )
+
+
+#: launchd that still runs the old server when the installer stops waiting for it (30 checks), and lets go later.
+SLOW_STOP = """launchctl() {
+  echo "$1" >>"$HOME/launchctl"
+  case "$1" in
+    print)
+      [[ "$(grep -c print "$HOME/launchctl")" -lt 40 || -e "$HOME/again" ]] || rm -f "$HOME/server"
+      [[ -e "$HOME/server" ]] && echo "  pid = $(cat "$HOME/server")" ;;
+    bootout) : ;;
+    bootstrap) touch "$HOME/again"; echo 2002 >"$HOME/server" ;;
+  esac
+}"""
+
+
+@pytest.mark.parametrize(
+    ("failure", "args", "status", "server", "loads"),
+    [
+        ('run_setup() { fail "Touch ID was not confirmed"; }', "--dialogs", 1, "2002", 1),
+        ("run_setup() { return 5; }", "", 5, "2002", 1),
+        (SLOW_STOP, "--dialogs", 1, "2002", 1),
+        ("install_small_model_agent() { return 5; }", "", 5, "2002", 1),
+        (
+            'hermes-mordred() { [[ "$2" != browsers ]] || return 5; echo 3003 >"$HOME/server"; }',
+            "",
+            5,
+            "3003",
+            0,
+        ),
+        ('rm "$HOME/server"; run_setup() { return 5; }', "", 5, None, 0),
+        ("", "--no-services", 0, "2002", 1),
+        ("", "", 0, "3003", 0),
+    ],
+    ids=[
+        "touch-id-cancelled",
+        "setup-failed",
+        "server-slow-to-stop",
+        "failed-after-setup",
+        "failed-after-restart",
+        "server-was-not-running",
+        "success-without-services",
+        "success",
+    ],
+)
+def test_an_install_leaves_the_extension_server_as_it_was(
+    tmp_path: Path, failure: str, args: str, status: int, server: str | None, loads: int
+) -> None:
+    result = _reinstall_call(tmp_path, failure, args=args)
+
+    home = tmp_path / "home"
+    assert result.returncode == status, result.stdout + result.stderr
+    assert ((home / "server").read_text().strip() if (home / "server").exists() else None) == server
+    assert (home / "launchctl").read_text().splitlines().count("bootstrap") == loads
+    assert result.stdout.count("started this home's extension server again") == (server is not None)
+    assert not (home / "work").exists()
+    if status and "--dialogs" in args:
+        assert len((home / "dialogs").read_text().splitlines()) == 1
+
+
+def test_a_server_that_does_not_start_again_is_reported(tmp_path: Path) -> None:
+    result = _reinstall_call(
+        tmp_path,
+        'launchctl() { case "$1" in print) [[ -e "$HOME/server" ]] && echo "  pid = 1001" ;; '
+        'bootout) rm "$HOME/server" ;; *) return 5 ;; esac; }',
+        'run_setup() { fail "Touch ID was not confirmed"; }',
+    )
+
+    assert result.returncode == 1
+    assert "Touch ID was not confirmed" in result.stderr
+    assert "Mordred's server could not be started again." in result.stderr
+    assert (tmp_path / "home" / "dialogs").read_text().count("could not be started again") == 1
+    assert not (tmp_path / "home" / "work").exists()
+
+
+def test_a_new_server_that_launchd_loads_but_that_does_not_run_is_reported(tmp_path: Path) -> None:
+    result = _reinstall_call(
+        tmp_path,
+        """launchctl() {
+          echo "$1" >>"$HOME/launchctl"
+          case "$1" in
+            print) [[ -e "$HOME/server" ]] && { [[ -e "$HOME/crashed" ]] || echo "  pid = 1001"; } ;;
+            bootout) rm "$HOME/server" ;;
+          esac
+        }""",
+        'hermes-mordred() { [[ "$*" != "extension agent install"* ]] || touch "$HOME/server" "$HOME/crashed"; }',
+        args="",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Mordred's server could not be started again." in result.stderr
+    assert "bootstrap" not in (tmp_path / "home" / "launchctl").read_text()
+
+
+def _configure_call(tmp_path: Path, statuses: str, *lines: str) -> subprocess.CompletedProcess[str]:
+    """``configure_models`` and ``run_setup`` with stand-ins that log how ``hermes`` and ``setup`` were called."""
+    (tmp_path / "home").mkdir(exist_ok=True)
+    (tmp_path / "home" / "encryption").write_text(statuses)
+    return _call(
+        tmp_path,
+        tmp_path / "none",
+        "set -e",
+        'hermes() { echo "$*" >>"$HOME/hermes"; }',
+        "resolve_backup_file() { :; }",
+        'hermes-mordred() { if [[ "$1" == encryption ]]; then cat "$HOME/encryption"; '
+        'else printf "%s\\n" "$@" >>"$HOME/setup"; fi; }',
+        'mkdir -p "$MORDRED_HOME/models/gemma-4-E4B-it-qat-4bit"',
+        *lines,
+        "configure_models",
+        '[[ "$RUN_SETUP" != 1 ]] || run_setup',
+    )
+
+
+RECALL_NAMES = [
+    "MORDRED_RECALL_AGENT_ENDPOINT",
+    "MORDRED_RECALL_AGENT_MODEL",
+    "MORDRED_RECALL_LLM_ENDPOINT",
+    "MORDRED_RECALL_LLM_MODEL",
+    "MORDRED_RECALL_LLM_COMMAND",
+]
+
+
+@pytest.mark.skipif(shutil.which("plutil") is None, reason="macOS plutil")
+@pytest.mark.parametrize(
+    ("active", "run_setup", "on_disk", "in_vault"),
+    [
+        ("false", 1, RECALL_NAMES, []),
+        ("true", 1, [], RECALL_NAMES),
+        ("true", 0, [], []),
+    ],
+    ids=["not-encrypted", "encrypted", "encrypted-without-setup"],
+)
+def test_recall_settings_reach_an_encrypted_env_only_through_setup(
+    tmp_path: Path, active: str, run_setup: int, on_disk: list[str], in_vault: list[str]
+) -> None:
+    statuses = f'[{{"target": "env", "active": {active}}}, {{"target": "config", "active": false}}]'
+    result = _configure_call(tmp_path, statuses, f"RUN_SETUP={run_setup}")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    home = tmp_path / "home"
+    written = [line.split()[2] for line in (home / "hermes").read_text().splitlines()]
+    assert [name for name in written if name.startswith("MORDRED_")] == on_disk
+    assert "model.default" in written  # Hermes's own settings live in config.yaml
+    arguments = (home / "setup").read_text().splitlines() if (home / "setup").exists() else []
+    passed = [arguments[i + 1] for i, argument in enumerate(arguments) if argument == "--recall-setting"]
+    assert [setting.partition("=")[0] for setting in passed] == in_vault
+    assert ("the previous values stay in effect" in result.stdout) is (active == "true" and not run_setup)
+
+
+@pytest.mark.skipif(shutil.which("plutil") is None, reason="macOS plutil")
+@pytest.mark.parametrize("statuses", ["", "[]", '[{"target": "config", "active": false}]'])
+def test_an_unreadable_encryption_status_stops_before_recall_settings_are_written(
+    tmp_path: Path, statuses: str
+) -> None:
+    result = _configure_call(tmp_path, statuses)
+
+    assert result.returncode == 1
+    assert "could not read the encryption status" in result.stderr
+    assert "MORDRED_RECALL_" not in (tmp_path / "home" / "hermes").read_text()
+
+
+@pytest.mark.parametrize(
+    ("before", "vault", "upstream", "after"),
+    [
+        (None, True, 'cp "$dir/.env.example" "$home/.env"', None),
+        (None, True, 'touch "$home/.env"', None),
+        (None, True, 'cp "$dir/.env.example" "$home/.env"; exit 7', None),
+        (None, True, 'echo KEY=1 >"$home/.env"', "KEY=1\n"),
+        ("A=1\n", True, ":", "A=1\n"),
+        ("TEMPLATE=1\n", True, ":", "TEMPLATE=1\n"),
+        (None, False, 'cp "$dir/.env.example" "$home/.env"', "TEMPLATE=1\n"),
+    ],
+    ids=["template", "empty", "failed-install", "other-content", "kept", "kept-equal-to-template", "no-vault"],
+)
+def test_hermes_installer_leaves_no_env_template_in_a_home_with_a_vault(
+    tmp_path: Path, before: str | None, vault: bool, upstream: str, after: str | None
+) -> None:
+    home = tmp_path / "home" / ".mordred-hermes"
+    home.mkdir(parents=True)
+    if vault:
+        (home / "mordred" / "vault").mkdir(parents=True)
+    if before is not None:
+        (home / ".env").write_text(before)
+    stand_in = (
+        'home="$4"; dir="$6"; mkdir -p "$dir/.hermes/bin"; echo TEMPLATE=1 >"$dir/.env.example"; '
+        'touch "$dir/.hermes/bin/hermes"; chmod +x "$dir/.hermes/bin/hermes"; ' + upstream
+    )
+    (tmp_path / "upstream.sh").write_text(stand_in + "\n")
+    result = _call(
+        tmp_path,
+        tmp_path / "none",
+        'WORK_DIR="$HOME"',
+        f'curl() {{ cp "{tmp_path / "upstream.sh"}" "${{@: -1}}"; }}',
+        "install_hermes",
+    )
+
+    assert result.returncode == (7 if "exit 7" in upstream else 0), result.stdout + result.stderr
+    assert ((home / ".env").read_text() if (home / ".env").exists() else None) == after

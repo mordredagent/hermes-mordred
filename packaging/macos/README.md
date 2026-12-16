@@ -20,23 +20,35 @@ Mordred.pkg
    and `docs/`, to `/Library/Application Support/Mordred/installer/source`.
    macOS asks for the administrator's approval here; that is the only prompt
    that is not Touch ID.
-2. `postinstall` runs as root. It finds the user logged in at the screen,
-   copies the source to a temporary folder that user owns, and runs
-   `scripts/install-standalone.sh --from-source <copy> --dialogs` **as that user,
-   inside their login session** (`launchctl asuser`). That is why the Touch ID
-   prompts and the installer's own dialogs show up on their screen.
-3. `install-standalone.sh` does the actual install into `~/.mordred-hermes`:
+2. `postinstall` runs as root. It finds the user logged in at the screen and runs
+   `scripts/install-standalone.sh --from-source <payload> --dialogs --background`
+   **as that user, inside their login session** (`launchctl asuser`).
+3. With `--background`, the script checks the Mac (system, tools, command paths,
+   ports). Then it copies the source to `~/Library/Caches/com.mordred.installer`,
+   starts itself again from there as the launchd job `com.mordred.installer.run`,
+   and returns. macOS stops a package script after 10 minutes, and the downloads
+   can take longer. The job belongs to the login session, so the Touch ID prompts
+   and the installer's own dialogs show up on the user's screen.
+4. In that job, `install-standalone.sh` does the actual install into `~/.mordred-hermes`:
    - Hermes Agent at a pinned commit;
    - hermes-mordred from the copied source;
    - the Secure Enclave helper, built on this Mac with Swift;
-   - the two commands in `~/.local/bin`;
+   - the two commands in `~/.local/bin` (a launcher from `scripts/install.sh`
+     is kept there as `hermes-mordred-previously-installed`; a file Mordred did not make stops
+     the installer before it installs anything);
    - the Bonsai runtime and models;
    - the setup (keys and encryption);
    - the login agents;
    - the browsers' native messaging host.
 
-   Its log is `~/Library/Logs/Mordred/install.log`. The installer's exit status
-   is the package's: if the installer fails, Installer.app reports the failure.
+   Its log is `~/Library/Logs/Mordred/install.log`.
+
+Installer.app reports a failure only when a check in step 3 fails. Its success
+means that the install has started. The job reports its own result in a dialog.
+
+The job does not survive a logout or a restart, and it does not start again at
+login: open the package again. Opening the package while the job runs starts
+nothing and says so.
 
 Running the package again is the way to recover from an interrupted or failed
 install: what is already installed is reused, not installed twice. Half-made keys (the keyvault's `meta.json` with neither a vault

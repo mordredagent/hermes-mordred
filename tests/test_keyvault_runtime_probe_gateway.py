@@ -32,6 +32,7 @@ from mordred_hermes.keyvault._runtime_probe import (
     GatewayRuntime,
     discover_running_gateway_pythons,
     discover_running_gateway_runtimes,
+    discover_state_file_gateway_runtimes,
     environment_key,
     map_desktop_gateways_to_expected_runtime,
 )
@@ -514,6 +515,23 @@ class TestStateFilePid:
         fake = _install_ps(monkeypatch, _FakePs(per_pid={4242: _pid_row(_REPO_ARGV.format(py=live))}))
         assert discover_running_gateway_runtimes(home=home) == [GatewayRuntime(pid=4242, python=live)]
         assert ["ps", "-p", "4242", "-o", "uid=,args="] in fake.calls
+
+    def test_state_file_discovery_reports_only_the_recorded_gateway(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, macos: None
+    ) -> None:
+        home = tmp_path / "home"
+        live = _make_python(tmp_path / "repo" / ".venv" / "bin", "python")
+        other = _make_python(tmp_path / "desktop" / "venv" / "bin", "python")
+        _write_state(home, {"pid": 4242})
+        monkeypatch.setattr(_runtime_probe.os, "kill", lambda _pid, _sig: None)
+        _install_ps(
+            monkeypatch,
+            _FakePs(
+                scan=_scan_row(5151, _REPO_ARGV.format(py=other)),
+                per_pid={4242: _pid_row(_REPO_ARGV.format(py=live))},
+            ),
+        )
+        assert discover_state_file_gateway_runtimes(home) == [GatewayRuntime(pid=4242, python=live)]
 
     def test_dead_pid_is_not_queried(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, macos: None) -> None:
         home = tmp_path / "home"
