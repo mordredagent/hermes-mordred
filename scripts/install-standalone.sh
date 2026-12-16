@@ -270,19 +270,25 @@ absolute_path() {
   printf '%s/%s\n' "$(cd "$parent" && pwd -P)" "$base"
 }
 
+# Stop because TOOL needs Apple's Command Line Tools; with dialogs, first open Apple's window that installs them.
+need_command_line_tools() {
+  if [[ "$DIALOGS" == 1 ]]; then
+    # Apple's own window offers to install them; nothing is typed.
+    xcode-select --install >/dev/null 2>&1 || true
+    fail "$(msg installer.needsTools "Mordred needs Apple's Command Line Tools. Install them in the window that just opened, then open the Mordred installer again.")"
+  fi
+  fail "$1 is required (install the Xcode Command Line Tools: xcode-select --install)"
+}
+
 check_host() {
   [[ "$(uname -s)" == "Darwin" ]] || fail "this installer is for macOS for now (Bonsai runs on MLX)"
   [[ "$(uname -m)" == "arm64" ]] || fail "Bonsai needs an Apple silicon Mac (arm64)"
   local tool
   for tool in curl git; do
-    command -v "$tool" >/dev/null 2>&1 && continue
-    if [[ "$DIALOGS" == 1 ]]; then
-      # Apple's own window offers to install them; nothing is typed.
-      xcode-select --install >/dev/null 2>&1 || true
-      fail "$(msg installer.needsTools "Mordred needs Apple's Command Line Tools. Install them in the window that just opened, then open the Mordred installer again.")"
-    fi
-    fail "$tool is required (install the Xcode Command Line Tools: xcode-select --install)"
+    command -v "$tool" >/dev/null 2>&1 || need_command_line_tools "$tool"
   done
+  # A fresh Mac has /usr/bin/git, which only asks to install the tools: check that they (or Xcode) are there.
+  xcode-select -p >/dev/null 2>&1 || need_command_line_tools git
   if [[ -n "$SOURCE_DIR" ]]; then
     [[ -f "$SOURCE_DIR/pyproject.toml" && -f "$SOURCE_DIR/scripts/install.sh" ]] \
       || fail "--from-source: $SOURCE_DIR is not a hermes-mordred checkout"
