@@ -23,6 +23,7 @@
     "largeModel": "Auch das große Modell laden (Gemma 4 E4B, ca. 7 GB)? Es schreibt Überschriften und Themen für deinen Verlauf. Du kannst es später hinzufügen, indem du das Mordred-Installationsprogramm erneut öffnest.",
     "needsTools": "Mordred benötigt die Befehlszeilentools von Apple. Installiere sie im gerade geöffneten Fenster und öffne danach das Mordred-Installationsprogramm erneut.",
     "serverDidNotStop": "Der Server von Mordred wurde nicht beendet. Warte eine Minute und öffne danach das Mordred-Installationsprogramm erneut.",
+    "serverNotRestarted": "Der Server von Mordred konnte nicht wieder gestartet werden. Öffne das Mordred-Installationsprogramm erneut.",
     "stillRunning": "Mordred läuft noch (eine frühere Installation oder ein Hermes-Fenster). Beenden und fortfahren?",
     "touchIdNext": "Bestätige als Nächstes mit Touch ID: einmal jetzt, um die Schlüssel von Mordred einzurichten, und gleich noch einmal, wenn Mordred startet. Klicke auf „OK“ und berühre den Sensor, sobald das Touch ID-Fenster erscheint.",
     "touchIdNotConfirmed": "Touch ID wurde nicht bestätigt, daher wurden die Schlüssel nicht eingerichtet. Öffne das Mordred-Installationsprogramm erneut.",

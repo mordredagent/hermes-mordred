@@ -23,6 +23,7 @@
     "largeModel": "Ook het grote model downloaden (Gemma 4 E4B, ongeveer 7 GB)? Het schrijft koppen en onderwerpen voor je geschiedenis. Je kunt het later toevoegen door het Mordred-installatieprogramma opnieuw te openen.",
     "needsTools": "Mordred heeft de opdrachtregeltools van Apple nodig. Installeer ze in het venster dat zojuist is geopend en open daarna het Mordred-installatieprogramma opnieuw.",
     "serverDidNotStop": "De server van Mordred is niet gestopt. Wacht een minuut en open daarna het Mordred-installatieprogramma opnieuw.",
+    "serverNotRestarted": "De server van Mordred kon niet opnieuw worden gestart. Open het Mordred-installatieprogramma opnieuw.",
     "stillRunning": "Mordred is nog actief (een eerdere installatie of een Hermes-venster). Stoppen en doorgaan?",
     "touchIdNext": "Bevestig hierna met Touch ID: één keer nu om de sleutels van Mordred in te stellen, en zo meteen nog een keer wanneer Mordred start. Klik op ‘OK’ en raak de sensor aan wanneer het Touch ID-venster verschijnt.",
     "touchIdNotConfirmed": "Touch ID is niet bevestigd, dus de sleutels zijn niet ingesteld. Open het Mordred-installatieprogramma opnieuw.",

@@ -69,6 +69,11 @@ readonly INSTALL_JOB_DIR="$HOME/Library/Caches/com.mordred.installer"
 # How long a dialog waits for an answer. A result waits longer: nobody may be at the Mac when the install ends.
 DIALOG_SECONDS=1800
 readonly RESULT_DIALOG_SECONDS=604800
+# This home's extension server while the install has it stopped: its launchd label and its old pid.
+STOPPED_SERVER_LABEL=""
+STOPPED_SERVER_PID=""
+# Half-second checks before a stopped server counts as not started again (20 seconds).
+readonly RESTART_CHECKS=40
 
 say() { printf '\n==> %s\n' "$*"; }
 info() { printf 'mordred: %s\n' "$*"; }
@@ -685,14 +690,52 @@ unload_agent() {
 
 # On a re-run this home's own extension server would hold the databases open, and
 # setup's encryption steps refuse while a Hermes process runs: stop it first.
-# Prints 1 when it was running.
+# Call it in the main shell: a subshell would lose what restore_extension_server needs.
 stop_own_extension_agent() {
-  local label
+  local label pid
   label="$(extension_agent_label)"
-  if [[ -n "$(agent_pid "$label")" ]]; then
-    unload_agent "$label"
-    printf '1\n'
+  pid="$(agent_pid "$label")"
+  [[ -n "$pid" ]] || return 0
+  STOPPED_SERVER_LABEL="$label"
+  STOPPED_SERVER_PID="$pid"
+  unload_agent "$label"
+  info "stopped this home's extension server for the setup"
+}
+
+# Wait until launchd runs the stopped server with a new pid, loading it once the old one is gone; fails when it never runs.
+start_stopped_server() {
+  local checks pid
+  for ((checks = 0; checks < RESTART_CHECKS; checks++)); do
+    pid="$(agent_pid "$STOPPED_SERVER_LABEL")"
+    [[ -z "$pid" || "$pid" == "$STOPPED_SERVER_PID" ]] || return 0
+    if ! launchctl print "gui/$(id -u)/$STOPPED_SERVER_LABEL" >/dev/null 2>&1; then
+      launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/$STOPPED_SERVER_LABEL.plist" >/dev/null 2>&1 || true
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+
+# Start the extension server again when this install stopped it and nothing has started it since; reports a failure.
+restore_extension_server() {
+  [[ -n "$STOPPED_SERVER_LABEL" ]] || return 0
+  if start_stopped_server; then
+    info "started this home's extension server again"
+  else
+    local message
+    message="$(msg installer.serverNotRestarted "Mordred's server could not be started again. Open the Mordred installer again.")"
+    printf 'mordred: error: %s\n' "$message" >&2
+    [[ "$DIALOGS" != 1 ]] || show_result "$message"
   fi
+  STOPPED_SERVER_LABEL=""
+}
+
+# The EXIT trap: restore the extension server and delete the temporary folder. The script keeps its exit status.
+clean_up() {
+  trap - ERR
+  set +e
+  restore_extension_server
+  rm -rf "$WORK_DIR"
 }
 
 # Setup's encryption steps need the home to themselves; name whatever still holds it
@@ -885,7 +928,7 @@ main() {
   require_wrapper_path_usable mordred-hermes
   require_wrapper_path_usable hermes-mordred
   WORK_DIR="$(mktemp -d)"
-  trap 'rm -rf "$WORK_DIR"' EXIT
+  trap clean_up EXIT
   use_home
   check_ports
   if [[ "$BACKGROUND" == 1 ]]; then
@@ -905,18 +948,15 @@ main() {
   configure_models
   configure_mordred
   if [[ "$RUN_SETUP" == 1 ]]; then
-    local was_running
-    was_running="$(stop_own_extension_agent)"
-    [[ -z "$was_running" ]] || info "stopped this home's extension server for the setup"
+    stop_own_extension_agent
     run_setup
-    if [[ -n "$was_running" && "$SERVICES" != 1 ]]; then
-      launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/$(extension_agent_label).plist" || true
-    fi
+    [[ "$SERVICES" == 1 ]] || restore_extension_server
   fi
   if [[ "$SERVICES" == 1 ]]; then
     install_small_model_agent
     say "Starting the extension server at login"
     hermes-mordred extension agent install --port "$EXTENSION_PORT"
+    STOPPED_SERVER_LABEL=""
     say "Letting the Mordred extension find this Mac"
     hermes-mordred extension browsers install ${EXTENSION_IDS[@]+"${EXTENSION_IDS[@]}"}
   fi

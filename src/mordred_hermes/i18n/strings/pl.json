@@ -23,6 +23,7 @@
     "largeModel": "Pobrać także duży model (Gemma 4 E4B, około 7 GB)? Tworzy on nagłówki i tematy dla Twojej historii. Możesz go dodać później, ponownie otwierając instalator Mordred.",
     "needsTools": "Aplikacja Mordred wymaga narzędzi wiersza poleceń firmy Apple. Zainstaluj je w oknie, które właśnie się otworzyło, a następnie ponownie otwórz instalator Mordred.",
     "serverDidNotStop": "Serwer aplikacji Mordred nie zatrzymał się. Poczekaj minutę, a następnie ponownie otwórz instalator Mordred.",
+    "serverNotRestarted": "Nie udało się ponownie uruchomić serwera aplikacji Mordred. Ponownie otwórz instalator Mordred.",
     "stillRunning": "Aplikacja Mordred nadal działa (z wcześniejszej instalacji lub w oknie Hermes). Zatrzymać ją i kontynuować?",
     "touchIdNext": "Następnie potwierdź za pomocą Touch ID: raz teraz, aby skonfigurować klucze aplikacji Mordred, i jeszcze raz za chwilę, gdy Mordred się uruchomi. Kliknij OK, a potem dotknij czytnika, gdy pojawi się okno Touch ID.",
     "touchIdNotConfirmed": "Nie potwierdzono za pomocą Touch ID, więc klucze nie zostały skonfigurowane. Ponownie otwórz instalator Mordred.",

@@ -23,6 +23,7 @@
     "largeModel": "대형 모델(Gemma 4 E4B, 약 7 GB)도 다운로드하시겠습니까? 이 모델은 기록의 제목과 주제를 만들어 줍니다. 나중에 Mordred 설치 프로그램을 다시 열어 추가할 수도 있습니다.",
     "needsTools": "Mordred를 사용하려면 Apple의 명령어 라인 도구가 필요합니다. 방금 열린 창에서 설치한 다음 Mordred 설치 프로그램을 다시 여십시오.",
     "serverDidNotStop": "Mordred의 서버가 중단되지 않았습니다. 1분 정도 기다린 다음 Mordred 설치 프로그램을 다시 여십시오.",
+    "serverNotRestarted": "Mordred의 서버를 다시 시작할 수 없습니다. Mordred 설치 프로그램을 다시 여십시오.",
     "stillRunning": "Mordred가 아직 실행 중입니다(이전 설치 또는 Hermes 창). 중단하고 계속하시겠습니까?",
     "touchIdNext": "다음으로 Touch ID로 확인합니다. 지금 한 번은 Mordred의 키를 설정하기 위해, 잠시 후 Mordred가 시작될 때 한 번 더 확인합니다. '확인'을 누른 다음 Touch ID 창이 나타나면 센서를 터치하십시오.",
     "touchIdNotConfirmed": "Touch ID가 확인되지 않아 키를 설정하지 못했습니다. Mordred 설치 프로그램을 다시 여십시오.",

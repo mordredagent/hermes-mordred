@@ -672,3 +672,106 @@ def test_an_unanswered_result_dialog_does_not_keep_the_install_running(tmp_path:
     assert result.returncode == 0, result.stderr
     assert result.stdout == "returned\n"
     assert int((tmp_path / "home" / "seconds").read_text()) > 24 * 60 * 60  # still there the next day
+
+
+def _reinstall_call(tmp_path: Path, *lines: str, args: str = "--dialogs") -> subprocess.CompletedProcess[str]:
+    """``main`` over an installed home, with stand-ins for every install step and for launchd.
+
+    ``$HOME/server`` holds the extension server's pid while launchd has it. The server runs as 1001 before the
+    install, as 2002 after the script loads it, and as 3003 after ``extension agent install``.
+    """
+    steps = "check_host check_ports install_hermes install_mordred install_helper install_wrappers install_runtime"
+    steps += " download_model want_large_model configure_models configure_mordred run_setup install_small_model_agent"
+    return _call(
+        tmp_path,
+        tmp_path / "none",
+        f'for step in {steps}; do eval "$step() {{ :; }}"; done',
+        'mktemp() { mkdir "$HOME/work"; echo "$HOME/work"; }',
+        "sleep() { :; }",
+        'dialog() { echo "$1" >>"$HOME/dialogs"; }',
+        "defaults() { :; }",  # Linux has none
+        'echo 1001 >"$HOME/server"',
+        """launchctl() {
+          echo "$1" >>"$HOME/launchctl"
+          case "$1" in
+            print) [[ -e "$HOME/server" ]] && echo "  pid = $(cat "$HOME/server")" ;;
+            bootout) rm -f "$HOME/server" ;;
+            bootstrap) echo 2002 >"$HOME/server" ;;
+          esac
+        }""",
+        'hermes-mordred() { [[ "$*" != "extension agent install"* ]] || echo 3003 >"$HOME/server"; }',
+        *lines,
+        f"main {args}",
+    )
+
+
+#: launchd that still runs the old server when the installer stops waiting for it (30 checks), and lets go later.
+SLOW_STOP = """launchctl() {
+  echo "$1" >>"$HOME/launchctl"
+  case "$1" in
+    print)
+      [[ "$(grep -c print "$HOME/launchctl")" -lt 40 || -e "$HOME/again" ]] || rm -f "$HOME/server"
+      [[ -e "$HOME/server" ]] && echo "  pid = $(cat "$HOME/server")" ;;
+    bootout) : ;;
+    bootstrap) touch "$HOME/again"; echo 2002 >"$HOME/server" ;;
+  esac
+}"""
+
+
+@pytest.mark.parametrize(
+    ("failure", "args", "status", "server", "loads"),
+    [
+        ('run_setup() { fail "Touch ID was not confirmed"; }', "--dialogs", 1, "2002", 1),
+        ("run_setup() { return 5; }", "", 5, "2002", 1),
+        (SLOW_STOP, "--dialogs", 1, "2002", 1),
+        ("install_small_model_agent() { return 5; }", "", 5, "2002", 1),
+        (
+            'hermes-mordred() { [[ "$2" != browsers ]] || return 5; echo 3003 >"$HOME/server"; }',
+            "",
+            5,
+            "3003",
+            0,
+        ),
+        ('rm "$HOME/server"; run_setup() { return 5; }', "", 5, None, 0),
+        ("", "--no-services", 0, "2002", 1),
+        ("", "", 0, "3003", 0),
+    ],
+    ids=[
+        "touch-id-cancelled",
+        "setup-failed",
+        "server-slow-to-stop",
+        "failed-after-setup",
+        "failed-after-restart",
+        "server-was-not-running",
+        "success-without-services",
+        "success",
+    ],
+)
+def test_an_install_leaves_the_extension_server_as_it_was(
+    tmp_path: Path, failure: str, args: str, status: int, server: str | None, loads: int
+) -> None:
+    result = _reinstall_call(tmp_path, failure, args=args)
+
+    home = tmp_path / "home"
+    assert result.returncode == status, result.stdout + result.stderr
+    assert ((home / "server").read_text().strip() if (home / "server").exists() else None) == server
+    assert (home / "launchctl").read_text().splitlines().count("bootstrap") == loads
+    assert result.stdout.count("started this home's extension server again") == loads
+    assert not (home / "work").exists()
+    if status and "--dialogs" in args:
+        assert len((home / "dialogs").read_text().splitlines()) == 1
+
+
+def test_a_server_that_does_not_start_again_is_reported(tmp_path: Path) -> None:
+    result = _reinstall_call(
+        tmp_path,
+        'launchctl() { case "$1" in print) [[ -e "$HOME/server" ]] && echo "  pid = 1001" ;; '
+        'bootout) rm "$HOME/server" ;; *) return 5 ;; esac; }',
+        'run_setup() { fail "Touch ID was not confirmed"; }',
+    )
+
+    assert result.returncode == 1
+    assert "Touch ID was not confirmed" in result.stderr
+    assert "Mordred's server could not be started again." in result.stderr
+    assert (tmp_path / "home" / "dialogs").read_text().count("could not be started again") == 1
+    assert not (tmp_path / "home" / "work").exists()
