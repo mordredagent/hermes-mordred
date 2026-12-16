@@ -431,9 +431,9 @@ def _add_status(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     p.set_defaults(func=_handle_status)
 
 
-def parse_recall_setting(text: str) -> tuple[str, str]:
+def parse_recall_setting(setting_argument: str) -> tuple[str, str]:
     """Split a ``MORDRED_RECALL_NAME=VALUE`` argument into its name and value; refuses any other name."""
-    name, separator, value = text.partition("=")
+    name, separator, value = setting_argument.partition("=")
     suffix = name.removeprefix(RECALL_ENV_PREFIX)
     if not separator or suffix == name or not suffix.isidentifier():
         raise argparse.ArgumentTypeError(BAD_RECALL_SETTING)

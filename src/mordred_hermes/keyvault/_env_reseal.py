@@ -272,8 +272,8 @@ def update_sealed_env(
     env_path = home / _ENV_NAME
     if env_path.exists() or env_path.is_symlink():
         return reseal_env(home=home, root=root, backend=backend, store=store, settings=settings)
-    merged = _merge_into_vault(root, dict(settings), backend=backend, store=store)
-    return 0 if merged is not None and merged[0] else 1
+    merge_result = _merge_into_vault(root, dict(settings), backend=backend, store=store)
+    return 0 if merge_result is not None and merge_result[0] else 1
 
 
 def _restore_or_preserve_capture(candidate: Path, env_path: Path) -> None:
@@ -361,14 +361,14 @@ def reseal_env(
     ):
         return 0
 
-    kept = 1 if settings else 0
+    plaintext_kept_code = 1 if settings else 0
     try:
         captured_path = capture_plaintext(env_path)
     except OSError as exc:
         _term.emit_warn(f"cannot safely capture .env for reseal: {exc} — leaving it in place.")
-        return kept
+        return plaintext_kept_code
     if captured_path is None:
-        return kept
+        return plaintext_kept_code
 
     # Every return/exception before verified enrollment restores the captured
     # inode without replacing a concurrent new live file. This outer guard is
@@ -382,7 +382,7 @@ def reseal_env(
             disk_text = disk_bytes.decode("utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             _term.emit_warn(f"cannot reseal .env (unreadable / non-UTF-8 plaintext): {exc}.")
-            return kept
+            return plaintext_kept_code
 
         from io import StringIO
 
@@ -397,12 +397,12 @@ def reseal_env(
         # verify-read-back through the *same* open (see :func:`_reseal_within_open`).
         # Enrolling the merged bytes directly means the full plaintext is never staged
         # in a temp file at rest, so an interrupted reseal leaves no plaintext behind.
-        merged = _merge_into_vault(root, overrides, backend=backend, store=store)
-        if merged is None:
+        merge_result = _merge_into_vault(root, overrides, backend=backend, store=store)
+        if merge_result is None:
             return 1
-        remove_plaintext, success_msg = merged
+        remove_plaintext, success_msg = merge_result
         if not remove_plaintext:
-            return kept  # a warning was already emitted; the plaintext is kept
+            return plaintext_kept_code  # a warning was already emitted; the plaintext is kept
 
         # Read-back verification proved the vault now contains the captured
         # values. From here the candidate is safe to discard; a host write that

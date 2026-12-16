@@ -342,11 +342,11 @@ install_hermes() {
   local installer="$WORK_DIR/hermes-install.sh"
   curl -fsSL "https://raw.githubusercontent.com/${HERMES_AGENT_REPO}/${HERMES_AGENT_COMMIT}/scripts/install.sh" \
     -o "$installer" || fail "could not download the Hermes Agent installer"
-  local had_env=0 status=0
+  local had_env=0 installer_status=0
   [[ ! -e "$MORDRED_HOME/.env" ]] || had_env=1
-  bash "$installer" --commit "$HERMES_AGENT_COMMIT" --hermes-home "$MORDRED_HOME" --dir "$checkout" --non-interactive || status=$?
+  bash "$installer" --commit "$HERMES_AGENT_COMMIT" --hermes-home "$MORDRED_HOME" --dir "$checkout" --non-interactive || installer_status=$?
   [[ "$had_env" == 1 ]] || remove_env_template "$checkout/.env.example"
-  [[ "$status" == 0 ]] || return "$status"
+  [[ "$installer_status" == 0 ]] || return "$installer_status"
   [[ -x "$checkout/.hermes/bin/hermes" ]] || fail "Hermes Agent did not install its launcher"
 }
 
@@ -564,13 +564,13 @@ want_large_model() {
 
 # Whether this home's .env is encrypted and in use from the vault: enrolled, and not turned off by the user.
 is_env_encryption_active() {
-  local statuses target active
-  statuses="$(hermes-mordred encryption status --json)" || fail "could not read the encryption status of $MORDRED_HOME"
+  local encryption_statuses first_target env_active
+  encryption_statuses="$(hermes-mordred encryption status --json)" || fail "could not read the encryption status of $MORDRED_HOME"
   # `env` is the first target in the list.
-  target="$(plutil -extract 0.target raw -o - - <<<"$statuses" 2>/dev/null || true)"
-  active="$(plutil -extract 0.active raw -o - - <<<"$statuses" 2>/dev/null || true)"
-  [[ "$target" == env && -n "$active" ]] || fail "could not read the encryption status of $MORDRED_HOME"
-  [[ "$active" == true ]]
+  first_target="$(plutil -extract 0.target raw -o - - <<<"$encryption_statuses" 2>/dev/null || true)"
+  env_active="$(plutil -extract 0.active raw -o - - <<<"$encryption_statuses" 2>/dev/null || true)"
+  [[ "$first_target" == env && -n "$env_active" ]] || fail "could not read the encryption status of $MORDRED_HOME"
+  [[ "$env_active" == true ]]
 }
 
 # Save NAME VALUE pairs in .env. While .env is encrypted, setup saves them in the vault, so no plaintext is written here.
@@ -591,7 +591,7 @@ save_recall_settings() {
 }
 
 configure_models() {
-  local small large settings
+  local small large recall_settings
   small="$(model_path "$SMALL_MODEL_REPO")"
   large="$(model_path "$LARGE_MODEL_REPO")"
   local python="$MORDRED_HOME/models/runtime/bin/python"
@@ -600,7 +600,7 @@ configure_models() {
   hermes config set model.provider custom >/dev/null
   hermes config set model.base_url "http://127.0.0.1:${SMALL_PORT}/v1" >/dev/null
   hermes config set model.default "$small" >/dev/null
-  settings=(
+  recall_settings=(
     MORDRED_RECALL_AGENT_ENDPOINT "http://127.0.0.1:${SMALL_PORT}/v1"
     MORDRED_RECALL_AGENT_MODEL "$small"
   )
@@ -610,13 +610,13 @@ configure_models() {
     # Split like a shell would (shlex) when Hermes runs it: quote the paths.
     printf -v command '%q -m mlx_vlm.server --model %q --host 127.0.0.1 --port %s --enable-thinking' \
       "$python" "$large" "$LARGE_PORT"
-    settings+=(
+    recall_settings+=(
       MORDRED_RECALL_LLM_ENDPOINT "http://127.0.0.1:${LARGE_PORT}/v1"
       MORDRED_RECALL_LLM_MODEL "$large"
       MORDRED_RECALL_LLM_COMMAND "$command"
     )
   fi
-  save_recall_settings "${settings[@]}"
+  save_recall_settings "${recall_settings[@]}"
 }
 
 # The answers `hermes-mordred setup` would otherwise ask for, with the defaults
