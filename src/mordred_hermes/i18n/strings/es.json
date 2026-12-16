@@ -23,6 +23,7 @@
     "largeModel": "¿Descargar también el modelo grande (Gemma 4 E4B, unos 7 GB)? Escribe titulares y temas para tu historial. Puedes añadirlo más adelante volviendo a abrir el instalador de Mordred.",
     "needsTools": "Mordred necesita las herramientas de línea de comandos de Apple. Instálalas en la ventana que acaba de abrirse y vuelve a abrir el instalador de Mordred.",
     "serverDidNotStop": "El servidor de Mordred no se ha detenido. Espera un minuto y vuelve a abrir el instalador de Mordred.",
+    "serverNotRestarted": "No se ha podido volver a iniciar el servidor de Mordred. Vuelve a abrir el instalador de Mordred.",
     "stillRunning": "Mordred todavía se está ejecutando (una instalación anterior o una ventana de Hermes). ¿Detenerlo y continuar?",
     "touchIdNext": "A continuación, confirma con Touch ID: una vez ahora para configurar las claves de Mordred, y otra vez dentro de un momento, cuando se inicie Mordred. Pulsa Aceptar y toca el sensor cuando aparezca la ventana de Touch ID.",
     "touchIdNotConfirmed": "No se ha confirmado con Touch ID, así que no se han configurado las claves. Vuelve a abrir el instalador de Mordred.",

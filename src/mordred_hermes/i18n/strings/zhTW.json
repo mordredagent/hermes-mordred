@@ -23,6 +23,7 @@
     "largeModel": "要一併下載大型模型（Gemma 4 E4B，約 7 GB）嗎？它會為你的歷史記錄產生標題和主題。你也可以之後再次打開 Mordred 安裝程式來加入。",
     "needsTools": "Mordred 需要 Apple 的命令列工具。請在剛剛打開的視窗中安裝，然後再次打開 Mordred 安裝程式。",
     "serverDidNotStop": "Mordred 的伺服器未能停止。請稍候一分鐘，然後再次打開 Mordred 安裝程式。",
+    "serverNotRestarted": "無法重新啟動 Mordred 的伺服器。請再次打開 Mordred 安裝程式。",
     "stillRunning": "Mordred 仍在執行（先前的安裝，或某個 Hermes 視窗）。要停止並繼續嗎？",
     "touchIdNext": "接下來請以 Touch ID 確認：現在一次，用來設定 Mordred 的密鑰；稍後 Mordred 啟動時再確認一次。請按下「好」，並在 Touch ID 視窗出現時觸碰感應器。",
     "touchIdNotConfirmed": "未確認 Touch ID，因此未設定密鑰。請再次打開 Mordred 安裝程式。",

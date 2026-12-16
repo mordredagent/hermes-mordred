@@ -23,6 +23,7 @@
     "largeModel": "Muat turun juga model besar (Gemma 4 E4B, kira-kira 7 GB)? Model ini menulis tajuk dan topik untuk sejarah anda. Anda boleh menambahkannya kemudian dengan membuka semula pemasang Mordred.",
     "needsTools": "Mordred memerlukan Alat Baris Perintah Apple. Pasang alat itu dalam tetingkap yang baru dibuka, kemudian buka semula pemasang Mordred.",
     "serverDidNotStop": "Pelayan Mordred tidak berhenti. Tunggu seminit, kemudian buka semula pemasang Mordred.",
+    "serverNotRestarted": "Pelayan Mordred tidak dapat dimulakan semula. Buka semula pemasang Mordred.",
     "stillRunning": "Mordred masih berjalan (pemasangan sebelumnya, atau tetingkap Hermes). Hentikan dan teruskan?",
     "touchIdNext": "Seterusnya, sahkan dengan Touch ID: sekali sekarang untuk menyediakan kunci Mordred, dan sekali lagi sebentar nanti apabila Mordred bermula. Tekan OK, kemudian sentuh penderia apabila tetingkap Touch ID muncul.",
     "touchIdNotConfirmed": "Touch ID tidak disahkan, jadi kunci tidak disediakan. Buka semula pemasang Mordred.",
