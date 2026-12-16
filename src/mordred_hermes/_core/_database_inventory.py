@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Final, Literal
 
 from .._private_fs import open_private_directory
+from ..config.database_inventory import SQLITE_SIDECAR_SUFFIXES as _SIDECARS
 from ._database_contracts import DatabaseRefused, Dependency, Inventory, NativeSnapshot, decode_database_source_binding
 from ._database_lifecycle import ExclusiveLease
 
@@ -33,7 +34,6 @@ _DENY_DIRS: Final = frozenset(
     }
 )
 _DB_SUFFIXES: Final = (".db", ".sqlite", ".sqlite3")
-_SIDECARS: Final = ("-wal", "-shm", "-journal")
 _ARCHIVES: Final = (".zip", ".tar", ".gz", ".tgz")
 _Kind = Literal["database", "pending", "journal", "backup", "unknown"]
 _STATE_KINDS: Final[dict[str, _Kind]] = {

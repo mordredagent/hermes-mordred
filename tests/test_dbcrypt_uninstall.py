@@ -6,6 +6,7 @@ import contextlib
 import sqlite3
 import threading
 import zipfile
+from types import SimpleNamespace
 
 import pytest
 
@@ -334,3 +335,69 @@ def test_uninstall_preflight_refuses_until_backup_recovered(native_root, monkeyp
             preflight(root, lease=lease, purge=False)
         assert _backup.recover_backups(root, lease=lease).outcome == "published"
         assert preflight(root, lease=lease, purge=False) is not None
+
+
+def open_wal_with_sidecars(path):
+    """Opens ``path`` in WAL mode and reads it, so its ``-wal`` and ``-shm`` files exist while the connection lives."""
+    held = sqlite3.connect(path)
+    held.execute("PRAGMA journal_mode=WAL")
+    held.execute("SELECT count(*) FROM messages").fetchall()
+    assert path.with_name(f"{path.name}-wal").exists()
+    assert path.with_name(f"{path.name}-shm").exists()
+    return held
+
+
+def test_preflight_accepts_wal_index_rewritten_by_its_own_read(tmp_path, monkeypatch):
+    """Preflight succeeds when its own read updates the WAL index timestamps."""
+    from mordred_hermes.dbcrypt._uninstall import preflight
+
+    monkeypatch.setattr(_migrate, "holders", lambda paths: [])
+    path = tmp_path / "state.db"
+    plain(path)
+    with contextlib.closing(open_wal_with_sidecars(path)), acquire_exclusive(tmp_path) as lease:
+        assert preflight(tmp_path, lease=lease, purge=True) is not None
+
+
+def test_fingerprint_sees_committed_write_beside_held_wal_index(tmp_path):
+    """A commit made while a reader holds the WAL index still changes the fingerprint."""
+    from mordred_hermes.keyvault._uninstall_authority import fingerprint
+
+    path = tmp_path / "state.db"
+    plain(path)
+    with contextlib.closing(open_wal_with_sidecars(path)) as held:
+        before = fingerprint(tmp_path)
+        with held:
+            held.execute("INSERT INTO messages VALUES ('later')")
+        assert fingerprint(tmp_path) != before
+
+
+def test_fingerprint_sees_removed_wal_index(tmp_path):
+    """Removing a closed WAL index beside a database changes the fingerprint."""
+    from mordred_hermes.keyvault._uninstall_authority import fingerprint
+
+    plain(tmp_path / "state.db")
+    shm = tmp_path / "state.db-shm"
+    shm.write_bytes(b"\0" * 32768)
+    before = fingerprint(tmp_path)
+    shm.unlink()
+    assert fingerprint(tmp_path) != before
+
+
+@pytest.mark.parametrize(
+    ("name", "kind", "sizes", "changed"),
+    [
+        ("state.db-wal", "journal", (100, 100), True),
+        ("state.db-shm", "journal", (100, 100), False),
+        ("state.db-shm", "journal", (100, 200), True),
+        ("notes-shm", "unknown", (100, 100), True),
+    ],
+)
+def test_select_change_stamp_ignores_only_journal_wal_index_times(tmp_path, name, kind, sizes, changed):
+    """Only a journal WAL index ignores time-only changes; its size and every other file's times still count."""
+    from mordred_hermes._core._database_contracts import Dependency
+    from mordred_hermes.keyvault._uninstall_authority import select_change_stamp
+
+    entry = Dependency(tmp_path / name, kind, None)
+    first = SimpleNamespace(st_size=sizes[0], st_mtime_ns=1, st_ctime_ns=1)
+    second = SimpleNamespace(st_size=sizes[1], st_mtime_ns=2, st_ctime_ns=2)
+    assert (select_change_stamp(entry, first) != select_change_stamp(entry, second)) is changed
