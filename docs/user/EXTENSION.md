@@ -247,6 +247,14 @@ server (split like a shell line, run without a shell), Hermes starts the
 server when the updater finds lines or questions to ask, and stops it once it
 has been unused for `MORDRED_RECALL_LLM_IDLE_SECONDS` (default 300); stopping
 Hermes stops it too. Its output goes to `<HERMES_HOME>/logs/recall-model.log`.
+The command gets only part of Hermes's environment: `PATH`, `HOME`, `USER`,
+`LOGNAME`, `SHELL`, `TMPDIR`, `LANG`, `TZ`, `SSL_CERT_FILE`, `SSL_CERT_DIR`,
+and the names starting with `LC_`, `XDG_`, `HF_`, `HUGGINGFACE_`,
+`TRANSFORMERS_`, `MLX_` or `TOKENIZERS_`, except names that look like secrets
+(`HF_TOKEN`). Hermes's `PYTHONPATH` and the vault's secrets are not passed.
+Without a shell, a `NAME=value` prefix in the command is not read as a
+setting, so point the server at a model on disk and pass anything else it
+needs as its own command-line options.
 A server already answering at the endpoint that Hermes did not start is used
 but never stopped. Material the model answered without a usable line is not
 asked again for six hours, so it cannot keep the server running. Use absolute
