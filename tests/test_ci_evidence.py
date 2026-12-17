@@ -310,7 +310,7 @@ def final_policy(tier="full"):
     p = policy("final")
     inventory = json.loads((ROOT / "tools/ci_scope_paths.json").read_text())
     p.update(
-        linux_versions=["3.11", "3.13"],
+        linux_versions=["3.11", "3.13", "3.14"],
         support_python="3.11",
         platform_python="3.11",
         macos=True,
@@ -365,6 +365,7 @@ def final_evidence(tier="full"):
             actual_python="3.11",
         ),
         tool.build_worker(p, "linux", "3.13", successful_steps("install", "mypy", "pytest"), actual_python="3.13"),
+        tool.build_worker(p, "linux", "3.14", successful_steps("install", "mypy", "pytest"), actual_python="3.14"),
         tool.build_worker(
             p,
             "linux",
@@ -437,13 +438,14 @@ def test_final_requires_both_linux_versions_and_every_support_pack():
         ("linux", "3.11", 1, "main"),
         ("linux", "3.11", 1, "floor"),
         ("linux", "3.13", 1, "main"),
+        ("linux", "3.14", 1, "main"),
         ("macos", "3.11", 1, "main"),
         ("windows", "3.11", 1, "main"),
         ("windows", "3.11", 2, "main"),
         ("windows", "3.11", 3, "main"),
         ("windows", "3.11", 4, "main"),
     ]
-    for index in range(8):
+    for index in range(9):
         damaged = copy.deepcopy(evidence)
         damaged["workers"].pop(index)
         with pytest.raises(ValueError):
@@ -505,6 +507,7 @@ def api_fixture(evidence):
         "ci-policy",
         "linux (3.11)",
         "linux (3.13)",
+        "linux (3.14)",
         "linux-floor",
         "macos",
         "windows-private-fs (1)",

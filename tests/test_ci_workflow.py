@@ -65,6 +65,7 @@ def scheduled_jobs(outputs: dict[str, str]) -> list[str]:
                 "ci-policy",
                 "linux",
                 "linux",
+                "linux",
                 "linux-floor",
                 "macos",
                 "windows-private-fs",
@@ -79,7 +80,9 @@ def scheduled_jobs(outputs: dict[str, str]) -> list[str]:
 def test_only_requested_workers_are_scheduled(mode, macos, windows, want) -> None:
     outputs = {
         "mode": mode,
-        "linux_versions": json.dumps([] if mode == "docs" else ["3.11", "3.13"] if mode == "final" else ["3.12"]),
+        "linux_versions": json.dumps(
+            [] if mode == "docs" else ["3.11", "3.13", "3.14"] if mode == "final" else ["3.12"]
+        ),
         "macos": str(macos).lower(),
         "windows": str(windows).lower(),
         "windows_shards": json.dumps([1, 2, 3, 4] if mode == "final" else [1] if windows else []),
