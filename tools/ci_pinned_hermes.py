@@ -44,6 +44,9 @@ KNOWN_FAILURES: dict[str, str] = {
     "tests/test_dbcrypt_acceptance_memory_lifecycle.py::test_collector_uses_real_memory_store_lifecycle": (
         "wheel layout assumed (memory_tool outside sys.prefix)"
     ),
+    "tests/test_hook_payload_drift.py::TestInstalledHermesCanary::test_installed_hermes_satisfies_contract": (
+        "compat editable install not recognised as editable; wheel RECORD expected"
+    ),
     "tests/test_upstream_memory_canary.py::test_child_checks_shared_imports_and_reexported_class_provenance": (
         "wheel layout assumed (canary source path)"
     ),
