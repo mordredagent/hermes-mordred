@@ -33,6 +33,26 @@
     "unexpected": "A step stopped unexpectedly (line {line}). Open the log to see which; then open the Mordred installer again: it continues where it stopped.",
     "unfinishedKeys": "The keys of an earlier, unfinished setup could not be removed. Open the Mordred installer again."
   },
+  "progress": {
+    "title": "Installing Mordred",
+    "step": "Step {index} of {total}: {label}",
+    "stepHermes": "Installing Hermes Agent",
+    "stepMordred": "Installing Mordred",
+    "stepHelper": "Building the Secure Enclave helper",
+    "stepRuntime": "Installing the local AI runtime",
+    "stepSmallModel": "Downloading the small model",
+    "stepLargeModel": "Downloading the large model",
+    "stepConfigure": "Applying Mordred's settings",
+    "stepSetup": "Setting up keys and encryption",
+    "stepServices": "Starting Mordred",
+    "takesMinutes": "This can take a few minutes.",
+    "touchId": "Confirm with Touch ID when asked.",
+    "downloadDetail": "{done} of about {size} MB ({percent}%)",
+    "elapsed": "Elapsed: {time}",
+    "note": "You can close this window: the installation continues, and a message tells you when it is done.",
+    "done": "Mordred is installed.",
+    "closeWindow": "Close Window"
+  },
   "touchId": {
     "approveBrowser": "Allow the browser “{label}” to connect to Mordred. Code {code}",
     "credentials": "Read Mordred's Telegram or mail sign-in",

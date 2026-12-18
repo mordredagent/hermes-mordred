@@ -33,6 +33,26 @@
     "unexpected": "Satu langkah terhenti tanpa diduga (baris {line}). Buka log untuk melihat langkah yang mana; kemudian buka semula pemasang Mordred: pemasang akan bersambung dari tempat ia berhenti.",
     "unfinishedKeys": "Kunci daripada persediaan sebelumnya yang tidak selesai tidak dapat dibuang. Buka semula pemasang Mordred."
   },
+  "progress": {
+    "title": "Memasang Mordred",
+    "step": "Langkah {index} daripada {total}: {label}",
+    "stepHermes": "Memasang Hermes Agent",
+    "stepMordred": "Memasang Mordred",
+    "stepHelper": "Membina pembantu Secure Enclave",
+    "stepRuntime": "Memasang masa jalan AI setempat",
+    "stepSmallModel": "Memuat turun model kecil",
+    "stepLargeModel": "Memuat turun model besar",
+    "stepConfigure": "Menggunakan tetapan Mordred",
+    "stepSetup": "Menyediakan kunci dan penyulitan",
+    "stepServices": "Memulakan Mordred",
+    "takesMinutes": "Ini mungkin mengambil masa beberapa minit.",
+    "touchId": "Sahkan dengan Touch ID apabila diminta.",
+    "downloadDetail": "{done} daripada kira-kira {size} MB ({percent}%)",
+    "elapsed": "Masa berlalu: {time}",
+    "note": "Anda boleh menutup tetingkap ini: pemasangan diteruskan, dan satu mesej akan memberitahu anda apabila selesai.",
+    "done": "Mordred telah dipasang.",
+    "closeWindow": "Tutup Tetingkap"
+  },
   "touchId": {
     "approveBrowser": "Benarkan pelayar “{label}” bersambung ke Mordred. Kod {code}",
     "credentials": "Baca maklumat log masuk Telegram atau mel Mordred",

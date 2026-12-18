@@ -33,6 +33,26 @@
     "unexpected": "Een stap is onverwacht gestopt (regel {line}). Open het logbestand om te zien welke; open daarna het Mordred-installatieprogramma opnieuw: het gaat verder waar het gebleven was.",
     "unfinishedKeys": "De sleutels van een eerdere, onvoltooide configuratie konden niet worden verwijderd. Open het Mordred-installatieprogramma opnieuw."
   },
+  "progress": {
+    "title": "Mordred wordt geïnstalleerd",
+    "step": "Stap {index} van {total}: {label}",
+    "stepHermes": "Hermes Agent wordt geïnstalleerd",
+    "stepMordred": "Mordred wordt geïnstalleerd",
+    "stepHelper": "Secure Enclave-hulpprogramma wordt gebouwd",
+    "stepRuntime": "Lokale AI-runtime wordt geïnstalleerd",
+    "stepSmallModel": "Klein model wordt gedownload",
+    "stepLargeModel": "Groot model wordt gedownload",
+    "stepConfigure": "Instellingen van Mordred worden toegepast",
+    "stepSetup": "Sleutels en versleuteling worden ingesteld",
+    "stepServices": "Mordred wordt gestart",
+    "takesMinutes": "Dit kan enkele minuten duren.",
+    "touchId": "Bevestig met Touch ID wanneer daarom wordt gevraagd.",
+    "downloadDetail": "{done} van ongeveer {size} MB ({percent}%)",
+    "elapsed": "Verstreken tijd: {time}",
+    "note": "Je kunt dit venster sluiten: de installatie gaat door en je krijgt een melding wanneer het klaar is.",
+    "done": "Mordred is geïnstalleerd.",
+    "closeWindow": "Sluit venster"
+  },
   "touchId": {
     "approveBrowser": "De browser ‘{label}’ toestaan verbinding te maken met Mordred. Code {code}",
     "credentials": "De Telegram- of mailinloggegevens van Mordred lezen",

@@ -33,6 +33,26 @@
     "unexpected": "একটি ধাপ অপ্রত্যাশিতভাবে থেমে গেছে (লাইন {line})। কোন ধাপ তা দেখতে লগ খুলুন; তারপর Mordred ইনস্টলারটি আবার খুলুন: যেখানে থেমেছিল সেখান থেকে এটি আবার চলবে।",
     "unfinishedKeys": "আগের অসম্পূর্ণ সেটআপের চাবিগুলো সরানো যায়নি। Mordred ইনস্টলারটি আবার খুলুন।"
   },
+  "progress": {
+    "title": "Mordred ইনস্টল হচ্ছে",
+    "step": "{total}টির মধ্যে ধাপ {index}: {label}",
+    "stepHermes": "Hermes Agent ইনস্টল হচ্ছে",
+    "stepMordred": "Mordred ইনস্টল হচ্ছে",
+    "stepHelper": "Secure Enclave হেল্পার তৈরি হচ্ছে",
+    "stepRuntime": "লোকাল AI রানটাইম ইনস্টল হচ্ছে",
+    "stepSmallModel": "ছোট মডেলটি ডাউনলোড হচ্ছে",
+    "stepLargeModel": "বড় মডেলটি ডাউনলোড হচ্ছে",
+    "stepConfigure": "Mordred-এর সেটিংস প্রয়োগ করা হচ্ছে",
+    "stepSetup": "চাবি ও এনক্রিপশন সেট আপ করা হচ্ছে",
+    "stepServices": "Mordred চালু হচ্ছে",
+    "takesMinutes": "এতে কয়েক মিনিট লাগতে পারে।",
+    "touchId": "জিজ্ঞেস করা হলে Touch ID দিয়ে নিশ্চিত করুন।",
+    "downloadDetail": "প্রায় {size} MB-এর মধ্যে {done} ({percent}%)",
+    "elapsed": "অতিবাহিত সময়: {time}",
+    "note": "আপনি এই উইন্ডোটি বন্ধ করতে পারেন: ইনস্টলেশন চলতে থাকবে, এবং শেষ হলে একটি বার্তা আপনাকে জানাবে।",
+    "done": "Mordred ইনস্টল হয়েছে।",
+    "closeWindow": "উইন্ডো বন্ধ করুন"
+  },
   "touchId": {
     "approveBrowser": "ব্রাউজার “{label}”-কে Mordred-এ সংযোগ করার অনুমতি দিন। কোড {code}",
     "credentials": "Mordred-এর Telegram বা মেইলের সাইন-ইন তথ্য পড়ুন",

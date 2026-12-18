@@ -33,6 +33,26 @@
     "unexpected": "אחד השלבים נעצר באופן בלתי צפוי (שורה {line}). אפשר לפתוח את היומן כדי לראות איזה שלב; לאחר מכן יש לפתוח שוב את מתקין Mordred: הוא ימשיך מהמקום שבו נעצר.",
     "unfinishedKeys": "לא ניתן היה להסיר את המפתחות של הגדרה קודמת שלא הושלמה. יש לפתוח שוב את מתקין Mordred."
   },
+  "progress": {
+    "title": "התקנת Mordred",
+    "step": "שלב {index} מתוך {total}: {label}",
+    "stepHermes": "התקנת Hermes Agent",
+    "stepMordred": "התקנת Mordred",
+    "stepHelper": "בניית רכיב העזר של Secure Enclave",
+    "stepRuntime": "התקנת סביבת ריצה מקומית לבינה מלאכותית",
+    "stepSmallModel": "הורדת המודל הקטן",
+    "stepLargeModel": "הורדת המודל הגדול",
+    "stepConfigure": "החלת ההגדרות של Mordred",
+    "stepSetup": "הגדרת המפתחות וההצפנה",
+    "stepServices": "הפעלת Mordred",
+    "takesMinutes": "הפעולה עשויה להימשך כמה דקות.",
+    "touchId": "כשתופיע בקשה, יש לאשר באמצעות Touch ID.",
+    "downloadDetail": "{done} מתוך כ-{size} MB ({percent}%)",
+    "elapsed": "זמן שחלף: {time}",
+    "note": "אפשר לסגור את החלון הזה: ההתקנה תמשיך, והודעה תופיע בסיום.",
+    "done": "Mordred הותקן.",
+    "closeWindow": "סגירת החלון"
+  },
   "touchId": {
     "approveBrowser": "לאפשר לדפדפן ״{label}״ להתחבר ל-Mordred. קוד {code}",
     "credentials": "לקרוא את פרטי ההתחברות של Mordred ל-Telegram או לדואר",

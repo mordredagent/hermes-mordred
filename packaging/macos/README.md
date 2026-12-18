@@ -43,6 +43,17 @@ Mordred.pkg
 
    Its log is `~/Library/Logs/Mordred/install.log`.
 
+5. While the job runs, a small window shows how far it is: the step, a bar for
+   the whole install, how much of a model has downloaded, and the time so far.
+   The job builds the window with `swiftc` from
+   `packaging/macos/progress/MordredProgress.swift` into
+   `~/Library/Caches/com.mordred.installer/progress/`, in the background, and
+   writes `status.json` next to it at each step; the window only reads that
+   file. Every text in it comes from that file, already translated. Closing the
+   window does not stop the install. The window closes itself when the install
+   ends, and the job's own dialog reports the result as before. When the window
+   cannot be built or is closed, notifications report the downloads instead.
+
 Installer.app reports a failure only when a check in step 3 fails. Its success
 means that the install has started. The job reports its own result in a dialog.
 
@@ -59,7 +70,7 @@ stopped from a dialog. Every error dialog has **Show Log**.
 
 - Apple silicon and macOS 14 or later (`distribution.xml`, `check_host`).
 - Apple's Command Line Tools, for `git` and for building the Secure Enclave
-  helper. Without them, the installer opens Apple's own install window and asks
+  helper and the progress window. Without them, the installer opens Apple's own install window and asks
   the user to open Mordred.pkg again afterwards.
 - A network connection to:
   - GitHub (the Hermes Agent installer at `HERMES_AGENT_COMMIT`);
@@ -133,14 +144,16 @@ scripts/install-standalone.sh --from-source . \
   at the scratch home instead of the real one.
 - Add `--unattended-keys` for keys that never ask for Touch ID (automated
   runs). Without it, the setup asks for Touch ID twice, as the package does.
-- Add `--dialogs` to see the same macOS dialogs as the package.
+- Add `--dialogs` to see the same macOS dialogs as the package. With
+  `--from-source`, it also builds and opens the progress window;
+  `MORDRED_PROGRESS_WINDOW=0` turns the window off.
 - Add `--model-dir DIR` to reuse models that were downloaded earlier.
 - `--help` lists every option. `--home ~/.hermes` is refused.
 
 The installer's own tests run without any of this:
 
 ```bash
-.venv/bin/python -m pytest -q tests/test_install_standalone.py tests/test_i18n_mac.py
+.venv/bin/python -m pytest -q tests/test_install_standalone.py tests/test_install_progress_window.py tests/test_i18n_mac.py
 ```
 
 ## Development builds of the extension
@@ -167,7 +180,7 @@ shows English.
 
 | Text | Files |
 | --- | --- |
-| Dialogs and notifications (`msg KEY "English"` in `install-standalone.sh`), Touch ID reasons | `src/mordred_hermes/i18n/strings/<lang>.json` |
+| Dialogs and notifications (`msg KEY "English"` in `install-standalone.sh`), the progress window's texts (the same `msg` calls), Touch ID reasons | `src/mordred_hermes/i18n/strings/<lang>.json` |
 | Welcome and conclusion pages | `resources/<lang>.lproj/{welcome,conclusion}.html` |
 
 - The English text lives in the code that shows it, so a missing file or key

@@ -127,6 +127,9 @@ Key policy:
   runs the complete Hermes 0.13 suite and version guard whenever selected; it
   depends only on policy, so it runs alongside the main suites. macOS absorbs Swift and TPM
   Rust checks; Windows absorbs winkey stable/MSRV/build checks and wheel smoke.
+  The Mac installer's progress window
+  (`packaging/macos/progress/MordredProgress.swift`) has no lint of its own: only the
+  macOS-gated typecheck in `tests/test_install_progress_window.py` checks it.
 - `CI acceptance` always runs after all selected workers and fails if a worker,
   pack or successful blocking step is missing. Unique OS/version/role/shard/run/attempt
   manifests avoid last-writer-wins matrix outputs. Feedback/documents and routine Windows evidence cannot

@@ -33,6 +33,26 @@
     "unexpected": "Ett steg avbröts oväntat (rad {line}). Öppna loggen för att se vilket; öppna sedan installationsprogrammet för Mordred igen: det fortsätter där det stannade.",
     "unfinishedKeys": "Nycklarna från en tidigare, ofullständig konfiguration kunde inte tas bort. Öppna installationsprogrammet för Mordred igen."
   },
+  "progress": {
+    "title": "Installerar Mordred",
+    "step": "Steg {index} av {total}: {label}",
+    "stepHermes": "Installerar Hermes Agent",
+    "stepMordred": "Installerar Mordred",
+    "stepHelper": "Bygger hjälpprogrammet för Secure Enclave",
+    "stepRuntime": "Installerar den lokala AI-körmiljön",
+    "stepSmallModel": "Hämtar den lilla modellen",
+    "stepLargeModel": "Hämtar den stora modellen",
+    "stepConfigure": "Tillämpar Mordreds inställningar",
+    "stepSetup": "Konfigurerar nycklar och kryptering",
+    "stepServices": "Startar Mordred",
+    "takesMinutes": "Det kan ta några minuter.",
+    "touchId": "Bekräfta med Touch ID när du blir ombedd.",
+    "downloadDetail": "{done} av cirka {size} MB ({percent} %)",
+    "elapsed": "Förfluten tid: {time}",
+    "note": "Du kan stänga det här fönstret: installationen fortsätter, och ett meddelande talar om när den är klar.",
+    "done": "Mordred är installerat.",
+    "closeWindow": "Stäng fönster"
+  },
   "touchId": {
     "approveBrowser": "Tillåt webbläsaren ”{label}” att ansluta till Mordred. Kod {code}",
     "credentials": "Läs Mordreds inloggning för Telegram eller e-post",
