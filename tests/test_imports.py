@@ -47,8 +47,10 @@ def _drop_network_runtime() -> None:
     """Stop and unpublish the process-wide network runtime, if one was published."""
     api = sys.modules.get("mordred_hermes.network.api")
     if api is not None:
-        api.stop()
-        api.reset_runtime_for_tests()
+        try:
+            api.stop()
+        finally:
+            api.reset_runtime_for_tests()  # unpublished even when stopping fails
 
 
 @pytest.fixture(autouse=True)
