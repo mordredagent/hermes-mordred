@@ -8,6 +8,8 @@ each component's register(). See hermes_cli/plugins.py:_load_entrypoint_module
 """
 
 import importlib
+import sys
+from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
 
@@ -41,6 +43,26 @@ class _FakeContext:
         return None
 
 
+def _drop_network_runtime() -> None:
+    """Stop and unpublish the process-wide network runtime, if one was published."""
+    api = sys.modules.get("mordred_hermes.network.api")
+    if api is not None:
+        api.stop()
+        api.reset_runtime_for_tests()
+
+
+@pytest.fixture(autouse=True)
+def _network_runtime_isolation() -> Iterator[None]:
+    """Undo the network runtime the real ``register()`` publishes.
+
+    The runtime is a process global with a liveness worker. Left published, it
+    stays live for every later test in the same xdist worker, so tests of an
+    unregistered process (``hermes-mordred status``) see "live" network state.
+    """
+    yield
+    _drop_network_runtime()
+
+
 @pytest.mark.parametrize("module_path", [*PLUGINS, ENTRY_MODULE])
 def test_plugin_imports(module_path: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Isolate HERMES_HOME before calling the real register() below. On any machine
@@ -65,6 +87,24 @@ def test_plugin_imports(module_path: str, tmp_path: Path, monkeypatch: pytest.Mo
         # Every component registered; a contained failure would only show here.
         assert module.component_errors() == {}
         assert set(module.component_hooks()) == {component for component, _ in module.COMPONENTS}
+
+
+def test_network_runtime_isolation_unpublishes_a_registered_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    network = importlib.import_module("mordred_hermes.network")
+    from mordred_hermes.network import api
+
+    network.register(_FakeContext())
+    runtime = api._RUNTIME
+    assert runtime is not None, "register() no longer publishes a runtime; this guard is obsolete"
+
+    _drop_network_runtime()
+
+    assert api._RUNTIME is None
+    with pytest.raises(api.MordredNetworkError):
+        api.status()
 
 
 def test_entry_points_resolve() -> None:
