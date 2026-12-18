@@ -98,7 +98,7 @@ def test_network_change_adds_integration_and_whole_windows_family():
 def test_sensitive_or_unknown_ready_changes_select_all_final_packs(path):
     result = decide(path=path)
     assert result["mode"] == "final"
-    assert result["linux_versions"] == ["3.11", "3.13"]
+    assert result["linux_versions"] == ["3.11", "3.13", "3.14"]
     assert result["support_python"] == result["platform_python"] == "3.11"
     assert result["linux_packs"] == ["main", "static", "features", "floor", "package", "tor", "tpm", "swtpm"]
     assert result["macos_packs"] == ["main", "swift", "tpm"]
@@ -140,7 +140,7 @@ def test_docs_pr_has_no_execution_workers_but_readme_needs_package():
 def test_developer_contract_changes_require_final_validation(path):
     result = decide(path=path)
     assert result["mode"] == "final"
-    assert result["linux_versions"] == ["3.11", "3.13"]
+    assert result["linux_versions"] == ["3.11", "3.13", "3.14"]
     assert result["macos"] is result["windows"] is True
 
 
@@ -256,7 +256,7 @@ def test_standalone_bootstrap_cli_writes_exact_contract_without_site_packages(tm
     assert document["schema_version"] == 3
     values = dict(line.split("=", 1) for line in output.read_text().splitlines())
     assert values["mode"] == "final" and values["windows"] == "true"
-    assert json.loads(values["linux_versions"]) == ["3.11", "3.13"]
+    assert json.loads(values["linux_versions"]) == ["3.11", "3.13", "3.14"]
     assert len(json.loads(values["windows_modules"])) == 93
 
 

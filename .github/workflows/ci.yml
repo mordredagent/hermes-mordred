@@ -98,9 +98,16 @@ jobs:
           name: ci-policy-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Install reduced-extras environment
         id: install
+        env:
+          CI_PYTHON: ${{ matrix.python-version }}
         run: |-
           python -m venv .venv
-          .venv/bin/python -m pip install -e ".[dev,keyvault,extension]" uv
+          if [ "$CI_PYTHON" = "3.14" ]; then
+            # PyPI's current hermes-agent excludes 3.14: use the commit the installer ships (docs/dev/CI.md).
+            .venv/bin/python tools/ci_pinned_hermes.py --checkout "$RUNNER_TEMP/hermes-agent" --extras dev,keyvault,extension uv pyyaml
+          else
+            .venv/bin/python -m pip install -e ".[dev,keyvault,extension]" uv
+          fi
       - name: ruff check and format
         id: ruff
         if: contains(fromJSON(needs.ci-policy.outputs.linux_packs), 'static') && matrix.python-version == needs.ci-policy.outputs.support_python
@@ -123,17 +130,29 @@ jobs:
         id: mypy
         run: .venv/bin/python -m mypy --strict src tools scripts/keyvault_offline_digest.py hatch_build.py
       - name: Install database driver after lean-extra type checking
-        run: .venv/bin/python -m pip install -e ".[dev,keyvault,extension,dbcrypt]"
+        id: install_dbcrypt
+        env:
+          CI_PYTHON: ${{ matrix.python-version }}
+        run: |-
+          if [ "$CI_PYTHON" = "3.14" ]; then
+            .venv/bin/python tools/ci_pinned_hermes.py --checkout "$RUNNER_TEMP/hermes-agent" --extras dev,keyvault,extension,dbcrypt
+          else
+            .venv/bin/python -m pip install -e ".[dev,keyvault,extension,dbcrypt]"
+          fi
       - name: Default suite or draft critical feedback
         id: pytest
         env:
           CI_MODE: ${{ needs.ci-policy.outputs.mode }}
+          CI_PYTHON: ${{ matrix.python-version }}
         run: |-
           if [ "$CI_MODE" = critical ]; then
             .venv/bin/python tools/run_critical_tests.py --junitxml critical-linux.xml
             .venv/bin/python -m pytest -q tests/test_ci_*.py tests/test_critical_test_runner.py tests/test_critical_test_home.py tests/test_native_test_shards.py tests/test_native_test_plan.py tests/test_native_selection.py
           else
-            .venv/bin/python -m pytest -q --cov=mordred_hermes --cov-report=xml -n 2 --dist=loadfile --max-worker-restart=0
+            # 3.14 runs the pinned Hermes source; its known failures are listed with reasons in tools/ci_pinned_hermes.py.
+            deselect=()
+            if [ "$CI_PYTHON" = "3.14" ]; then mapfile -t deselect < <(.venv/bin/python tools/ci_pinned_hermes.py --print-deselect); fi
+            .venv/bin/python -m pytest -q "${deselect[@]}" --cov=mordred_hermes --cov-report=xml -n 2 --dist=loadfile --max-worker-restart=0
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
