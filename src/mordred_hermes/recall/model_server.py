@@ -18,6 +18,13 @@ that was killed is recognised (same command line) and stopped once idle,
 instead of being taken for one the user runs. A server Hermes did not start
 is used but never stopped.
 
+The server gets only the part of Hermes's environment a model server needs
+(:func:`child_environment`). Hermes's bootstrap puts its own site-packages
+on ``PYTHONPATH``, and a server on another Python would import packages
+built for Hermes's and exit while loading. The vault puts the decrypted
+``.env`` in Hermes's environment under any name, so passing a list of known
+names is the only way to keep those secrets out of a third-party server.
+
 Unset, the endpoint is expected to be running, as before.
 """
 
@@ -27,13 +34,14 @@ import atexit
 import contextlib
 import logging
 import os
+import re
 import shlex
 import shutil
 import signal
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
@@ -47,10 +55,22 @@ START_TIMEOUT_SECONDS: Final = 300.0
 STOP_TIMEOUT_SECONDS: Final = 30.0
 _POLL_SECONDS: Final = 1.0
 
+#: What the server gets from Hermes's environment: what any process needs (its user,
+#: locale, temporary folder and ``PATH``) and the model libraries' own settings.
+_KEPT_NAMES: Final = frozenset(
+    {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TZ", "SSL_CERT_FILE", "SSL_CERT_DIR"}
+)
+_KEPT_PREFIXES: Final = ("LC_", "XDG_", "HF_", "HUGGINGFACE_", "TRANSFORMERS_", "MLX_", "TOKENIZERS_")
+#: Dropped even when kept above (``HF_TOKEN``, ``HUGGINGFACE_HUB_TOKEN``): a name part (between
+#: underscores) that marks a secret, as ``extension.launch_agent._SECRET_NAME``.
+_SECRET_NAME: Final = re.compile(
+    r"(?:^|_)(?:KEY|SECRET|TOKEN|PASSWORD|PASSPHRASE|HASH|CREDENTIALS?)(?:_|$)", re.IGNORECASE
+)
+
 Probe = Callable[[str], bool]
 
 
-def command_from_env(environ: dict[str, str] | None = None) -> list[str] | None:
+def command_from_env(environ: Mapping[str, str] | None = None) -> list[str] | None:
     """The server's command line, ``None`` when Hermes is not to run it."""
     env = os.environ if environ is None else environ
     raw = env.get(COMMAND_ENV, "").strip()
@@ -63,13 +83,27 @@ def command_from_env(environ: dict[str, str] | None = None) -> list[str] | None:
     return argv or None
 
 
-def idle_from_env(environ: dict[str, str] | None = None) -> float:
+def idle_from_env(environ: Mapping[str, str] | None = None) -> float:
     env = os.environ if environ is None else environ
     try:
         value = float(env.get(IDLE_ENV, "") or DEFAULT_IDLE_SECONDS)
     except ValueError:
         return DEFAULT_IDLE_SECONDS
     return value if value > 0 else DEFAULT_IDLE_SECONDS
+
+
+def child_environment(environ: Mapping[str, str] | None = None) -> dict[str, str]:
+    """The server's environment: the names it needs from Hermes's, none that look like secrets.
+
+    Read when the server starts, not before: Hermes's bootstrap and the vault
+    change ``os.environ`` after this module is loaded.
+    """
+    env = os.environ if environ is None else environ
+    return {
+        name: value
+        for name, value in env.items()
+        if (name in _KEPT_NAMES or name.startswith(_KEPT_PREFIXES)) and not _SECRET_NAME.search(name)
+    }
 
 
 def launchable(argv: Sequence[str]) -> bool:
@@ -216,6 +250,7 @@ class OnDemandServer:
                 stdin=subprocess.DEVNULL,
                 stdout=log,
                 stderr=subprocess.STDOUT,
+                env=child_environment(),
                 close_fds=True,
                 start_new_session=True,
             )

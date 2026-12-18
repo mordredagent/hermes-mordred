@@ -779,7 +779,6 @@ class _CommandGuard:
 
     literal: str | None  # imaplib's pending literal (set by ``append``)
     sock: socket.socket
-    file: Any
     _limits: IoLimits
     _literal_cap: int
     _literal_used: int
@@ -901,7 +900,9 @@ class _CommandGuard:
         while left:
             self._before_io()
             try:
-                chunk = self.file.read(min(_DRAIN_CHUNK, left))
+                # Through imaplib's own read: from Python 3.14 it buffers in ``_readbuf``, and
+                # ``IMAP4.file`` bypasses that buffer (bytes already read are lost, the stream desyncs).
+                chunk: bytes = imaplib.IMAP4.read(self, min(_DRAIN_CHUNK, left))  # type: ignore[arg-type]
             except BaseException:
                 self._interrupted()
                 raise
