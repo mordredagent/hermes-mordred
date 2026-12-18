@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 import tracemalloc
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +29,14 @@ from mordred_hermes.imports.mail.imap_sync import (
     run_fetch,
 )
 from mordred_hermes.imports.store import ImportRefused, ImportStore
-from tests._fake_imap import FakeImapServer, FakeMailbox, FakeMessage, mail
+from tests._fake_imap import (
+    FakeImapServer,
+    FakeMailbox,
+    FakeMessage,
+    deadline_once_trickling,
+    mail,
+    reap_watchdogs,
+)
 from tests._mail_sync_helpers import (
     ADDRESS,
     CANARIES,
@@ -46,6 +54,20 @@ from tests._mail_sync_helpers import (
 )
 
 MiB = 1024 * 1024
+
+
+# Python 3.14+ warns when ``IMAP4.file`` is used; reading through it loses imaplib's buffered bytes.
+pytestmark = pytest.mark.filterwarnings("error:IMAP4.file is unsupported:RuntimeWarning")
+
+
+# A test that fails before its LOGOUT leaves its watchdog running for up to 150 s; every later
+# test in the same process would then see it. The ``== []`` checks inside each test still catch
+# a leak by the test itself.
+@pytest.fixture(autouse=True)
+def _watchdogs_never_cross_tests() -> Iterator[None]:
+    reap_watchdogs()
+    yield
+    reap_watchdogs()
 
 
 @pytest.fixture
@@ -660,12 +682,13 @@ def test_an_under_reported_message_is_drained_and_counted(home: Path, store: Imp
 def test_a_trickling_server_cannot_hold_the_fetch_past_its_deadline(home: Path, store: ImportStore) -> None:
     server = FakeImapServer({"INBOX": FakeMailbox(uidvalidity=2, messages=many(3))})
     server.trickle_s = 0.01
+    deadline_once_trickling(server)
     creds = generic_creds(sent=False)
     env = make_env(home, store, server, FakeSecrets(creds), clock=time.monotonic)
     started = time.monotonic()
-    result = run_fetch(FetchOptions(budget_s=0.5, via="tool"), env)
+    result = run_fetch(FetchOptions(budget_s=60.0, via="tool"), env)
     assert (result.partial, result.partial_reason, result.error) == (True, "time_budget", None)
-    assert time.monotonic() - started < 4.0 and server.trickled > 5
+    assert time.monotonic() - started < 10.0 and server.trickled > 5
     assert forward_cursor(store, creds, "INBOX") is None
     assert server.closed.wait(5) and _watchdogs() == []
 
