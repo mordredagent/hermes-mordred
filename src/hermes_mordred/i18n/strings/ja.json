@@ -1,8 +1,6 @@
 {
   "button": {
     "cancel": "キャンセル",
-    "download": "ダウンロード",
-    "notNow": "今はしない",
     "ok": "OK",
     "showLog": "ログを表示",
     "stopAndContinue": "止めて続ける",
@@ -22,7 +20,6 @@
     "downloadsNext": "「python3」（後ろに番号が付きます）が「ダウンロード」フォルダーへのアクセスを求めたら、許可してください。Mordred がそこにバックアップファイルを保存します。",
     "failed": "Mordred を入れられませんでした: {reason}",
     "fileInTheWay": "{path} があり、Mordred が作ったものではないため進めません。別の場所に移してから、Mordred のインストーラーをもう一度開いてください。",
-    "largeModel": "大きいモデル（Gemma 4 E4B、約 7 GB）もダウンロードしますか？履歴の見出しとトピックを作ります。あとで Mordred のインストーラーをもう一度開いて追加することもできます。",
     "needsTools": "Mordred には Apple のコマンドラインツールが必要です。いま開いた画面から入れてから、Mordred のインストーラーをもう一度開いてください。",
     "serverDidNotStop": "Mordred のサーバーが止まりませんでした。1 分待ってから、Mordred のインストーラーをもう一度開いてください。",
     "serverNotRestarted": "Mordred のサーバーを再び起動できませんでした。Mordred のインストーラーをもう一度開いてください。",

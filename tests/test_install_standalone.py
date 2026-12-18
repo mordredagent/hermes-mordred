@@ -614,20 +614,6 @@ def test_a_download_never_goes_through_a_link_an_earlier_installer_left(tmp_path
     assert (src / "config.json").read_text() == "mine"
 
 
-def test_another_revision_of_the_large_model_in_the_default_folder_is_asked_for(tmp_path: Path) -> None:
-    models = tmp_path / "models"
-    _model_copy(models, "gemma-4-E4B-it-qat-4bit", "0" * 40)
-    result = _call(
-        tmp_path,
-        models,
-        'MODEL_DIR="$1"; MORDRED_HOME="$HOME/mordred"',
-        "skip_unusable_default_models",
-        "if want_large_model </dev/null; then echo wanted; else echo skipped; fi",
-    )
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.strip().splitlines()[-1] == "skipped"  # asked, and no terminal answers
-
-
 def test_a_downloaded_copy_is_left_alone_and_reported(tmp_path: Path) -> None:
     models = tmp_path / "models"
     _model_copy(models, SMALL[1], _revision("SMALL_MODEL_REVISION"))
@@ -642,19 +628,6 @@ def test_a_downloaded_copy_is_left_alone_and_reported(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert "no longer used" in result.stdout
     assert downloaded.is_dir()
-
-
-def test_the_large_model_in_model_dir_is_used_without_asking(tmp_path: Path) -> None:
-    models = tmp_path / "models"
-    _model_copy(models, "gemma-4-E4B-it-qat-4bit", _revision("LARGE_MODEL_REVISION"))
-    result = _call(
-        tmp_path,
-        models,
-        'MODEL_DIR="$1"; MORDRED_HOME="$HOME/mordred"',
-        "if want_large_model </dev/null; then echo wanted; else echo skipped; fi",
-    )
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "wanted"
 
 
 def _fake_hf(tmp_path: Path, body: str) -> None:
@@ -1078,7 +1051,7 @@ def _reinstall_call(tmp_path: Path, *lines: str, args: str = "--dialogs") -> sub
     install, as 2002 after the script loads it, and as 3003 after ``extension agent install``.
     """
     steps = "check_host check_ports install_hermes install_mordred install_helper install_wrappers install_runtime"
-    steps += " download_model want_large_model configure_models configure_mordred run_setup install_small_model_agent"
+    steps += " download_model configure_models configure_mordred run_setup install_small_model_agent"
     return _call(
         tmp_path,
         tmp_path / "none",
@@ -1100,6 +1073,17 @@ def _reinstall_call(tmp_path: Path, *lines: str, args: str = "--dialogs") -> sub
         *lines,
         f"main {args}",
     )
+
+
+def test_an_install_downloads_both_models_without_asking(tmp_path: Path) -> None:
+    result = _reinstall_call(tmp_path, 'download_model() { echo "$1" >>"$HOME/downloads"; }')
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "home" / "downloads").read_text().splitlines() == [
+        "prism-ml/Ternary-Bonsai-2-2B-mlx-2bit",
+        "mlx-community/gemma-4-E4B-it-qat-4bit",
+    ]
+    dialogs = tmp_path / "home" / "dialogs"
+    assert not dialogs.exists() or "Gemma" not in dialogs.read_text()
 
 
 #: launchd that still runs the old server when the installer stops waiting for it (30 checks), and lets go later.
@@ -1205,7 +1189,6 @@ def _configure_call(tmp_path: Path, statuses: str, *lines: str) -> subprocess.Co
         "resolve_backup_file() { :; }",
         'hermes-mordred() { if [[ "$1" == encryption ]]; then cat "$HOME/encryption"; '
         'else printf "%s\\n" "$@" >>"$HOME/setup"; fi; }',
-        'mkdir -p "$MORDRED_HOME/models/gemma-4-E4B-it-qat-4bit"',
         *lines,
         "configure_models",
         '[[ "$RUN_SETUP" != 1 ]] || run_setup',
@@ -1343,7 +1326,7 @@ def test_the_bar_only_moves_forward_and_ends_full(tmp_path: Path) -> None:
         "for key in hermes mordred helper runtime; do progress_step $key; snap; done",
         "progress_step smallModel; snap",
         'progress_sub 50 "550 of about 1100 MB (50%)"; snap',
-        "progress_skip largeModel; snap",
+        "progress_step largeModel; snap",
         "for key in configure setup services; do progress_step $key; snap; done",
         'progress_finish "done"; snap',
     )
@@ -1355,17 +1338,17 @@ def test_the_bar_only_moves_forward_and_ends_full(tmp_path: Path) -> None:
     assert permilles[0] == 0 and permilles[-1] == 1000
     assert statuses[-1]["state"] == "done"
     assert statuses[-1]["step_line"] == "Mordred is installed."
-    small, halfway, skipped, configure = statuses[4:8]
+    small, halfway, large, configure = statuses[4:8]
     assert (small["step_index"], small["step_total"]) == (5, 9)
     assert small["step_line"] == "Step 5 of 9: Downloading the small model"
     assert halfway["detail"] == "550 of about 1100 MB (50%)"
-    assert (skipped["step_index"], skipped["step_total"]) == (5, 8)
-    assert (configure["step_index"], configure["step_total"]) == (6, 8)
+    assert (large["step_index"], large["step_total"]) == (6, 9)
+    assert (configure["step_index"], configure["step_total"]) == (7, 9)
 
 
 @pytest.mark.parametrize(
     ("args", "total"),
-    [("", 9), ("--no-setup", 8), ("--no-services", 8), ("--no-large-model", 8), ("--no-setup --no-services", 7)],
+    [("", 9), ("--no-setup", 8), ("--no-services", 8), ("--no-setup --no-services", 7)],
 )
 def test_steps_that_will_not_run_are_not_counted(tmp_path: Path, args: str, total: int) -> None:
     lines = ("defaults() { :; }", f"parse_args {args}", "DIALOGS=1", "progress_start")
