@@ -321,19 +321,6 @@ def test_a_downloaded_copy_is_left_alone_and_reported(tmp_path: Path) -> None:
     assert downloaded.is_dir()
 
 
-def test_the_large_model_in_model_dir_is_used_without_asking(tmp_path: Path) -> None:
-    models = tmp_path / "models"
-    _model_copy(models, "gemma-4-E4B-it-qat-4bit", _revision("LARGE_MODEL_REVISION"))
-    result = _call(
-        tmp_path,
-        models,
-        'MODEL_DIR="$1"; MORDRED_HOME="$HOME/mordred"',
-        "if want_large_model </dev/null; then echo wanted; else echo skipped; fi",
-    )
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "wanted"
-
-
 def _fake_hf(tmp_path: Path, body: str) -> None:
     hf = tmp_path / "home" / "mordred" / "models" / "runtime" / "bin" / "hf"
     hf.parent.mkdir(parents=True)
@@ -681,7 +668,7 @@ def _reinstall_call(tmp_path: Path, *lines: str, args: str = "--dialogs") -> sub
     install, as 2002 after the script loads it, and as 3003 after ``extension agent install``.
     """
     steps = "check_host check_ports install_hermes install_mordred install_helper install_wrappers install_runtime"
-    steps += " download_model want_large_model configure_models configure_mordred run_setup install_small_model_agent"
+    steps += " download_model configure_models configure_mordred run_setup install_small_model_agent"
     return _call(
         tmp_path,
         tmp_path / "none",
@@ -703,6 +690,17 @@ def _reinstall_call(tmp_path: Path, *lines: str, args: str = "--dialogs") -> sub
         *lines,
         f"main {args}",
     )
+
+
+def test_an_install_downloads_both_models_without_asking(tmp_path: Path) -> None:
+    result = _reinstall_call(tmp_path, 'download_model() { echo "$1" >>"$HOME/downloads"; }')
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "home" / "downloads").read_text().splitlines() == [
+        "prism-ml/Ternary-Bonsai-2-2B-mlx-2bit",
+        "mlx-community/gemma-4-E4B-it-qat-4bit",
+    ]
+    dialogs = tmp_path / "home" / "dialogs"
+    assert not dialogs.exists() or "Gemma" not in dialogs.read_text()
 
 
 #: launchd that still runs the old server when the installer stops waiting for it (30 checks), and lets go later.
@@ -808,7 +806,6 @@ def _configure_call(tmp_path: Path, statuses: str, *lines: str) -> subprocess.Co
         "resolve_backup_file() { :; }",
         'hermes-mordred() { if [[ "$1" == encryption ]]; then cat "$HOME/encryption"; '
         'else printf "%s\\n" "$@" >>"$HOME/setup"; fi; }',
-        'mkdir -p "$MORDRED_HOME/models/gemma-4-E4B-it-qat-4bit"',
         *lines,
         "configure_models",
         '[[ "$RUN_SETUP" != 1 ]] || run_setup',

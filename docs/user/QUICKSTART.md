@@ -24,8 +24,8 @@ uses:
   `hermes update` is refused for this copy);
 - Mordred with the browser-extension server, and the Secure Enclave helper;
 - the local models: the small Bonsai 2B (about 1 GB, translation and
-  recommendations) always, the larger Gemma 4 E4B (about 7 GB, headlines and
-  topics) after a dialog asks. Models already in `~/models/bonsai/models` (the pinned
+  recommendations) and the larger Gemma 4 E4B (about 7 GB, headlines and
+  topics). Models already in `~/models/bonsai/models` (the pinned
   revisions) are used where they are, never downloaded again. Hermes's own chat
   model is set to the small one.
 

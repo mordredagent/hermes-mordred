@@ -1,8 +1,6 @@
 {
   "button": {
     "cancel": "Batal",
-    "download": "Muat Turun",
-    "notNow": "Bukan Sekarang",
     "ok": "OK",
     "showLog": "Tunjukkan Log",
     "stopAndContinue": "Hentikan dan Teruskan",
@@ -20,7 +18,6 @@
     "downloadsNext": "Jika macOS bertanya sama ada “python3” (dengan nombor versi) boleh mengakses folder Muat Turun anda, benarkan. Mordred menyimpan fail sandaran anda di situ.",
     "failed": "Mordred tidak dapat dipasang: {reason}",
     "fileInTheWay": "{path} menghalang dan tidak dibuat oleh Mordred. Alihkan ke tempat lain, kemudian buka semula pemasang Mordred.",
-    "largeModel": "Muat turun juga model besar (Gemma 4 E4B, kira-kira 7 GB)? Model ini menulis tajuk dan topik untuk sejarah anda. Anda boleh menambahkannya kemudian dengan membuka semula pemasang Mordred.",
     "needsTools": "Mordred memerlukan Alat Baris Perintah Apple. Pasang alat itu dalam tetingkap yang baru dibuka, kemudian buka semula pemasang Mordred.",
     "serverDidNotStop": "Pelayan Mordred tidak berhenti. Tunggu seminit, kemudian buka semula pemasang Mordred.",
     "serverNotRestarted": "Pelayan Mordred tidak dapat dimulakan semula. Buka semula pemasang Mordred.",

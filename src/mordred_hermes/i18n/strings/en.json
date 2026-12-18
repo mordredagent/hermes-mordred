@@ -1,8 +1,6 @@
 {
   "button": {
     "cancel": "Cancel",
-    "download": "Download",
-    "notNow": "Not now",
     "ok": "OK",
     "showLog": "Show Log",
     "stopAndContinue": "Stop and Continue",
@@ -20,7 +18,6 @@
     "downloadsNext": "If macOS asks whether python3 (with a version number) may access your Downloads folder, choose Allow. Mordred saves your backup file there.",
     "failed": "Mordred could not be installed: {reason}",
     "fileInTheWay": "{path} is in the way and was not made by Mordred. Move it elsewhere, then open the Mordred installer again.",
-    "largeModel": "Also download the large model (Gemma 4 E4B, about 7 GB)? It writes headlines and topics for your history. You can add it later by opening the Mordred installer again.",
     "needsTools": "Mordred needs Apple's Command Line Tools. Install them in the window that just opened, then open the Mordred installer again.",
     "serverDidNotStop": "Mordred's server did not stop. Wait a minute, then open the Mordred installer again.",
     "serverNotRestarted": "Mordred's server could not be started again. Open the Mordred installer again.",

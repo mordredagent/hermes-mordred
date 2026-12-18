@@ -1,8 +1,6 @@
 {
   "button": {
     "cancel": "Vazgeç",
-    "download": "İndir",
-    "notNow": "Şimdi Değil",
     "ok": "Tamam",
     "showLog": "Günlüğü Göster",
     "stopAndContinue": "Durdur ve Devam Et",
@@ -20,7 +18,6 @@
     "downloadsNext": "macOS, “python3” öğesinin (sürüm numarasıyla birlikte) İndirilenler klasörünüze erişip erişemeyeceğini sorarsa izin verin. Mordred yedek dosyanızı oraya kaydeder.",
     "failed": "Mordred yüklenemedi: {reason}",
     "fileInTheWay": "{path} engel oluşturuyor ve Mordred tarafından oluşturulmadı. Başka bir yere taşıyın, ardından Mordred yükleyicisini yeniden açın.",
-    "largeModel": "Büyük model de (Gemma 4 E4B, yaklaşık 7 GB) indirilsin mi? Geçmişiniz için başlıklar ve konular yazar. Mordred yükleyicisini yeniden açarak daha sonra da ekleyebilirsiniz.",
     "needsTools": "Mordred, Apple'ın Komut Satırı Araçları'na ihtiyaç duyar. Az önce açılan pencereden yükleyin, ardından Mordred yükleyicisini yeniden açın.",
     "serverDidNotStop": "Mordred'in sunucusu durmadı. Bir dakika bekleyin, ardından Mordred yükleyicisini yeniden açın.",
     "serverNotRestarted": "Mordred'in sunucusu yeniden başlatılamadı. Mordred yükleyicisini yeniden açın.",
