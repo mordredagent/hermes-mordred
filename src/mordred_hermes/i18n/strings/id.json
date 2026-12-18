@@ -11,6 +11,8 @@
   "installer": {
     "alreadyRunning": "Mordred sedang diinstal. Sebuah pesan akan memberi tahu Anda saat selesai.",
     "backupFolderRefused": "Mordred tidak diizinkan menyimpan file cadangan Anda di {folder}. Di Pengaturan Sistem > Privasi & Keamanan > File dan Folder, izinkan folder tersebut untuk entri yang diawali dengan “python3”. Lalu buka lagi penginstal Mordred.",
+    "backupFileExists": "Sudah ada file di {path}. Mordred tidak pernah mengganti file cadangan: pindahkan file itu atau pilih tempat lain untuk cadangan, lalu buka lagi penginstal Mordred.",
+    "setupFailed": "Kunci dan enkripsi Mordred tidak dapat disiapkan. Buka log untuk melihat penyebabnya; lalu buka lagi penginstal Mordred: penginstal akan melanjutkan dari tempat terakhir berhenti.",
     "closeAndRetry": "Mordred masih berjalan. Tutup Mordred, lalu buka lagi penginstal Mordred.",
     "couldNotStop": "Mordred tidak dapat dihentikan. Mulai ulang Mac, lalu buka lagi penginstal Mordred.",
     "done": "Mordred telah diinstal dan akan berjalan saat Anda masuk. File cadangannya adalah {path}: file itu saja sudah cukup untuk memulihkan kunci Anda di Mac lain, jadi simpan salinannya di tempat yang aman dan pribadi.",

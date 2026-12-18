@@ -22,8 +22,19 @@ import pytest
 
 from mordred_hermes.__about__ import __version__
 from mordred_hermes.keyvault import _native_key_id, _storage
+from mordred_hermes.network import api as network_api
 from mordred_hermes.wizard import status_cli
 from mordred_hermes.wizard.encryption_cli import WORKSPACE_LEGEND_BODY, TargetStatus, WorkspacePaths
+
+
+@pytest.fixture(autouse=True)
+def _no_live_network_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``status`` runs in a CLI process, where no network runtime is registered.
+
+    The runtime is a process global: one published by an earlier test in the
+    same xdist worker would make every report here read "live".
+    """
+    monkeypatch.setattr(network_api, "_RUNTIME", None)
 
 
 def _key_id_hash(key_id: str) -> str:

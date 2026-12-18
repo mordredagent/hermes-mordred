@@ -316,6 +316,21 @@ async def _bounded_stop(server: ExtensionAPIServer, grace: float) -> None:
         logging.getLogger(__name__).info("closing connections still open after %.0f s", grace)
 
 
+async def _settled(starting: asyncio.Task[None], grace: float) -> None:
+    """Let an interrupted ``server.start()`` finish (or cancel it after ``grace``) before the stop.
+
+    Ctrl+C can land while the bind is still in flight. Stopping first would let
+    the start task open its listener after ``server.stop()`` had nothing to close.
+    """
+    if not starting.done():
+        await asyncio.wait({starting}, timeout=grace)
+    if not starting.done():
+        starting.cancel()
+        await asyncio.wait({starting})
+    if not starting.cancelled():
+        starting.exception()  # retrieved: a bind that failed after Ctrl+C is not logged as never retrieved
+
+
 def _cancel_remaining(loop: asyncio.AbstractEventLoop) -> None:
     """Cancel the connection handlers a bounded stop left behind, as ``asyncio.run`` would."""
     pending = [task for task in asyncio.all_tasks(loop) if not task.done()]
@@ -414,55 +429,67 @@ def _run_forever(server: ExtensionAPIServer, host: str, port: int, color: bool, 
         # accepts, which happens inside server.start().
         stop = asyncio.Event()
         restore_signals = _install_stop_handlers(loop, stop)
-        try:
-            loop.run_until_complete(server.start())
-        except OSError as exc:
-            # gaierror (bad --host) and PermissionError (privileged port) are
-            # OSError subclasses — every bind failure gets the same one-line
-            # error UX instead of a traceback.
-            loop.run_until_complete(server.stop())
-            restore_signals()
-            print(_bind_failure(exc, host, port), file=sys.stderr)
-            return 1
-
         # A vault that cannot be trusted stops the server: secret-provisioning
         # errors can name vault paths or native details, so the line stays
         # content-free; ``encryption status`` supplies the actionable state.
         fatal = threading.Event()
-        if gate is not None:
-
-            def on_fatal() -> None:
-                fatal.set()
-                with contextlib.suppress(RuntimeError):
-                    loop.call_soon_threadsafe(stop.set)
-
-            gate.on_fatal(on_fatal)
-            _open_vault_in_background(gate)
-
-        # Additive user-facing signal that the server is up. The INFO log
-        # line from ExtensionAPIServer.start() ("Mordred extension API on
-        # ws://...") is for log consumers; this print is for a human
-        # watching the foreground terminal, so it stays even if logging is
-        # configured away. should_color() already accounts for a non-tty
-        # stdout (piped/redirected), so this degrades to plain text there.
-        print()
-        print(_term.heading("Mordred Extension server", enabled=color))
-        print()
-        print(f"WebSocket:  ws://{host}:{port}/ext")
-        print(f"Web page:   {server.page_url}")
-        print("            (private launch URL; do not share)")
-        print()
-        print("Press Ctrl+C to stop." if sys.platform != "win32" else "Press Ctrl+C (or Ctrl+Break) to stop.")
-
+        bind_error: OSError | None = None
+        # Only a requested stop (the wait ended, or Ctrl+C) is reported as "Stopped.":
+        # neither a bind failure nor an unexpected error from the start-up is.
+        stopped_cleanly = False
+        starting = loop.create_task(server.start())
+        # ONE try from the bind to the stop wait. Ctrl+C is a KeyboardInterrupt
+        # raised wherever the main thread happens to be, and the port accepts
+        # from inside server.start(): the vault start-up and the banner below
+        # are as interruptible as the wait itself, and must stop the same way.
         try:
-            loop.run_until_complete(stop.wait())
+            try:
+                loop.run_until_complete(starting)
+            except OSError as exc:
+                # gaierror (bad --host) and PermissionError (privileged port) are
+                # OSError subclasses — every bind failure gets the same one-line
+                # error UX instead of a traceback.
+                bind_error = exc
+            else:
+                if gate is not None:
+
+                    def on_fatal() -> None:
+                        fatal.set()
+                        with contextlib.suppress(RuntimeError):
+                            loop.call_soon_threadsafe(stop.set)
+
+                    gate.on_fatal(on_fatal)
+                    _open_vault_in_background(gate)
+
+                # Additive user-facing signal that the server is up. The INFO log
+                # line from ExtensionAPIServer.start() ("Mordred extension API on
+                # ws://...") is for log consumers; this print is for a human
+                # watching the foreground terminal, so it stays even if logging is
+                # configured away. should_color() already accounts for a non-tty
+                # stdout (piped/redirected), so this degrades to plain text there.
+                print()
+                print(_term.heading("Mordred Extension server", enabled=color))
+                print()
+                print(f"WebSocket:  ws://{host}:{port}/ext")
+                print(f"Web page:   {server.page_url}")
+                print("            (private launch URL; do not share)")
+                print()
+                print("Press Ctrl+C to stop." if sys.platform != "win32" else "Press Ctrl+C (or Ctrl+Break) to stop.")
+
+                loop.run_until_complete(stop.wait())
+                stopped_cleanly = True
         except KeyboardInterrupt:
-            pass
+            stopped_cleanly = True
         finally:
             restore_signals()
+            loop.run_until_complete(_settled(starting, _STOP_GRACE_SECONDS))
             loop.run_until_complete(_bounded_stop(server, _STOP_GRACE_SECONDS))
             _cancel_remaining(loop)
-            print("Stopped.")
+            if stopped_cleanly:
+                print("Stopped.")
+        if bind_error is not None:
+            print(_bind_failure(bind_error, host, port), file=sys.stderr)
+            return 1
         if fatal.is_set():
             print(_VAULT_FATAL_MESSAGE, file=sys.stderr)
             return 1

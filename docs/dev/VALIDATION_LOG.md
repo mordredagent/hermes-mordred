@@ -2326,3 +2326,29 @@ completion acceptance matrix track later work and current open gates.
 
   **Not run:** Unlock in the browser extension, the package installer with its
   dialogs, and an install with login services.
+
+- **2026-12-18 — A macOS reinstall keeps an earlier install's backup file and saves the new one under a dated name.**
+  macOS 27.2.1, arm64, Hermes 0.21.5 (`620ceb86`). `scripts/install-standalone.sh`
+  ran with `--from-source`, a separate home and bin folder, ports 47811-47813,
+  `--no-services`, `--no-large-model`, `--model-dir` and `--unattended-keys`, and
+  no `--backup-file`. The earlier install's backup was already at the default
+  `~/Downloads/mordred-keyvault-backup.mrkv`, as an uninstall leaves it.
+
+  1. `dev` at `7762d04ab` (before the fix): setup stopped with "refusing to
+     overwrite existing file at ~/Downloads/mordred-keyvault-backup.mrkv" and the
+     keyvault step needed a manual step. No keys were made.
+  2. The fix at `deb3988f5`, into the same stuck home: setup exited 78 before any
+     change. The installer kept the earlier file, switched to
+     `mordred-keyvault-backup-20261218-152453.mrkv` in the same folder and
+     remembered it. Setup then made the keys, saved that backup (mode 0600) and
+     encrypted `.env` and memory. Exit 0.
+  3. Rerun over that home: the keyvault was already done, the remembered dated
+     path was kept and no other file was made. Exit 0.
+
+  The earlier backup's size and time were unchanged after each run, and the
+  default home's install kept running. Afterwards the scratch keys were reset, and
+  the dated backup and the scratch home were removed.
+
+  **Not run:** the package installer with its dialogs and Touch ID. The new check
+  returns before the Touch ID window, so the keys' confirmation does not affect
+  it.

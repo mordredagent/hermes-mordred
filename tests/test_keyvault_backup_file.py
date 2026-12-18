@@ -363,6 +363,59 @@ def test_no_prompts_stops_before_any_change_when_the_backup_folder_refuses_acces
     assert list(home.iterdir()) == []
 
 
+def _no_prompt_setup(home: Path, backup: Path) -> int:
+    return setup_cli.run_setup(
+        home=home,
+        root=home / "mordred" / "vault",
+        platform=sys.platform,
+        workspace=None,  # type: ignore[arg-type]
+        prompt_io=NoPrompts(),
+        policy_writer=None,  # type: ignore[arg-type]
+        setup_runner=None,  # type: ignore[arg-type]
+        options=setup_cli.SetupOptions(no_prompts=True, backup_file=backup),
+    )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows setup makes no keyvault")
+@pytest.mark.parametrize("kind", ["file", "link", "folder"])
+def test_no_prompts_stops_before_any_change_when_the_backup_path_is_taken(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], kind: str
+) -> None:
+    """Regression: an earlier install's backup (an uninstall keeps it) stopped every reinstall."""
+    home, folder = tmp_path / "home", tmp_path / "Downloads"
+    home.mkdir()
+    folder.mkdir()
+    backup = folder / "mordred-keyvault-backup.mrkv"
+    if kind == "file":
+        backup.write_bytes(b"an earlier install's backup")
+    elif kind == "link":
+        backup.symlink_to(folder / "missing")
+    else:
+        backup.mkdir()
+    assert _no_prompt_setup(home, backup) == setup_cli.BACKUP_FILE_EXISTS == 78
+    assert "a file already exists at" in capsys.readouterr().err
+    assert list(home.iterdir()) == []  # no keys: nothing to start over
+    assert sorted(p.name for p in folder.iterdir()) == [backup.name]
+    if kind == "file":
+        assert backup.read_bytes() == b"an earlier install's backup"
+
+
+def test_a_rerun_with_a_keyvault_accepts_its_own_backup_file(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    backup = tmp_path / "b.mrkv"
+    assert _self_contained_init(home, backup, FakeBackend()) == 0
+    options = setup_cli.SetupOptions(no_prompts=True, backup_file=backup)
+    assert not setup_cli._is_new_backup_in_the_way(home=home, options=options)
+
+
+def test_a_free_backup_path_is_not_in_the_way(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    options = setup_cli.SetupOptions(no_prompts=True, backup_file=tmp_path / "b.mrkv")
+    assert not setup_cli._is_new_backup_in_the_way(home=home, options=options)
+
+
 def test_a_rerun_with_a_keyvault_does_not_try_the_backup_folder(tmp_path: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()

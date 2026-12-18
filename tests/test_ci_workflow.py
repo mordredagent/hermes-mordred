@@ -65,6 +65,7 @@ def scheduled_jobs(outputs: dict[str, str]) -> list[str]:
                 "ci-policy",
                 "linux",
                 "linux",
+                "linux",
                 "linux-floor",
                 "macos",
                 "windows-private-fs",
@@ -79,7 +80,9 @@ def scheduled_jobs(outputs: dict[str, str]) -> list[str]:
 def test_only_requested_workers_are_scheduled(mode, macos, windows, want) -> None:
     outputs = {
         "mode": mode,
-        "linux_versions": json.dumps([] if mode == "docs" else ["3.11", "3.13"] if mode == "final" else ["3.12"]),
+        "linux_versions": json.dumps(
+            [] if mode == "docs" else ["3.11", "3.13", "3.14"] if mode == "final" else ["3.12"]
+        ),
         "macos": str(macos).lower(),
         "windows": str(windows).lower(),
         "windows_shards": json.dumps([1, 2, 3, 4] if mode == "final" else [1] if windows else []),
@@ -151,6 +154,48 @@ def test_unix_default_commands_use_two_file_workers_only(job_name: str, step_id:
         "-n"
         not in tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["pytest"]["ini_options"]["addopts"].split()
     )
+
+
+def test_only_linux_314_installs_the_installer_pinned_hermes() -> None:
+    jobs = workflow()["jobs"]
+    steps = {step.get("id"): step for step in jobs["linux"]["steps"]}
+    for step_id, extras in (
+        ("install", "dev,keyvault,extension"),
+        ("install_dbcrypt", "dev,keyvault,extension,dbcrypt"),
+    ):
+        step = steps[step_id]
+        assert step["env"]["CI_PYTHON"] == "${{ matrix.python-version }}"
+        pinned, ordinary = step["run"].split("else", 1)
+        assert 'if [ "$CI_PYTHON" = "3.14" ]; then' in pinned
+        command = next(shlex.split(line) for line in pinned.splitlines() if "ci_pinned_hermes.py" in line)
+        assert command[:5] == [
+            ".venv/bin/python",
+            "tools/ci_pinned_hermes.py",
+            "--checkout",
+            "$RUNNER_TEMP/hermes-agent",
+            "--extras",
+        ]
+        assert command[5] == extras
+        # A plain resolve would replace the source Hermes with PyPI 0.15.2.
+        assert "pip install" not in pinned
+        assert f'pip install -e ".[{extras}]"' in ordinary and "ci_pinned_hermes" not in ordinary
+    assert shlex.split(steps["install"]["run"].split("else", 1)[0].splitlines()[-1])[6:] == ["uv", "pyyaml"]
+    # Only the 3.14 default suite deselects the pinned source's known failures.
+    pytest_step = steps["pytest"]
+    assert pytest_step["env"]["CI_PYTHON"] == "${{ matrix.python-version }}"
+    default = pytest_step["run"].split("else", 1)[1]
+    assert 'if [ "$CI_PYTHON" = "3.14" ]; then mapfile -t deselect < <(' in default
+    assert "tools/ci_pinned_hermes.py --print-deselect" in default
+    assert "ci_pinned_hermes" not in pytest_step["run"].split("else", 1)[0]
+    # Every other environment keeps the PyPI resolution and the full suite.
+    for name, job in jobs.items():
+        for step in job["steps"]:
+            if "ci_pinned_hermes" in step.get("run", ""):
+                assert (name, step.get("id")) in {
+                    ("linux", "install"),
+                    ("linux", "install_dbcrypt"),
+                    ("linux", "pytest"),
+                }
 
 
 def test_documentation_filters_preserve_code_events_and_manual_validation() -> None:

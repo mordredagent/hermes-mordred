@@ -198,7 +198,7 @@ def validate_policy(policy: Json) -> None:
     validate_context(policy)
     mode = policy["mode"]
     require(mode in ("critical", "ordinary", "docs", "final"), "unknown mode")
-    versions = [] if mode == "docs" else ["3.11", "3.13"] if mode == "final" else ["3.12"]
+    versions = [] if mode == "docs" else ["3.11", "3.13", "3.14"] if mode == "final" else ["3.12"]
     require(policy["linux_versions"] == versions, "incorrect Linux interpreter set")
     version = "3.11" if mode == "final" else "3.12"
     require(

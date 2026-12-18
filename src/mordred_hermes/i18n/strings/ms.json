@@ -11,6 +11,8 @@
   "installer": {
     "alreadyRunning": "Mordred sedang dipasang. Satu mesej akan memberitahu anda apabila selesai.",
     "backupFolderRefused": "Mordred tidak dibenarkan menyimpan fail sandaran anda dalam {folder}. Dalam Seting Sistem > Privasi & Keselamatan > Fail dan Folder, benarkan folder itu untuk entri yang bermula dengan “python3”. Kemudian buka semula pemasang Mordred.",
+    "backupFileExists": "Sudah ada fail di {path}. Mordred tidak pernah menggantikan fail sandaran: pindahkan fail itu atau pilih tempat lain untuk sandaran, kemudian buka semula pemasang Mordred.",
+    "setupFailed": "Kunci dan penyulitan Mordred tidak dapat disediakan. Buka log untuk melihat sebabnya; kemudian buka semula pemasang Mordred: ia akan bersambung dari tempat ia berhenti.",
     "closeAndRetry": "Mordred masih berjalan. Tutup Mordred, kemudian buka semula pemasang Mordred.",
     "couldNotStop": "Mordred tidak dapat dihentikan. Mulakan semula Mac, kemudian buka semula pemasang Mordred.",
     "done": "Mordred telah dipasang dan akan bermula apabila anda log masuk. Fail sandarannya ialah {path}: fail itu sahaja sudah cukup untuk memulihkan kunci anda pada Mac lain, jadi simpan salinannya di tempat yang selamat dan peribadi.",

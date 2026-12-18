@@ -101,6 +101,7 @@ def _sensitive(path: str) -> bool:
         "hatch_build.py",
         "uv.lock",
         "scripts/install.sh",
+        "scripts/install-standalone.sh",
         "scripts/install.ps1",
         "scripts/keyvault_offline_digest.py",
     }:

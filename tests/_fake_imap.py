@@ -29,7 +29,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from mordred_hermes.imports.mail._imap_codec import encode_mutf7
-from mordred_hermes.imports.mail.imap import GuardedIMAP4, ImapSession, IoLimits
+from mordred_hermes.imports.mail.imap import WATCHDOG_NAME, GuardedIMAP4, ImapSession, IoLimits
 
 _FORBIDDEN = {"SELECT", "STORE", "COPY", "MOVE", "EXPUNGE", "APPEND", "CREATE", "DELETE", "RENAME", "CLOSE", "XLIST"}
 _ALLOWED = {"CAPABILITY", "LOGIN", "AUTHENTICATE", "LIST", "EXAMINE", "UID", "NOOP", "LOGOUT"}
@@ -156,6 +156,8 @@ class FakeImapServer:
         self.fail_body_fetch_after: int | None = None
         self.trickle_s: float | None = None
         self.trickled = 0
+        self.on_trickle: Callable[[int], None] | None = None  # called with the count after each trickled byte
+        self.connections: list[GuardedIMAP4] = []
         self.closed = threading.Event()
         self._body_fetches = 0
         self._selected: FakeMailbox | None = None
@@ -173,6 +175,7 @@ class FakeImapServer:
 
     def session(self, limits: IoLimits | None = None) -> ImapSession:
         conn = GuardedIMAP4("imap.example.com", 993, raw_socket=self.connect, timeout=5.0, limits=limits)
+        self.connections.append(conn)
         return ImapSession(conn)
 
     def join(self, timeout: float = 5.0) -> None:
@@ -337,6 +340,8 @@ class FakeImapServer:
         while True:
             reply(b"x")
             self.trickled += 1
+            if self.on_trickle is not None:
+                self.on_trickle(self.trickled)
             time.sleep(self.trickle_s or 0.01)
 
     def _fetch_line(self, seq: int, uid: int, msg: FakeMessage, items: str) -> bytes:
@@ -380,3 +385,26 @@ def mail(
         f"{body} number {n}\r\n"
     )
     return text.encode("utf-8")
+
+
+def deadline_once_trickling(server: FakeImapServer, after: int = 6, window_s: float = 0.05) -> None:
+    """Keep the setup off the clock: the deadline window opens once ``after`` bytes have trickled.
+
+    The connection's deadlines both move to ``window_s`` from then and its watchdog is re-armed
+    (``GuardedIMAP4.grace``), so a slow login or EXAMINE on a loaded machine can never use up
+    the budget before the trickle has started.
+    """
+
+    def hook(count: int) -> None:
+        if count == after:
+            server.connections[-1].grace(window_s)
+
+    server.on_trickle = hook
+
+
+def reap_watchdogs() -> None:
+    """Cancel and join IMAP watchdogs an earlier failed test left behind (they live up to 150 s)."""
+    for thread in threading.enumerate():
+        if thread.name == WATCHDOG_NAME and isinstance(thread, threading.Timer):
+            thread.cancel()
+            thread.join(5)

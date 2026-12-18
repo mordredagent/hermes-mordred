@@ -235,7 +235,7 @@ def build_policy(
         "run_id": _positive_int(context.get("GITHUB_RUN_ID", "0")),
         "run_attempt": _positive_int(context.get("GITHUB_RUN_ATTEMPT", "0")),
         "pr": pr_context,
-        "linux_versions": ["3.11", "3.13"] if final else [] if docs else ["3.12"],
+        "linux_versions": ["3.11", "3.13", "3.14"] if final else [] if docs else ["3.12"],
         "platform_python": version,
         "support_python": version,
         "macos": macos,

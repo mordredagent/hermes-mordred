@@ -28,7 +28,7 @@ repair is complete; historical restoration details remain in Git.
 
 ## `ci.yml` details
 
-The workflow has six job definitions. Final validation runs two Linux main
+The workflow has six job definitions. Final validation runs three Linux main
 workers, a parallel Linux compatibility-floor worker, macOS and four Windows
 workers:
 
@@ -38,7 +38,7 @@ workers:
 | Ordinary platform change | 4–6 | Adds selected macOS, Windows and/or Linux floor workers |
 | Documentation-only PR or push | 0 | Filtered before workflow startup; local checks or manual dispatch remain available |
 | Draft feedback | 3–5 | Critical preset on Ubuntu 3.12 and mapped platforms |
-| Final validation | 10 | Policy, Linux 3.11/3.13, Linux floor 3.11, macOS 3.11, four Windows 3.11 shards, acceptance |
+| Final validation | 11 | Policy, Linux 3.11/3.13/3.14, Linux floor 3.11, macOS 3.11, four Windows 3.11 shards, acceptance |
 
 `ci-policy` discovers the complete cumulative PR diff through paginated GitHub
 API responses. It checks the reported file count and rechecks head/base metadata;
@@ -123,7 +123,7 @@ Key policy:
 - Final Linux 3.11 also runs feature-import proofs and focused suites,
   canonical/compatibility package smoke, Docker Tor,
   TPM Rust/MSRV and swtpm/Linux Telegram checks as blocking steps. Linux 3.13
-  retains the complete default suite and typing. A separate `linux-floor` job
+  and 3.14 each retain the complete default suite and typing. A separate `linux-floor` job
   runs the complete Hermes 0.13 suite and version guard whenever selected; it
   depends only on policy, so it runs alongside the main suites. macOS absorbs Swift and TPM
   Rust checks; Windows absorbs winkey stable/MSRV/build checks and wheel smoke.
@@ -149,6 +149,38 @@ The reduced matrix deliberately gives up native macOS/Windows Python 3.13
 coverage and routine all-platform coverage. Python 3.13 remains covered on
 Linux; final Windows and macOS cover the declared 3.11 floor. Adding back a
 platform/version requires evidence that its additional coverage merits the cost.
+
+Python 3.14 is covered by one final-only Linux main worker. It is the
+interpreter that the pinned hermes-agent bootstraps for the macOS installer's
+Hermes environment, and two portable 3.14-only test failures (an `imaplib`
+`_readbuf` change and a missing `_winapi` import in simulated-win32 dbcrypt
+tests) reached `dev` unnoticed while final CI stopped at 3.13. The worker adds
+one Linux setup and one complete default suite plus typing to each final run
+and runs in parallel with the other workers. It does not run on ordinary or
+draft routes, and native macOS/Windows 3.14 coverage is still not provided.
+
+The 3.14 worker is the one worker that does not take hermes-agent from PyPI.
+PyPI hermes-agent 0.16.0 and later declare `requires_python <3.14`, so pip on
+3.14 falls back to 0.15.2, a release that no 3.14 install runs. The worker
+instead calls `tools/ci_pinned_hermes.py`, which reads `HERMES_AGENT_REPO` and
+`HERMES_AGENT_COMMIT` from `scripts/install-standalone.sh` (the only place the
+commit is written) and repeats the order `scripts/install.sh` uses: fetch that
+commit and install it editable (upstream refuses wheel builds), install this
+checkout with `--no-deps` (a source Hermes reports version 0.0.0, which cannot
+satisfy `hermes-agent>=0.13.0`), then install Mordred's other requirements with
+every package Hermes installed held as a constraint. The checkout lives under
+`$RUNNER_TEMP`. `pyyaml` is requested explicitly because three CI contract
+tests import it and the pinned Hermes no longer depends on it. A change to the
+installer's pin selects final CI (`scripts/install-standalone.sh` is a sensitive
+path in `tools/ci_change_scope.py`), so the worker always tests the new commit.
+The other workers keep the PyPI resolution, and `linux-floor` keeps 0.13.0.
+Tests that fail only against the pinned source are deselected on this worker
+alone. They are listed with a reason in `KNOWN_FAILURES` in
+`tools/ci_pinned_hermes.py`, and the default suite's 3.14 branch reads them with
+`--print-deselect`. Each entry is a tracked defect, not an accepted gap: some
+are harness assumptions (Hermes outside `site-packages`), some are upstream
+drift that Mordred must follow (including `llm_guard` endpoint binding), and an
+entry leaves the list with its fix.
 
 Baseline observations from 13 current 25-job successful runs: median elapsed
 18.80 minutes and raw summed job wall time 192.15 minutes. A portable ordinary

@@ -9,6 +9,7 @@ import ssl
 import threading
 import time
 import tracemalloc
+from collections.abc import Iterator
 from typing import Any
 from unittest.mock import patch
 
@@ -38,7 +39,28 @@ from mordred_hermes.imports.mail.imap import (
     IoLimits,
     Link,
 )
-from tests._fake_imap import FakeImapServer, FakeMailbox, FakeMessage, mail
+from tests._fake_imap import (
+    FakeImapServer,
+    FakeMailbox,
+    FakeMessage,
+    deadline_once_trickling,
+    mail,
+    reap_watchdogs,
+)
+
+# Python 3.14+ warns when ``IMAP4.file`` is used; reading through it loses imaplib's buffered bytes.
+pytestmark = pytest.mark.filterwarnings("error:IMAP4.file is unsupported:RuntimeWarning")
+
+
+# A test that fails before its LOGOUT leaves its watchdog running for up to 150 s; every later
+# test in the same process would then see it. The ``== []`` checks inside each test still catch
+# a leak by the test itself.
+@pytest.fixture(autouse=True)
+def _watchdogs_never_cross_tests() -> Iterator[None]:
+    reap_watchdogs()
+    yield
+    reap_watchdogs()
+
 
 # --- modified UTF-7 and labels --------------------------------------------------------------------
 
@@ -895,12 +917,14 @@ def test_literals_beyond_64_mib_per_response_abort_the_connection() -> None:
 def test_a_trickling_server_cannot_outlast_the_hard_deadline() -> None:
     server = FakeImapServer({"INBOX": FakeMailbox(uidvalidity=3, messages={1: FakeMessage(mail(1))})})
     server.trickle_s = 0.01  # one byte every 10 ms: no socket timeout ever fires
-    session = _logged_in(server, IoLimits.for_budget(0.5))
+    session = _logged_in(server, IoLimits.for_budget(60.0))
+    deadline_once_trickling(server)
     started = time.monotonic()
     with pytest.raises(ImapStopped) as raised:
         session.fetch([1], gmail=False)
     elapsed = time.monotonic() - started
-    assert raised.value.reason == "time_budget" and elapsed < 3.0
+    # Far under the 30 s socket timeout and the 60 s budget: the watchdog cut it.
+    assert raised.value.reason == "time_budget" and elapsed < 10.0
     assert server.trickled > 5  # the server really kept sending
     session.logout()
     assert server.closed.wait(5) and _guard_threads() == []
@@ -911,13 +935,12 @@ def test_a_cancellation_shuts_the_socket_at_once() -> None:
     server.trickle_s = 0.01
     cancel = CancelToken()
     session = _logged_in(server, IoLimits.for_budget(60.0, cancel=cancel))
-    timer = threading.Timer(0.3, cancel.cancel)
-    timer.start()
+    server.on_trickle = lambda count: cancel.cancel() if count == 6 else None  # mid-literal, from another thread
     started = time.monotonic()
     with pytest.raises(ImapStopped) as raised:
         session.fetch([1], gmail=False)
-    timer.join()
-    assert raised.value.reason == "cancelled" and time.monotonic() - started < 3.0
+    assert raised.value.reason == "cancelled" and time.monotonic() - started < 10.0
+    assert server.trickled >= 6
     session.logout()
     assert server.closed.wait(5) and _guard_threads() == []
 
@@ -1015,6 +1038,11 @@ def _stalled(stage: str, monkeypatch: pytest.MonkeyPatch) -> Any:
         listener.close()
 
 
+# A stalled stage would otherwise hang for its 30 s release; 10 s tells the two apart and leaves
+# room for a loaded machine to schedule the watchdog late.
+_STALL_BOUND_S = 10.0
+
+
 def _non_daemon_threads() -> set[threading.Thread]:
     return {thread for thread in threading.enumerate() if not thread.daemon}
 
@@ -1028,7 +1056,7 @@ def test_a_stalled_connection_stage_ends_at_the_deadline(stage: str, monkeypatch
             imap.connect("imap.example.com", 993, limits=IoLimits.for_budget(0.2), route_resolver=route)
         elapsed = time.monotonic() - started
     assert not isinstance(raised.value, ImapStopped) and raised.value.code == "imap_unreachable"
-    assert elapsed < 1.0
+    assert elapsed < _STALL_BOUND_S
     assert _guard_threads() == [] and _non_daemon_threads() == before
     helpers = (imap.RESOLVER_NAME, imap.ROUTE_RESOLVER_NAME)
     assert all(t.daemon for t in threading.enumerate() if t.name in helpers)  # abandoned, never joined
@@ -1046,7 +1074,7 @@ def test_a_cancellation_ends_a_stalled_connection_stage_at_once(stage: str, monk
             imap.connect("imap.example.com", 993, limits=IoLimits.for_budget(60.0, cancel=cancel), route_resolver=route)
         elapsed = time.monotonic() - started
         timer.join()
-    assert raised.value.reason == "cancelled" and elapsed < 1.0
+    assert raised.value.reason == "cancelled" and elapsed < _STALL_BOUND_S
     assert _guard_threads() == [] and _non_daemon_threads() == before
 
 

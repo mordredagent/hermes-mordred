@@ -5,7 +5,6 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
-import time
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -26,6 +25,7 @@ from mordred_hermes.activity.contracts import (
     normalize_event,
     scrub_urls,
 )
+from tests import _activity_timing as timing
 from tests._activity_redaction_baseline import BASE_SPANS
 
 SITES = DEFAULT_EXCLUDED_SITES
@@ -240,9 +240,7 @@ def test_deeply_nested_redirect_urls_are_redacted_without_unbounded_recursion() 
 )
 def test_scrubbing_hostile_text_stays_fast(text: str) -> None:
     # Raw strings reach the scrubber before they are bounded; a quadratic pattern takes minutes here.
-    started = time.perf_counter()
-    scrub_urls(text)
-    assert time.perf_counter() - started < 5
+    assert timing.cpu_seconds(lambda: scrub_urls(text)) < 5
 
 
 def test_urls_inside_target_and_text_keep_their_query() -> None:
@@ -727,10 +725,8 @@ def test_secret_tokens_are_redacted_for_display() -> None:
 
 
 def test_the_secret_rule_is_linear_on_hostile_input() -> None:
-    started = time.monotonic()
     for text in ("4" * 250_000, "a-" * 125_000, "eyJ" + "a." * 100_000, "password" + " " * 100_000 + "x"):
-        contracts.looks_like_secret(text)
-    assert time.monotonic() - started < 5.0
+        assert timing.cpu_seconds(lambda text=text: contracts.looks_like_secret(text)) < 5.0
 
 
 # --- secrets in free text (live finding 2026-10-22) ----------------------------------------------------
@@ -915,20 +911,27 @@ def _assert_linear(shapes: list[Callable[[int], str]]) -> None:
     """Each hostile shape redacted at a quarter of its size (``shape(4)``) and at its full size (``shape(1)``):
     linear work costs 4 times as much, quadratic work 16 times, so the full size must cost under 8 times the
     quarter (a floor absorbs timer noise on tiny times). The ratio, not an absolute time, is the check: coverage
-    tracing on Python 3.11 CI runners made these linear shapes take 5.9 s; the ceiling only catches a hang."""
-    started = time.monotonic()
+    tracing on Python 3.11 CI runners made these linear shapes take 5.9 s; the ceiling only catches a hang.
+    Both costs are CPU time, the least of several readings (``tests/_activity_timing.py``): one wall-clock reading
+    of each made linear work look quadratic whenever the machine was busy."""
+
+    def linear(quarter: float, full: float) -> bool:
+        return full < 8 * max(quarter, 0.02)
+
     slow = []
+    total = 0.0
     for shape in shapes:
-        times = []
-        for part in (4, 1):
-            text = shape(part)
-            begun = time.perf_counter()
-            contracts.redact_text_secrets(text)
-            times.append(time.perf_counter() - begun)
-        if times[1] >= 8 * max(times[0], 0.02):
-            slow.append((shape(400)[:40], times))
+        quarter_text, full_text = shape(4), shape(1)
+        quarter, full = timing.least_pair(
+            lambda quarter_text=quarter_text: contracts.redact_text_secrets(quarter_text),
+            lambda full_text=full_text: contracts.redact_text_secrets(full_text),
+            within=linear,
+        )
+        total += full
+        if not linear(quarter, full):
+            slow.append((shape(400)[:40], [quarter, full]))
     assert not slow, slow
-    assert time.monotonic() - started < 120.0
+    assert total < 120.0
 
 
 def test_the_text_redactor_is_linear_on_hostile_input() -> None:
@@ -1960,10 +1963,8 @@ def test_hosts_named_by_an_event() -> None:
 
 
 def test_host_collection_is_linear_on_hostile_input() -> None:
-    started = time.monotonic()
     for text in ("https://x.example/?next=" * 5000 + "done", "a." * 131072, "?u=https%3A%2F%2F" * 20000):
-        contracts.event_hosts({"route": text, "target": text}, text)
-    assert time.monotonic() - started < 5.0
+        assert timing.cpu_seconds(lambda text=text: contracts.event_hosts({"route": text, "target": text}, text)) < 5.0
 
 
 # These current literal-output cases also own the independent historical-span
