@@ -318,3 +318,126 @@ def test_busy_7799_refuses_without_falling_back(free_7799, capsys):
     captured = capsys.readouterr()
     assert "(port-in-use)" in captured.err and "no other port is tried" in captured.err.lower()
     assert "WebSocket:" not in captured.out, "nothing was served on another port"
+
+
+# -- Ctrl+C between "the port accepts" and the stop wait -----------------------
+#
+# The child raises SIGINT at itself at a named point of start-up, so the signal
+# lands in that window on every run instead of once in a few thousand.
+_EARLY_INTERRUPT_DRIVER = textwrap.dedent(
+    """
+    import signal, sys
+    from mordred_hermes.extension import __main__ as launcher
+    from mordred_hermes.extension.api import ExtensionAPIServer
+
+    point = sys.argv[2]
+
+    def ctrl_c():
+        signal.raise_signal(signal.SIGINT)
+
+    if point == "start":
+        real_start = ExtensionAPIServer.start
+
+        async def start(self):
+            await real_start(self)  # the port accepts from here on
+            ctrl_c()
+
+        ExtensionAPIServer.start = start
+    elif point == "vault":
+        real_open = launcher._open_vault_in_background
+
+        def open_vault(gate):
+            ctrl_c()
+            real_open(gate)
+
+        launcher._open_vault_in_background = open_vault
+    elif point == "banner":
+        real_heading = launcher._term.heading
+
+        def heading(*args, **kwargs):
+            ctrl_c()
+            return real_heading(*args, **kwargs)
+
+        launcher._term.heading = heading
+    else:
+        raise SystemExit(f"unknown point {point!r}")
+    raise SystemExit(launcher.main(["--port", sys.argv[1]]))
+    """
+)
+
+
+@pytest.mark.parametrize("point", ["start", "vault", "banner"])
+def test_ctrl_c_during_startup_after_the_bind_stops_cleanly(servers, tmp_path, point):
+    driver = tmp_path / "early_interrupt.py"
+    driver.write_text(_EARLY_INTERRUPT_DRIVER, encoding="utf-8")
+    proc = servers.launch([str(driver), str(PORT), point])
+    out, _ = proc.communicate(timeout=30)
+    assert proc.returncode == 0, out
+    assert "Traceback" not in out and "KeyboardInterrupt" not in out, out
+    assert "Stopped." in out
+    assert port_is_free(), "the port is released when the server exits"
+
+
+class _RecordingServer:
+    page_url = "http://127.0.0.1/private"
+
+    def __init__(self, start: Callable[[_RecordingServer], object] | None = None) -> None:
+        self.events: list[str] = []
+        self._start = start
+
+    async def start(self) -> None:
+        self.events.append("start")
+        if self._start is not None:
+            await self._start(self)  # type: ignore[misc]
+        self.events.append("listening")
+
+    async def stop(self) -> None:
+        self.events.append("stop")
+
+
+class _Gate:
+    def on_fatal(self, callback: Callable[[], None]) -> None:
+        del callback
+
+
+def _run_forever(server: _RecordingServer, gate: _Gate | None) -> int:
+    try:
+        return extension_main._run_forever(server, "127.0.0.1", PORT, False, gate)  # type: ignore[arg-type]
+    except KeyboardInterrupt:  # would otherwise abort the whole pytest session
+        pytest.fail("Ctrl+C escaped _run_forever instead of stopping the server")
+
+
+def test_keyboard_interrupt_while_opening_the_vault_still_stops_the_server(monkeypatch, capsys):
+    def interrupted(gate: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(extension_main, "_open_vault_in_background", interrupted)
+    server = _RecordingServer()
+    assert _run_forever(server, _Gate()) == 0
+    assert server.events == ["start", "listening", "stop"]
+    assert "Stopped." in capsys.readouterr().out
+
+
+def test_keyboard_interrupt_while_binding_lets_the_bind_finish_before_the_stop(capsys):
+    def ctrl_c() -> None:
+        raise KeyboardInterrupt
+
+    async def slow_bind(server: _RecordingServer) -> None:
+        asyncio.get_running_loop().call_soon(ctrl_c)
+        await asyncio.sleep(0.05)
+
+    server = _RecordingServer(slow_bind)
+    assert _run_forever(server, None) == 0
+    assert server.events == ["start", "listening", "stop"], "no listener may open after the stop"
+    assert "Stopped." in capsys.readouterr().out
+
+
+def test_bind_failure_stops_once_and_does_not_report_a_clean_stop(capsys):
+    async def refused(server: _RecordingServer) -> None:
+        raise OSError(errno.EADDRINUSE, "bind refused")
+
+    server = _RecordingServer(refused)
+    assert _run_forever(server, None) == 1
+    assert server.events == ["start", "stop"]
+    captured = capsys.readouterr()
+    assert "(port-in-use)" in captured.err and "Stopped." not in captured.out
