@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +14,13 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 PARALLEL = ["-n", "2", "--dist=loadfile", "--max-worker-restart=0"]
+# Hang guards, not performance budgets. A child costs about 0.5 s on an idle machine,
+# but it is up to four interpreter starts deep (controller, two workers, a nested serial
+# run) and its cost grows with CPU oversubscription: about 10 s beside a full ``-n auto``
+# suite, and past the former 45 s guard at around 110 concurrent copies on a 10-core Mac.
+# The nested guard stays below the outer one, so the innermost failure is the one reported.
+CHILD_TIMEOUT = 120
+NESTED_TIMEOUT = 90
 
 
 def tree(tmp_path: Path) -> Path:
@@ -46,14 +54,28 @@ def run(suite: Path, args: list[str], home: Path | None, **environment: str) -> 
     env["PYTHONPATH"] = os.pathsep.join((str(ROOT), str(suite)))
     if home is not None:
         env["HERMES_HOME"] = str(home)
-    return subprocess.run(
+    process = subprocess.Popen(
         [sys.executable, "-m", "pytest", "-q", "-o", "addopts=", *args],
         cwd=suite,
         env=env,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        timeout=45,
+        start_new_session=os.name == "posix",
     )
+    try:
+        stdout, stderr = process.communicate(timeout=CHILD_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        # Take the workers and any nested run down with the controller (no detached
+        # child is left behind), then report what the child printed.
+        if os.name == "posix":
+            os.killpg(process.pid, signal.SIGKILL)
+        else:
+            process.kill()
+        stdout, stderr = process.communicate()
+    else:
+        return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
+    pytest.fail(f"child pytest exceeded {CHILD_TIMEOUT}s\n{stdout}{stderr}")
 
 
 def records(tmp_path: Path) -> list[dict[str, str]]:
@@ -134,7 +156,7 @@ def test_real_worker_can_launch_nested_serial_with_explicit_home(tmp_path: Path)
         "    assert os.environ['PYTEST_XDIST_WORKER'].startswith('gw')\n"
         f"    result = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-n', '0', '-o', 'addopts='],\n"
         f"        cwd={str(nested)!r}, env=dict(os.environ, HERMES_HOME={str(caller)!r}),\n"
-        "        capture_output=True, text=True, timeout=30)\n"
+        f"        capture_output=True, text=True, timeout={NESTED_TIMEOUT})\n"
         "    assert result.returncode == 0, result.stdout + result.stderr\n",
         encoding="utf-8",
     )
