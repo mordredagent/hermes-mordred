@@ -11,6 +11,8 @@
   "installer": {
     "alreadyRunning": "Mordred håller redan på att installeras. Ett meddelande talar om när det är klart.",
     "backupFolderRefused": "Mordred får inte spara din säkerhetskopieringsfil i {folder}. Tillåt mappen för posten som börjar med ”python3” i Systeminställningar > Integritet och säkerhet > Filer och mappar. Öppna sedan Mordreds installationsprogram igen.",
+    "backupFileExists": "Det finns redan en fil på {path}. Mordred ersätter aldrig en säkerhetskopia: flytta filen eller välj en annan plats för säkerhetskopian och öppna sedan installationsprogrammet för Mordred igen.",
+    "setupFailed": "Mordreds nycklar och kryptering kunde inte konfigureras. Öppna loggen för att se varför och öppna sedan installationsprogrammet för Mordred igen: det fortsätter där det stannade.",
     "closeAndRetry": "Mordred körs fortfarande. Stäng Mordred och öppna sedan installationsprogrammet för Mordred igen.",
     "couldNotStop": "Mordred kunde inte stoppas. Starta om din Mac och öppna sedan installationsprogrammet för Mordred igen.",
     "done": "Mordred är installerat och startar när du loggar in. Säkerhetskopieringsfilen är {path}: enbart den filen återställer dina nycklar på en annan Mac, så spara en kopia på ett säkert och privat ställe.",

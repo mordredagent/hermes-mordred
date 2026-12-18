@@ -11,6 +11,8 @@
   "installer": {
     "alreadyRunning": "Mordred è già in fase di installazione. Un messaggio ti avviserà al termine.",
     "backupFolderRefused": "Mordred non è autorizzato a salvare il file di backup in {folder}. In Impostazioni di Sistema > Privacy e sicurezza > File e cartelle, consenti la cartella per la voce che inizia con “python3”. Poi apri di nuovo il programma di installazione di Mordred.",
+    "backupFileExists": "Esiste già un file in {path}. Mordred non sostituisce mai un file di backup: sposta quel file o scegli un altro percorso per il backup, poi riapri il programma di installazione di Mordred.",
+    "setupFailed": "Non è stato possibile configurare le chiavi e la crittografia di Mordred. Apri il registro per vedere il motivo, poi riapri il programma di installazione di Mordred: riprenderà da dove si è fermato.",
     "closeAndRetry": "Mordred è ancora in esecuzione. Chiudilo, quindi apri di nuovo il programma di installazione di Mordred.",
     "couldNotStop": "Impossibile interrompere Mordred. Riavvia il Mac, quindi apri di nuovo il programma di installazione di Mordred.",
     "done": "Mordred è installato e si avvia quando esegui il login. Il suo file di backup è {path}: basta questo file per ripristinare le tue chiavi su un altro Mac, quindi conservane una copia in un luogo sicuro e privato.",

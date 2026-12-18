@@ -1369,6 +1369,8 @@ def run_setup(
         if options.no_prompts:
             if _is_new_backup_refused(home=home, options=options):
                 return BACKUP_FOLDER_REFUSED
+            if _is_new_backup_in_the_way(home=home, options=options):
+                return BACKUP_FILE_EXISTS
             _seed_no_prompt_passphrase(home=home, options=options, session=session)
         with _setup_window(home=home, options=options) as confirmed:
             if not confirmed:
@@ -1401,6 +1403,11 @@ PRESENCE_NOT_CONFIRMED = 75
 # access: nothing was changed, so the installer says how to allow it.
 BACKUP_FOLDER_REFUSED = 77
 
+# ``setup --no-prompts`` exit status when a file already sits where a new
+# keyvault's backup file would go (an earlier install's backup, which an
+# uninstall keeps): nothing was changed, so the installer picks another name.
+BACKUP_FILE_EXISTS = 78
+
 
 def _is_new_backup_refused(*, home: Path, options: SetupOptions) -> bool:
     """Whether this run would make a keyvault whose backup file it may not save (reported)."""
@@ -1412,6 +1419,26 @@ def _is_new_backup_refused(*, home: Path, options: SetupOptions) -> bool:
         return False
     folder = _term.terminal_safe(str(options.backup_file.expanduser().parent))
     _term.emit_error(f"the backup file cannot be saved in {folder}: access was refused. Nothing was set up.")
+    return True
+
+
+def _is_new_backup_in_the_way(*, home: Path, options: SetupOptions) -> bool:
+    """Whether this run would make a keyvault whose backup file path is taken (reported).
+
+    Anything at the path counts (a link or a folder too): a backup is never
+    replaced. Errors other than a missing file answer ``False``; the steps
+    that save the file report them. Windows makes no keyvault here (see
+    :func:`_resolve_step_keyvault`), so it has no backup to save.
+    """
+    if sys.platform == "win32" or options.backup_file is None or _probe_keyvault(home=home)[0] != "absent":
+        return False
+    path = options.backup_file.expanduser()
+    try:
+        path.lstat()
+    except OSError:
+        return False
+    shown = _term.terminal_safe(str(path))
+    _term.emit_error(f"a file already exists at {shown}; a new keyvault's backup needs a new file. Nothing was set up.")
     return True
 
 

@@ -11,6 +11,8 @@
   "installer": {
     "alreadyRunning": "Mordred wordt al geïnstalleerd. Je krijgt een melding wanneer het klaar is.",
     "backupFolderRefused": "Mordred mag je reservekopiebestand niet bewaren in {folder}. Sta de map toe voor het onderdeel dat begint met ‘python3’ via Systeeminstellingen > Privacy en beveiliging > Bestanden en mappen. Open daarna het Mordred-installatieprogramma opnieuw.",
+    "backupFileExists": "Er staat al een bestand op {path}. Mordred vervangt nooit een back-upbestand: verplaats dat bestand of kies een andere plek voor de back-up en open daarna het Mordred-installatieprogramma opnieuw.",
+    "setupFailed": "De sleutels en versleuteling van Mordred konden niet worden ingesteld. Open het logboek om te zien waarom en open daarna het Mordred-installatieprogramma opnieuw: het gaat verder waar het gestopt is.",
     "closeAndRetry": "Mordred is nog actief. Sluit Mordred af en open daarna het Mordred-installatieprogramma opnieuw.",
     "couldNotStop": "Mordred kan niet worden gestopt. Herstart de Mac en open daarna het Mordred-installatieprogramma opnieuw.",
     "done": "Mordred is geïnstalleerd en start wanneer je inlogt. Het reservekopiebestand is {path}: met dat bestand alleen kun je je sleutels op een andere Mac herstellen, dus bewaar een kopie op een veilige, besloten plek.",

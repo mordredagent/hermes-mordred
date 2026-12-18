@@ -11,6 +11,8 @@
   "installer": {
     "alreadyRunning": "O Mordred já está sendo instalado. Uma mensagem avisará quando terminar.",
     "backupFolderRefused": "O Mordred não tem permissão para salvar o arquivo de backup em {folder}. Em Ajustes do Sistema > Privacidade e Segurança > Arquivos e Pastas, permita a pasta para o item que começa com “python3”. Depois, abra o instalador do Mordred novamente.",
+    "backupFileExists": "Já existe um arquivo em {path}. O Mordred nunca substitui um arquivo de backup: mova esse arquivo ou escolha outro local para o backup e abra o instalador do Mordred novamente.",
+    "setupFailed": "Não foi possível configurar as chaves e a criptografia do Mordred. Abra o registro para ver o motivo e abra o instalador do Mordred novamente: ele continua de onde parou.",
     "closeAndRetry": "O Mordred ainda está em execução. Feche-o e abra o instalador do Mordred novamente.",
     "couldNotStop": "Não foi possível parar o Mordred. Reinicie o Mac e abra o instalador do Mordred novamente.",
     "done": "O Mordred foi instalado e abre sozinho quando você inicia a sessão. O arquivo de backup dele é {path}: só esse arquivo já restaura suas chaves em outro Mac, então guarde uma cópia em um lugar seguro e privado.",

@@ -449,6 +449,73 @@ def test_a_refused_backup_folder_is_explained_and_not_retried(tmp_path: Path) ->
     assert (tmp_path / "home" / "calls").read_text().count("--no-prompts") == 1
 
 
+DATED_BACKUP = r"mordred-keyvault-backup-\d{8}-\d{6}\.mrkv"
+
+
+def test_an_earlier_installs_backup_is_kept_and_a_new_name_is_used(tmp_path: Path) -> None:
+    """Regression: an uninstall keeps ~/Downloads, so a reinstall found its old backup and stopped for good."""
+    downloads = tmp_path / "home" / "Downloads"
+    downloads.mkdir(parents=True)
+    earlier = downloads / "mordred-keyvault-backup.mrkv"
+    earlier.write_bytes(b"the earlier install's backup")
+    (tmp_path / "home" / "statuses").write_text("78\n0\n")
+    result = _setup_call(
+        tmp_path,
+        f'resolve_backup_file() {{ BACKUP_FILE="{earlier}"; }}',
+        'dialog() { echo "dialog: $1" >>"$HOME/dialogs"; }',
+        "DIALOGS=1",
+        "run_setup",
+    )
+    assert result.returncode == 0, result.stderr
+    calls = (tmp_path / "home" / "calls").read_text().splitlines()
+    assert len(calls) == 2
+    assert f"--backup-file {earlier} " in calls[0] + " "
+    second = re.search(r"--backup-file (\S+)", calls[1])
+    assert second
+    assert Path(second.group(1)).parent == downloads
+    assert re.fullmatch(DATED_BACKUP, Path(second.group(1)).name)
+    remembered = tmp_path / "home" / ".mordred-hermes" / "mordred" / "backup-file-location"
+    assert remembered.read_text() == second.group(1) + "\n"  # the next run and the final dialog use it
+    assert earlier.read_bytes() == b"the earlier install's backup"
+    assert (tmp_path / "home" / "dialogs").read_text().count("Next, confirm with Touch ID") == 1
+    assert "it is kept" in result.stdout
+
+
+def test_a_new_name_that_is_taken_too_stops_with_a_message(tmp_path: Path) -> None:
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home" / "statuses").write_text("78\n78\n0\n")
+    result = _setup_call(tmp_path, 'dialog() { echo "${@: -1}"; }', "DIALOGS=1", "run_setup")
+    assert result.returncode == 1
+    assert "Mordred never replaces a backup file" in result.stderr
+    assert "stopped unexpectedly" not in result.stderr
+    assert (tmp_path / "home" / "calls").read_text().count("--no-prompts") == 2
+
+
+def test_a_backup_file_the_user_chose_is_not_renamed(tmp_path: Path) -> None:
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home" / "statuses").write_text("78\n0\n")
+    result = _setup_call(tmp_path, "BACKUP_FILE_GIVEN=1", "run_setup")
+    assert result.returncode == 1
+    assert f"A file already exists at {tmp_path / 'home' / 'backup.mrkv'}." in result.stderr
+    assert (tmp_path / "home" / "calls").read_text().count("--no-prompts") == 1
+
+
+def test_the_backup_option_is_remembered_as_chosen(tmp_path: Path) -> None:
+    result = _call(tmp_path, tmp_path / "none", "parse_args --backup-file /x/b.mrkv", 'echo "$BACKUP_FILE_GIVEN"')
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().splitlines()[-1] == "1"
+
+
+def test_a_later_run_reuses_the_new_name(tmp_path: Path) -> None:
+    dated = tmp_path / "home" / "Downloads" / "mordred-keyvault-backup-20261218-101500.mrkv"
+    remembered = tmp_path / "home" / ".mordred-hermes" / "mordred" / "backup-file-location"
+    remembered.parent.mkdir(parents=True)
+    remembered.write_text(f"{dated}\n")
+    result = _call(tmp_path, tmp_path / "none", "resolve_backup_file", 'echo "$BACKUP_FILE"')
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().splitlines()[-1] == str(dated)
+
+
 @pytest.mark.parametrize(
     ("backup", "vault", "told"),
     [("Downloads/b.mrkv", False, True), ("Downloads/b.mrkv", True, False), ("b.mrkv", False, False)],
@@ -478,6 +545,7 @@ def test_another_setup_failure_is_not_retried(tmp_path: Path) -> None:
     result = _setup_call(tmp_path, 'dialog() { echo "${@: -1}"; }', "DIALOGS=1", "set -e", "run_setup")
     assert result.returncode == 1
     assert (tmp_path / "home" / "calls").read_text().count("--no-prompts") == 1
+    assert "keys and encryption could not be set up" in result.stderr  # not "a step stopped unexpectedly"
 
 
 @pytest.mark.skipif(sys.platform != "darwin" or shutil.which("lsof") is None, reason="macOS lsof")

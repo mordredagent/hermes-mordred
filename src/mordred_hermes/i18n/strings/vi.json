@@ -11,6 +11,8 @@
   "installer": {
     "alreadyRunning": "Mordred đang được cài đặt. Một thông báo sẽ cho bạn biết khi hoàn tất.",
     "backupFolderRefused": "Mordred không được phép lưu tệp sao lưu của bạn vào {folder}. Trong Cài đặt hệ thống > Quyền riêng tư & Bảo mật > Tệp và thư mục, hãy cho phép thư mục này đối với mục bắt đầu bằng “python3”. Sau đó, hãy mở lại trình cài đặt Mordred.",
+    "backupFileExists": "Đã có một tệp tại {path}. Mordred không bao giờ thay thế tệp sao lưu: hãy di chuyển tệp đó hoặc chọn nơi khác để lưu bản sao lưu, rồi mở lại trình cài đặt Mordred.",
+    "setupFailed": "Không thể thiết lập khóa và mã hóa của Mordred. Mở nhật ký để xem lý do; rồi mở lại trình cài đặt Mordred: trình cài đặt sẽ tiếp tục từ chỗ đã dừng.",
     "closeAndRetry": "Mordred vẫn đang chạy. Hãy đóng Mordred, sau đó mở lại trình cài đặt Mordred.",
     "couldNotStop": "Không thể dừng Mordred. Hãy khởi động lại máy Mac, sau đó mở lại trình cài đặt Mordred.",
     "done": "Mordred đã được cài đặt và sẽ khởi động khi bạn đăng nhập. Tệp sao lưu của Mordred là {path}: chỉ riêng tệp này là đủ để khôi phục các khóa của bạn trên một máy Mac khác, vì vậy hãy giữ một bản sao ở nơi an toàn và riêng tư.",
