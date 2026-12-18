@@ -441,3 +441,29 @@ def test_bind_failure_stops_once_and_does_not_report_a_clean_stop(capsys):
     assert server.events == ["start", "stop"]
     captured = capsys.readouterr()
     assert "(port-in-use)" in captured.err and "Stopped." not in captured.out
+
+
+def test_keyboard_interrupt_while_a_bind_hangs_cancels_it_after_the_grace(monkeypatch, capsys):
+    def ctrl_c() -> None:
+        raise KeyboardInterrupt
+
+    async def hung_bind(server: _RecordingServer) -> None:
+        asyncio.get_running_loop().call_soon(ctrl_c)
+        await asyncio.Event().wait()  # never binds
+
+    monkeypatch.setattr(extension_main, "_STOP_GRACE_SECONDS", 0.1)
+    server = _RecordingServer(hung_bind)
+    assert _run_forever(server, None) == 0
+    assert server.events == ["start", "stop"], "the hung start is cancelled, never left listening"
+    assert "Stopped." in capsys.readouterr().out
+
+
+def test_an_unexpected_start_up_error_stops_the_server_and_is_not_reported_as_a_stop(capsys):
+    async def broken(server: _RecordingServer) -> None:
+        raise RuntimeError("unexpected")
+
+    server = _RecordingServer(broken)
+    with pytest.raises(RuntimeError, match="unexpected"):
+        _run_forever(server, None)
+    assert server.events == ["start", "stop"]
+    assert "Stopped." not in capsys.readouterr().out

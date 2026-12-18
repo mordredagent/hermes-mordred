@@ -434,6 +434,9 @@ def _run_forever(server: ExtensionAPIServer, host: str, port: int, color: bool, 
         # content-free; ``encryption status`` supplies the actionable state.
         fatal = threading.Event()
         bind_error: OSError | None = None
+        # Only a requested stop (the wait ended, or Ctrl+C) is reported as "Stopped.":
+        # neither a bind failure nor an unexpected error from the start-up is.
+        stopped_cleanly = False
         starting = loop.create_task(server.start())
         # ONE try from the bind to the stop wait. Ctrl+C is a KeyboardInterrupt
         # raised wherever the main thread happens to be, and the port accepts
@@ -474,14 +477,15 @@ def _run_forever(server: ExtensionAPIServer, host: str, port: int, color: bool, 
                 print("Press Ctrl+C to stop." if sys.platform != "win32" else "Press Ctrl+C (or Ctrl+Break) to stop.")
 
                 loop.run_until_complete(stop.wait())
+                stopped_cleanly = True
         except KeyboardInterrupt:
-            pass
+            stopped_cleanly = True
         finally:
             restore_signals()
             loop.run_until_complete(_settled(starting, _STOP_GRACE_SECONDS))
             loop.run_until_complete(_bounded_stop(server, _STOP_GRACE_SECONDS))
             _cancel_remaining(loop)
-            if bind_error is None:
+            if stopped_cleanly:
                 print("Stopped.")
         if bind_error is not None:
             print(_bind_failure(bind_error, host, port), file=sys.stderr)
