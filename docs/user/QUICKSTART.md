@@ -33,7 +33,9 @@ Then it creates the keys and turns on the encryption of `.env`, memory and the
 databases. The keys confirm with Touch ID when the servers start and for
 important operations. No passphrase is chosen: one is generated and saved,
 with the keyvault's backup, in **one file**,
-`~/Downloads/mordred-keyvault-backup.mrkv`. That file alone restores the
+`~/Downloads/mordred-keyvault-backup.mrkv` (if a backup of an earlier install
+is already there, it is kept and the new file has the date in its name; the
+final message names it). That file alone restores the
 keyvault on another Mac (`hermes-mordred keyvault recover --blob FILE` asks
 nothing), so whoever has the file has the keyvault: keep a copy somewhere other
 than the Mac, and keep it private. On the first install, macOS may ask whether

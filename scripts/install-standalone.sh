@@ -47,6 +47,7 @@ BIN_DIR="${HOME}/.local/bin"
 SOURCE_DIR=""
 LARGE_MODEL="ask"
 BACKUP_FILE=""
+BACKUP_FILE_GIVEN=0
 MODEL_DIR=""
 KEY_ARGS=()
 DIALOGS=0
@@ -233,7 +234,7 @@ parse_args() {
           --home) MORDRED_HOME="$2" ;;
           --bin-dir) BIN_DIR="$2" ;;
           --from-source) SOURCE_DIR="$2" ;;
-          --backup-file) BACKUP_FILE="$2" ;;
+          --backup-file) BACKUP_FILE="$2"; BACKUP_FILE_GIVEN=1 ;;
           --model-dir) MODEL_DIR="$2" ;;
           --small-port) SMALL_PORT="$2"; PORTS_GIVEN+=(SMALL_PORT) ;;
           --large-port) LARGE_PORT="$2"; PORTS_GIVEN+=(LARGE_PORT) ;;
@@ -843,10 +844,27 @@ resolve_backup_file() {
   printf '%s\n' "$BACKUP_FILE" >"$remembered"
 }
 
+# A file is already where this install's new backup would go: most likely the
+# backup of an earlier install, which an uninstall keeps. A backup is never
+# replaced, so this install saves its own next to it under a dated name.
+use_new_backup_file() {
+  local earlier="$BACKUP_FILE"
+  BACKUP_FILE="${earlier%.mrkv}-$(date +%Y%m%d-%H%M%S).mrkv"
+  mkdir -p "$MORDRED_HOME/mordred"
+  printf '%s\n' "$BACKUP_FILE" >"$MORDRED_HOME/mordred/backup-file-location"
+  info "a file is already at $earlier (an earlier install's backup?); it is kept, and this install saves its backup as $BACKUP_FILE"
+}
+
 # Whether MORDRED_HOME is the installer's own home (not a link to another folder):
 # only then setup checks just this home's gateway, not every running Hermes.
 is_default_home() {
   [[ "$MORDRED_HOME" == "$(absolute_path "$DEFAULT_MORDRED_HOME")" && ! -L "$MORDRED_HOME" ]]
+}
+
+# One run of `hermes-mordred setup` with this install's backup file and options.
+setup_keys() {
+  hermes-mordred setup --skip-hermes-setup --no-prompts --backup-file "$BACKUP_FILE" ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} "$@" \
+    ${RECALL_SETUP_ARGS[@]+"${RECALL_SETUP_ARGS[@]}"}
 }
 
 run_setup() {
@@ -880,14 +898,25 @@ run_setup() {
       dialog "$notice" "$(msg button.ok "OK")" >/dev/null
     fi
     status=0
-    hermes-mordred setup --skip-hermes-setup --no-prompts --backup-file "$BACKUP_FILE" ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} ${setup_args[@]+"${setup_args[@]}"} \
-      ${RECALL_SETUP_ARGS[@]+"${RECALL_SETUP_ARGS[@]}"} || status=$?
+    setup_keys ${setup_args[@]+"${setup_args[@]}"} || status=$?
+    # 78: a file is already at the backup's path, and nothing was set up. A path
+    # the user chose is theirs to change; otherwise pick another name, once.
+    if [[ "$status" == 78 && "$BACKUP_FILE_GIVEN" != 1 ]]; then
+      use_new_backup_file
+      status=0
+      setup_keys ${setup_args[@]+"${setup_args[@]}"} || status=$?
+    fi
+    if [[ "$status" == 78 ]]; then
+      fail "$(msg installer.backupFileExists "A file already exists at {path}. Mordred never replaces a backup file: move that file or choose another place for the backup, then open the Mordred installer again." path "$BACKUP_FILE")"
+    fi
     # 77: macOS does not let setup save the backup file, and does not ask again after a refusal.
     if [[ "$status" == 77 ]]; then
       fail "$(msg installer.backupFolderRefused "Mordred may not save your backup file in {folder}. In System Settings > Privacy & Security > Files and Folders, allow the folder for the entry that starts with python3. Then open the Mordred installer again." folder "$(dirname "$BACKUP_FILE")")"
     fi
+    [[ "$status" != 0 ]] || return 0
     # 75: the first Touch ID was missed or cancelled, before anything was set up.
-    [[ "$status" == 75 ]] || return "$status"
+    # Any other failure says what went wrong in the log, not as an unexpected stop.
+    [[ "$status" == 75 ]] || fail "$(msg installer.setupFailed "Mordred's keys and encryption could not be set up. Open the log to see why; then open the Mordred installer again: it continues where it stopped.")"
     local retry not_confirmed
     not_confirmed="$(msg installer.touchIdNotConfirmed "Touch ID was not confirmed, so the keys were not set up. Open the Mordred installer again.")"
     if [[ "$DIALOGS" != 1 || "$attempt" == 3 ]]; then

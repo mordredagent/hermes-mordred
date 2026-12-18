@@ -11,6 +11,8 @@
   "installer": {
     "alreadyRunning": "Mordred jest już instalowany. Po zakończeniu pojawi się komunikat.",
     "backupFolderRefused": "Mordred nie ma pozwolenia na zapisanie pliku kopii zapasowej w {folder}. W Ustawieniach systemowych > Prywatność i ochrona > Pliki i foldery zezwól na dostęp do tego folderu pozycji, której nazwa zaczyna się od „python3”. Następnie ponownie otwórz instalator Mordred.",
+    "backupFileExists": "W lokalizacji {path} już istnieje plik. Mordred nigdy nie zastępuje pliku kopii zapasowej: przenieś ten plik lub wybierz inne miejsce na kopię zapasową, a następnie ponownie otwórz instalator Mordred.",
+    "setupFailed": "Nie udało się skonfigurować kluczy i szyfrowania Mordred. Otwórz dziennik, aby zobaczyć przyczynę, a następnie ponownie otwórz instalator Mordred: będzie kontynuować od miejsca, w którym się zatrzymał.",
     "closeAndRetry": "Aplikacja Mordred nadal działa. Zamknij ją, a następnie ponownie otwórz instalator Mordred.",
     "couldNotStop": "Nie udało się zatrzymać aplikacji Mordred. Uruchom ponownie komputer Mac, a następnie ponownie otwórz instalator Mordred.",
     "done": "Aplikacja Mordred jest zainstalowana i uruchamia się po zalogowaniu. Jej plik kopii zapasowej to {path}: sam ten plik wystarczy, aby odtworzyć Twoje klucze na innym komputerze Mac, więc przechowuj jego kopię w bezpiecznym i prywatnym miejscu.",

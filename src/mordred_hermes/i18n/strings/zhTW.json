@@ -11,6 +11,8 @@
   "installer": {
     "alreadyRunning": "Mordred 正在安裝中。完成後會有訊息通知你。",
     "backupFolderRefused": "Mordred 沒有權限將備份檔案儲存到 {folder}。請在「系統設定」>「隱私權與安全性」>「檔案與檔案夾」中，為以「python3」開頭的項目允許取用此檔案夾。然後再次打開 Mordred 安裝程式。",
+    "backupFileExists": "{path} 已有檔案。Mordred 絕不會取代備份檔案：請移走該檔案或為備份選擇其他位置，然後再次開啟 Mordred 安裝程式。",
+    "setupFailed": "無法設定 Mordred 的金鑰與加密。請開啟記錄查看原因，然後再次開啟 Mordred 安裝程式：它會從停止的地方繼續。",
     "closeAndRetry": "Mordred 仍在執行。請將其關閉，然後再次打開 Mordred 安裝程式。",
     "couldNotStop": "無法停止 Mordred。請重新啟動 Mac，然後再次打開 Mordred 安裝程式。",
     "done": "Mordred 已安裝，登入時會自動啟動。它的備份檔案是 {path}：只要這個檔案就能在另一台 Mac 上還原你的密鑰，請將副本保存在安全且私密的地方。",

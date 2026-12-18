@@ -11,6 +11,8 @@
   "installer": {
     "alreadyRunning": "Mordred zaten yükleniyor. Bittiğinde bir ileti gösterilir.",
     "backupFolderRefused": "Mordred'in yedek dosyanızı {folder} klasörüne kaydetme izni yok. Sistem Ayarları > Gizlilik ve Güvenlik > Dosyalar ve Klasörler bölümünde “python3” ile başlayan öğe için bu klasöre izin verin. Ardından Mordred yükleyicisini yeniden açın.",
+    "backupFileExists": "{path} konumunda zaten bir dosya var. Mordred bir yedek dosyasını asla değiştirmez: o dosyayı taşıyın veya yedek için başka bir yer seçin, ardından Mordred yükleyicisini yeniden açın.",
+    "setupFailed": "Mordred'in anahtarları ve şifrelemesi ayarlanamadı. Nedenini görmek için günlüğü açın; ardından Mordred yükleyicisini yeniden açın: kaldığı yerden devam eder.",
     "closeAndRetry": "Mordred hâlâ çalışıyor. Mordred'i kapatın, ardından Mordred yükleyicisini yeniden açın.",
     "couldNotStop": "Mordred durdurulamadı. Mac'i yeniden başlatın, ardından Mordred yükleyicisini yeniden açın.",
     "done": "Mordred yüklendi ve oturum açtığınızda başlar. Yedek dosyası: {path}. Anahtarlarınızı başka bir Mac'te geri yüklemek için tek başına bu dosya yeterlidir; bu yüzden bir kopyasını güvenli ve gizli bir yerde saklayın.",
