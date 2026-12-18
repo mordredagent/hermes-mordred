@@ -324,6 +324,11 @@ def test_native_platform_missing_prerequisites_refuses_before_sql_or_auth(
     marker_before = marker.read_bytes() if configured else None
     script = """
 import importlib.abc
+# Load the host stdlib before sys.platform is faked: dbcrypt._windows_vfs imports
+# importlib.metadata -> zipfile -> shutil, and shutil imports _winapi when it is
+# first loaded under 'win32'. Until Python 3.13 importlib.abc pulled shutil in
+# as a side effect (importlib.resources -> tempfile); 3.14 no longer does.
+import importlib.metadata
 import os
 import sqlite3
 import _sqlite3

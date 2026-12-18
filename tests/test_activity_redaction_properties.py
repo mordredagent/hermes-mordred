@@ -5,7 +5,8 @@ tests check the two guarantees directly instead of example by example:
 
 - it only adds redactions: every value the base revision ``efe9bb27d`` replaced is still replaced, and every
   value a phrase loses on its own it still loses next to, or nested in, other phrases;
-- it stays near-linear: for each adversarial shape, 40 KB costs well under 16 times 10 KB.
+- it stays near-linear: for each adversarial shape, 40 KB costs well under 16 times 10 KB (in CPU time, the least
+  of several readings: ``tests/_activity_timing.py``).
 
 The values a text names (``redaction.secret_values``) stay bounded and near-linear too, and given values are found
 (``redaction.redact_values``) exactly as the combined pattern they replaced found them.
@@ -17,7 +18,6 @@ import itertools
 import random
 import re
 import sys
-import time
 import tracemalloc
 import weakref
 from collections.abc import Callable, Iterable
@@ -26,6 +26,7 @@ import pytest
 
 from mordred_hermes.activity import _redaction as redaction
 from tests import _activity_redaction_baseline as base
+from tests import _activity_timing as timing
 from tests._activity_redaction_baseline import BASE_SPANS, base_spans
 
 #: One phrase per form, positive and negative, English and Japanese.
@@ -449,23 +450,26 @@ SHAPES: dict[str, Callable[[int], str]] = {
 }
 
 
-def _best_seconds(text: str, runs: int = 5) -> float:
-    best = float("inf")
-    for _ in range(runs):
-        started = time.perf_counter()
-        redaction.redact_text_secrets(text)
-        best = min(best, time.perf_counter() - started)
-    return best
+def _near_linear(small: float, large: float) -> bool:
+    """Linear work is 4x; quadratic would be 16x. The bound is 8x, and tiny times get a floor."""
+    return large < 8 * max(small, 0.005)
+
+
+def _assert_near_linear(work: Callable[[str], object], shape: Callable[[int], str], *, ceiling: float) -> None:
+    """``work`` on 40 KB of ``shape`` costs under ``ceiling`` CPU seconds and under 8 times its cost on 10 KB."""
+    small_text, large_text = shape(10_000), shape(40_000)
+    small, large = timing.least_pair(
+        lambda: work(small_text),
+        lambda: work(large_text),
+        within=lambda small, large: large < ceiling and _near_linear(small, large),
+    )
+    assert large < ceiling, (small, large)
+    assert _near_linear(small, large), (small, large)
 
 
 @pytest.mark.parametrize("shape", SHAPES)
 def test_each_adversarial_shape_stays_near_linear(shape: str) -> None:
-    small = _best_seconds(SHAPES[shape](10_000))
-    large = _best_seconds(SHAPES[shape](40_000))
-    assert large < 2.0, (shape, small, large)
-    # Linear work is 4x; quadratic would be 16x. CI runners jitter, so the bound is 8x of the best of five runs
-    # and tiny times get a floor.
-    assert large < 8 * max(small, 0.005), (shape, small, large)
+    _assert_near_linear(redaction.redact_text_secrets, SHAPES[shape], ceiling=2.0)
 
 
 # --- the values a text names stay bounded (Codex review of 7a1084bee) -------------------------------------------
@@ -518,25 +522,14 @@ def test_the_bound_counts_distinct_values_and_their_length() -> None:
     assert not too_long.complete and f"{longest}9" not in too_long.values
 
 
-def _named_seconds(text: str, runs: int = 5) -> float:
-    best = float("inf")
-    for _ in range(runs):
-        started = time.perf_counter()
-        redaction.secret_values(text)
-        best = min(best, time.perf_counter() - started)
-    return best
-
-
 @pytest.mark.parametrize("shape", NAMED_SHAPES)
 def test_each_adversarial_shape_names_its_values_in_near_linear_time(shape: str) -> None:
-    small = _named_seconds(NAMED_SHAPES[shape](10_000))
-    large = _named_seconds(NAMED_SHAPES[shape](40_000))
-    assert large < 2.0, (shape, small, large)
-    assert large < 8 * max(small, 0.005), (shape, small, large)
+    _assert_near_linear(redaction.secret_values, NAMED_SHAPES[shape], ceiling=2.0)
 
 
 def test_codex_input_is_named_fast() -> None:
-    assert _named_seconds(_suffixes(40_000)) < 0.05
+    text = _suffixes(40_000)
+    assert timing.least_seconds(lambda: redaction.secret_values(text), under=0.05) < 0.05
 
 
 # --- given values are found as the combined pattern found them, without one ------------------------------------
@@ -667,26 +660,14 @@ MATCH_CASES: dict[str, tuple[list[str], Callable[[int], str]]] = {
 }
 
 
-def _match_seconds(match: Callable[[], object], runs: int = 5) -> float:
-    best = float("inf")
-    for _ in range(runs):
-        started = time.perf_counter()
-        match()
-        best = min(best, time.perf_counter() - started)
-    return best
-
-
 @pytest.mark.parametrize("case", MATCH_CASES)
 def test_given_values_are_found_in_linear_time(case: str) -> None:
     """Whether typed text holds a named value (``contains_values``) and replacing them (``redact_values``) each
-    take under 50 ms for 40 KB, and 40 KB under 6 times 10 KB."""
+    take under 50 ms of CPU time for 40 KB, and 40 KB under 8 times 10 KB."""
     values, text = MATCH_CASES[case]
     assert len(values) <= redaction.MAX_SECRET_VALUES
     for match in (redaction.contains_values, redaction.redact_values):
-        small = _match_seconds(lambda match=match: match(text(10_000), values))
-        large = _match_seconds(lambda match=match: match(text(40_000), values))
-        assert large < 0.05, (match.__name__, small, large)
-        assert large < 8 * max(small, 0.005), (match.__name__, small, large)
+        _assert_near_linear(lambda typed, match=match: match(typed, values), text, ceiling=0.05)
 
 
 # --- compiled value patterns stay bounded (Codex review of 29c6be5c0) -------------------------------------------

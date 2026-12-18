@@ -36,6 +36,7 @@ class _World:
         self.procs: list[_Proc] = []
         self.signals: list[tuple[int, int, bool]] = []
         self.live: set[int] = set()
+        self.popen_kwargs: list[dict[str, Any]] = []
 
     def clock(self) -> float:
         return self.now
@@ -53,6 +54,7 @@ class _World:
 
     def popen(self, argv: list[str], **kwargs: Any) -> _Proc:
         assert argv == ARGV and kwargs["start_new_session"] is True
+        self.popen_kwargs.append(kwargs)
         proc = _Proc(4_000_000 + len(self.procs))
         self.procs.append(proc)
         self.started_at = self.now
@@ -98,6 +100,81 @@ def test_starts_on_first_use_and_stops_once_idle(tmp_path: Path) -> None:
     assert not server.owned and not (tmp_path / "run" / "recall-model.pid").exists()
     # The next piece of work starts it again.
     assert server.ensure() is True and len(world.procs) == 2
+
+
+def test_the_server_does_not_inherit_hermes_python_paths_or_secrets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Hermes's bootstrap puts its own (newer) Python's site-packages on PYTHONPATH; a model
+    # server on another Python then imports compiled packages it cannot load and exits.
+    # The vault puts the decrypted .env in os.environ, under any name.
+    leaked = {
+        "PYTHONPATH": "/hermes-agent:/venv/lib/python3.14/site-packages",
+        "PYTHONHOME": "/venv",
+        "VIRTUAL_ENV": "/venv",
+        "_MORDRED_AGENT_PYTHONPATH": "/agent",
+        "__HERMES_ACTIVATED": "1",
+        "HERMES_MEMORY_KEY": "memory-key",
+        "OPENAI_API_KEY": "sk-secret",
+        "MORDRED_MULLVAD_ACCOUNT": "1234567890123456",
+        "GOOGLE_CHAT_SERVICE_ACCOUNT_JSON": "{}",
+        "OPENAI_BASE_URL": "https://user:pass@example.invalid/v1",
+        "DYLD_INSERT_LIBRARIES": "/tmp/x.dylib",
+    }
+    for name, value in {**leaked, "HF_HOME": "/hf", "HOME": "/home/me"}.items():
+        monkeypatch.setenv(name, value)
+    world = _World()
+    server = world.server(tmp_path)
+    assert server.ensure() is True
+    env = world.popen_kwargs[0]["env"]
+    assert isinstance(env, dict)
+    assert not set(leaked) & set(env)
+    assert env["HF_HOME"] == "/hf" and env["HOME"] == "/home/me"
+
+
+def test_child_environment_keeps_only_what_a_model_server_needs() -> None:
+    kept = {
+        "PATH": "/usr/bin",
+        "HOME": "/home",
+        "USER": "me",
+        "LANG": "en_US.UTF-8",
+        "LC_ALL": "en_US.UTF-8",
+        "TMPDIR": "/tmp/x",
+        "XDG_CACHE_HOME": "/home/.cache",
+        "HF_HOME": "/hf",
+        "HF_HUB_OFFLINE": "1",
+        "TOKENIZERS_PARALLELISM": "false",
+        "MLX_METAL_DEBUG": "0",
+    }
+    dropped = {
+        "PYTHONPATH": "/x",
+        "PYTHONSAFEPATH": "1",
+        "VIRTUAL_ENV": "/venv",
+        "__HERMES_ACTIVATED": "1",
+        "_MORDRED_AGENT_PYTHONPATH": "/agent",
+        "HERMES_HOME": "/home/.mordred-hermes",
+        "HERMES_MEMORY_KEY": "k",
+        "MORDRED_RECALL_LLM_MODEL": "/models/gemma",
+        "MORDRED_MULLVAD_ACCOUNT": "1234",
+        "OPENAI_API_KEY": "sk",
+        "OPENAI_BASE_URL": "https://example.invalid",
+        "TELEGRAM_BOT_TOKEN": "t",
+        "HF_TOKEN": "hf_x",
+        "HUGGINGFACE_HUB_TOKEN": "hf_y",
+        "DATABASE_URL": "postgres://u:p@h/db",
+        "DYLD_INSERT_LIBRARIES": "/tmp/x.dylib",
+    }
+    environ = {**kept, **dropped}
+    before = dict(environ)
+    assert model_server.child_environment(environ) == kept
+    assert environ == before
+
+
+def test_the_secret_name_pattern_matches_the_launch_agents() -> None:
+    from mordred_hermes.extension import launch_agent
+
+    assert model_server._SECRET_NAME.pattern == launch_agent._SECRET_NAME.pattern
+    assert model_server._SECRET_NAME.flags == launch_agent._SECRET_NAME.flags
 
 
 def test_a_request_in_flight_is_never_cut(tmp_path: Path) -> None:
