@@ -882,15 +882,45 @@ add-first with the new repository claim while preserving `release.yml` and the
    Changes/Fixes entries, confirm final CI, and merge. Wait for final accepted
    evidence on the resulting exact `main` SHA before publishing.
 4. Dispatch TestPyPI from `main` with `mode=release` and the exact expected
-   version.
+   version, then watch the run to success:
+
+   ```sh
+   gh workflow run release.yml --ref main -f target=testpypi -f mode=release \
+     -f expected-version=<version>
+   gh run watch
+   ```
+
 5. In a fresh venv, install `hermes-mordred` from TestPyPI (using PyPI as the
    dependency index) and verify the single `mordred` plugin entry point plus
-   `hermes-mordred --version`.
-6. Dispatch TestPyPI with `mode=compat`; install `mordred-hermes` in another
-   fresh venv, verify that it resolves the matching canonical package, then
-   uninstall only the shim and confirm the runtime package and CLI remain.
-7. Repeat steps 4–6 against production PyPI, preserving the same canonical-first
-   order.
+   `hermes-mordred --version`:
+
+   ```sh
+   pip install --index-url https://test.pypi.org/simple/ \
+     --extra-index-url https://pypi.org/simple/ "hermes-mordred==<version>"
+   ```
+
+   Check discovery with the fresh venv's own interpreter, not the repository
+   `.venv` that the `docs/dev/setup.md` snippet uses, and with an isolated home:
+
+   ```sh
+   HERMES_HOME=$(mktemp -d) <fresh-venv>/bin/python -c "import mordred_hermes; print(mordred_hermes.__file__); from hermes_cli.plugins import PluginManager; m=PluginManager(); m.discover_and_load(force=True); print(sorted(k for k,p in m._plugins.items() if p.manifest.source=='entrypoint'))"
+   # → <fresh-venv>/.../site-packages/mordred_hermes/__init__.py, then ['mordred']
+   ```
+
+   A plain install lacks the keyvault extras, so against the real profile the
+   audit writer cannot load the keyvault crypto stack, rotates the encrypted
+   audit log aside and falls back to plaintext (`privacy_check/audit.py`).
+6. Dispatch TestPyPI with `mode=compat` (same command, `-f mode=compat`);
+   install `mordred-hermes` in another fresh venv, verify that it resolves the
+   matching canonical package, then uninstall only the shim and confirm the
+   runtime package and CLI remain.
+7. Repeat steps 4–6 against production PyPI (`-f target=pypi`, plain
+   `pip install` from PyPI), preserving the same canonical-first order. The
+   `pypi` environment has no required reviewers, so each dispatch publishes
+   immediately and irreversibly. Every dispatch builds whatever `main` points
+   to: record the release merge SHA after step 3, merge nothing into `main`
+   until step 8 has finished, and confirm each run's head SHA
+   (`gh run view <id> --json headSha`) matches it.
 8. After the production compatibility upload succeeds, `release.yml` creates
    annotated tag `v<version>` on that run's exact release commit and publishes
    the GitHub Release. Its notes and tag annotation come from the matching
