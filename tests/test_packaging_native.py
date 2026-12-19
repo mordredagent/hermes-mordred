@@ -69,7 +69,7 @@ def test_wheel_bundles_sekey_helper_sources(wheel_names: frozenset[str]) -> None
     assert not any("tpmkey-helper/target/" in n for n in names), "Rust target/ artifacts must not ship in the wheel"
 
 
-#: Destination prefix the wheel must expose for the TPM helper sources (v2-OS2 2c).
+#: Destination prefix the wheel must expose for the TPM helper sources.
 _TPMKEY_WHEEL_PREFIX = "mordred_hermes/_native/tpmkey-helper/"
 
 

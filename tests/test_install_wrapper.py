@@ -175,7 +175,7 @@ def test_audit_records_skill_id_for_all_modes(
 
 
 class TestRequiresKeyvault:
-    """``metadata.mordred.requires_keyvault`` enforcement (TODO §4.1).
+    """``metadata.mordred.requires_keyvault`` enforcement.
 
     The keyvault-initialized probe is injected; ``lambda: False`` models an
     uninitialized vault, ``lambda: True`` an initialized one.

@@ -1,4 +1,4 @@
-//! Linux TPM 2.0 backend for the helper's [`KeyOps`] (v2-OS2 Phase 2b).
+//! Linux TPM 2.0 backend for the helper's [`KeyOps`].
 //!
 //! Mirrors the macOS Secure-Enclave path: a non-extractable P-256 key plus
 //! on-chip ECDH, so the keyvault's WMK wire format (P-256 ECDH → HKDF → AES-KW)

@@ -1,6 +1,6 @@
 """``hermes mordred keyvault {enable-se,enable-tpm}`` — native-helper build CLI.
 
-Extracted from :mod:`keyvault_cli` (v2-OS2 follow-up b). These are the commands
+Extracted from :mod:`keyvault_cli`. These are the commands
 that build + install the platform hardware-helper binaries from source:
 
 - ``enable-se``  — macOS Secure Enclave helper (``native/sekey-helper``).
@@ -208,7 +208,7 @@ def cli_enable_se(args: argparse.Namespace) -> int:
 
 
 # -----------------------------------------------------------------------------
-# enable-tpm — build + install the Linux TPM 2.0 helper (v2-OS2 Phase 2c).
+# enable-tpm — build + install the Linux TPM 2.0 helper.
 #
 # The Linux counterpart to enable-se: builds the ``mordred-hermes-tpmkey`` Rust
 # helper (``native/tpmkey-helper``) and verifies it. The TPM is Tier 2

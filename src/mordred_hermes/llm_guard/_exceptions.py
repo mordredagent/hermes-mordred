@@ -19,8 +19,7 @@ Phase 2 PR1 prep verified that Hermes core owns the streaming pipeline
 (``agent/error_classifier.py`` handles ``httpx.RemoteProtocolError``), so a
 plugin-side ``transport.py`` wrapper cannot capture the
 ``policy.strict.local_stream_interrupted`` audit fields. The class will be
-reintroduced when a streaming hook lands upstream (tracked as v2 follow-up
-in ``docs/dev/TODO.md`` §2 and ROADMAP).
+reintroduced when a streaming hook lands upstream (a deferred follow-up).
 """
 
 from __future__ import annotations

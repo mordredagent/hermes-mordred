@@ -29,7 +29,7 @@ version-pinned and would not turn this repository into an upstream fork.
 Use public plugin hooks and standalone wrappers where they provide an honest
 boundary. If a security requirement cannot be enforced there, keep the
 limitation explicit and move a version-pinned vendored-layer proposal through
-ROADMAP → SPEC/PLAN before implementation. Do not describe a desired upstream
+a GitHub issue → SPEC before implementation. Do not describe a desired upstream
 hook as if Mordred controls or has requested it.
 
 Issues created by the upstream-drift workflow are local Mordred issues. They
@@ -125,7 +125,7 @@ launch, but only after:
 1. its exact security property and supported Hermes version are specified;
 2. a package/update/recovery strategy is designed;
 3. the ordinary plugin-only install remains independent; and
-4. [`ROADMAP.md`](./ROADMAP.md) security gates have been satisfied.
+4. the tracked security release gates have been satisfied.
 
 Tier B remains Mordred-owned distribution code. The zero-PR commitment still
 applies.
@@ -145,7 +145,7 @@ public plugin package and the cost of maintaining a narrowly pinned vendored
 layer is understood. A broader fork would require a new project decision; it
 must not emerge incrementally from compatibility fixes.
 
-Record an approved change in SPEC, PLAN, ROADMAP, CI, and packaging metadata.
+Record an approved change in SPEC, CI, and packaging metadata.
 Do not resurrect historical option tables as current guidance.
 
 ## Quick reference

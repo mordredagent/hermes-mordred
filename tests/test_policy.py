@@ -1,6 +1,6 @@
 """Matrix tests for the pure policy evaluator.
 
-Covers TODO §1.4 / PLAN §1.4: strict/lenient/off x clearnet/tor/vpn/local-only/missing.
+Covers strict/lenient/off x clearnet/tor/vpn/local-only/missing.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ class TestEvaluateInstall:
 
 
 class TestEvaluateInstallKeyvault:
-    """``metadata.mordred.requires_keyvault`` opt-in enforcement (TODO §4.1)."""
+    """``metadata.mordred.requires_keyvault`` opt-in enforcement."""
 
     @pytest.mark.parametrize(
         ("policy_mode", "network_req", "keyvault_initialized", "expected"),

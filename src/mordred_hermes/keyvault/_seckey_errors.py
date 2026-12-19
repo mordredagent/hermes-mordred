@@ -143,7 +143,7 @@ _OSSTATUS_ERROR_TABLE: dict[int, NativeErrorCode] = {
 }
 
 # ---------------------------------------------------------------------------
-# Platform-neutral failure taxonomy (v2-OS2 — Linux TPM / Windows CNG)
+# Platform-neutral failure taxonomy (Linux TPM / Windows CNG)
 # ---------------------------------------------------------------------------
 #
 # A non-macOS backend helper (TPM, CNG) has no ``OSStatus`` ints. Instead of

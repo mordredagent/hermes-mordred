@@ -1,4 +1,4 @@
-"""Unit tests for the backend-free keyvault-initialized probe (TODO §4.1).
+"""Unit tests for the backend-free keyvault-initialized probe.
 
 Exercises the real ``keyvault_initialized`` against an on-disk keyvault
 layout under ``tmp_path`` — no Secure-Enclave backend involved. The

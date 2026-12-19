@@ -227,7 +227,7 @@ class TestEnableSESeams:
 class TestEnableTPM:
     """``hermes mordred keyvault enable-tpm`` — build + install the TPM helper.
 
-    v2-OS2 Phase 2c. The Linux counterpart to ``enable-se``: it builds the
+    The Linux counterpart to ``enable-se``: it builds the
     ``mordred-hermes-tpmkey`` Rust helper (``native/tpmkey-helper``) and verifies
     it. Same orchestration shape (platform/toolchain guards → locate source →
     build → verify) with each step a module-level seam, so these behavioural

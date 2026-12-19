@@ -9,7 +9,7 @@ including domain controllers) with the qualified sqlcipher3-wheels 0.5.7 driver
 pair and the distribution-owned checked-VFS DLL, are admitted; Windows 10/11
 Enterprise multi-session (ServerRdsh) and workstation editions are refused at
 runtime. Admission is not acceptance: native platform acceptance evidence is
-recorded separately in docs/dev/CI.md's manual validation log, and the Windows
+recorded separately in the validating PR's description, and the Windows
 native acceptance matrix is still pending.
 
 Build with the same pinned headers described below, using `-Target Checked`.
@@ -193,8 +193,9 @@ and another task's token refuse. A lost start response is still a start
 intent requiring cleanup. `stop` waits for observed stopped state; `verify`
 queries EC2 again. Never delete the receipt/supervisor while a run is active.
 Receipts and supervisor logs contain operational metadata, never exported
-AWS credentials. Live results belong in the existing CI validation log after
-execution; an import or diagnostic probe pass alone is not product support.
+AWS credentials. Live results belong in the PR description after execution
+(see `docs/dev/CI.md` §Manual live-device validation log); an import or
+diagnostic probe pass alone is not product support.
 
 ## Windows wheel build inputs
 

@@ -1,4 +1,4 @@
-"""Tests for ``hermes mordred vault {enable,disable}-config-decrypt`` (v2-F8 Phase 3).
+"""Tests for ``hermes mordred vault {enable,disable}-config-decrypt``.
 
 The operator on-ramp for config.yaml at-rest: ``enable`` enrolls
 ``<home>/config.yaml`` into the vault and writes the opt-in marker the startup

@@ -98,7 +98,7 @@ it is not general product or Windows 11 acceptance. Use the native PowerShell
 instructions in [`setup.md`](../dev/setup.md#native-windows-installer-and-helper-validation-c4)
 and the [Windows TPM workflow](./USAGE.md#native-windows-tpm-workflow).
 Capability-specific contracts and remaining gates are in
-[`SPEC.md`](../dev/SPEC.md#platform-support-v1), [`TODO.md`](../dev/TODO.md), and
+[`SPEC.md`](../dev/SPEC.md#platform-support-v1) and
 [`CI.md`](../dev/CI.md). The shell installer below is for macOS/Linux.
 
 If `hermes` is not installed yet, use its official installer, then reload your

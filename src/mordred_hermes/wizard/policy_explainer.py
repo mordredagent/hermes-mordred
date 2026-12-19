@@ -186,7 +186,7 @@ def _print_decision(
         _term.emit_error(f"Malformed SKILL.md: {e}")
         return 1
     # The keyvault-initialized probe is consulted only when the skill opts
-    # in via ``requires_keyvault: true`` (TODO.md §4.1); otherwise the
+    # in via ``requires_keyvault: true``; otherwise the
     # explainer never touches the keyvault plugin or filesystem. A corrupt
     # keyvault must not crash this diagnostic command — it is reported on
     # stderr and treated as uninitialized (fail-closed: strict then shows

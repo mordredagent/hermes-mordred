@@ -320,7 +320,7 @@ class TestRegisterLoadsDisableIPv6FromDisk:
     """Phase 3 PR3a Task #2: ``disable_ipv6`` schema in ``policy.json``.
 
     ``RuntimeConfig.disable_ipv6`` is an advisory Tor-client preference in
-    v1 (``ClientUseIPv6 0``; full host enforcement is v2-N2). It does not
+    v1 (``ClientUseIPv6 0``; full host enforcement is deferred). It does not
     suppress provider IPv6 flags. When ``policy.json`` doesn't pin the value,
     the reader infers it from ``policy_mode``. When the user pins it, their
     choice wins.

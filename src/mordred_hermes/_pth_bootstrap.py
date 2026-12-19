@@ -1,4 +1,4 @@
-"""Interpreter-startup hook for config.yaml at-rest decrypt (ROADMAP v2-F8 Phase 2).
+"""Interpreter-startup hook for config.yaml at-rest transparent decrypt.
 
 A ``.pth`` file shipped to the venv's site-packages root (see
 ``mordred-hermes/packaging/pth/``) runs a one-line guard at *every* interpreter

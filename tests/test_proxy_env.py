@@ -226,7 +226,7 @@ class TestProcessScopedIsolationToken:
 
     Per-session isolation is deferred because provider clients snapshot their
     proxy transport. Per-skill isolation additionally needs ``origin_skill``
-    in the ``pre_tool_call`` payload (v2-H2).
+    in the ``pre_tool_call`` payload, which Hermes does not provide yet.
     """
 
     def test_token_injects_socks_userinfo(self) -> None:

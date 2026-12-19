@@ -1,4 +1,4 @@
-"""config.yaml at-rest transparent-decrypt bootstrap (design note §8.2 / ROADMAP v2-F8).
+"""config.yaml at-rest transparent-decrypt bootstrap (design note §8.2).
 
 The ``.env`` shim (:mod:`mordred_hermes.keyvault._runtime_env`) works by injecting
 secrets into ``os.environ`` at ``register()`` time, because env vars are consumed
@@ -29,7 +29,7 @@ default or stale config.
 **Trade-off**: while a managed Hermes process runs, the plaintext ``config.yaml``
 exists on disk (mode ``0o600``). This is weaker than the ``.env`` shim's
 memory-only injection; it is the cost of supporting the eager direct readers
-without a Hermes-core change (zero-PR / plugin-only). See ROADMAP v2-F8.
+without a Hermes-core change (zero-PR / plugin-only).
 
 Heavy imports (the cryptography-backed vault modules) stay function-local so this
 module imports on any platform, matching ``_runtime_env.py``.

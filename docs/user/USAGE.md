@@ -106,7 +106,7 @@ device-anchor store. The dedicated memory key has no portable recovery.
 
 Scoped Windows setup and CNG memory/Telegram consumers are implemented;
 capabilities, exclusions and remaining native/live/Windows 11 gates are in
-[`SPEC.md`](../dev/SPEC.md#platform-support-v1) and [`TODO.md`](../dev/TODO.md).
+[`SPEC.md`](../dev/SPEC.md#platform-support-v1).
 This is not a blanket Windows product-readiness claim.
 
 `status` prints a single-screen summary (`policy` / `network` / `keyvault` /
@@ -1090,7 +1090,7 @@ hermes-mordred telegram logout --forget --force   # go on even if the imported r
 > chats again. Qualified Linux/Windows native store consumers also exist in the
 > shared database rollout; their source/wheel and live-account acceptance remains
 > incomplete. Keep existing `.enc` archives until an explicit migration succeeds;
-> see [remaining database work](../dev/TODO.md#hermes-database-encryption).
+> see the [database encryption contract](../dev/SPEC.md#cross-platform-database-encryption-proposed-2026-10-24).
 >
 > **`logout --forget` and the imported rows.** `--forget` deletes this
 > account's Telegram rows in `mordred.db` first. If that fails it stops with

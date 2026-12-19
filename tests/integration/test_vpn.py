@@ -13,7 +13,7 @@ These tests are workflow_dispatch-only in CI — never run on every PR
 because (a) the account number is a paid resource and (b) the bring-up
 mutates real network state. See ``.github/workflows/integration-vpn.yml``.
 
-Scope (Phase 3 PR3b, TODO §3.3):
+Scope:
 
 1. ``bring_up`` → ``wait_connected`` → ``health`` → ``disconnect``
    roundtrip succeeds against a real ``mullvad`` daemon.
@@ -191,7 +191,7 @@ class TestMullvadIPv6Behaviour:
     ``RuntimeConfig.disable_ipv6`` is **advisory only** in v1: on the Tor
     path it renders ``ClientUseIPv6 0``, but it does not alter host routes or
     suppress provider transport warnings. Kernel-level IPv6 firewalling is
-    v2-N2 deferred. On a dual-stack host the OS may route IPv6 traffic around
+    deferred. On a dual-stack host the OS may route IPv6 traffic around
     a misconfigured Mullvad tunnel regardless of this setting.
 
     This gate compares the host's IPv6 egress address pre-tunnel against

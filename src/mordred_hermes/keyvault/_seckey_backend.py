@@ -173,7 +173,7 @@ def _default_ops_with_legacy() -> tuple[_SecKeyOps, _SecKeyOps | None]:
             return ops, None
         raise WrapNativeUnavailable(
             "Linux keyvault requires the mordred-hermes-tpmkey TPM 2.0 helper; "
-            "none found (set MORDRED_TPMKEY_HELPER or install it). See v2-OS2."
+            "none found (set MORDRED_TPMKEY_HELPER or install it)."
         )
 
     if sys.platform == "win32":
@@ -182,10 +182,10 @@ def _default_ops_with_legacy() -> tuple[_SecKeyOps, _SecKeyOps | None]:
             return ops, None
         raise WrapNativeUnavailable(
             "Windows keyvault requires the mordred-hermes-winkey CNG helper; "
-            "none found (set MORDRED_WINKEY_HELPER or install it). See v2-OS2."
+            "none found (set MORDRED_WINKEY_HELPER or install it)."
         )
 
-    raise WrapNativeUnavailable(f"hardware keyvault backend not available on platform {sys.platform!r} (v2-OS2).")
+    raise WrapNativeUnavailable(f"hardware keyvault backend not available on platform {sys.platform!r}.")
 
 
 def _default_sw_ops() -> _SecKeyOps | None:

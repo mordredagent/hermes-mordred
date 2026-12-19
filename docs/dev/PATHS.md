@@ -114,8 +114,8 @@ through the shared writer protocol rather than inventing another log format.
 ### Tamper detection roadmap (v2)
 
 Same-UID history deletion/rewrite is not detected in the current release.
-Hash-chain or external-anchor work belongs to [`ROADMAP.md`](./ROADMAP.md)
-§v2-F4 and must not be inferred from file permissions or AES-GCM alone.
+Hash-chain or external-anchor tamper resistance is future work and must not
+be inferred from file permissions or AES-GCM alone.
 
 ### Multi-process write serialization (M1 resolved)
 
@@ -187,7 +187,6 @@ evidence.
 ### Cross-references
 
 - [`POLICY.md`](./POLICY.md) §`plugins.mordred_privacy_check` config schema
-- [`PLAN.md`](./PLAN.md) §1.3 Plugin: `mordred_wizard`
 
 ## `~/.hermes/mordred/credentials/`
 
@@ -281,7 +280,6 @@ from the profile is running.
 
 - [`SPEC.md`](./SPEC.md) §Plugin: `mordred_network`
 - [`SPEC.md`](./SPEC.md) §Windows network routes and VPN capability (C9)
-- [`PLAN.md`](./PLAN.md) §3.1 Plugin: `mordred_network`
 
 ## `~/.hermes/mordred/keyvault/`
 
@@ -350,7 +348,6 @@ this directory. Absence is a valid, side-effect-free “not initialized” state
 ### Cross-references
 
 - [`SPEC.md`](./SPEC.md) §Plugin: `mordred_keyvault`
-- [`TODO.md`](./TODO.md) §4.2 Wizard additions (Phase 4)
 
 ## `<home>/mordred/vault/`
 
@@ -416,7 +413,7 @@ nothing deletes them automatically; removing them by hand is safe, and
   encryption armed, shim installed, key resolvable, keyed connection, file not
   readable as plain SQLite, and the stored profile binding equal to this home.
   There is no plaintext fallback; on Linux and Windows the store is refused.
-  The [cross-platform proposal](../superpowers/specs/2026-10-24-cross-platform-database-encryption-design.md)
+  The cross-platform database encryption contract in [`SPEC.md`](./SPEC.md)
   retains this store path and SQLCipher requirement while extending the shared
   lifecycle. It does not yet change the supported platforms or path handling.
 - **Backup and restore:** `ActivityStore.backup` / `restore` take consistent
@@ -740,7 +737,7 @@ See [the component contract](SPEC.md#windows-keyvault-wallet-configuration-2026-
 
 # Windows completion path contract
 
-The Windows completion work in PLAN.md uses native absolute local NTFS paths.
+The Windows completion work uses native absolute local NTFS paths.
 Keep the existing Hermes-home resolution and explicit `HERMES_HOME` override;
 do not add a second hidden Windows state root. Tests always set a disposable
 home. Drive-relative, UNC/device paths, reparse ancestors and untrusted mutation

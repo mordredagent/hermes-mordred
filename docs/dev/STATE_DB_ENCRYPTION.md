@@ -6,17 +6,17 @@ an existing home, `hermes-mordred databases encrypt`), 4 (monitor), 5 (status
 line), reverse conversion (`databases decrypt`) and both uninstall modes
 implemented. The Desktop database step is specified by
 [startup conversion](SPEC.md#startup-conversion); that work, its live acceptance,
-log-preview redaction and lifecycle review findings remain open.
-Track those remaining tasks in [`TODO.md`](./TODO.md#hermes-database-encryption).
+log-preview redaction and lifecycle review findings remain open and are
+tracked in GitHub issues.
 
 The selected cross-platform direction is a shared SQLCipher lifecycle for
-Linux and Windows as well as macOS, delivered in PR #270. Its design is
-[`Cross-platform database encryption`](../superpowers/specs/2026-10-24-cross-platform-database-encryption-design.md).
+Linux and Windows as well as macOS, delivered in PR #270. Its contract is
+[`Cross-platform database encryption`](SPEC.md#cross-platform-database-encryption-proposed-2026-10-24).
 Native database storage admission is source-controlled: Linux, and Windows Server
 x64 with the qualified sqlcipher3-wheels 0.5.7 driver pair and the
 distribution-owned checked-VFS DLL, are admitted; Windows workstation editions
 are refused at runtime. Admission is not acceptance: native platform acceptance
-evidence is recorded separately in docs/dev/CI.md's manual validation log, and
+evidence is recorded separately in the validating PR's description, and
 the Windows native acceptance matrix is still pending.
 
 The qualification-gated Windows backup route requires an existing private
@@ -64,8 +64,7 @@ The key-resolution explanation above describes the original macOS compatibility
 format. Native Linux/Windows authority is root-bound and separately owned; do
 not infer that a bare environment key authorizes their lifecycle. The shared
 [contract](SPEC.md#cross-platform-database-encryption-proposed-2026-10-24)
-and [implementation map](PLAN.md#cross-platform-database-encryption-rollout-proposed-2026-10-24)
-own current platform behavior.
+and its implementation own current platform behavior.
 
 ## Mechanism
 

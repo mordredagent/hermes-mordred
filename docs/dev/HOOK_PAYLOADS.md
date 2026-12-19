@@ -200,7 +200,7 @@ callback catches every `Exception` and returns `None`.
 
 The e2e component used this hook for the Slack/Discord `ENC:v3` transport. That
 transport was removed, and Mordred no longer registers `pre_gateway_dispatch`.
-[`SLACK_E2E.md`](./SLACK_E2E.md) keeps the former wire contract.
+The former wire contract remains available through Git history.
 
 ## 7. `pre_approval_request` / `post_approval_response` payload
 
@@ -211,9 +211,10 @@ extension security guarantee from unused Hermes approval hooks.
 
 ## 8. Subprocess spawn API and proxy env passing (TODO §0.8 L101-103)
 
-The heading is retained as a stable anchor. [`PLAN.md`](./PLAN.md) §Boundary
-discipline and [`ROADMAP.md`](./ROADMAP.md) §v2-OS1 own the current and future
-execution boundaries.
+The heading is retained as a stable anchor; the old TODO line reference is
+historical. Network routing behavior is owned by [`SPEC.md`](./SPEC.md)
+§Plugin: `mordred_network`; co-resident process mitigations remain future
+work.
 
 Mordred controls subprocess networking only where the selected Hermes/plugin
 boundary accepts an explicit environment. It never assumes that setting a
@@ -323,6 +324,6 @@ gated tests and last validation dates are tracked in [`CI.md`](./CI.md).
 2. Run `tests/test_hook_payload_drift.py` and the scanner against installed
    Hermes.
 3. Let the weekly workflow compare both PyPI and upstream `main`.
-4. Update SPEC/PLAN and the affected canonical policy/path document in the same
+4. Update SPEC and the affected canonical policy/path document in the same
    behavior change.
 5. Never describe an old Hermes snapshot as the current source of truth.

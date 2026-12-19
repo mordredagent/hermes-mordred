@@ -7,8 +7,8 @@ should start with the repository [`README.md`](../../README.md) or the
 [`Quickstart`](../user/QUICKSTART.md).
 
 This is the operational source for building and verifying the editable
-development environment. [`PLAN.md`](./PLAN.md) describes the implementation
-shape, and [`TODO.md`](./TODO.md) lists only open work.
+development environment. [`SPEC.md`](./SPEC.md) describes supported behavior;
+open work is tracked in GitHub issues.
 
 ---
 
@@ -44,7 +44,7 @@ hermes-mordred/
 │   ├── keyvault/
 │   └── extension/                    # e2e component (gateway_plugin.py) + extension server
 ├── tests/                            # default suite + integration/ (opt-in) + fixtures/
-├── docs/dev/                         # SPEC / PLAN / TODO / ROADMAP / CI / setup, etc.
+├── docs/dev/                         # SPEC / CI / PATHS / POLICY / setup, etc.
 ├── docs/user/                        # QUICKSTART / USAGE / EXTENSION
 ├── tools/                            # bump_version.py / check_hook_payload_drift.py
 ├── scripts/                          # keyvault_offline_digest.py (air-gapped verification)
@@ -336,7 +336,7 @@ See `SPEC.md §Key generation and verification digest` for the detailed algorith
 
 ## Development workflow guidelines
 
-- One-plugin-one-PR principle: don't touch `mordred_privacy_check` and `mordred_wizard` in the same change. If a cross-plugin change is needed, PR the SPEC/PLAN side first
+- One-plugin-one-PR principle: don't touch `mordred_privacy_check` and `mordred_wizard` in the same change. If a cross-plugin change is needed, PR the SPEC side first
 - Don't send PRs to Hermes upstream. [`UPSTREAM.md`](./UPSTREAM.md)
   owns the zero-PR commitment and the optional vendored-layer boundary.
 - Put operator documentation under `docs/user/`, current developer contracts and
@@ -346,9 +346,9 @@ See `SPEC.md §Key generation and verification digest` for the detailed algorith
 
 ## Next steps
 
-- Pick an unchecked item from [`TODO.md`](./TODO.md), then read its behavior in
-  [`SPEC.md`](./SPEC.md) and implementation boundary in [`PLAN.md`](./PLAN.md).
-- For an individual plugin, read the matching SPEC/PLAN sections and focused
+- Pick an open GitHub issue, then read its behavior in [`SPEC.md`](./SPEC.md)
+  and the implementation boundary in the code and its tests.
+- For an individual plugin, read the matching SPEC sections and focused
   tests before changing code.
 - AI coding agents and contributors should follow [`AGENTS.md`](../../AGENTS.md)
   at the repository root (`CLAUDE.md` is a thin include shim pointing at it).
@@ -359,12 +359,9 @@ See `SPEC.md §Key generation and verification digest` for the detailed algorith
 
 - `README.md` — index and status of the developer document set
 - `SPEC.md` — what to build (functional spec)
-- `PLAN.md` — how to build it (implementation plan)
-- `TODO.md` — task ordering and checklist
 - `PATHS.md` — filesystem paths Mordred touches
 - `UPSTREAM.md` — relationship with Hermes upstream
 - `CI.md` — CI workflow details
-- `ROADMAP.md` — deferred candidates and release gates
 
 ## Linux Private Telegram validation
 

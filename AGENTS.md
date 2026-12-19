@@ -77,15 +77,15 @@ See `docs/dev/CI.md` for exact evidence and rerun rules.
 - **Live-gated tests require explicit execution.** Secure Enclave and live-LLM
   suites have no CI automation. The Mullvad suite has a manual-only GitHub
   Actions workflow (`integration-vpn.yml`); it never runs on pushes or PRs.
-  Run the relevant gated path after changing it and record the result in
-  `docs/dev/VALIDATION_LOG.md` (the Manual live-device validation log).
+  Run the relevant gated path after changing it and record the result
+  (date, host/OS, revision, command, outcome) in the PR description.
 
 ## Git and PR conventions
 
 - **`dev` is the default branch.** Feature PRs target `dev`; `main` is updated
   only via dev→main release PRs (`docs/dev/CI.md` §Branching model).
 - **One plugin, one PR.** Don't touch two plugins in the same change; if a
-  cross-plugin change is needed, PR the SPEC/PLAN side first.
+  cross-plugin change is needed, PR the SPEC side first.
 - **Parallel agent sessions need separate git worktrees.** Branch refs and the
   index are repo-global, so concurrent sessions sharing one checkout stomp each
   other — create one with `git worktree add ../hermes-mordred-<topic> -b <branch>`.
@@ -101,6 +101,8 @@ See `docs/dev/CI.md` for exact evidence and rerun rules.
 - All documentation is written in **English**, including `docs/dev/`.
 - Don't rename existing headings — other docs and code comments cite them
   by name.
-- Source-of-truth map: `SPEC.md` (what to build), `PLAN.md` (how), `TODO.md`
-  (task order), `CI.md` (CI policy), `PATHS.md` (filesystem paths),
-  `UPSTREAM.md` (relationship with Hermes upstream) — all under `docs/dev/`.
+- Source-of-truth map: `SPEC.md` (what to build), `CI.md` (CI policy),
+  `PATHS.md` (filesystem paths), `POLICY.md` (policy schema and audit reason
+  codes), `HOOK_PAYLOADS.md` (consumed Hermes hook fields), `UPSTREAM.md`
+  (relationship with Hermes upstream) — all under `docs/dev/`. Open work is
+  tracked in GitHub issues.
