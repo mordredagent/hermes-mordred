@@ -946,7 +946,7 @@ def test_malformed_meta_is_refused(tmp_path: Path, key: str, value: Any) -> None
 
 def test_a_busy_store_is_refused_without_retrying(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     store = make_store(tmp_path)
-    monkeypatch.setattr(store_module, "BUSY_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(store_module, "WRITE_BUSY_TIMEOUT_S", 0.05)
     holder = sqlite3.connect(tmp_path / "mordred.db", isolation_level=None)
     holder.execute("BEGIN IMMEDIATE")
     try:
