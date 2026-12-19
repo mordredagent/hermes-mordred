@@ -1,7 +1,7 @@
 """``hermes-mordred keyvault {list,verify-digest,recover,init}`` — keyvault CLI.
 
 Phase 4 PR8 (``list`` / ``verify-digest``) + PR10 (``recover`` / ``init``).
-SPEC.md §4.2 / TODO.md §4.2.
+SPEC.md §4.2.
 
 ``list`` / ``verify-digest`` only *read* the on-disk keyvault layout
 (``meta.json`` + ``digests/<key_id_hash>.commit``); they need neither a

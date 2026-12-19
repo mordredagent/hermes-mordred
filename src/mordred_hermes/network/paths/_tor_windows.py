@@ -349,7 +349,7 @@ def _reconcile(txn: PrivateTransaction, seams: WindowsTorSystem, *, torrc_path: 
         )
     if orphans:
         # The inventory matches any current-user process naming the torrc,
-        # not only Tor images (TODO.md: C9 review residuals).
+        # not only Tor images (a known C9 review residual).
         raise BringupFailed(
             f"an unrecorded process (pid {orphans[0]}) names this profile's torrc in its command line; Mordred "
             "neither reuses nor stops it. Stop that process, then retry"

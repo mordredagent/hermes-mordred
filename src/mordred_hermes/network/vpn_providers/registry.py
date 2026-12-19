@@ -1,10 +1,10 @@
 """Resolve a VPN provider by name (the ``vpn_provider`` config value).
 
-Mullvad is the recommended default; later phases register a generic
-WireGuard (bring-your-own config) provider and a custom-command provider
-so any VPN can be used. Unknown names raise :class:`UnknownVpnProvider`
-with the list of known providers so the wizard / CLI can guide the user
-to a valid value rather than failing opaquely at bring-up time.
+Mullvad is the recommended default; a generic WireGuard (bring-your-own
+config) provider and a custom-command provider let any VPN be used. Unknown
+names raise :class:`UnknownVpnProvider` with the list of known providers so
+the wizard / CLI can guide the user to a valid value rather than failing
+opaquely at bring-up time.
 
 :func:`provider_capability` reports, per provider and platform, whether the
 route is supported, whether it is usable right now, and a stable reason code.

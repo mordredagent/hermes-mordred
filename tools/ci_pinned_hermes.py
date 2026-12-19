@@ -36,7 +36,7 @@ _COMMIT = re.compile(r'^readonly HERMES_AGENT_COMMIT="([0-9a-f]{40})"$', re.MULT
 _PINNED_LINE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*==\S+")
 
 #: Tests the 3.14 worker deselects against the pinned Hermes source, each with its reason. They pass on the
-#: PyPI release the other workers install; each one is tracked for a fix and must leave this list with it.
+#: PyPI release the other workers install; an entry leaves this list once its test passes.
 KNOWN_FAILURES: dict[str, str] = {
     # The harness expects Hermes in site-packages (a wheel); the installer ships an editable checkout.
     "tests/test_dbcrypt_hermes.py::test_real_sessiondb_fts_japanese": "wheel layout assumed",
@@ -50,7 +50,7 @@ KNOWN_FAILURES: dict[str, str] = {
     "tests/test_upstream_memory_canary.py::test_child_checks_shared_imports_and_reexported_class_provenance": (
         "wheel layout assumed (canary source path)"
     ),
-    # Upstream drift at the pinned commit: to be fixed in Mordred, not hidden.
+    # Upstream drift at the pinned commit.
     "tests/test_enforce.py::TestCheckRuntimeProvider::test_installed_hermes_registry_https_endpoints_are_all_bound": (
         "llm_guard does not bind newer Hermes registry endpoints"
     ),
@@ -59,9 +59,9 @@ KNOWN_FAILURES: dict[str, str] = {
     ),
     "tests/test_provider_identity.py::test_replica_matches_hermes_source": "provider alias replica behind upstream",
     "tests/test_direct_tools.py::test_the_real_hermes_config_set_unset_get": "Hermes now writes enabled: off quoted",
-    # Not yet diagnosed.
+    # Cause unknown.
     "tests/test_dbcrypt_acceptance_memory_lifecycle.py::test_provision_checks_root_prerequisite_across_profile_memory": (  # noqa: E501
-        "native_operation_failed in home_setup; not yet diagnosed"
+        "native_operation_failed in home_setup; cause unknown"
     ),
 }
 # Mirrors mordred_requirements() in scripts/install.sh.

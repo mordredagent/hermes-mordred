@@ -1,4 +1,4 @@
-//! Linux TPM 2.0 backend for the helper's [`KeyOps`] (v2-OS2 Phase 2b).
+//! Linux TPM 2.0 backend for the helper's [`KeyOps`].
 //!
 //! Mirrors the macOS Secure-Enclave path: a non-extractable P-256 key plus
 //! on-chip ECDH, so the keyvault's WMK wire format (P-256 ECDH → HKDF → AES-KW)
@@ -21,7 +21,7 @@
 //! Store outcomes carry the precise neutral reason (`EXISTS` / `NOT_FOUND`); any
 //! `tss-esapi` failure maps conservatively to `UNAVAILABLE`. Because every key is
 //! created with an empty auth value, an `AUTH_DENIED` path does not arise in this
-//! MVP (it is reserved for a future per-use-gate follow-up).
+//! MVP.
 //!
 //! This module is Linux-only (`tss-esapi` links libtss2); non-Linux hosts use
 //! [`crate::ops::UnavailableOps`]. It is exercised against a `swtpm` emulator —

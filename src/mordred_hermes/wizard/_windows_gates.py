@@ -76,7 +76,7 @@ _REMEDIES: dict[str, str] = {
     ),
     "unsupported": "Windows custody exists only on native Windows",
     "excluded-on-windows": "excluded on Windows; retained state is preserved unchanged",
-    "not-ported-on-windows": "not yet ported to Windows; retained state is preserved unchanged",
+    "not-ported-on-windows": "not ported to Windows; retained state is preserved unchanged",
 }
 
 _PROOF_REMEDIES: dict[str, str] = {
@@ -198,7 +198,7 @@ def excluded_refusal(capability: ExcludedCapability, operation: str) -> int | No
 
 
 def unported_refusal(capability: UnportedCapability, operation: str) -> int | None:
-    """Refuse the not-yet-ported secret store on Windows before any prompt or ``_storage`` call."""
+    """Refuse the unported secret store on Windows before any prompt or ``_storage`` call."""
     from ..keyvault._windows_capability import KeyvaultUnsupportedOnWindows, refuse_unported_on_windows
 
     try:

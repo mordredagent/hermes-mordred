@@ -5,7 +5,7 @@ The Mordred wizard writes a single secret (the Mullvad account number) to
 without ever being persisted into ``policy.json`` / ``config.yaml``. The
 secret never crosses any other Mordred-owned filesystem path -- that file's
 0600 mode plus the parent dir's 0700 mode is the only at-rest protection
-v1 provides (Phase 4 keyvault encrypts it later).
+this writer provides.
 
 Contract (mirrors PATHS.md §193 "credentials directory"):
 - Upserts ``KEY=value`` lines without disturbing unrelated lines.

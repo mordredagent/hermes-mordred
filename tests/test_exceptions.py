@@ -6,8 +6,8 @@ the ``except Exception:`` wrapper inside ``hermes_cli.plugins.invoke_hook``
 would look like an ordinary CLI exit). The refusal classes therefore inherit
 directly from :class:`BaseException`.
 
-M2 stream-interrupted (``policy.strict.local_stream_interrupted``) is
-deferred to v2: confirmed in Phase 2 PR1 prep that Hermes core owns the
+M2 stream-interrupted (``policy.strict.local_stream_interrupted``) is not
+emitted: Phase 2 PR1 prep confirmed that Hermes core owns the
 streaming pipeline (``agent/error_classifier.py`` handles
 ``httpx.RemoteProtocolError``), so a plugin-side ``transport.py`` wrapper
 cannot capture the audit fields. No ``MordredLocalStreamInterrupted`` class

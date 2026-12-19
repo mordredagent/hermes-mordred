@@ -41,7 +41,7 @@ def _stderr_audit_sink(entry: dict[str, Any]) -> None:
     ``recover`` runs before the keyvault is usable, so there is no
     encrypted audit log to append to yet. The recovery-digest-mismatch
     and DEK-unwrap decisions ``import_backup`` records are shown to the
-    operator instead. Persisted recovery auditing is a v2 follow-up.
+    operator instead; they are not persisted to an audit log.
 
     The ``reason`` is appended when present so distinct lifecycle entries
     that share an ``event`` + ``decision`` are distinguishable: a normal

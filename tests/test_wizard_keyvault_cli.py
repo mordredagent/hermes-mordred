@@ -9,8 +9,8 @@ keyvault CLI commands — they only read the on-disk keyvault layout
 - ``keyvault verify-digest`` — re-display the full verification digest
   of each key for offline cross-checking.
 
-``keyvault init`` / ``keyvault recover`` (and ``audit decrypt``) need the
-production ``NativeBackend`` and are deferred to a later PR.
+``keyvault init`` / ``keyvault recover`` need a ``NativeBackend``; their
+tests below inject fakes.
 """
 
 from __future__ import annotations

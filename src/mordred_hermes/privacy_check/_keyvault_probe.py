@@ -1,7 +1,7 @@
 """Backend-free probe: is the Mordred keyvault initialized?
 
-Used by install-time enforcement of ``metadata.mordred.requires_keyvault``
-(TODO.md §4.1). A keyvault is "initialized" once it holds at least one
+Used by install-time enforcement of ``metadata.mordred.requires_keyvault``.
+A keyvault is "initialized" once it holds at least one
 key. The check reads ``meta.json`` only — no Secure-Enclave
 ``NativeBackend`` and no ``cryptography`` stack — so it runs on every
 platform, exactly like ``wizard/keyvault_cli.py``'s read-only commands.

@@ -1,4 +1,4 @@
-"""Tests for the ``.pth`` interpreter-startup hook (config.yaml at-rest, v2-F8 Phase 2).
+"""Tests for the ``.pth`` interpreter-startup hook (config.yaml at-rest decrypt).
 
 The ``.pth`` file ships to the venv's site-packages root and runs at *every*
 interpreter start in that environment. The module it imports

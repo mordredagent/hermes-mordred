@@ -30,7 +30,7 @@ _platform = os.name
 
 SubprocessRunner: TypeAlias = Callable[[list[str]], "subprocess.CompletedProcess[bytes]"]
 
-# Probe injected for ``requires_keyvault`` enforcement (TODO.md §4.1). The
+# Probe injected for ``requires_keyvault`` enforcement. The
 # default resolves the production keyvault; tests pass a fake. It is only
 # invoked when the skill actually declares ``requires_keyvault: true``, so
 # skills that do not opt in never touch the keyvault plugin.
@@ -89,7 +89,7 @@ def run(
 
     ``keyvault_probe`` reports whether the Mordred keyvault is initialized;
     it is consulted *only* when the skill declares
-    ``metadata.mordred.requires_keyvault: true`` (TODO.md §4.1), so skills
+    ``metadata.mordred.requires_keyvault: true``, so skills
     that do not opt in incur no keyvault import or filesystem read.
     """
     if _platform == "nt":

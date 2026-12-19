@@ -16,8 +16,8 @@ File: ``<home>/mordred/reader_sessions.json``::
   that session the next time it is resumed. When the record is full,
   :func:`record` raises ``ReaderRecordError("record_full")`` and the hook
   refuses every reader tool for a session not yet recorded
-  (``egress.reader_unrecorded``) until the operator prunes the file (a
-  pruning CLI is future work). Sessions already recorded keep working.
+  (``egress.reader_unrecorded``) until the operator prunes the file by hand
+  (there is no pruning CLI). Sessions already recorded keep working.
 - A missing file reads as an empty record. The file lives in the operator's
   own Hermes home, which Mordred trusts like the rest of its configuration;
   deleting it is an operator action, and each affected session is recorded

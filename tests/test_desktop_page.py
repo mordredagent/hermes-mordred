@@ -1921,18 +1921,19 @@ def test_an_opted_out_env_is_moved_into_the_vault_again():
 
 ANCHOR = "mordred-hermes.vault.0123456789abcdef"
 REMEDY = f"security delete-generic-password -s mordred-hermes.vault.anchor -a {ANCHOR}"
+STALE_ANCHOR_NOTE = "A Keychain anchor from an earlier vault remains"
 
 
 @pytest.mark.parametrize(
     "info,command,note",
     [
         ({"anchor_store": "legacy", "anchor_identity": ANCHOR, "remedy": REMEDY}, True, "Run this command in Terminal"),
-        ({"anchor_store": "legacy", "anchor_identity": ANCHOR}, False, "An anchor remains"),
+        ({"anchor_store": "legacy", "anchor_identity": ANCHOR}, False, STALE_ANCHOR_NOTE),
         ({"anchor_store": "helper", "anchor_identity": ANCHOR}, False, "held by the hardware helper"),
-        ({"anchor_store": "unknown", "anchor_identity": ANCHOR}, False, "An anchor remains"),
+        ({"anchor_store": "unknown", "anchor_identity": ANCHOR}, False, STALE_ANCHOR_NOTE),
         # Only the exact command renders; anything else falls back to the note.
-        ({"anchor_store": "legacy", "remedy": REMEDY + "; rm -rf ~"}, False, "An anchor remains"),
-        ({"anchor_store": "__proto__"}, False, "An anchor remains"),
+        ({"anchor_store": "legacy", "remedy": REMEDY + "; rm -rf ~"}, False, STALE_ANCHOR_NOTE),
+        ({"anchor_store": "__proto__"}, False, STALE_ANCHOR_NOTE),
     ],
     ids=["legacy-with-remedy", "legacy-without-remedy", "helper", "unknown", "bad-remedy", "odd-store"],
 )

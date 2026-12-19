@@ -97,9 +97,9 @@ _CODES: dict[str, str] = {
     "helper-uncertain": "tee_unavailable",
 }
 _RECONCILE_GAP = (
-    "There is no `keyvault native reconcile` command yet: an unresolved Telegram custody journal (for example an "
+    "There is no `keyvault native reconcile` command: an unresolved Telegram custody journal (for example an "
     "ambiguous key deletion during `telegram logout --forget`) is kept, no key is regenerated in its place, and "
-    "every later forget refuses until explicit reconciliation exists."
+    "every later forget refuses."
 )
 
 

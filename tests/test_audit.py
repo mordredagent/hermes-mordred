@@ -1,4 +1,4 @@
-"""Tests for the NDJSON audit writer (TODO §1.4 / PLAN §1.4)."""
+"""Tests for the NDJSON audit writer (SPEC.md §Audit log policy)."""
 
 from __future__ import annotations
 

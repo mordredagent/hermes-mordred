@@ -16,8 +16,8 @@
 //! - [`store`]  — opaque key-blob file store under `HERMES_HOME`.
 //! - [`ops`]    — the [`ops::KeyOps`] trait + the request dispatcher.
 //!
-//! The TPM-touching backend (`tss-esapi`, Linux-only) is deferred to Phase 2b;
-//! until then [`ops::UnavailableOps`] answers every command with `UNAVAILABLE`.
+//! The TPM-touching backend ([`tpm`], `tss-esapi`) is Linux-only; on every
+//! other host [`ops::UnavailableOps`] answers every command with `UNAVAILABLE`.
 
 pub mod errmap;
 pub mod ops;

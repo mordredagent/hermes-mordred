@@ -5,14 +5,13 @@ PR1 plugin wiring:
 - ``providers.register_provider(MordredLocalProfile(...))`` happens
   explicitly inside :func:`register` (Codex B1 — no module-import side
   effect).
-- ``on_session_start`` hook is registered. The handler runs the harness
-  detection at session start; in PR1 it does NOT run enforce (that lands
-  in PR2).
+- ``on_session_start`` hook is registered. The first handler runs the
+  harness detection at session start.
 
 Hook *order* matters even within a single ``on_session_start`` slot
-(HOOK_PAYLOADS.md §1: callbacks fire in registration order). PR2 will
-register the enforce handler AFTER harness — verified by a dedicated
-test on the recorded order.
+(HOOK_PAYLOADS.md §1: callbacks fire in registration order). The enforce
+handler is registered AFTER harness — verified by a dedicated test on the
+recorded order.
 """
 
 from __future__ import annotations

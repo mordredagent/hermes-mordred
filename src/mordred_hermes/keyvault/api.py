@@ -68,7 +68,7 @@ __all__ = [
 ]
 
 # Default seed-display TTL per SPEC.md §"SeedDisplayHandle (opaque)".
-# 60 seconds matches PR5's planned screen-blackout window; prepare_generate
+# 60 seconds matches the seed-display screen-blackout window; prepare_generate
 # bakes the deadline into the returned handle so the wipe-on-expiry path is
 # reachable from realistic call sites.
 _SEED_DISPLAY_DEFAULT_TTL_SECONDS = 60.0

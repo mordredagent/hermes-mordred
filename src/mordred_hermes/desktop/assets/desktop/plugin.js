@@ -222,8 +222,8 @@ const IMAP_HINTS = {
 // The stale vault anchor when the API sends no command to run (by `anchor_store`). The
 // command comes only as `remedy`, when deleting a legacy Keychain anchor is known to be safe.
 const VAULT_ANCHOR_NOTES = {
-  helper: 'The anchor from an earlier installation is held by the hardware helper. It needs the Mordred release with the keyvault anchor reset; until then the vault cannot be created here.',
-  other: 'An anchor remains; the keyvault reset of a later Mordred release handles it.',
+  helper: 'The anchor from an earlier installation is held by the hardware helper, so the vault cannot be created here.',
+  other: 'A Keychain anchor from an earlier vault remains.',
 }
 
 // Why a step cannot run yet: a code computed by stepStates from status fields
@@ -380,7 +380,7 @@ const REASONS = {
   'runtime-not-admitted': 'this interpreter is not an installed Hermes environment (the installed runtime is proven when memory encryption is turned on)',
   'runtime-uncertain': 'this interpreter could not be checked (the installed runtime is proven when memory encryption is turned on)',
   'excluded-on-windows': 'not available on Windows',
-  'not-ported-on-windows': 'not yet available on Windows',
+  'not-ported-on-windows': 'not ported to Windows',
   unsupported: 'only on native Windows',
   'gateways-unknown': 'the Hermes gateway inventory is unknown (never treated as empty)',
   'gateways-running': 'a Hermes gateway is running',
@@ -3115,7 +3115,7 @@ function TelegramCustodyStep({ custody, ack, setAck }) {
       children: jsx('p', {
         children: custody.ceremony_command
           ? `Telegram custody is not enrolled (${reason(custody.reason)}). Run ${custody.ceremony_command} in a terminal, then reload.`
-          : `Telegram custody is not enrolled (${reason(custody.reason)}). Its Windows enrollment ceremony is not available in this Mordred build yet, so Telegram setup stops here. Nothing was created.`,
+          : `Telegram custody is not enrolled (${reason(custody.reason)}). Its Windows enrollment ceremony is not available in this Mordred build, so Telegram setup stops here. Nothing was created.`,
       }),
     })
   }

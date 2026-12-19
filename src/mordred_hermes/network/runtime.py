@@ -134,8 +134,7 @@ class _ActiveHandle:
 def _default_subprocess_counter() -> int:
     """Best-effort count of OS-level child processes of this PID.
 
-    Used in the M3 audit field ``live_subprocess_count`` (TODO.md §3.1
-    L335). The signal is *informational* - it tells operators whether
+    Used in the M3 audit field ``live_subprocess_count``. The signal is *informational* - it tells operators whether
     an in-flight subprocess might be running with the pre-switch proxy
     env. We never block path switches on it.
 

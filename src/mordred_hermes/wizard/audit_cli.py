@@ -475,8 +475,8 @@ def _stderr_unwrap_sink(entry: dict[str, Any]) -> None:
     explicit, biometric-gated operator action over their own log, so v1
     surfaces the decision on stderr rather than re-appending it into the
     audit log — re-appending would need the encrypted writer and risk a
-    plaintext/ciphertext mismatch. Persisted decrypt-operation auditing
-    is a documented v2 follow-up.
+    plaintext/ciphertext mismatch. Decrypt operations are therefore not
+    persisted to the audit log.
     """
     event = entry.get("event", "?")
     decision = entry.get("decision", "?")
