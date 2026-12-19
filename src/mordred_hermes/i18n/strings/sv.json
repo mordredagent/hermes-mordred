@@ -57,6 +57,7 @@
     "approveBrowser": "Tillåt webbläsaren ”{label}” att ansluta till Mordred. Kod {code}",
     "credentials": "Läs Mordreds inloggning för Telegram eller e-post",
     "setup": "Konfigurera Mordreds nycklar och kryptering",
-    "startup": "Öppna Mordreds valv och databaser"
+    "startup": "Öppna Mordreds valv och databaser",
+    "uninstall": "Ta bort Mordred och radera dess nycklar och data"
   }
 }

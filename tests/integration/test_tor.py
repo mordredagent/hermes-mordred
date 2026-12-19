@@ -63,7 +63,7 @@ def _load_tor_skill_probe() -> Any:
 
 
 # Codex P2-1 (2026-05-14): tag the suite ``integration`` so the default
-# ``-m "not integration"`` filter in mordred-hermes/pyproject.toml
+# ``-m "not integration"`` filter in pyproject.toml
 # excludes it. The dedicated ``integration-tor`` CI job opts back in
 # with ``-m integration`` (see .github/workflows/ci.yml).
 # Codex P2-1 also: cache the skip-reason so the docker probe doesn't

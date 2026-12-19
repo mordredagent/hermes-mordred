@@ -347,8 +347,8 @@ def test_windows_hardware_build_reports_the_helper_state_and_never_builds(window
     home = tmp_path / "Hermes home ü"
     (home / "bin").mkdir(parents=True)
     monkeypatch.setattr(api, "_home", lambda: home)
-    owned = home / "bin" / "mordred-hermes-winkey.exe"
-    elsewhere = tmp_path / "PATH dir" / "mordred-hermes-winkey.exe"
+    owned = home / "bin" / "hermes-mordred-winkey.exe"
+    elsewhere = tmp_path / "PATH dir" / "hermes-mordred-winkey.exe"
 
     def find():
         if state == "uncertain":

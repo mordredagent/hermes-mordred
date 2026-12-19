@@ -33,12 +33,12 @@ def _test_root(monkeypatch):
     with_test_root(monkeypatch)
 
 
-def test_reported_package_version_prefers_canonical_distribution(monkeypatch):
+def test_reported_package_version_reads_the_distribution(monkeypatch):
     calls: list[str] = []
 
     def fake_version(name: str) -> str:
         calls.append(name)
-        return {"hermes-mordred": "0.1.0a16", "mordred-hermes": "0.1.0a15"}[name]
+        return "0.1.0a16"
 
     monkeypatch.setattr(importlib.metadata, "version", fake_version)
 
@@ -46,19 +46,13 @@ def test_reported_package_version_prefers_canonical_distribution(monkeypatch):
     assert calls == ["hermes-mordred"]
 
 
-def test_reported_package_version_falls_back_to_legacy_distribution(monkeypatch):
-    calls: list[str] = []
-
+def test_reported_package_version_is_zero_without_the_distribution(monkeypatch):
     def fake_version(name: str) -> str:
-        calls.append(name)
-        if name == "hermes-mordred":
-            raise importlib.metadata.PackageNotFoundError(name)
-        return "0.1.0a15"
+        raise importlib.metadata.PackageNotFoundError(name)
 
     monkeypatch.setattr(importlib.metadata, "version", fake_version)
 
-    assert extension_api._hermes_version() == "0.1.0a15"
-    assert calls == ["hermes-mordred", "mordred-hermes"]
+    assert extension_api._hermes_version() == "0.0.0"
 
 
 def _free_port() -> int:

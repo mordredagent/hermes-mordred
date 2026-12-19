@@ -78,7 +78,7 @@ class _SecKeyOps(Protocol):
 class _PyobjcSecKeyOps:
     """In-process :class:`_SecKeyOps` — real ``Security.framework`` calls.
 
-    The fallback path used only when the signed ``mordred-hermes-sekey``
+    The fallback path used only when the signed ``hermes-mordred-sekey``
     helper is absent (see :func:`._seckey_backend._default_ops` and the
     ``_seckey_backend`` "Backend selection" note): it persists a real
     Secure-Enclave key only on an *entitled* interpreter, otherwise

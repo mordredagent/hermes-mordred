@@ -250,7 +250,7 @@ where
     sync_directory(dir)?;
     if let Err(error) = remove_staging(&mut staging) {
         eprintln!(
-            "mordred-hermes-tpmkey: key blob was published, but its private staging \
+            "hermes-mordred-tpmkey: key blob was published, but its private staging \
              name could not be removed: {error}"
         );
     }
@@ -258,7 +258,7 @@ where
     drop(staging);
     if let Err(error) = sync_directory(dir) {
         eprintln!(
-            "mordred-hermes-tpmkey: key blob is available, but staging cleanup \
+            "hermes-mordred-tpmkey: key blob is available, but staging cleanup \
              could not be synced: {error:?}"
         );
     }

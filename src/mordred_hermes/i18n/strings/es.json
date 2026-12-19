@@ -57,6 +57,7 @@
     "approveBrowser": "Permitir que el navegador «{label}» se conecte a Mordred. Código {code}",
     "credentials": "Leer el inicio de sesión de Telegram o del correo de Mordred",
     "setup": "Configurar las claves y el cifrado de Mordred",
-    "startup": "Abrir la bóveda y las bases de datos de Mordred"
+    "startup": "Abrir la bóveda y las bases de datos de Mordred",
+    "uninstall": "Quitar Mordred y eliminar sus claves y datos"
   }
 }

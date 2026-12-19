@@ -17,19 +17,18 @@ connection. Stay logged in and keep Mordred.pkg until then. If the setup stops,
 for example after a restart, open Mordred.pkg again: it continues where it
 stopped. The log is `~/Library/Logs/Mordred/install.log`.
 
-It puts everything in one folder, `~/.mordred-hermes`, that no other Hermes
+It puts everything in one folder, `~/.hermes-mordred`, that no other Hermes
 uses:
 
 - a Hermes Agent pinned to a commit Mordred is tested with (an existing
-  `~/.hermes`, Hermes Desktop, or `hermes` on `PATH` is left alone, and
-  `hermes update` is refused for this copy);
+  `~/.hermes`, Hermes Desktop, or `hermes` on `PATH` is left alone);
 - Mordred with the browser-extension server, and the Secure Enclave helper;
 - the local models: the small Bonsai 2B (about 1 GB, translation and
   recommendations) always, the larger Gemma 4 E4B (about 7 GB, headlines and
   topics) after a dialog asks. Models already in `~/models/bonsai/models` (the pinned
   revisions) are used where they are, never downloaded again; a model there
   that is another revision or unfinished is left alone and downloaded into
-  `~/.mordred-hermes` instead. Hermes's own chat model is set to the small one.
+  `~/.hermes-mordred` instead. Hermes's own chat model is set to the small one.
 
 Then it creates the keys and turns on the encryption of `.env`, memory and the
 databases. The keys confirm with Touch ID when the servers start and for
@@ -44,6 +43,13 @@ than the Mac, and keep it private. On the first install, macOS may ask whether
 `python3` (with a version number) may access your Downloads folder: choose Allow,
 so that Mordred can save this file. Last, the small model and the extension
 server are set to start at login.
+
+The installer adds one command, `hermes-mordred`, and Hermes itself runs
+through it: `hermes-mordred hermes chat` starts a chat,
+`hermes-mordred hermes setup model` chooses another chat model, and every other
+Hermes command works the same way after `hermes-mordred hermes`. This Hermes is
+pinned, so `hermes-mordred hermes update` is refused; open Mordred.pkg again to
+update it.
 
 If you installed Mordred into another Hermes before (with `scripts/install.sh`),
 that install stays as it is. When its `hermes-mordred` command is in
@@ -126,12 +132,6 @@ It resolves the environment behind the `hermes` on your `PATH`, checks the
 Hermes version, selects the macOS or Linux dependencies, installs Mordred from
 PyPI, and puts a `hermes-mordred` launcher next to `hermes`. It does **not**
 change configuration, create keys, or encrypt data.
-
-For an existing `mordred-hermes==0.1.0a15` installation, the script verifies
-that `hermes-mordred>=0.1.0a16` is available before removing the old
-distribution and installing the new one. Configuration, keys, and state are
-preserved. Do not manually install the two real distributions on top of each
-other; use the installer or uninstall the legacy name first.
 
 To include the browser-extension server and Ethereum wallet support from the
 start, use the extension bundle instead:

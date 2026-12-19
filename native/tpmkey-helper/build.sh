@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build and install the mordred-hermes-tpmkey helper.
+# Build and install the hermes-mordred-tpmkey helper.
 #
 # Linux TPM 2.0 counterpart to native/sekey-helper/build.sh. Run on a Linux
 # host with a Rust toolchain (cargo) plus the tss-esapi build prerequisites:
@@ -15,7 +15,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 INSTALL_DIR="${MORDRED_TPMKEY_INSTALL_DIR:-$HOME/.local/bin}"
-BINARY_NAME="mordred-hermes-tpmkey"
+BINARY_NAME="hermes-mordred-tpmkey"
 INSTALL_TARGET="$INSTALL_DIR/$BINARY_NAME"
 INSTALL_TMP=""
 

@@ -280,7 +280,7 @@ fn resolve_tcti() -> Result<TctiNameConf, OpError> {
             return Ok(tcti);
         }
         eprintln!(
-            "mordred-hermes-tpmkey: ignoring non-device TCTI from environment \
+            "hermes-mordred-tpmkey: ignoring non-device TCTI from environment \
              (socket TCTIs need MORDRED_TPM_TEST=1); falling back to the system TPM"
         );
     }

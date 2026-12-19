@@ -8,14 +8,12 @@ release version also appears in surfaces that are not auto-derived from it:
   - src/mordred_hermes/__about__.py    (__version__ — the canonical source)
   - docs/dev/VERSION                 (docs-tree marker; a human mirror)
   - docs/dev/setup.md                (the ``--reinstall`` install pin)
-  - packaging/mordred-hermes-compat/pyproject.toml
-                                      (shim version + exact forwarded deps)
 
-This rewrites every mirrored surface in one command, including the shim's
-version and exact forwarded dependencies. ``tests/test_packaging_versions.py``
-pins that they agree, so CI catches any surface a hand-edit forgets. The
-name-reservation stub (``packaging/name-reservation/pyproject.toml``) is
-intentionally NOT touched — it stays permanently at ``0.0.0.dev0`` (M7).
+This rewrites every mirrored surface in one command.
+``tests/test_packaging_versions.py`` pins that they agree, so CI catches any
+surface a hand-edit forgets. The name-reservation stub
+(``packaging/hermes-mordred-reservation/pyproject.toml``) is intentionally NOT
+touched — it stays permanently at ``0.0.0.dev0`` (M7).
 
 Usage:
     python tools/bump_version.py 0.1.0a1
@@ -37,14 +35,11 @@ _PKG_ROOT = Path(__file__).resolve().parent.parent
 _ABOUT = _PKG_ROOT / "src" / "mordred_hermes" / "__about__.py"
 _DOC_VERSION = _PKG_ROOT / "docs" / "dev" / "VERSION"
 _SETUP_MD = _PKG_ROOT / "docs" / "dev" / "setup.md"
-_COMPAT_PYPROJECT = _PKG_ROOT / "packaging" / "mordred-hermes-compat" / "pyproject.toml"
 
 _ABOUT_VALUE_RE = re.compile(r"""(?m)^__version__\s*=\s*["']([^"']+)["']\s*$""")
 _ABOUT_LINE_RE = re.compile(r"""(?m)^__version__\s*=\s*["'][^"']+["'][^\n]*$""")
 #: `hermes-mordred[extra1,extra2]==<version>` copy-paste install pins.
 _INSTALL_PIN_RE = re.compile(r"(hermes-mordred\[[^\]]*\]==)[0-9][^\s\"']*")
-_COMPAT_VERSION_RE = re.compile(r"""(?m)^version\s*=\s*["'][^"']+["']\s*$""")
-_COMPAT_REQUIREMENT_RE = re.compile(r"(hermes-mordred(?:\[[^\]]+\])?==)[0-9][^\s\"']*")
 
 
 def _current_version() -> str:
@@ -120,15 +115,6 @@ def main(argv: list[str] | None = None) -> int:
         targets.append((_SETUP_MD, _INSTALL_PIN_RE, lambda m: f"{m.group(1)}{new_str}", 0))
     else:
         print(f"warning: dev-setup doc {_SETUP_MD} absent — skipping", file=sys.stderr)
-    targets.append((_COMPAT_PYPROJECT, _COMPAT_VERSION_RE, f'version = "{new_str}"', 1))
-    targets.append(
-        (
-            _COMPAT_PYPROJECT,
-            _COMPAT_REQUIREMENT_RE,
-            lambda m: f"{m.group(1)}{new_str}",
-            0,
-        )
-    )
 
     label = "would update" if args.dry_run else "updated"
     changed = 0

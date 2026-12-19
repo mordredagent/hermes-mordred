@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import Final
 
 HERMES_LAUNCHER: Final = Path("hermes-agent/.hermes/bin/hermes")
+#: Written by the standalone installer: one line, the hermes-agent commit it pinned.
+PINNED_HERMES_MARKER: Final = Path("mordred/pinned-hermes")
 MANAGED_INTERPRETER: Final = "installs/*/environments/*/venv/bin/*"
 EXTENSION_MODULE_ARGS: Final = ("--run-module", "mordred_hermes.extension")
 MISSING_LAUNCHER: Final = "Cannot start the extension without the managed Hermes launcher at {launcher}."

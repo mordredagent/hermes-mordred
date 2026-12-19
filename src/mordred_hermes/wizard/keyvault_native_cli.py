@@ -172,7 +172,7 @@ def enable_se(
     if src is None:
         _term.emit_error(
             "could not locate the sekey-helper sources (native/sekey-helper). "
-            "Build from a source checkout of mordred-hermes."
+            "Build from a source checkout of hermes-mordred."
         )
         return 1
 
@@ -210,7 +210,7 @@ def cli_enable_se(args: argparse.Namespace) -> int:
 # -----------------------------------------------------------------------------
 # enable-tpm — build + install the Linux TPM 2.0 helper.
 #
-# The Linux counterpart to enable-se: builds the ``mordred-hermes-tpmkey`` Rust
+# The Linux counterpart to enable-se: builds the ``hermes-mordred-tpmkey`` Rust
 # helper (``native/tpmkey-helper``) and verifies it. The TPM is Tier 2
 # (machine-bound) — the key cannot leave the chip, but there is no per-use
 # user-presence gate; helper installers do not expose a key-policy flag.
@@ -223,7 +223,7 @@ def _tpm_platform_reason() -> str | None:
     """Return why the TPM helper can't be built here, or ``None`` when it can.
 
     The ``tss-esapi`` / libtss2 backend is Linux-only (Windows TPM via CNG is
-    the separate ``mordred-hermes-winkey`` helper). A coarse ``Linux`` guard is enough; true TPM
+    the separate ``hermes-mordred-winkey`` helper). A coarse ``Linux`` guard is enough; true TPM
     *presence* is confirmed by the post-install probe.
     """
     import platform
@@ -331,7 +331,7 @@ def enable_tpm(
     if src is None:
         _term.emit_error(
             "could not locate the tpmkey-helper sources (native/tpmkey-helper). "
-            "Build from a source checkout of mordred-hermes."
+            "Build from a source checkout of hermes-mordred."
         )
         return 1
 

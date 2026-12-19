@@ -406,7 +406,7 @@ def test_fixed_os_image_list_and_system_directory_lookup_are_removed():
         ("pyw.exe", "C:\\Windows\\pyw.exe"),
         ("hermes.exe", SYSTEM32 + "hermes.exe"),
         ("Hermes Desktop.exe", "C:\\Program Files\\Hermes\\Hermes Desktop.exe"),
-        ("mordred-hermes-winkey.exe", "C:\\Program Files\\Mordred\\mordred-hermes-winkey.exe"),
+        ("hermes-mordred-winkey.exe", "C:\\Program Files\\Mordred\\hermes-mordred-winkey.exe"),
         ("cmd.exe", SYSTEM32 + "cmd.exe"),
         ("powershell.exe", SYSTEM32 + "WindowsPowerShell\\v1.0\\powershell.exe"),
         ("powershell_ise.exe", SYSTEM32 + "WindowsPowerShell\\v1.0\\powershell_ise.exe"),

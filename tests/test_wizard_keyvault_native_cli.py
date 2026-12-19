@@ -69,7 +69,7 @@ def _patch_all_ok(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kind: _Kind) 
         calls["build"] += 1
         calls["build_install_dir"] = install_dir
         calls["build_extra"] = extra
-        return 0, f"Installed: ~/.local/bin/mordred-hermes-{kind.helper}"
+        return 0, f"Installed: ~/.local/bin/hermes-mordred-{kind.helper}"
 
     def _verify(*, install_dir: Path | None = None) -> bool:
         calls["verify"] += 1
@@ -101,7 +101,7 @@ class TestEnableNativeHelper:
         # No --install-dir given -> verify must be probed with install_dir=None.
         assert calls["verify_install_dir"] is None
         out = capsys.readouterr().out
-        for text in (f"mordred-hermes-{kind.helper}", "Building", "minutes", kind.success_text):
+        for text in (f"hermes-mordred-{kind.helper}", "Building", "minutes", kind.success_text):
             assert text in out
         assert "now active for the keyvault" not in out
 
@@ -345,7 +345,7 @@ class TestNativeHelperSeams:
     def test_verify_prefers_install_dir(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, helper: str, finder: str
     ) -> None:
-        binary = tmp_path / f"mordred-hermes-{helper}"
+        binary = tmp_path / f"hermes-mordred-{helper}"
         binary.write_text("#!/bin/sh\n")
         monkeypatch.setattr(
             f"mordred_hermes.keyvault._seckey_helper.{finder}",

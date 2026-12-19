@@ -106,8 +106,6 @@ class FakeRunner:
             return "check"
         if argv[1:3] == ["pip", "freeze"]:
             return "freeze"
-        if argv[1:3] == ["pip", "uninstall"]:
-            return "remove-legacy"
         if argv[1:3] == ["pip", "install"] and "--reinstall-package" in argv:
             return "rollback"
         if argv[1:3] == ["pip", "install"] and "--no-deps" in argv:
@@ -868,13 +866,6 @@ class TestApply:
         assert seen["text"] == "aiohttp==3.9.5\nhermes-agent==0.22.0\nruamel.yaml==0.18.6\ntelethon==1.40.0\n"
         assert any("closure" in w for w in report.warnings)
 
-    def test_legacy_package_is_removed_before_the_install(self, tmp_path: Path) -> None:
-        runner = FakeRunner(freeze=FREEZE + "mordred-hermes==0.1.0a15\n")
-        _apply(runner, tmp_path, record_member=False)
-        steps = runner.steps
-        assert steps.index("remove-legacy") < steps.index("install-package")
-        assert runner.argvs[steps.index("remove-legacy")][-1] == "mordred-hermes"
-
     def test_failure_before_the_swap_has_nothing_to_undo(self, tmp_path: Path) -> None:
         runner = FakeRunner(freeze=FREEZE, fail="install-package")
         with pytest.raises(core.UpdateFailed) as info:
@@ -892,13 +883,6 @@ class TestApply:
         assert "--no-deps" in back and back[back.index("--reinstall-package") + 1] == "hermes-mordred"
         assert back[-1] == "hermes-mordred[extension,macos]==0.2.0a1"  # no floor: the old release must come back
         assert "record-member" not in runner.steps
-
-    def test_legacy_removal_arms_the_rollback(self, tmp_path: Path) -> None:
-        runner = FakeRunner(freeze=FREEZE + "mordred-hermes==0.1.0a15\n", fail="install-package")
-        with pytest.raises(core.UpdateFailed) as info:
-            _apply(runner, tmp_path)
-        assert info.value.rolled_back is True  # the legacy package owned the same files
-        assert runner.steps.index("rollback") > runner.steps.index("install-package")
 
     def test_missing_executable_is_a_failed_step_with_rollback(self, tmp_path: Path) -> None:
         runner = FakeRunner(freeze=FREEZE, requirements="x>=1\n")

@@ -20,7 +20,7 @@ The canonical algorithm is frozen in
     digest          := H(seed_hash || masked_pass)        # 32 bytes
 
 Unicode normalization rules (copied verbatim from
-``mordred-hermes/src/mordred_hermes/keyvault/api.py``):
+``src/mordred_hermes/keyvault/api.py``):
 
 * Seed phrase: NFKD + strip Cf-category chars + casefold +
   whitespace-collapse. Seed words come from the BIP39 list (lowercase
@@ -63,7 +63,7 @@ except ImportError as err:  # pragma: no cover - only reached when blake3 is abs
     # blake3 is missing in THIS interpreter. `keyvault init` tells the
     # operator to run `python3 scripts/keyvault_offline_digest.py`; on a dev
     # checkout the system python3 usually lacks blake3, so make that command
-    # "just work" by re-executing under the bundled mordred-hermes venv,
+    # "just work" by re-executing under the bundled hermes-mordred venv,
     # which always has blake3. The operator then never needs the venv path.
     #
     # The _KV_OFFLINE_REEXEC env guard prevents an infinite loop if the venv
@@ -100,7 +100,7 @@ except ImportError as err:  # pragma: no cover - only reached when blake3 is abs
     raise SystemExit(1) from err
 
 # SPEC fixed vector. Must match
-# mordred-hermes/tests/test_keyvault_digest.py:SPEC_*. If the canonical
+# tests/test_keyvault_digest.py:SPEC_*. If the canonical
 # algorithm ever changes (SPEC update), both pins move together.
 _SPEC_SEED = "test seed"
 _SPEC_PASS = "test pass"  # noqa: S105 - published test vector

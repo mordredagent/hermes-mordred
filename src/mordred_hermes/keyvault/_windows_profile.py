@@ -16,8 +16,8 @@ ROLES: tuple[Role, ...] = (*V1_ROLES, "mail")
 LOGICAL_IDS = {
     "memory": "mordred.memory",
     "audit": "mordred.audit-log",
-    "telegram": "mordred-hermes.telegram.credentials.v1",
-    "mail": "mordred-hermes.mail.credentials.v1",
+    "telegram": "hermes-mordred.telegram.credentials.v1",
+    "mail": "hermes-mordred.mail.credentials.v1",
 }
 LIMIT = 65536
 MAX_EPOCH = (1 << 53) - 1
@@ -152,8 +152,8 @@ def native_selector(manifest: Manifest, role: Role, generation: str) -> str:
         role.encode("ascii"),
         _hex(generation, 32),
     )
-    encoded = b"mordred-hermes.windows-custody.v1\0" + b"".join(len(f).to_bytes(4, "big") + f for f in fields)
-    return "mordred-hermes.windows.v1." + hashlib.sha256(encoded).hexdigest()
+    encoded = b"hermes-mordred.windows-custody.v1\0" + b"".join(len(f).to_bytes(4, "big") + f for f in fields)
+    return "hermes-mordred.windows.v1." + hashlib.sha256(encoded).hexdigest()
 
 
 def new_manifest(identity: FileIdentity, sid: bytes, *, nonce: bytes | None = None) -> Manifest:

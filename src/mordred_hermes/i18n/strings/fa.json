@@ -57,6 +57,7 @@
     "approveBrowser": "اجازه به مرورگر «{label}» برای اتصال به Mordred. کد {code}",
     "credentials": "خواندن اطلاعات ورود Mordred به Telegram یا ایمیل",
     "setup": "راه‌اندازی کلیدها و رمزگذاری Mordred",
-    "startup": "باز کردن گاوصندوق و پایگاه‌های دادهٔ Mordred"
+    "startup": "باز کردن گاوصندوق و پایگاه‌های دادهٔ Mordred",
+    "uninstall": "حذف Mordred و پاک کردن کلیدها و داده‌های آن"
   }
 }

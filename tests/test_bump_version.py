@@ -2,7 +2,7 @@
 
 The tool rewrites the version across every surface (the canonical
 ``__about__.py``, the docs ``VERSION`` marker, every ``plugin.yaml``, the
-docs/dev/setup.md install pin, and the exact compatibility-shim requirements).
+and the docs/dev/setup.md install pin).
 A bad bump that desyncs them would only be caught later by
 ``test_packaging_versions.py``; these tests exercise the tool directly against
 a throwaway tree (``tmp_path`` + monkeypatched module paths) so its own logic —
@@ -51,16 +51,6 @@ def bump(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[ModuleType, P
         encoding="utf-8",
     )
 
-    compat_pyproject = pkg / "packaging" / "mordred-hermes-compat" / "pyproject.toml"
-    compat_pyproject.parent.mkdir(parents=True)
-    compat_pyproject.write_text(
-        '[project]\nversion = "0.1.0a0"\n'
-        'dependencies = ["hermes-mordred==0.1.0a0"]\n'
-        "[project.optional-dependencies]\n"
-        'macos = ["hermes-mordred[macos]==0.1.0a0"]\n',
-        encoding="utf-8",
-    )
-
     # Mordred ships no plugin.yaml manifests (one entry-point plugin whose
     # version Hermes reads from the distribution), so there is none to bump.
     manifests: list[Path] = []
@@ -69,7 +59,6 @@ def bump(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[ModuleType, P
     monkeypatch.setattr(mod, "_ABOUT", about)
     monkeypatch.setattr(mod, "_DOC_VERSION", doc)
     monkeypatch.setattr(mod, "_SETUP_MD", setup_md)
-    monkeypatch.setattr(mod, "_COMPAT_PYPROJECT", compat_pyproject)
     return mod, about, doc, manifests
 
 
@@ -81,10 +70,6 @@ def test_bump_updates_every_surface_in_lockstep(bump: tuple[ModuleType, Path, Pa
     for manifest in manifests:
         assert "version: 0.1.0b0" in manifest.read_text(encoding="utf-8")
     assert 'hermes-mordred[macos]==0.1.0b0"' in mod._SETUP_MD.read_text(encoding="utf-8")
-    compat_text = mod._COMPAT_PYPROJECT.read_text(encoding="utf-8")
-    assert 'version = "0.1.0b0"' in compat_text
-    assert 'hermes-mordred==0.1.0b0"' in compat_text
-    assert 'hermes-mordred[macos]==0.1.0b0"' in compat_text
 
 
 def test_dry_run_writes_nothing(bump: tuple[ModuleType, Path, Path, list[Path]]) -> None:
@@ -95,7 +80,6 @@ def test_dry_run_writes_nothing(bump: tuple[ModuleType, Path, Path, list[Path]])
     for manifest in manifests:
         assert "version: 0.1.0a0" in manifest.read_text(encoding="utf-8")
     assert 'hermes-mordred[macos]==0.1.0a0"' in mod._SETUP_MD.read_text(encoding="utf-8")
-    assert 'version = "0.1.0a0"' in mod._COMPAT_PYPROJECT.read_text(encoding="utf-8")
 
 
 def test_non_increasing_version_is_rejected(bump: tuple[ModuleType, Path, Path, list[Path]]) -> None:

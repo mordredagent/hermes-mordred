@@ -57,6 +57,7 @@
     "approveBrowser": "允许浏览器“{label}”连接到 Mordred。代码 {code}",
     "credentials": "读取 Mordred 的 Telegram 或邮件登录信息",
     "setup": "设置 Mordred 的密钥和加密",
-    "startup": "打开 Mordred 的保险库和数据库"
+    "startup": "打开 Mordred 的保险库和数据库",
+    "uninstall": "移除 Mordred 并删除其密钥和数据"
   }
 }

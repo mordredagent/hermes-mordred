@@ -304,7 +304,7 @@ def test_orphan_native_blob_without_source_is_retained(tmp_path, component):
     root = _build_keyvault(tmp_path, ["default"])
     helper = root / "sekey"
     helper.mkdir(mode=0o700)
-    selector = f"mordred-hermes.{component}.credentials.v1"
+    selector = f"hermes-mordred.{component}.credentials.v1"
     blob = helper / (_application_tag(selector).hex() + ".bin")
     _storage.atomic_write(blob, b"ORPHAN NEEDS OWNERSHIP RECONCILIATION")
     assert keyvault_cli.reset_keyvault(home=tmp_path, backend=FakeBackend(), assume_yes=True) == 1

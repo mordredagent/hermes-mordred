@@ -243,7 +243,7 @@ def test_default_ops_linux_without_tpm_helper_fails_closed(monkeypatch: pytest.M
 
 
 def test_default_ops_linux_with_tpm_helper_uses_helper_ops(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = tmp_path / "mordred-hermes-tpmkey"
+    fake = tmp_path / "hermes-mordred-tpmkey"
     fake.write_text("#!/bin/sh\n")
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(_seckey_helper, "find_tpmkey_helper", lambda: str(fake))
@@ -268,7 +268,7 @@ def test_default_ops_win32_without_winkey_helper_fails_closed(monkeypatch: pytes
 
 
 def test_default_ops_win32_with_winkey_helper_uses_helper_ops(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = tmp_path / "mordred-hermes-winkey"
+    fake = tmp_path / "hermes-mordred-winkey"
     fake.write_text("#!/bin/sh\n")
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(_seckey_helper, "find_winkey_helper", lambda: str(fake))

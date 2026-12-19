@@ -1,4 +1,4 @@
-# PR3b: hermetic Tor container for mordred-hermes integration tests.
+# PR3b: hermetic Tor container for hermes-mordred integration tests.
 #
 # Bind 127.0.0.1:9050 only — never the all-interfaces 0.0.0.0 — so
 # the SOCKS port is unreachable to anything but the test runner. The
@@ -10,7 +10,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: mordred-hermes-pr3b-tor
+    container_name: hermes-mordred-pr3b-tor
     ports:
       - "127.0.0.1:9050:9050"
     healthcheck:

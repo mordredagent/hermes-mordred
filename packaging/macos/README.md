@@ -29,11 +29,11 @@ Mordred.pkg
    and returns. macOS stops a package script after 10 minutes, and the downloads
    can take longer. The job belongs to the login session, so the Touch ID prompts
    and the installer's own dialogs show up on the user's screen.
-4. In that job, `install-standalone.sh` does the actual install into `~/.mordred-hermes`:
+4. In that job, `install-standalone.sh` does the actual install into `~/.hermes-mordred`:
    - Hermes Agent at a pinned commit;
    - hermes-mordred from the copied source;
    - the Secure Enclave helper, built on this Mac with Swift;
-   - the two commands in `~/.local/bin` (a launcher from `scripts/install.sh`
+   - the `hermes-mordred` command in `~/.local/bin` (a launcher from `scripts/install.sh`
      is kept there as `hermes-mordred-previously-installed`; a file Mordred did not make stops
      the installer before it installs anything), and the record file
      `~/.mordred-hermes/.mordred-standalone` that `uninstall` reads;
@@ -221,10 +221,11 @@ The installer's own tests run without any of this:
 The native host answers only the extension IDs in `mordred/extension-ids`.
 The Chrome Web Store ID is always included; an unpacked development build has
 another ID. Add it at install time with `--extension-id ID` (repeatable), or
-afterwards:
+afterwards, with the `hermes-mordred` command the installer added (it already
+points at the install's folder, `~/.hermes-mordred`):
 
 ```bash
-HERMES_HOME=~/.mordred-hermes hermes-mordred extension browsers install --extension-id ID
+~/.local/bin/hermes-mordred extension browsers install --extension-id ID
 ```
 
 This keeps the IDs already accepted, adds the new one, and rewrites the native

@@ -38,7 +38,7 @@ def test_harness_refused_propagates_past_exception_wrapper() -> None:
     Mirrors the propagation contract documented in
     ``docs/dev/HOOK_PAYLOADS.md`` §1 and the privacy_check
     hook handler reasoning in
-    ``mordred-hermes/src/mordred_hermes/privacy_check/hooks.py:10-14``.
+    ``hermes-mordred/src/mordred_hermes/privacy_check/hooks.py:10-14``.
     """
     from mordred_hermes.llm_guard._exceptions import MordredHarnessRefused
 

@@ -57,6 +57,7 @@
     "approveBrowser": "“{label}” tarayıcısının Mordred'e bağlanmasına izin ver. Kod {code}",
     "credentials": "Mordred'in Telegram veya posta oturum açma bilgilerini oku",
     "setup": "Mordred'in anahtarlarını ve şifrelemesini ayarla",
-    "startup": "Mordred'in kasasını ve veritabanlarını aç"
+    "startup": "Mordred'in kasasını ve veritabanlarını aç",
+    "uninstall": "Mordred'i kaldır, anahtarlarını ve verilerini sil"
   }
 }

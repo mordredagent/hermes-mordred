@@ -1,8 +1,8 @@
-# mordred-hermes-tpmkey
+# hermes-mordred-tpmkey
 
 A small Rust CLI that performs TPM 2.0 P-256 operations on behalf of the Python
 `hermes-mordred` keyvault on **Linux** — the cross-platform counterpart to the
-macOS Secure-Enclave helper (`mordred-hermes-sekey`).
+macOS Secure-Enclave helper (`hermes-mordred-sekey`).
 
 ## Why this exists
 
@@ -16,7 +16,7 @@ unchanged.
 
 ```
 Python (keyvault)
-  └─ subprocess ──▶ mordred-hermes-tpmkey
+  └─ subprocess ──▶ hermes-mordred-tpmkey
                        └─ TPM 2.0 (tss-esapi / libtss2)
                             • private key: non-extractable inside the TPM
                             • saved blob: <store>/<tag_hex>.bin (opaque key context)
@@ -89,7 +89,7 @@ out-of-space copy therefore leaves the previously-working executable intact.
 The install-directory sync is required before the script reports success.
 
 Point Python at it (if not on `PATH`):
-`export MORDRED_TPMKEY_HELPER="$HOME/.local/bin/mordred-hermes-tpmkey"`.
+`export MORDRED_TPMKEY_HELPER="$HOME/.local/bin/hermes-mordred-tpmkey"`.
 
 ## Status
 

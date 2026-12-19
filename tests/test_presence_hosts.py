@@ -149,7 +149,7 @@ def test_cancelled_credential_operation_cannot_fall_back_when_setting_changes(tm
     with p.presence_scope(tmp_path, ("hermes", "cancelled"), "mail"), p.credential_scope(tmp_path, "mail", "source"):
         p.revoke_current()
         with pytest.raises(p._OpsError):
-            p.eligible(_application_tag("mordred-hermes.mail.credentials.v1"))
+            p.eligible(_application_tag("hermes-mordred.mail.credentials.v1"))
 
 
 def test_profile_override_is_valid_in_the_independent_monitor_thread(tmp_path, monkeypatch):

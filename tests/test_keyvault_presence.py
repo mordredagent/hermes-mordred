@@ -235,8 +235,8 @@ def test_credential_scope_never_authorizes_another_key(tmp_path, monkeypatch):
         p.credential_scope(tmp_path, "telegram", "current-source"),
     ):
         assert p.eligible(_application_tag("wallet-key")) is None
-        assert p.eligible(_application_tag("mordred-hermes.mail.credentials.v1")) is None
-        assert p.eligible(_application_tag("mordred-hermes.telegram.credentials.v1")) is not None
+        assert p.eligible(_application_tag("hermes-mordred.mail.credentials.v1")) is None
+        assert p.eligible(_application_tag("hermes-mordred.telegram.credentials.v1")) is not None
 
 
 def test_shared_failure_retains_no_traceback_or_decrypted_response(setup_pool):
@@ -307,14 +307,14 @@ def test_a_window_admits_the_operations_keys_but_never_credential_keys(tmp_path,
     from mordred_hermes.keyvault._seckey_errors import _application_tag
 
     monkeypatch.setattr(p, "_ensure_monitor", lambda: None)
-    vault, database = _application_tag("mordred-hermes.vault.0123"), _application_tag("default")
+    vault, database = _application_tag("hermes-mordred.vault.0123"), _application_tag("default")
     assert p.window_for(vault) is None
     with p.operation_window(tmp_path, "setup"):
         window = p.window_for(vault)
         assert window is not None and window.seconds == 300 and window.scope.purpose == "setup"
         assert p.window_for(database) is window
-        assert p.window_for(_application_tag("mordred-hermes.telegram.credentials.v1")) is None
-        assert p.window_for(_application_tag("mordred-hermes.mail.credentials.v1")) is None
+        assert p.window_for(_application_tag("hermes-mordred.telegram.credentials.v1")) is None
+        assert p.window_for(_application_tag("hermes-mordred.mail.credentials.v1")) is None
         with pytest.raises(_OpsError, match="already open"):
             p.open_window(tmp_path, "startup")
     assert p.window_for(vault) is None
@@ -355,6 +355,92 @@ def test_one_window_helper_serves_several_keys_and_closes_with_the_window(tmp_pa
         assert channel.closed  # the window's end kills its helper
     finally:
         pool.close()
+
+
+def test_an_uninstall_window_lasts_the_helper_maximum_and_refuses_credential_keys(tmp_path, monkeypatch):
+    import sys
+
+    if sys.platform != "darwin":
+        pytest.skip("macOS eligibility")
+    from mordred_hermes.keyvault._seckey_errors import _application_tag
+
+    monkeypatch.setattr(p, "_ensure_monitor", lambda: None)
+    vault = _application_tag("mordred-hermes.vault.0123")
+    with p.operation_window(tmp_path, "uninstall"):
+        window = p.window_for(vault)
+        assert window is not None and window.seconds == 300 and window.scope.purpose == "uninstall"
+        assert p.window_for(_application_tag("mordred-hermes.telegram.credentials.v1")) is None
+        assert p.window_for(_application_tag("mordred-hermes.mail.credentials.v1")) is None
+    assert p.window_for(vault) is None
+
+
+def _window_channels(monkeypatch):
+    made = []
+
+    def factory(*args, **kwargs):
+        channel = Channel(*args)
+        made.append((channel, kwargs))
+        return channel
+
+    pool = p._PresencePool(factory=factory)
+    monkeypatch.setattr(p, "_pool", pool)
+    monkeypatch.setattr(p, "_ensure_monitor", lambda: None)
+    return pool, made
+
+
+def test_an_uninstall_window_asks_once_through_a_startup_helper_session(tmp_path, monkeypatch):
+    import sys
+
+    if sys.platform != "darwin":
+        pytest.skip("macOS eligibility")
+    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+
+    pool, made = _window_channels(monkeypatch)
+    ops = _HelperSecKeyOps("helper")
+    capabilities = {"presence_session": 1, "presence_keys": 1, "presence_stores": 1, "presence_reason": 1}
+    ops._invoke = lambda payload: capabilities
+    try:
+        with p.operation_window(tmp_path, "uninstall"):
+            for _ in range(5):  # the five vault opens of one uninstall
+                assert ops.key_exchange(b"vault-key", b"peer") == b"\xab" * 32
+            assert len(made) == 1
+            channel, kwargs = made[0]
+            # Installed helpers know only credentials|setup|startup; the text comes from the reason.
+            assert kwargs == {
+                "max_keys": p.WINDOW_KEYS,
+                "purpose": "startup",
+                "reason": p.touch_id_reason("uninstall"),
+            }
+            assert channel.calls == 5
+        assert channel.closed
+    finally:
+        pool.close()
+
+
+@pytest.mark.parametrize("purpose", ["setup", "startup"])
+def test_a_window_purpose_the_helper_knows_is_sent_as_is(tmp_path, monkeypatch, purpose):
+    import sys
+
+    if sys.platform != "darwin":
+        pytest.skip("macOS eligibility")
+    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+
+    pool, made = _window_channels(monkeypatch)
+    ops = _HelperSecKeyOps("helper")
+    capabilities = {"presence_session": 1, "presence_keys": 1, "presence_stores": 1, "presence_reason": 1}
+    ops._invoke = lambda payload: capabilities
+    try:
+        with p.operation_window(tmp_path, purpose):
+            ops.key_exchange(b"vault-key", b"peer")
+        assert [kwargs["purpose"] for _, kwargs in made] == [purpose]
+        assert made[0][1]["reason"] == p.touch_id_reason(purpose)
+    finally:
+        pool.close()
+
+
+def test_the_uninstall_reason_is_its_own_text():
+    assert p._REASONS["uninstall"] == "Remove Mordred and delete its keys and data"
+    assert p.touch_id_reason("uninstall") != p.touch_id_reason("credentials")
 
 
 def test_one_window_helper_serves_keys_in_several_stores(tmp_path, monkeypatch):

@@ -352,9 +352,9 @@ def test_changed_helper_store_refuses_before_native_io(tmp_path, monkeypatch):
     "logical",
     [
         "mordred.memory",
-        "mordred-hermes.vault.opaque",
-        "mordred-hermes.windows.v1.opaque",
-        "mordred-hermes.memory.v1.opaque",
+        "hermes-mordred.vault.opaque",
+        "hermes-mordred.windows.v1.opaque",
+        "hermes-mordred.memory.v1.opaque",
     ],
 )
 def test_managed_role_logical_names_cannot_gain_generic_ownership(tmp_path, monkeypatch, logical):

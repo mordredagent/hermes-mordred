@@ -61,6 +61,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ..keyvault._anchor_keychain import DEFAULT_SERVICE, HELPER_SERVICE
 from ..keyvault._uninstall_authority import UninstallAuthorization
 from . import _term, _uninstall_databases, _uninstall_standalone, _uninstall_windows
 from ._uninstall_config import (
@@ -97,7 +98,7 @@ PURGE_PHRASE = "delete my data"
 
 #: Keychain services that may hold the vault's anchor item: the helper-owned
 #: one and the legacy one. ``resolve_store(...).delete`` removes both.
-_ANCHOR_SERVICES = ("mordred-hermes.vault.anchor.sekey", "mordred-hermes.vault.anchor")
+_ANCHOR_SERVICES = (HELPER_SERVICE, DEFAULT_SERVICE)
 
 # The lock pathname must keep its inode even after purge releases its lease.
 _DATABASE_LOCK_NAME = "db-encryption.lock"
@@ -115,6 +116,7 @@ _DATA_DESCRIPTIONS: dict[str, str] = {
     "memory-key.wrapped": "hardware-wrapped memory key",
     "memory-vault.marker": "memory encryption opt-in marker",
     "memory-vault.optout": "memory encryption opt-out marker",
+    "pinned-hermes": "marker: the Mac installer pinned this home's Hermes",
 }
 
 
@@ -307,13 +309,13 @@ def _device_keys(ctx: UninstallContext, telegram_configured: bool) -> list[str]:
         label = vault_identity(ctx.vault_root)
         keys.append(
             f"vault device key {label}: a Secure Enclave key, or -- for a vault created before the Secure Enclave "
-            "helper was installed -- a software P-256 key in the login keychain (tag prefix mordred-hermes.wrsw.)"
+            "helper was installed -- a software P-256 key in the login keychain (tag prefix hermes-mordred.wrsw.)"
         )
         keys.append(f"vault Keychain anchor {label} (services {_ANCHOR_SERVICES[0]} and legacy {_ANCHOR_SERVICES[1]})")
     if (ctx.home / "mordred" / "keyvault").exists():
         keys.append("keyvault wrapping keys (listed by `hermes-mordred keyvault list`)")
     if telegram_configured:
-        keys.append("Telegram Secure Enclave key mordred-hermes.telegram.credentials.v1")
+        keys.append("Telegram Secure Enclave key hermes-mordred.telegram.credentials.v1")
     return keys
 
 
@@ -734,7 +736,7 @@ def _remove_helpers(
                 if lease is None:
                     raise DatabaseRefused("helper removal requires preceding database exclusion")
                 assert_database_helper_removal_safe(ctx.home, lease, uninstall=uninstall)
-                if helper.path.name == "mordred-hermes-winkey.exe":
+                if helper.path.name == "hermes-mordred-winkey.exe":
                     from ._windows_install import remove_owned
 
                     remove_owned(helper.path)

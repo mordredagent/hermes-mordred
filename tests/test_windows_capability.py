@@ -44,7 +44,7 @@ def caps(fs, monkeypatch):  # noqa: F811
 
     cap = capability_module()
     monkeypatch.setattr(cap, "_platform", lambda: "win32")
-    helper = str(home.parent / "bin" / "mordred-hermes-winkey.exe")
+    helper = str(home.parent / "bin" / "hermes-mordred-winkey.exe")
     monkeypatch.setattr(_seckey_helper, "find_winkey_helper", lambda: helper)
     monkeypatch.setattr(storage, "windows_memory_runtime_admitted", lambda executable=None: True)
     return cap, c, storage, home, backend
@@ -404,7 +404,7 @@ def native_custody(shared_home, monkeypatch):
 
     home = shared_home
     backend = windows_test_backend()
-    helper = str(home.parent / "bin" / "mordred-hermes-winkey.exe")
+    helper = str(home.parent / "bin" / "hermes-mordred-winkey.exe")
     monkeypatch.setattr(_seckey_helper, "find_winkey_helper", lambda: helper)
     monkeypatch.setattr(storage, "windows_memory_runtime_admitted", lambda executable=None: True)
     monkeypatch.setattr(custody, "require_stopped_windows_gateways", lambda path: None)

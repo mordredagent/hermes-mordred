@@ -57,6 +57,7 @@
     "approveBrowser": "브라우저 '{label}'의 Mordred 연결 허용. 코드 {code}",
     "credentials": "Mordred의 Telegram 또는 메일 로그인 정보 읽기",
     "setup": "Mordred의 키와 암호화 설정",
-    "startup": "Mordred의 보관함과 데이터베이스 열기"
+    "startup": "Mordred의 보관함과 데이터베이스 열기",
+    "uninstall": "Mordred 제거 및 키와 데이터 삭제"
   }
 }

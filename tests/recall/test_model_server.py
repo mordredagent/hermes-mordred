@@ -152,7 +152,7 @@ def test_child_environment_keeps_only_what_a_model_server_needs() -> None:
         "VIRTUAL_ENV": "/venv",
         "__HERMES_ACTIVATED": "1",
         "_MORDRED_AGENT_PYTHONPATH": "/agent",
-        "HERMES_HOME": "/home/.mordred-hermes",
+        "HERMES_HOME": "/home/.hermes-mordred",
         "HERMES_MEMORY_KEY": "k",
         "MORDRED_RECALL_LLM_MODEL": "/models/gemma",
         "MORDRED_MULLVAD_ACCOUNT": "1234",

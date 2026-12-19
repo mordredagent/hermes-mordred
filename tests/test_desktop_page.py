@@ -1919,8 +1919,8 @@ def test_an_opted_out_env_is_moved_into_the_vault_again():
     assert "Restart Hermes Desktop" in result["buttons"]
 
 
-ANCHOR = "mordred-hermes.vault.0123456789abcdef"
-REMEDY = f"security delete-generic-password -s mordred-hermes.vault.anchor -a {ANCHOR}"
+ANCHOR = "hermes-mordred.vault.0123456789abcdef"
+REMEDY = f"security delete-generic-password -s hermes-mordred.vault.anchor -a {ANCHOR}"
 STALE_ANCHOR_NOTE = "A Keychain anchor from an earlier vault remains"
 
 
@@ -3537,7 +3537,7 @@ console.log(JSON.stringify({code: error.code, message: error.message, info: erro
         {
             "ok": False,
             "error": "vault_anchor_stale",
-            "remedy": f"security delete-generic-password -s mordred-hermes.vault.anchor -a mordred-hermes.vault.{LEAK}",
+            "remedy": f"security delete-generic-password -s hermes-mordred.vault.anchor -a hermes-mordred.vault.{LEAK}",
         },
         f"{LEAK} plain text",
     ],
@@ -3561,7 +3561,7 @@ console.log(JSON.stringify({tree, notifications}))
 
 
 def test_the_stale_anchor_remedy_is_rendered_only_in_its_exact_form():
-    remedy = "security delete-generic-password -s mordred-hermes.vault.anchor -a mordred-hermes.vault.0123456789abcdef"
+    remedy = "security delete-generic-password -s hermes-mordred.vault.anchor -a hermes-mordred.vault.0123456789abcdef"
     result = render_page(
         """
 const error = new MordredError('vault_anchor_stale', {remedy: 'REMEDY'})

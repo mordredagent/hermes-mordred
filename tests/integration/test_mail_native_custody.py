@@ -78,5 +78,5 @@ def test_native_mail_custody_roundtrip_and_role_isolation(monkeypatch):
 
         assert store.forget() is True
         with pytest.raises(WrapKeyNotFound):
-            wrap.get_wrapping_key_public("mordred-hermes.mail.credentials.v1", backend=mail_backend(home=home))
+            wrap.get_wrapping_key_public("hermes-mordred.mail.credentials.v1", backend=mail_backend(home=home))
     assert not store.residue()

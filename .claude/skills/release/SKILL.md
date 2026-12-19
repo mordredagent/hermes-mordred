@@ -13,10 +13,9 @@ skill adds only the rules an agent must keep on top of it.
 ## Rules
 
 - **Stop before any `target=pypi` dispatch.** Get one explicit go-ahead from
-  the user in this session that covers both the canonical (`mode=release`) and
-  the compatibility (`mode=compat`) production publish. The `pypi` environment
-  has no required reviewers: a dispatch publishes at once, and a PyPI version
-  can never be uploaded again.
+  the user in this session for the production (`mode=release`) publish. The
+  `pypi` environment has no required reviewers: a dispatch publishes at once,
+  and a PyPI version can never be uploaded again.
 - **Keep `main` frozen on the release SHA.** Every dispatch builds the current
   `main`; check each run's head SHA against the release merge SHA, and merge
   nothing into `main` until the `github-release` job is green (CI.md step 7).
@@ -26,7 +25,7 @@ skill adds only the rules an agent must keep on top of it.
   a symlink, such as macOS `/var` or `/tmp`, is refused at startup), never
   against the real `~/.hermes` (CI.md step 5 explains why).
 - **Never create the tag or GitHub Release by hand.** `release.yml`'s
-  `github-release` job does it after the production compat publish. If it
+  `github-release` job does it after the production release publish. If it
   fails, fix the cause and use **re-run failed jobs** on that run; never
   dispatch a new publish or re-run all jobs.
 - Release work happens in its own worktree (AGENTS.md); re-check `git status`
@@ -34,6 +33,5 @@ skill adds only the rules an agent must keep on top of it.
 
 ## Report
 
-When done, report the version, the PyPI URLs of both `hermes-mordred` and
-`mordred-hermes`, the tag and GitHub Release URL, and any deviation from the
-runbook.
+When done, report the version, the PyPI URL of `hermes-mordred`, the tag and
+GitHub Release URL, and any deviation from the runbook.

@@ -1,18 +1,18 @@
 [package]
-name = "mordred-hermes-tpmkey"
+name = "hermes-mordred-tpmkey"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.85"
-description = "TPM 2.0 hardware-key helper for the Mordred keyvault (Linux). Speaks the same JSON-over-stdio protocol as the macOS Secure-Enclave helper (mordred-hermes-sekey)."
+description = "TPM 2.0 hardware-key helper for the Mordred keyvault (Linux). Speaks the same JSON-over-stdio protocol as the macOS Secure-Enclave helper (hermes-mordred-sekey)."
 license = "MIT"
 publish = false
 
 [lib]
-name = "mordred_hermes_tpmkey"
+name = "hermes_mordred_tpmkey"
 path = "src/lib.rs"
 
 [[bin]]
-name = "mordred-hermes-tpmkey"
+name = "hermes-mordred-tpmkey"
 path = "src/main.rs"
 
 [dependencies]

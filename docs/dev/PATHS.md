@@ -29,8 +29,8 @@ the optional workspace target has user-home paths of its own.
 | `<home>/mordred/credentials/network.json` | wizard/network setup | non-secret network references |
 | `<home>/mordred/tor-data/` | Mordred-launched Tor | Tor runtime state |
 | `<home>/mordred/keyvault/` | keyvault | hardware-wrapped key records and envelopes |
-| `<home>/bin/mordred-hermes-winkey.exe` | Windows helper build script | native CNG keyvault bridge |
-| `<home>/.mordred-standalone` | `scripts/install-standalone.sh` (Mac package); `uninstall` writes it for a folder installed before the record existed | private `0600` record, `version=1`, `bin_dir=<folder of the mordred-hermes / hermes-mordred commands>` and `home_created=<0\|1>` (1 when the installer created the folder or found it empty; `uninstall` deletes a folder other than the default one as a whole only then); `uninstall` reads it to recognize a Mordred.pkg folder and remove the whole install |
+| `<home>/bin/hermes-mordred-winkey.exe` | Windows helper build script | native CNG keyvault bridge |
+| `<home>/.mordred-standalone` | `scripts/install-standalone.sh` (Mac package); `uninstall` writes it for a folder that has none | private `0600` record, `version=1`, `bin_dir=<folder of the hermes-mordred command>` and `home_created=<0\|1>` (1 when the installer created the folder or found it empty; `uninstall` deletes a folder other than the default one as a whole only then); `uninstall` reads it to recognize a Mordred.pkg folder and remove the whole install |
 | `<home>/mordred/.keyvault.*` | keyvault | lifecycle lock, reset journal, generation epoch |
 | `<home>/mordred/vault/` | vault/encryption CLI | at-rest file vault |
 | `<home>/mordred/env-vault.optout` | encryption CLI | disables runtime `.env` injection |
@@ -52,13 +52,14 @@ the optional workspace target has user-home paths of its own.
 | `<db>.mordred-enc` | database conversion | the verified converted copy (encrypted, or plain when decrypting), renamed over `<db>` |
 | `<home>/mordred/memory-vault.optout` | encryption CLI | pauses the memory hook (paused by operator) |
 | `<home>/mordred/telegram/` | extension (Telegram importer) | encrypted read-only Telegram archive |
-| `<home>/mordred/mail/credentials.sealed` | `mail setup` | IMAP address, app password, host, port, own addresses and chosen mailboxes, sealed by the Secure Enclave role `mordred-hermes.mail.credentials.v1`; read by `mail fetch` and `mordred_mail_sync` |
+| `<home>/mordred/mail/credentials.sealed` | `mail setup` | IMAP address, app password, host, port, own addresses and chosen mailboxes, sealed by the Secure Enclave role `hermes-mordred.mail.credentials.v1`; read by `mail fetch` and `mordred_mail_sync` |
 | `<home>/mordred/mail/credentials.meta.json` | `mail setup` | non-secret flags (account label, Gmail path, mailbox roles, effective Touch ID policy, setup id); read by `mail status` and the tool's `check_fn` |
 | `<home>/mordred/mail/.credentials.sealed.<16 hex>.staged`, `<home>/mordred/mail/.credentials.meta.json.<16 hex>.staged` | `mail setup`, the Desktop page (`/mail/setup/*`) | staging copies written before the two renames of a seal and removed on any failure; a killed seal can leave one, which `mail forget` removes |
 | `<home>/mordred/mail/enclave-key.json` | `mail setup`, the Desktop page (`/mail/setup/*`) | `{public_sha256, touch_id}`: the Touch ID policy of the mail Enclave key this store created, bound to the SHA-256 of its public key; nothing secret; deleted by `mail forget` |
 | `<home>/mordred/mail/generation` | `mail setup`, `mail forget`, the Desktop page (`/mail/setup/*`, `/mail/forget`) | setup generation tombstone: random 16-byte hex token (not secret), mode 0600, rewritten after every successful seal and by every forget, survives forget (`mail_setup_stale`) |
 | `<home>/mordred/mail/.lock` | `mail fetch`, `mordred_mail_sync`, `mail import`, `mail forget`, `mail setup`, the Desktop page (`/mail/*`) | non-blocking per-home mail writer lock (`sync_in_progress`) |
 | `<home>/mordred/reader_sessions.json` | privacy_check reader mode | durable record (SHA-256 digests) of sessions that used a reader tool |
+| `<home>/mordred/pinned-hermes` | macOS standalone installer (`scripts/install-standalone.sh`) | one line, the pinned hermes-agent commit; while it exists, `hermes-mordred hermes update` refuses to update the bundled Hermes |
 | `<home>/mordred/uninstall/` | `uninstall` | `.env` lines (`HERMES_MEMORY_KEY`, `MORDRED_*`) moved out of `.env`, mode `0600` |
 | `<home>/extension/` | extension and keyvault signer | pairing, E2E, WebAuthn, history, wallet config |
 | `<home>/extension/activity_pending.json` | none (legacy) | pending operator pair codes (SHA-256 of the code only), `0600`; inert since 2026-10-30, safe to delete |
@@ -475,7 +476,7 @@ credentials and the LLM API key — in:
 
 - `credentials.sealed` — `MTC1 || u16 len || wrap_blob || nonce || AES-GCM`,
   where `wrap_blob` wraps the data key under the Secure Enclave key
-  `mordred-hermes.telegram.credentials.v1` (its opaque Enclave blob lives in
+  `hermes-mordred.telegram.credentials.v1` (its opaque Enclave blob lives in
   `<home>/mordred/keyvault/sekey/`); and
 - `credentials.meta.json` — non-secret flags only (logged in, LLM backend and
   model) so status never unseals.
@@ -540,7 +541,7 @@ Owned by the IMAP mail sync (`mordred_hermes.imports.mail.secrets` and
 
 - `credentials.sealed` — `MMC1 || u16 len || wrap_blob || nonce(12) ||
   AES-256-GCM(json)` with AAD `mordred-mail-credentials-v1`; `wrap_blob` wraps
-  the data key under the Secure Enclave key `mordred-hermes.mail.credentials.v1`
+  the data key under the Secure Enclave key `hermes-mordred.mail.credentials.v1`
   (its opaque Enclave blob lives in `<home>/mordred/keyvault/sekey/`), through
   the same hardware-only backend as the Telegram credentials. Every fetch
   unseals it afresh; nothing decrypted is cached or written.
@@ -641,8 +642,8 @@ environment, the `dashboard/plugin_api.py` shim serves a fallback API
   `memory.encryption.enabled` config flag is inert; `encryption status`
   reports a legacy flag without a marker as "legacy flag set — run
   `encryption enable memory`".
-- `~/.local/bin/mordred-hermes-sekey` and
-  `~/.local/bin/mordred-hermes-tpmkey`: helper executables installed by the
+- `~/.local/bin/hermes-mordred-sekey` and
+  `~/.local/bin/hermes-mordred-tpmkey`: helper executables installed by the
   native-helper commands. Explicit helper environment variables and a final
   `PATH` lookup can select another binary; that trust boundary is in SPEC.
 - macOS workspace defaults:
@@ -653,7 +654,7 @@ environment, the `dashboard/plugin_api.py` shim serves a fallback API
 
 ## Windows helper paths
 
-`native/winkey-helper/build.ps1` installs `mordred-hermes-winkey.exe` into
+`native/winkey-helper/build.ps1` installs `hermes-mordred-winkey.exe` into
 `<home>/bin` by default, using the selected Python's shared Hermes home resolver.
 `-InstallDir` selects another absolute directory. A verified temporary
 `.winkey-<uuid>.tmp` in that directory is atomically published; failed builds and
@@ -666,7 +667,7 @@ without implicit current-directory or script lookup. Operators must trust those
 installation directories; this is not executable signature verification.
 
 Private keys belong to the user's Microsoft Platform Crypto Provider under
-`mordred-hermes:<sha256(decoded_tag)>`, not to a Hermes-home blob directory.
+`hermes-mordred:<sha256(decoded_tag)>`, not to a Hermes-home blob directory.
 Windows manages the underlying PCPKSP files (observed under
 `%LOCALAPPDATA%\Microsoft\Crypto\PCPKSP`). Mordred accesses and deletes keys
 through CNG, never by editing those opaque files. Copying them is not TPM-key
@@ -753,7 +754,7 @@ rights remain refused at sensitive storage boundaries.
 The Hermes venv uses `Scripts/python.exe` and native console entry points;
 do not infer the selected runtime from a Unix `bin/python` path or a package
 version string. Check actual module locations in a subprocess. The CNG helper
-default remains `<HERMES_HOME>/bin/mordred-hermes-winkey.exe`, with the explicit
+default remains `<HERMES_HOME>/bin/hermes-mordred-winkey.exe`, with the explicit
 `MORDRED_WINKEY_HELPER` override provided by the helper slice. Installer-owned
 launchers must carry verifiable ownership before upgrade or removal.
 
@@ -845,7 +846,7 @@ compatibility is claimed. See
 On Windows the files in `<home>/mordred/telegram/` keep their names, formats
 and roles; only their custody and storage change. `credentials.sealed` wraps
 its data key to the C5a custody `telegram` role (logical id
-`mordred-hermes.telegram.credentials.v1`, profile-scoped CNG selector) instead
+`hermes-mordred.telegram.credentials.v1`, profile-scoped CNG selector) instead
 of a Secure Enclave key, so there is no `<home>/mordred/keyvault/sekey/` blob.
 `telegram/` and `telegram/dialogs/` are exact-private checked directories with
 the permanent `.mordred-fs.lock` and `.gitignore`. The POSIX `.lock` file is
