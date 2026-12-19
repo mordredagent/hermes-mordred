@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import hashlib
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -12,6 +13,7 @@ from .._core._database_contracts import DatabaseRefused
 from .._core._database_lifecycle import ExclusiveLease
 from ..dbcrypt import _migrate
 from ..dbcrypt._uninstall import preflight, verified
+from ..keyvault import _presence
 from ..keyvault._uninstall_authority import check_authorization, fingerprint, profile_fingerprint
 from . import _term, _uninstall_databases, _uninstall_windows
 from . import uninstall_cli as cli
@@ -80,6 +82,38 @@ def _check_restored(expected: dict[Path, bytes]) -> None:
             raise DatabaseRefused(f"restored file verification failed: {path}")
 
 
+def _no_window() -> None:
+    """The closer of an uninstall without an operation window."""
+
+
+def one_prompt(ctx: UninstallContext, contexts: Sequence[UninstallContext]) -> bool:
+    """Whether one Touch ID covers every vault open of this uninstall (an ``uninstall`` window).
+
+    Only on a Mac whose setup enrolled attended keys (unattended keys never
+    prompt, so a window would add a prompt), and only when the vaults of the
+    root home and its profiles fit in one window.
+    """
+    if ctx.platform != "darwin":
+        return False
+    vaults = sum(1 for target in contexts if target.vault_root.exists())
+    return 1 <= vaults <= _presence.WINDOW_KEYS and _presence.operation_presence_configured(ctx.home)
+
+
+def _key_window(ctx: UninstallContext, targets: Sequence[tuple[UninstallContext, UninstallPlan]]) -> Callable[[], None]:
+    """Open this uninstall's operation window; returns its idempotent closer.
+
+    A window only saves prompts: without one, or when opening it fails (for
+    example a window already open in this process), every vault open asks for
+    Touch ID as before and the uninstall goes on.
+    """
+    try:
+        if not one_prompt(ctx, [target for target, _ in targets]):
+            return _no_window
+        return _presence.open_window(ctx.home, "uninstall")
+    except Exception:
+        return _no_window
+
+
 def execute(  # noqa: C901, PLR0912, PLR0915 - explicit ordered platform lifecycle
     ctx: UninstallContext, plan: UninstallPlan, opts: UninstallOptions
 ) -> int:
@@ -137,6 +171,10 @@ def execute(  # noqa: C901, PLR0912, PLR0915 - explicit ordered platform lifecyc
     with _migrate.migration_lock(ctx.home) as lease, contextlib.ExitStack() as stack:
         if fingerprint(ctx.home) != plan.database_observation:
             raise DatabaseRefused("database targets changed after the plan was displayed; review a new plan")
+        # One Touch ID for every authentication below; closed before any key is
+        # deleted, before Hermes's files are cleaned, and on every early exit.
+        close_window = _key_window(ctx, targets)
+        stack.callback(close_window)
         erased = frozenset(path for _, item in targets for path in item.erase_files)
         report = preflight(ctx.home, lease=lease, purge=opts.purge_data or opts.remove_helper, erase=erased)
         if opts.erase_encrypted and report.encrypted:
@@ -197,7 +235,7 @@ def execute(  # noqa: C901, PLR0912, PLR0915 - explicit ordered platform lifecyc
                     ) as permit:
                         rc = _windows_memory.purge(home=target.home, uninstall=permit)
                 else:
-                    rc = _purge_profile(target, item, flow, ctx.home, lease)
+                    rc = _purge_profile(target, item, flow, ctx.home, lease, close_window=close_window)
                 if rc != 0:
                     _term.emit_error(
                         "uninstall stopped: Windows memory custody could not be purged"
@@ -211,6 +249,7 @@ def execute(  # noqa: C901, PLR0912, PLR0915 - explicit ordered platform lifecyc
                             print(line[0].upper() + line[1:] + ".")
         final_report = preflight(ctx.home, lease=lease, purge=opts.purge_data or opts.remove_helper)
         with verified(final_report, lease=lease) as permit:
+            close_window()  # the last authentications were the final preflight and its proof
             for target, item in targets:
                 _check_profiles(ctx, plan)
                 check_authorization(permit, root=ctx.home, lease=lease, purpose="restore")
@@ -269,8 +308,20 @@ def _remove_package(ctx: UninstallContext, plan: UninstallPlan, opts: UninstallO
 
 
 def _purge_profile(
-    ctx: UninstallContext, plan: UninstallPlan, flow: FlowSession, root: Path, lease: ExclusiveLease
+    ctx: UninstallContext,
+    plan: UninstallPlan,
+    flow: FlowSession,
+    root: Path,
+    lease: ExclusiveLease,
+    *,
+    close_window: Callable[[], None] = _no_window,
 ) -> int:
+    """Delete one home's keys and custody.
+
+    ``close_window`` runs after each step's preflight and proof and before
+    anything is deleted: deleting a key never uses a window, and every vault
+    this uninstall needs is already open in the flows.
+    """
     from ..keyvault._memory_key import delete_linux_memory_key, memory_key_path
     from . import keyvault_cli, memory_cli
 
@@ -279,14 +330,18 @@ def _purge_profile(
         if memory_cli._sealed_memory_files(ctx.home):
             raise DatabaseRefused("sealed memory remains; native source retained")
         with verified(preflight(root, lease=lease, purge=True), lease=lease) as permit:
+            close_window()
             delete_linux_memory_key(home=ctx.home, backend=ctx.backend, database_lease=lease, uninstall=permit)
     if ctx.vault_root.exists():
         with verified(preflight(root, lease=lease, purge=True), lease=lease) as permit:
+            close_window()
             cli._delete_vault_keys(ctx, flow, lease, uninstall=permit)
     if plan.telegram_configured:
+        close_window()
         cli._forget_telegram_for_uninstall(ctx)
     if (ctx.home / "mordred/keyvault").exists():
         with verified(preflight(root, lease=lease, purge=True), lease=lease) as permit:
+            close_window()
             if ctx.keyvault_reset is not None:
                 return ctx.keyvault_reset(ctx.home)
             return keyvault_cli._reset_with_memory_guard(

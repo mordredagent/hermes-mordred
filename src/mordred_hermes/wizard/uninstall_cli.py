@@ -351,6 +351,26 @@ def _plan_standalone(
     plan.notes += [f"Preflight blocker: {reason}." for reason in plan.standalone.blockers]
 
 
+def _touch_id_note(ctx: UninstallContext, opts: UninstallOptions, plan: UninstallPlan) -> None:
+    """How often a Mac asks for Touch ID to open the vaults (the root plan of a Mac only)."""
+    from ._uninstall_coordinator import one_prompt
+
+    homes = [ctx, *(child for child, _ in plan.profiles)]
+    if ctx.platform != "darwin" or not any(home.vault_root.exists() for home in homes):
+        return
+    note = (
+        "Touch ID is asked once, to open the vault before anything is removed."
+        if one_prompt(ctx, homes)
+        else "Touch ID is asked each time the vault is opened (several times)."
+    )
+    sign_in = any(item.telegram_configured for item in (plan, *(item for _, item in plan.profiles))) or any(
+        (home.home / "mordred/mail/credentials.sealed").exists() for home in homes
+    )
+    if opts.purge_data and sign_in:
+        note += " The Telegram or mail sign-in key asks again, separately."
+    plan.notes.append(note)
+
+
 def build_plan(  # noqa: C901, PLR0912 - read-only platform/profile inventory
     ctx: UninstallContext,
     opts: UninstallOptions,
@@ -442,6 +462,7 @@ def build_plan(  # noqa: C901, PLR0912 - read-only platform/profile inventory
                 if child.is_dir() and not child.is_symlink():
                     child_ctx = dataclasses.replace(ctx, home=child, vault_root=child / "mordred/vault")
                     plan.profiles.append((child_ctx, build_plan(child_ctx, opts, profiles=False)))
+        _touch_id_note(ctx, opts, plan)
     if opts.erase_encrypted:
         from ._uninstall_erase import inventory
 

@@ -1914,3 +1914,199 @@ def test_a_mac_package_folder_leaves_launchers_and_helpers_to_the_folder(install
     text = uninstall_cli.render_plan(plan, opts)
     assert "3. Launchers and helpers: removed with the folder (step 6)." in text
     assert str(helper) not in text
+
+
+# -----------------------------------------------------------------------------
+# One Touch ID: the uninstall's operation window
+# -----------------------------------------------------------------------------
+_ONCE = "Touch ID is asked once, to open the vault before anything is removed."
+_SEVERAL = "Touch ID is asked each time the vault is opened (several times)."
+_SIGN_IN = " The Telegram or mail sign-in key asks again, separately."
+
+
+@dataclass
+class _Windows:
+    """Stands in for ``_presence.open_window``; records every open and close in ``events``."""
+
+    events: list[str] = field(default_factory=list)
+    opened: list[tuple[Path, str]] = field(default_factory=list)
+    error: Exception | None = None
+
+    def open_window(self, home: Path, purpose: str) -> object:
+        if self.error is not None:
+            raise self.error
+        self.opened.append((home, purpose))
+        self.events.append("open")
+        return lambda: self.events.append("close")
+
+
+@pytest.fixture
+def windows(monkeypatch: pytest.MonkeyPatch) -> _Windows:
+    from mordred_hermes.keyvault import _presence
+
+    recorder = _Windows()
+    monkeypatch.setattr(_presence, "open_window", recorder.open_window)
+    return recorder
+
+
+def _attended(home: Path) -> None:
+    from mordred_hermes.keyvault import _presence
+
+    _presence.enable_operation_presence(home)
+
+
+def _record(monkeypatch: pytest.MonkeyPatch, module: object, name: str, events: list[str], label: str) -> None:
+    original = getattr(module, name)
+
+    def recorded(*args: object, **kwargs: object) -> object:
+        events.append(label)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(module, name, recorded)
+
+
+class TestOneTouchId:
+    def test_one_window_covers_every_authentication_and_closes_before_cleanup(
+        self, installed: Installed, windows: _Windows, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mordred_hermes.wizard import _uninstall_coordinator
+
+        _attended(installed.home)
+        _record(monkeypatch, _uninstall_coordinator, "preflight", windows.events, "preflight")
+        _record(monkeypatch, uninstall_cli, "_clean_hermes_files", windows.events, "clean")
+
+        assert run_uninstall(installed.context(), UninstallOptions(yes=True)) == 0
+
+        events = windows.events
+        assert windows.opened == [(installed.home, "uninstall")]
+        assert events[0] == "open" and events[-1] == "close"
+        first_close = events.index("close")
+        assert all(index < first_close for index, event in enumerate(events) if event == "preflight")
+        assert first_close < events.index("clean")
+        assert (installed.home / ".env").read_bytes() == installed.before[".env"]
+
+    def test_the_window_closes_before_any_key_is_deleted(
+        self, installed: Installed, windows: _Windows, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _attended(installed.home)
+        (installed.home / "mordred" / "keyvault").mkdir()
+        _record(monkeypatch, uninstall_cli, "_delete_vault_keys", windows.events, "delete")
+        ctx = installed.context(prompt_io=_TypedPrompt(uninstall_cli.PURGE_PHRASE))
+
+        assert run_uninstall(ctx, UninstallOptions(yes=True, purge_data=True)) == 0
+
+        assert windows.opened == [(installed.home, "uninstall")]
+        assert windows.events.index("open") < windows.events.index("close") < windows.events.index("delete")
+        assert windows.events[-1] == "close"
+        assert not installed.root.exists()
+
+    def test_a_refused_preflight_still_closes_the_window(
+        self, installed: Installed, windows: _Windows, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mordred_hermes._core._database_contracts import DatabaseRefused
+        from mordred_hermes.wizard import _uninstall_coordinator
+
+        def refuse(*_args: object, **_kwargs: object) -> object:
+            raise DatabaseRefused("a protected database is open")
+
+        _attended(installed.home)
+        monkeypatch.setattr(_uninstall_coordinator, "preflight", refuse)
+
+        assert run_uninstall(installed.context(), UninstallOptions(yes=True)) == 1
+
+        assert windows.events == ["open", "close"]
+        assert not (installed.home / ".env").exists()  # nothing was restored
+        assert installed.runner.uninstalls == []
+
+    def test_a_window_that_cannot_open_leaves_the_prompts_as_before(
+        self, installed: Installed, windows: _Windows
+    ) -> None:
+        from mordred_hermes.keyvault._seckey_errors import _OpsError
+
+        _attended(installed.home)
+        windows.error = _OpsError(-1, "helper", "an operation window is already open")
+
+        assert run_uninstall(installed.context(), UninstallOptions(yes=True)) == 0
+
+        assert windows.events == []
+        assert (installed.home / ".env").read_bytes() == installed.before[".env"]
+        assert len(installed.runner.uninstalls) == 1
+
+    def test_no_window_without_the_attended_keys_marker(self, installed: Installed, windows: _Windows) -> None:
+        assert run_uninstall(installed.context(), UninstallOptions(yes=True)) == 0
+        assert windows.opened == []
+
+    @pytest.mark.parametrize(
+        ("platform", "vaults", "marker", "expected"),
+        [
+            ("darwin", 1, True, True),
+            ("darwin", 8, True, True),
+            ("darwin", 0, True, False),
+            ("darwin", 9, True, False),
+            ("darwin", 1, False, False),
+            ("linux", 1, True, False),
+            ("win32", 1, True, False),
+        ],
+    )
+    def test_when_one_prompt_applies(
+        self, tmp_path: Path, windows: _Windows, platform: str, vaults: int, marker: bool, expected: bool
+    ) -> None:
+        from mordred_hermes.wizard import _uninstall_coordinator
+
+        home = tmp_path / "hermes"
+        (home / "mordred").mkdir(parents=True)
+        if marker:
+            _attended(home)
+        contexts = []
+        for index in range(9):
+            child = home if index == 0 else home / "profiles" / f"p{index}"
+            contexts.append(
+                UninstallContext(
+                    home=child, vault_root=child / "mordred/vault", user_home=tmp_path / "user", platform=platform
+                )
+            )
+            if index < vaults:
+                (child / "mordred/vault").mkdir(parents=True)
+        ctx = contexts[0]
+
+        assert _uninstall_coordinator.one_prompt(ctx, contexts) is expected
+        close = _uninstall_coordinator._key_window(ctx, [(target, object()) for target in contexts])
+        close()
+        assert windows.opened == ([(home, "uninstall")] if expected else [])
+        assert windows.events == (["open", "close"] if expected else [])
+
+    def test_the_plan_says_touch_id_is_asked_once(
+        self, installed: Installed, windows: _Windows, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _attended(installed.home)
+
+        assert run_uninstall(installed.context(), UninstallOptions(dry_run=True)) == 0
+
+        assert f"Note: {_ONCE}\n" in capsys.readouterr().out
+        assert windows.opened == []  # a dry run opens nothing
+
+    def test_without_a_window_the_plan_says_several_times(self, installed: Installed) -> None:
+        plan = uninstall_cli.build_plan(installed.context(), UninstallOptions())
+        assert _SEVERAL in plan.notes and _ONCE not in plan.notes
+
+    @pytest.mark.parametrize("sign_in", ["telegram/credentials.sealed", "mail/credentials.sealed"])
+    def test_purging_a_sign_in_key_says_it_asks_again(self, installed: Installed, sign_in: str) -> None:
+        _attended(installed.home)
+        path = installed.home / "mordred" / sign_in
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"sealed")
+
+        purged = uninstall_cli.build_plan(installed.context(), UninstallOptions(purge_data=True))
+        kept = uninstall_cli.build_plan(installed.context(), UninstallOptions())
+
+        assert _ONCE + _SIGN_IN in purged.notes
+        assert _ONCE in kept.notes
+
+    def test_no_touch_id_note_off_a_mac_or_without_a_vault(self, installed: Installed) -> None:
+        _attended(installed.home)
+        linux = uninstall_cli.build_plan(installed.context(platform="linux"), UninstallOptions())
+        assert not any("Touch ID" in note for note in linux.notes)
+
+        ctx = installed.context(vault_root=installed.home / "mordred" / "no-vault")
+        plan = uninstall_cli.build_plan(ctx, UninstallOptions())
+        assert not any("Touch ID" in note for note in plan.notes)
