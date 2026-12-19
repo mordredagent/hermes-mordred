@@ -36,25 +36,26 @@ the static checks, both mypy lanes and the critical tests on push
 Full guide: `docs/dev/setup.md`. Always go through `uv run` / `.venv/bin/…`;
 bare `pytest` or `hermes-mordred` may hit a different environment via PATH.
 
-Documentation-only push/PR events skip CI for `docs/**/*.md` and root
-`README.md`, `AGENTS.md`, `CLAUDE.md`, `notes.md`. Version files, executable
-examples, runtime Markdown and mixed code/doc changes still trigger CI. Manual
-dispatch remains available; see `docs/dev/CI.md`. For documentation-only edits,
-run `uv run pytest -q tests/test_docs_links.py` locally as needed.
-
 For ordinary edits, start with `uv run python tools/run_critical_tests.py` and
 the changed modules (`uv run pytest -q tests/test_<affected>.py`). Use `--list`
 to inspect the critical preset or `--dry-run` to validate collection. This is
 fast feedback, not full acceptance. Run one full regression at final
 integration/code freeze, rather than repeatedly for reports or documentation.
 Security-sensitive changes still require the complete containing test modules
-and the relevant explicit live-gated paths. Draft PR CI runs critical feedback
-on Ubuntu Python 3.12 and mapped macOS/Windows workers. Ready PRs and accepted-
-baseline `dev` pushes use conservative changed-scope CI (normally 3–6 jobs).
-Sensitive/unknown changes, `main`, manual dispatch and `ci:full` use final CI:
-Linux 3.11/3.13/3.14, a parallel Linux floor worker, macOS 3.11 and four Windows
-3.11 workers, with all validation packs.
-See `docs/dev/CI.md` for exact evidence and rerun rules.
+and the relevant explicit live-gated paths. For documentation-only edits, run
+`uv run pytest -q tests/test_docs_links.py`.
+
+CI: every PR runs one `check` job (Ubuntu, Python 3.12: lint, layering,
+shellcheck, reduced-extras mypy, full default suite with the 80% coverage
+floor); `windows.yml` also runs on PRs that touch Windows-relevant paths.
+Documentation-only PRs (`docs/**/*.md`, root `README.md`, `AGENTS.md`,
+`CLAUDE.md`, `notes.md`) skip CI. Pushes to `dev` run nothing. Push to `main`, the weekly schedule and manual
+dispatch run the full matrix (Linux 3.11/3.13/3.14, Hermes floor and extras,
+macOS, Windows), and the release gate requires those runs on the exact
+release commit. Before merging a risky change (installer, Hermes pin,
+dependencies, native, CI, shared storage/crypto), run the full matrix on the
+branch with `gh workflow run ci.yml --ref <branch>` (and `windows.yml`).
+See `docs/dev/CI.md`.
 
 ## Critical gotchas
 
@@ -65,8 +66,8 @@ See `docs/dev/CI.md` for exact evidence and rerun rules.
 - **CI type-checks with fewer extras.** CI installs `.[dev,keyvault,extension]`
   (+ `macos` on macOS runners) — not `--all-extras`. Type errors involving
   `eth_hash` / `eth_account` / `stem` (the `ethereum` / `tor-control` extras)
-  pass locally but fail CI. If you touch that code, reproduce in a venv with
-  only those extras before pushing. See `docs/dev/CI.md`.
+  pass locally but fail CI. The lefthook `mypy-reduced-extras` pre-push
+  command reproduces CI's profile in `.venv-ci`. See `docs/dev/CI.md`.
 - **Destructive CLI ceremonies read/write production state.** `configure`,
   `keyvault init`, `network init`, and `setup` (which drives all three) touch
   the real `~/.hermes/` unless isolated:

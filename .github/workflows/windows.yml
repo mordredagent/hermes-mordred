@@ -1,0 +1,281 @@
+# Windows: native ACL, path, publication and process suites plus the winkey
+# helper. Pull requests run it only when Windows-relevant paths change; pushes
+# to main, the weekly schedule and manual dispatch always run it.
+name: Windows
+'on':
+  pull_request:
+    paths:
+      - 'src/**/*windows*'
+      - 'tests/**/*windows*'
+      - 'src/mordred_hermes/_private_fs/**'
+      - 'src/mordred_hermes/_core/**'
+      - 'src/mordred_hermes/dbcrypt/**'
+      - 'tests/conftest.py'
+      - 'tests/test_private_fs*.py'
+      - 'tests/test_config_io*.py'
+      - 'tests/test_audit_*.py'
+      - 'tests/test_dbcrypt_*.py'
+      - 'tests/extension/test_desktop_api.py'
+      - 'tests/extension/test_desktop_platform.py'
+      - 'tests/extension/test_extension_serve_shutdown.py'
+      - 'tests/test_config_readers.py'
+      - 'tests/test_desktop_capture.py'
+      - 'tests/test_keyvault_mail_key.py'
+      - 'tests/test_keyvault_wallet_storage.py'
+      - 'tests/test_keyvault_winkey_helper.py'
+      - 'tests/test_winkey_build.py'
+      - 'tests/integration/test_keyvault_windows.py'
+      # Source outside the patterns above that branches on win32.
+      - 'src/mordred_hermes/keyvault/_mail_key.py'
+      - 'src/mordred_hermes/keyvault/extension_sign.py'
+      - 'src/mordred_hermes/network/paths/tor.py'
+      - 'src/mordred_hermes/desktop/api.py'
+      - 'src/mordred_hermes/extension/telegram/memory_guard.py'
+      - 'src/mordred_hermes/activity/_paths.py'
+      - 'native/winkey-helper/**'
+      - 'native/dbcrypt-vfs/**'
+      - 'scripts/install.ps1'
+      - 'tools/dbcrypt_build_headers.py'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - '.github/workflows/windows.yml'
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: '0 3 * * 1' # Monday 03:00 UTC, on the default branch
+  workflow_dispatch: null
+concurrency:
+  # PRs share one group so superseded pushes are cancelled; every other run
+  # gets its own group, so no main commit's run is dropped (release gate).
+  group: windows-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Prepare verified SQLCipher API headers before Windows builds
+        run: |-
+          $headers = Join-Path $env:RUNNER_TEMP "mordred-dbcrypt-headers"
+          python tools/dbcrypt_build_headers.py --output-directory $headers
+          if ($LASTEXITCODE -ne 0) { throw "SQLCipher header preparation failed" }
+          "MORDRED_SQLITE_INCLUDE_DIR=$headers" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Install scoped dependencies in an isolated venv
+        id: install
+        run: |-
+          python -m venv .venv
+          if ($LASTEXITCODE -ne 0) { throw "venv creation failed" }
+          .\.venv\Scripts\python.exe -m pip install -e ".[dev,keyvault,extension,dbcrypt]" "sqlcipher3-wheels==0.5.7" uv
+          if ($LASTEXITCODE -ne 0) { throw "dependency install failed" }
+      - name: Prepare checked Windows feedback home
+        run: |
+          .venv/Scripts/python.exe - <<'PY'
+          import os
+          import uuid
+          from pathlib import Path
+          from mordred_hermes._private_fs import open_private_directory
+
+          home = Path(os.environ["USERPROFILE"]) / ("mordred-critical-" + uuid.uuid4().hex)
+          with open_private_directory(home, create=True):
+              pass
+          with open_private_directory(home / "mordred", create=True):
+              pass
+          with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as output:
+              output.write(f"HERMES_HOME={home}\n")
+          PY
+        id: private_home
+        shell: bash
+      - name: Native ACL, path, publication and process tests
+        id: native
+        run: |-
+          .\.venv\Scripts\python.exe -m pytest -n 4 --dist=loadfile --max-worker-restart=0 --durations=20 --junitxml native-windows.xml `
+            tests/test_private_fs.py `
+            tests/test_private_fs_posix.py `
+            tests/test_private_fs_windows.py `
+            tests/test_private_fs_windows_faults.py `
+            tests/test_private_fs_processes.py `
+            tests/test_keyvault_wallet_storage.py `
+            tests/test_private_fs_lifecycle.py `
+            tests/test_private_fs_lifecycle_faults.py `
+            tests/test_private_fs_confidential.py `
+            tests/test_private_fs_confidential_windows.py `
+            tests/test_private_fs_public_build.py `
+            tests/test_private_fs_public_build_windows.py `
+            tests/test_private_fs_managed_images.py `
+            tests/test_private_fs_managed_images_windows.py `
+            tests/test_windows_runtime.py `
+            tests/test_windows_installer.py `
+            tests/test_windows_install_ownership.py `
+            tests/test_windows_install_powershell.py `
+            tests/test_private_fs_principal.py `
+            tests/test_config_io_custody.py `
+            tests/test_config_io.py `
+            tests/test_config_readers.py `
+            tests/test_config_io_windows.py `
+            tests/test_keyvault_windows_processes.py `
+            tests/test_audit_session.py `
+            tests/test_audit_session_faults.py `
+            tests/test_audit_rotation.py `
+            tests/test_audit_session_processes.py `
+            tests/test_audit_session_windows.py `
+            tests/test_wizard_config_windows.py `
+            tests/test_wizard_config_native_windows.py `
+            tests/test_windows_custody_profile.py `
+            tests/test_windows_custody.py `
+            tests/test_windows_encrypted_audit.py `
+            tests/test_windows_encrypted_audit_processes.py `
+            tests/test_windows_encrypted_audit_windows.py `
+            tests/test_windows_privacy_policy.py `
+            tests/test_windows_privacy_audit.py `
+            tests/test_windows_privacy_audit_windows.py `
+            tests/test_wizard_windows_audit_cli.py `
+            tests/test_wizard_windows_audit_cli_native.py `
+            tests/test_wizard_windows_audit_cli_decrypt.py `
+            tests/test_llm_windows_policy.py `
+            tests/test_llm_windows_policy_native.py `
+            tests/test_network_windows_policy.py `
+            tests/test_network_windows_policy_native.py `
+            tests/test_network_windows_tor.py `
+            tests/test_network_windows_tor_lifecycle.py `
+            tests/test_network_windows_vpn.py `
+            tests/test_network_windows_routes_native.py `
+            tests/test_windows_memory_storage.py `
+            tests/test_windows_memory_hook.py `
+            tests/test_windows_memory_native.py `
+            tests/test_windows_capability.py `
+            tests/test_windows_capability_native.py `
+            tests/test_windows_custody_reset.py `
+            tests/test_windows_excluded_guards.py `
+            tests/test_windows_memory_proof.py `
+            tests/test_windows_memory_lifecycle.py `
+            tests/extension/test_extension_windows_storage.py `
+            tests/extension/test_extension_windows_storage_native.py `
+            tests/test_windows_telegram_custody.py `
+            tests/test_windows_telegram_archive.py `
+            tests/test_windows_telegram_native.py `
+            tests/extension/test_telegram_memory_guard_windows.py `
+            tests/extension/test_telegram_windows_flags.py `
+            tests/test_wizard_windows_memory.py `
+            tests/test_wizard_windows_status.py `
+            tests/test_wizard_windows_excluded.py `
+            tests/test_wizard_windows_uninstall.py `
+            tests/test_windows_database_compat.py `
+            tests/test_wizard_windows_native.py `
+            tests/test_wizard_windows_telegram.py `
+            tests/test_wizard_windows_telegram_native.py `
+            tests/test_desktop_windows_api.py `
+            tests/test_desktop_windows_native.py `
+            tests/test_desktop_windows_page.py `
+            tests/test_desktop_windows_logout.py `
+            tests/test_desktop_windows_pm_compat.py `
+            tests/test_desktop_windows_install.py `
+            tests/extension/test_desktop_api.py `
+            tests/extension/test_desktop_platform.py `
+            tests/extension/test_extension_serve_shutdown.py `
+            tests/test_desktop_capture.py `
+            tests/test_dbcrypt_contracts.py `
+            tests/test_dbcrypt_inventory.py `
+            tests/test_dbcrypt_windows_paths.py `
+            tests/test_dbcrypt_windows_native_paths.py `
+            tests/test_dbcrypt_windows_locking.py `
+            tests/test_dbcrypt_capability.py `
+            tests/test_dbcrypt_packaging.py `
+            tests/test_keyvault_mail_key.py `
+            tests/test_windows_custody_schema_v2.py
+          if ($LASTEXITCODE -ne 0) { throw "native tests failed" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: native-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          path: native-windows.xml
+          if-no-files-found: warn
+      - name: Install Rust formatting and lint components
+        id: winkey_tools
+        run: |-
+          rustup component add rustfmt clippy
+          if ($LASTEXITCODE -ne 0) { throw "Rust component install failed" }
+      - name: Native formatting
+        run: |-
+          cargo fmt --manifest-path native/winkey-helper/Cargo.toml --check
+          if ($LASTEXITCODE -ne 0) { throw "winkey_fmt failed" }
+        id: winkey_fmt
+      - name: Native lint
+        run: |-
+          cargo clippy --manifest-path native/winkey-helper/Cargo.toml --locked --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw "winkey_clippy failed" }
+        id: winkey_clippy
+      - name: Native tests (hardware tests explicitly ignored)
+        run: |-
+          cargo test --manifest-path native/winkey-helper/Cargo.toml --locked
+          if ($LASTEXITCODE -ne 0) { throw "winkey_test failed" }
+        id: winkey_test
+      - name: Install declared MSRV
+        run: |-
+          rustup toolchain install 1.85.0 --profile minimal
+          if ($LASTEXITCODE -ne 0) { throw "winkey_msrv_install failed" }
+        id: winkey_msrv_install
+      - name: MSRV tests
+        run: |-
+          cargo +1.85.0 test --manifest-path native/winkey-helper/Cargo.toml --locked
+          if ($LASTEXITCODE -ne 0) { throw "winkey_msrv_test failed" }
+        id: winkey_msrv_test
+      - name: Windows discovery and real build/install tests
+        env:
+          MORDRED_WINKEY_BUILD_TEST: '1'
+        run: |-
+          .\.venv\Scripts\python.exe -m pytest tests/test_keyvault_winkey_helper.py tests/test_winkey_build.py tests/integration/test_keyvault_windows.py -o addopts='' -q
+          if ($LASTEXITCODE -ne 0) { throw "winkey_python failed" }
+        id: winkey_python
+      - name: Build a wheel from the sdist and smoke outside the checkout
+        run: |
+          .\.venv\Scripts\uv.exe build --sdist --out-dir dist-private-fs
+          if ($LASTEXITCODE -ne 0) { throw 'sdist build failed' }
+          $source = (Get-ChildItem dist-private-fs/*.tar.gz).FullName
+          .\.venv\Scripts\uv.exe build --wheel $source --out-dir dist-private-fs
+          if ($LASTEXITCODE -ne 0) { throw 'wheel build failed' }
+          $wheel = (Get-ChildItem dist-private-fs/*.whl).FullName
+          # RUNNER_TEMP is on a broadly writable data volume; use the checked profile.
+          $smoke = Join-Path $env:USERPROFILE 'mordred-private-fs-wheel'
+          python -m venv "$smoke/venv"
+          if ($LASTEXITCODE -ne 0) { throw "wheel venv creation failed" }
+          & "$smoke/venv/Scripts/python.exe" -m pip install --no-deps $wheel
+          if ($LASTEXITCODE -ne 0) { throw 'wheel install failed' }
+          $env:PYTHONPATH = ''
+          @'
+          from pathlib import Path
+          import mordred_hermes
+          from mordred_hermes._private_fs import open_private_directory
+          from mordred_hermes.keyvault import extension_sign
+          assert 'site-packages' in Path(mordred_hermes.__file__).parts
+          with open_private_directory(Path.cwd() / 'private', create=True) as d, d.transaction() as tx:
+              tx.create_bytes('secret', b'old')
+              tx.replace_bytes('secret', b'new')
+              assert d.read_bytes('secret', max_bytes=3) == b'new'
+          extension_sign._ext_dir = lambda: Path.cwd() / 'wallet'
+          selection = {'kind': 'raw', 'key_id': 'synthetic', 'envelope_id': 'test'}
+          extension_sign.set_wallet(selection)
+          assert extension_sign._load_wallet_cfg() == selection
+          extension_sign.set_wallet(selection | {'envelope_id': 'replacement'})
+          assert extension_sign._load_wallet_cfg()['envelope_id'] == 'replacement'
+          from mordred_hermes._core._audit_io import audit_session, decode_audit_bytes
+          from mordred_hermes._core._log_rotation import rotate_audit
+          with audit_session(Path.cwd() / 'audit' / 'custom.log', create=True) as session:
+              session.create('custom.log', b'{}\n')
+              result = rotate_audit(session, '2026-10-08')
+              snapshot = session.snapshot(result.gzip_name, max_bytes=1024)
+          assert decode_audit_bytes(snapshot.data, max_output_bytes=3) == b'{}\n'
+          print(mordred_hermes.__file__)
+          '@ | Set-Content -LiteralPath "$smoke/check.py" -Encoding utf8
+          Set-Location $smoke
+          & "$smoke/venv/Scripts/python.exe" check.py
+          if ($LASTEXITCODE -ne 0) { throw 'private filesystem wheel smoke failed' }
+        id: wheel
+        if: github.event_name != 'pull_request'

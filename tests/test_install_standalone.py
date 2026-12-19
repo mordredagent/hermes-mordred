@@ -314,6 +314,10 @@ def test_another_revision_in_model_dir_is_refused(tmp_path: Path) -> None:
 
 
 _DOWNLOAD = 'dest="${@: -1}"; mkdir -p "$dest"; echo "{}" >"$dest/config.json"'
+#: download_model polls the background `hf` every 2 s; in these calls the poll
+#: interval is shortened (a shell function shadows `sleep` in the installer's own
+#: shell only; the stand-in `hf` is a separate process and keeps the real one).
+_FAST_POLL = "sleep() { command sleep 0.1; }"
 
 
 @pytest.mark.parametrize("damage", ["revision", "incomplete"])
@@ -330,6 +334,7 @@ def test_an_unusable_copy_in_the_default_folder_is_downloaded_instead(tmp_path: 
         tmp_path,
         models,
         'MODEL_DIR="$1"; MORDRED_HOME="$HOME/mordred"',
+        _FAST_POLL,
         "skip_unusable_default_models",
         'download_model "$SMALL_MODEL_REPO" "$SMALL_MODEL_REVISION" 1100',
         'model_path "$SMALL_MODEL_REPO"',
@@ -355,6 +360,7 @@ def test_a_download_never_goes_through_a_link_an_earlier_installer_left(tmp_path
         tmp_path,
         models,
         'MODEL_DIR="$1"; MORDRED_HOME="$HOME/mordred"',
+        _FAST_POLL,
         "skip_unusable_default_models",
         'download_model "$SMALL_MODEL_REPO" "$SMALL_MODEL_REVISION" 1100',
     )
@@ -417,13 +423,17 @@ def test_a_download_reports_its_progress_and_completion(tmp_path: Path) -> None:
     # The stand-in writes 2 MB in two steps, then the config: what `hf download --local-dir` leaves.
     _fake_hf(
         tmp_path,
-        'dest="${@: -1}"; mkdir -p "$dest"; head -c 1048576 /dev/zero >"$dest/a"; sleep 3; '
-        'head -c 1048576 /dev/zero >"$dest/b"; sleep 9; echo "{}" >"$dest/config.json"',
+        'dest="${@: -1}"; mkdir -p "$dest"; head -c 1048576 /dev/zero >"$dest/a"; sleep 0.5; '
+        'head -c 1048576 /dev/zero >"$dest/b"; sleep 0.5; echo "{}" >"$dest/config.json"',
     )
     result = _call(
         tmp_path,
         tmp_path / "none",
         'MORDRED_HOME="$HOME/mordred"',
+        _FAST_POLL,
+        # The log line is throttled to one per 10 s of the shell's SECONDS; start the
+        # clock there instead of making the stand-in run for 10 s.
+        "SECONDS=10",
         'download_model "$SMALL_MODEL_REPO" "$SMALL_MODEL_REVISION" 4',
     )
     assert result.returncode == 0, result.stderr
@@ -438,6 +448,7 @@ def test_a_failed_download_stops_the_install(tmp_path: Path) -> None:
         tmp_path,
         tmp_path / "none",
         'MORDRED_HOME="$HOME/mordred"',
+        _FAST_POLL,
         'download_model "$SMALL_MODEL_REPO" "$SMALL_MODEL_REVISION" 1100',
     )
     assert result.returncode == 1
@@ -1274,12 +1285,13 @@ def test_the_window_is_started_with_the_status_file(tmp_path: Path, language: st
 def test_a_download_shows_in_the_window_instead_of_notifications(tmp_path: Path, window: bool) -> None:
     _fake_hf(
         tmp_path,
-        'dest="${@: -1}"; mkdir -p "$dest"; head -c 2097152 /dev/zero >"$dest/a"; sleep 3; '
+        'dest="${@: -1}"; mkdir -p "$dest"; head -c 2097152 /dev/zero >"$dest/a"; sleep 0.5; '
         'echo "{}" >"$dest/config.json"',
     )
     result = _progress_call(
         tmp_path,
         'MORDRED_HOME="$HOME/mordred"',
+        _FAST_POLL,
         "DIALOGS=1",
         'osascript() { echo "$2" >>"$HOME/notifications"; cat >/dev/null; }',
         "PROGRESS_STEPS=(smallModel); PROGRESS_STEP=smallModel",
