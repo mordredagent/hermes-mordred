@@ -214,6 +214,12 @@ def _refuse_if_initialised(home: Path | None) -> int | None:
     except _storage.KeyvaultCorruptError as exc:
         _term.emit_error(f"Keyvault meta.json is corrupt — repair or remove it before init: {exc}")
         return 1
+    except OSError as exc:  # KeyvaultPermissionError (wrong mode / not a regular file), unreadable
+        _term.emit_error(
+            f"Keyvault meta.json cannot be read safely ({exc}). "
+            "Keyvault files must be regular files with mode 0600; fix or remove it before init."
+        )
+        return 1
     if _native_key_id.PENDING_NATIVE_KEY_FIELD in existing_meta:
         _term.emit_error(
             "Keyvault has an incomplete native-key provisioning journal. "
