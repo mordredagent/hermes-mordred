@@ -216,17 +216,19 @@ Ctrl+C and SIGTERM shut the standalone server down cleanly.
 The vault holds the server's `.env` secrets and the browser trust state (the
 approval keys and the list of approved browsers), so no browser is admitted
 while it is closed. `extension serve` binds the port first, then opens the
-vault once, which asks for Touch ID (or the login password).
+vault once, which asks for Touch ID (or the login password). The same prompt
+also opens the databases' key, so starting (or pressing **Unlock**) asks once.
 
 - **Prompt approved:** the server runs as before.
 - **Prompt refused or not answered** (the helper gives up after 120 s): the
   server keeps running with the vault locked. It answers every browser hello
   with `auth_fail: vault_locked` at once, without a prompt, so an extension
-  retrying on its own never raises Touch ID. The extension shows "Hermes is
-  locked" with an **Unlock** button; that button sends a hello with
-  `"unlock": true`, and only such a hello (from an extension origin) asks for
-  Touch ID again, one prompt at a time. Once the vault is open, browsers are
-  admitted and the recall topics updater starts.
+  retrying on its own never raises Touch ID, and the databases' key is not
+  asked for either. The extension shows "Hermes is locked" with an **Unlock**
+  button; that button sends a hello with `"unlock": true`, and only such a
+  hello (from an extension origin) asks for Touch ID again, one prompt at a
+  time, for the vault and the databases' key together. Once the vault is
+  open, browsers are admitted and the recall topics updater starts.
 - **Vault not trustworthy** (a missing anchor next to vault files, a failed
   integrity check, an unreadable `.env`): the server stops with exit code 1 and
   a content-free message, as it did when this check ran before binding.
