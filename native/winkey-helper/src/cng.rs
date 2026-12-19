@@ -266,7 +266,7 @@ impl KeyOps for CngOps {
             },
             "probe randomness unavailable",
         )?;
-        let mut tag = b"mordred-hermes.probe.".to_vec();
+        let mut tag = b"hermes-mordred.probe.".to_vec();
         tag.extend(random);
         let name = wide_name(&hex::encode(tag))?;
         let provider = provider()?;

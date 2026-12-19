@@ -415,7 +415,7 @@ def test_a_store_primed_at_start_up_reads_without_opening_the_vault(monkeypatch)
     store = vault.store(clock=lambda: clock[0])
     opens = vault.opens
 
-    store.prime(vault, "mordred-hermes.vault.test")
+    store.prime(vault, "hermes-mordred.vault.test")
     clock[0] += 10
     assert store.load() is not None
     assert vault.opens == opens
@@ -427,7 +427,7 @@ def test_a_store_primed_at_start_up_approves_a_browser_without_opening_the_vault
     vault = MemoryVault()
     store = vault.store()
     trust.set_store(store)
-    store.prime(vault, "mordred-hermes.vault.test")  # an empty vault gets its roots here
+    store.prime(vault, "hermes-mordred.vault.test")  # an empty vault gets its roots here
     assert trust.VAULT_FILE in vault.files
 
     browser = Browser()

@@ -2,7 +2,7 @@
 
 This directory builds an intentionally empty `0.0.0.dev0` distribution. It
 reserved the canonical `hermes-mordred` name on TestPyPI and PyPI before the
-real plugin bundle moved from its legacy `mordred-hermes` distribution name.
+real plugin bundle was first published under that name.
 
 It contains no Mordred plugins, console scripts, or migration behavior. The
 reservation was published on 2026-08-12 and this source is retained for audit;

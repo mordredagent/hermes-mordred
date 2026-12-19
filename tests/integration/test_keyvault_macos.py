@@ -85,7 +85,7 @@ def test_capability_probe_reports_true_on_enclave_hardware() -> None:
 
 
 def test_signed_helper_is_selected_when_present() -> None:
-    """When the signed ``mordred-hermes-sekey`` helper is installed, the
+    """When the signed ``hermes-mordred-sekey`` helper is installed, the
     default backend ops must route through it (not the in-process pyobjc
     path). This guards the discovery + wiring so the round-trip tests below
     are actually exercising the helper. Skipped when the helper is absent.
@@ -197,10 +197,10 @@ def test_enable_se_builds_installs_and_verifies_helper(tmp_path: Path, monkeypat
         pytest.skip(f"missing build tool(s) {missing}; install the Xcode command-line tools")
 
     install_dir = tmp_path / "bin"
-    monkeypatch.setenv("MORDRED_SEKEY_HELPER", str(install_dir / "mordred-hermes-sekey"))
+    monkeypatch.setenv("MORDRED_SEKEY_HELPER", str(install_dir / "hermes-mordred-sekey"))
     rc = keyvault_native_cli.enable_se(install_dir=install_dir, home=tmp_path)
     assert rc == 0
-    assert (install_dir / "mordred-hermes-sekey").is_file()
+    assert (install_dir / "hermes-mordred-sekey").is_file()
 
 
 def test_config_decrypt_lifecycle_through_real_enclave(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

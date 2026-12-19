@@ -1,13 +1,13 @@
 use std::io::{Read, Write};
 use std::process::exit;
 
-use mordred_hermes_tpmkey::run_with;
+use hermes_mordred_tpmkey::run_with;
 use zeroize::Zeroize;
 
 #[cfg(not(target_os = "linux"))]
-use mordred_hermes_tpmkey::ops::UnavailableOps;
+use hermes_mordred_tpmkey::ops::UnavailableOps;
 #[cfg(target_os = "linux")]
-use mordred_hermes_tpmkey::tpm::TpmOps;
+use hermes_mordred_tpmkey::tpm::TpmOps;
 
 fn main() {
     let mut input = Vec::new();

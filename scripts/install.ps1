@@ -146,27 +146,12 @@ try {
     # Snapshot installed pins before changing Mordred; never re-resolve Hermes.
     $constraints = [IO.Path]::GetTempFileName()
     $freeze = @(Invoke-Native $Uv @('pip', 'freeze', '--python', $Python))
-    $pins = @($freeze | Where-Object { $_ -match '^[A-Za-z0-9][A-Za-z0-9._-]*==\S+$' -and $_ -notmatch '^(hermes-mordred|mordred-hermes)==' })
+    $pins = @($freeze | Where-Object { $_ -match '^[A-Za-z0-9][A-Za-z0-9._-]*==\S+$' -and $_ -notmatch '^hermes-mordred==' })
     [IO.File]::WriteAllLines($constraints, [string[]]$pins, [Text.Encoding]::UTF8)
     $installArgs = @('pip', 'install', '--python', $Python, '--no-python-downloads', '--no-deps', '--reinstall-package', 'hermes-mordred', $package)
-    # Preflight resolution before removing the legacy distribution.
+    # Preflight resolution before changing the environment.
     Invoke-Native $Uv ($installArgs + @('--dry-run'))
-    $legacyCode = @'
-import importlib.metadata as m, json
-try: version = m.version('mordred-hermes')
-except m.PackageNotFoundError: version = None
-print(json.dumps(version))
-'@
-    $legacy = Read-PythonJson $Python $legacyCode
-    if ($legacy) { Invoke-Native $Uv @('pip', 'uninstall', '--python', $Python, 'mordred-hermes') }
-    try { Invoke-Native $Uv $installArgs }
-    catch {
-        if ($legacy) {
-            Write-Warning 'Canonical install failed; attempting to restore the legacy package.'
-            Invoke-Native $Uv @('pip', 'install', '--python', $Python, '--no-python-downloads', "mordred-hermes==$legacy")
-        }
-        throw
-    }
+    Invoke-Native $Uv $installArgs
     $requirementsCode = @'
 import importlib.metadata as m, json
 from packaging.requirements import Requirement

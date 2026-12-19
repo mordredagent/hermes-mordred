@@ -72,7 +72,7 @@ impl KeyLock {
         let sid_len = unsafe { GetLengthSid(user.User.Sid) } as usize;
         let sid = unsafe { std::slice::from_raw_parts(user.User.Sid.cast::<u8>(), sid_len) };
         let name = format!(
-            "Global\\mordred-hermes-winkey-{}-{}",
+            "Global\\hermes-mordred-winkey-{}-{}",
             hex::encode(Sha256::digest(sid)),
             key
         );

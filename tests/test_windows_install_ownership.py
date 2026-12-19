@@ -330,7 +330,7 @@ def test_shared_failure_after_artifact_publication_propagates_without_retry(monk
     with pytest.raises(Failure) as captured:
         install.publish_helper(source, tmp_path / "bin")
     assert captured.value is failure and captured.value.commit_state == "uncertain"
-    artifact = "mordred-hermes-winkey.exe"
+    artifact = "hermes-mordred-winkey.exe"
     receipt = artifact + ".mordred-owner.json"
     assert files[artifact][1] == source.read_bytes()
     assert operations == [("create", artifact), ("create", receipt)]

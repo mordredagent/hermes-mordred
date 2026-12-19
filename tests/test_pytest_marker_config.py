@@ -2,7 +2,7 @@
 default ``addopts`` filters integration tests out of the unit run.
 
 Codex review (2026-05-14, P2-1): without this, ``pytest`` invoked from
-``mordred-hermes/`` on a Linux machine with Docker running would also
+the repository root on a Linux machine with Docker running would also
 start the Tor container during the unit-test matrix — duplicating CI
 work and coupling unit-test stability to Docker bootstrap. The
 dedicated ``integration-tor`` CI job opts back in via ``-m integration``.

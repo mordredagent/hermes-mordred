@@ -140,12 +140,17 @@ def test_backend_satisfies_native_backend_protocol(backend: _SecKeyBackend) -> N
 
 
 def test_application_tag_is_namespaced_and_hides_cleartext_key_id() -> None:
-    """SPEC.md: ``kSecAttrApplicationTag = b"mordred-hermes.wrap." +
+    """SPEC.md: ``kSecAttrApplicationTag = b"hermes-mordred.wrap." +
     key_id_hash``. The cleartext key_id must never appear (POLICY.md #19)."""
     tag = _application_tag("my-secret-wallet")
-    assert tag.startswith(b"mordred-hermes.wrap.")
+    assert tag.startswith(b"hermes-mordred.wrap.")
     assert b"my-secret-wallet" not in tag
-    assert tag[len(b"mordred-hermes.wrap.") :] == wrap._key_id_hash("my-secret-wallet")
+    assert tag[len(b"hermes-mordred.wrap.") :] == wrap._key_id_hash("my-secret-wallet")
+
+
+def test_hardware_and_software_tags_use_the_hermes_mordred_namespace() -> None:
+    assert _application_tag("default").startswith(b"hermes-mordred.wrap.")
+    assert _sw_application_tag("default").startswith(b"hermes-mordred.wrsw.")
 
 
 def test_application_tag_deterministic_and_distinct() -> None:
@@ -476,7 +481,7 @@ def test_probe_capability_raises_native_unavailable_off_macos(monkeypatch: pytes
     here we confirm the raise contract.
 
     Both helpers are patched out so the platform check is reached regardless
-    of whether ``mordred-hermes-tpmkey`` is installed on the test machine
+    of whether ``hermes-mordred-tpmkey`` is installed on the test machine
     (without the ``find_tpmkey_helper`` patch this test would try to exec a
     real helper if one happened to be installed)."""
     import sys
@@ -515,7 +520,7 @@ def test_probe_capability_win32_with_winkey_helper_returns_true(
 
     from mordred_hermes.keyvault import _seckey_helper
 
-    fake = tmp_path / "mordred-hermes-winkey"
+    fake = tmp_path / "hermes-mordred-winkey"
     fake.write_text("#!/bin/sh\n")
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(_seckey_helper, "find_winkey_helper", lambda: str(fake))
@@ -689,7 +694,7 @@ def test_keychain_query_does_not_request_data_protection_keychain() -> None:
 
     from mordred_hermes.keyvault._seckey_backend import _keychain_query
 
-    query = _keychain_query(sec, b"mordred-hermes.test-tag")
+    query = _keychain_query(sec, b"hermes-mordred.test-tag")
     assert sec.kSecUseDataProtectionKeychain not in query, (
         "Phase 4 removed the Data Protection Keychain dependency; "
         "_keychain_query must not pin kSecUseDataProtectionKeychain=True."
@@ -722,7 +727,7 @@ def test_pyobjc_ops_create_attrs_do_not_request_data_protection_keychain(
 
     ops = _PyobjcSecKeyOps()
     with contextlib.suppress(_OpsError):
-        ops.create_keypair(b"mordred-hermes.test-tag", "Phase 4 attrs probe")
+        ops.create_keypair(b"hermes-mordred.test-tag", "Phase 4 attrs probe")
 
     assert captured, "ctypes helper was not invoked by _PyobjcSecKeyOps._create"
     attrs = captured[0]

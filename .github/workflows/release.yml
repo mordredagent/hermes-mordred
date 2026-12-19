@@ -1,29 +1,22 @@
 ---
-# PyPI publish for the canonical `hermes-mordred` package and its legacy
-# `mordred-hermes` compatibility project. workflow_dispatch only — never
+# PyPI publish for the `hermes-mordred` package. workflow_dispatch only — never
 # auto-runs, because publishing to PyPI is an irreversible external
 # action (a deleted version/filename can never be re-uploaded).
 #
 # Restored after the Mordred-Hermes-monorepo -> standalone-repo split
 # (2026-07-06). Paths adapted: the package now builds from the repo root
-# instead of the old `mordred-hermes/` subdirectory.
+# instead of a subdirectory of the monorepo.
 #
-# Four modes:
-#   reserve  — historical build route for the empty 0.0.0.dev0 stub
-#              (packaging/name-reservation/) to claim the
-#              `mordred-hermes` name before the public docs launch.
-#              Already published to both indexes; do not dispatch again.
-#   reserve-rename — historical build route for the separate 0.0.0.dev0 stub
-#              (packaging/hermes-mordred-reservation/) to claim the future
-#              `hermes-mordred` distribution name before the rename lands.
+# Two modes:
+#   reserve-rename — historical build route for the empty 0.0.0.dev0 stub
+#              (packaging/hermes-mordred-reservation/) that claimed the
+#              `hermes-mordred` distribution name before its first release.
 #              Already published to both indexes; do not dispatch again.
 #   release  — builds the real `hermes-mordred` package (repo root).
-#   compat   — builds the metadata-only `mordred-hermes` compatibility shim.
-#              Publish only after the matching real release exists.
 #
 # Authentication is PyPI Trusted Publishing (OIDC) — NO API tokens are
-# stored. Both distribution projects trust workflow `release.yml`, with
-# environment `pypi` / `testpypi` respectively. Full operator runbook:
+# stored. The project trusts workflow `release.yml`, with environment
+# `pypi` / `testpypi` for the respective index. Full operator runbook:
 # docs/dev/CI.md §"release.yml details" §"Initial setup".
 
 name: Release (PyPI publish)
@@ -40,23 +33,20 @@ on:
           - pypi
         default: testpypi
       mode:
-        description: "reserve = legacy stub | reserve-rename = new stub | release = real package | compat = old-name shim"
+        description: "release = real package | reserve-rename = historical name-reservation stub"
         required: true
         type: choice
         options:
-          - reserve
-          - reserve-rename
           - release
-          - compat
-        default: reserve
+          - reserve-rename
+        default: release
       expected-version:
         description: >-
           Exact canonical PEP 440 version expected in both artifacts.
-          Keep 0.0.0.dev0 for reservation modes; set the bumped package
-          version for real and compatibility releases.
+          Set the bumped package version for real releases; the
+          reservation mode requires 0.0.0.dev0.
         required: true
         type: string
-        default: "0.0.0.dev0"
       skip-ci-gate:
         description: >-
           TestPyPI-only escape hatch: skip the full-CI success gate for
@@ -115,25 +105,13 @@ jobs:
             echo "::error::skip-ci-gate is prohibited for production PyPI releases."
             exit 1
           fi
-          if { [ "$MODE" = "reserve" ] || [ "$MODE" = "reserve-rename" ]; } && [ "$EXPECTED_VERSION" != "0.0.0.dev0" ]; then
-            echo "::error::reservation modes require expected-version=0.0.0.dev0."
+          if [ "$MODE" = "reserve-rename" ] && [ "$EXPECTED_VERSION" != "0.0.0.dev0" ]; then
+            echo "::error::the reservation mode requires expected-version=0.0.0.dev0."
             exit 1
           fi
-          if { [ "$MODE" = "release" ] || [ "$MODE" = "compat" ]; } && { [ -z "$EXPECTED_VERSION" ] || [ "$EXPECTED_VERSION" = "0.0.0.dev0" ]; }; then
-            echo "::error::release and compat modes require the real, bumped expected-version."
+          if [ "$MODE" = "release" ] && { [ -z "$EXPECTED_VERSION" ] || [ "$EXPECTED_VERSION" = "0.0.0.dev0" ]; }; then
+            echo "::error::release mode requires the real, bumped expected-version."
             exit 1
-          fi
-
-          if [ "$MODE" = "compat" ]; then
-            if [ "$TARGET" = "testpypi" ]; then
-              canonical_json="https://test.pypi.org/pypi/hermes-mordred/${EXPECTED_VERSION}/json"
-            else
-              canonical_json="https://pypi.org/pypi/hermes-mordred/${EXPECTED_VERSION}/json"
-            fi
-            if ! curl --fail --silent --show-error "$canonical_json" >/dev/null; then
-              echo "::error::Publish hermes-mordred==${EXPECTED_VERSION} to ${TARGET} before its mordred-hermes compatibility shim."
-              exit 1
-            fi
           fi
 
       - name: Warn loudly when the CI gate is being skipped
@@ -283,7 +261,6 @@ jobs:
         env:
           EXPECTED_NAME: ${{ steps.resolve.outputs.name }}
           EXPECTED_VERSION: ${{ inputs.expected-version }}
-          MODE: ${{ inputs.mode }}
         run: |
           python - <<'PY'
           from email.parser import BytesParser
@@ -294,7 +271,6 @@ jobs:
 
           expected_name = os.environ["EXPECTED_NAME"]
           expected = os.environ["EXPECTED_VERSION"]
-          mode = os.environ["MODE"]
           dist = Path("dist")
           wheels = list(dist.glob("*.whl"))
           sdists = list(dist.glob("*.tar.gz"))
@@ -316,20 +292,6 @@ jobs:
               wheel_metadata = BytesParser().parsebytes(
                   archive.read(metadata_paths[0]), headersonly=True
               )
-              if mode == "compat":
-                  dist_info_root = metadata_paths[0].removesuffix("METADATA")
-                  runtime_members = [
-                      name for name in wheel_members if not name.startswith(dist_info_root)
-                  ]
-                  if runtime_members:
-                      raise SystemExit(
-                          "::error::Compatibility wheel must be metadata-only; "
-                          f"found runtime members {runtime_members!r}"
-                      )
-                  if any(name.endswith(".dist-info/entry_points.txt") for name in wheel_members):
-                      raise SystemExit(
-                          "::error::Compatibility wheel must not define console or plugin entry points"
-                      )
 
           with tarfile.open(sdists[0], "r:gz") as archive:
               pkg_info_members = [
@@ -399,7 +361,7 @@ jobs:
 
   github-release:
     needs: publish
-    if: ${{ inputs.target == 'pypi' && inputs.mode == 'compat' }}
+    if: ${{ inputs.target == 'pypi' && inputs.mode == 'release' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

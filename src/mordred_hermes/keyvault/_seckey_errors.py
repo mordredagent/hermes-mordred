@@ -53,8 +53,8 @@ LAErrorBiometryNotEnrolled = -7
 LAErrorBiometryLockout = -8
 
 # Keychain tag namespace — SPEC.md §Wrap wire format "Access-control
-# attributes": kSecAttrApplicationTag = b"mordred-hermes.wrap." + key_id_hash.
-_TAG_PREFIX = b"mordred-hermes.wrap."
+# attributes": kSecAttrApplicationTag = b"hermes-mordred.wrap." + key_id_hash.
+_TAG_PREFIX = b"hermes-mordred.wrap."
 
 # Reserved tag suffix for the capability probe (native._probe_*). A
 # random suffix is appended per probe so concurrent probes never collide
@@ -66,7 +66,7 @@ _PROBE_TAG_PREFIX = _TAG_PREFIX + b"__probe__."
 # and software-backed keys never collide in the Keychain and are always
 # looked up independently (codex-review BLOCKER: same tag + different token
 # would let a software key silently substitute for an SE key).
-_SW_TAG_PREFIX = b"mordred-hermes.wrsw."
+_SW_TAG_PREFIX = b"hermes-mordred.wrsw."
 
 
 # ---------------------------------------------------------------------------

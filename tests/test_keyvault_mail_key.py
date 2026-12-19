@@ -41,7 +41,7 @@ def test_mail_cannot_unseal_telegram_or_database_key(fs, monkeypatch):
         foreign = [wrap.wrap_dek(b"F" * 32, role.native_key_id, backend=backend) for role in roles[:2]]
     selected = mail.mail_backend(home=home)
     key_id = mail.mail_key_id(home)
-    assert key_id == "mordred-hermes.mail.credentials.v1"
+    assert key_id == "hermes-mordred.mail.credentials.v1"
     sealed = wrap.wrap_dek(b"M" * 32, key_id, backend=selected)
     assert wrap.unwrap_dek(sealed, key_id, backend=selected, audit_sink=lambda entry: None) == b"M" * 32
     for role, blob in zip(roles[:2], foreign, strict=True):
@@ -78,7 +78,7 @@ def test_mail_logical_id_is_reserved_from_main_vault():
     from mordred_hermes.keyvault._native_key_id import InvalidMainKeyId, validate_main_key_id
 
     with pytest.raises(InvalidMainKeyId):
-        validate_main_key_id("mordred-hermes.mail.credentials.v1")
+        validate_main_key_id("hermes-mordred.mail.credentials.v1")
 
 
 @pytest.mark.parametrize("platform", ["linux", "darwin", "unsupported"])
@@ -137,8 +137,8 @@ def test_posix_mail_preserves_logical_tag_and_binds_home_without_fallback(tmp_pa
     with pytest.raises(WrapError):
         wrap.unwrap_dek(sealed, mail.KEY_ID, backend=other, audit_sink=lambda entry: None)
     with pytest.raises(DatabaseRefused):
-        backend.get_enclave_public_key("mordred-hermes.telegram.credentials.v1")
-    assert {tag for _, tag in seen} == {_application_tag("mordred-hermes.mail.credentials.v1").hex()}
+        backend.get_enclave_public_key("hermes-mordred.telegram.credentials.v1")
+    assert {tag for _, tag in seen} == {_application_tag("hermes-mordred.mail.credentials.v1").hex()}
     assert seen[0][0] == (
         f"MORDRED_{store_name.upper()}KEY_STORE" if store_name == "tpm" else "MORDRED_SEKEY_STORE",
         str(home / "mordred/keyvault" / store_name),

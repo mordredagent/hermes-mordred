@@ -37,7 +37,7 @@ from ._native_deletion import (
 from ._reset_authority import ResetAuthorization, check_reset_access
 from .wrap import NativeBackend
 
-KEY_ID = "mordred-hermes.telegram.credentials.v1"
+KEY_ID = "hermes-mordred.telegram.credentials.v1"
 _SEALED_NAME = "credentials.sealed"
 _META_NAME = "credentials.meta.json"
 _JOURNAL = "telegram-forget.json"

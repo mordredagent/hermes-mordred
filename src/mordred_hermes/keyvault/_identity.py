@@ -52,7 +52,7 @@ def vault_identity(root: Path) -> str:
     Keychain anchor service. The same root string always maps to the same id.
     """
     digest = hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:16]
-    return f"mordred-hermes.vault.{digest}"
+    return f"hermes-mordred.vault.{digest}"
 
 
 def _vault_database_home(root: Path, *, allow_missing: bool = False) -> Path:

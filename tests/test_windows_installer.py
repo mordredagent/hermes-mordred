@@ -28,7 +28,7 @@ def test_winkey_uses_exact_custom_probe(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(native, "_missing_winkey_build_tools", lambda: [], raising=False)
     monkeypatch.setattr(native, "_locate_winkey_source", lambda: tmp_path, raising=False)
     monkeypatch.setattr(native, "_run_winkey_build", lambda src, **kw: (0, ""), raising=False)
-    binary = tmp_path / "mordred-hermes-winkey.exe"
+    binary = tmp_path / "hermes-mordred-winkey.exe"
     binary.write_bytes(b"MZ")
     from mordred_hermes.keyvault import _seckey_helper
 

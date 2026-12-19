@@ -1,8 +1,7 @@
-# Historical distribution-rename reservation for the canonical PyPI name.
+# Historical name reservation for the canonical PyPI name.
 #
-# This stub is deliberately separate from packaging/name-reservation/: that
-# directory records the already-published mordred-hermes reservation, while
-# this one was published before the real distribution changed name.
+# This stub was published before the real distribution first shipped as
+# hermes-mordred; it is kept for audit and must not be published again.
 [build-system]
 requires = ["hatchling>=1.18"]
 build-backend = "hatchling.build"

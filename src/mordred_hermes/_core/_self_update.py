@@ -17,23 +17,22 @@ working directory cannot redirect where packages come from):
    only Mordred needs stay free to move, or a release that raises one of
    their floors could never be applied. When that closure cannot be read,
    everything is pinned, as the installer does.
-2. Remove a co-installed legacy ``mordred-hermes`` (it owns the same files).
-3. Install the new ``hermes-mordred[<extras>]==<version>`` with ``--no-deps``
+2. Install the new ``hermes-mordred[<extras>]==<version>`` with ``--no-deps``
    so resolving its ``hermes-agent`` requirement cannot re-resolve Hermes.
-4. Check the new release's ``hermes-agent`` floor against the Hermes actually
+3. Check the new release's ``hermes-agent`` floor against the Hermes actually
    installed (for a source / Desktop Hermes whose distribution says ``0.0.0``:
    ``hermes_cli.version_info.get_version_info().base_version``, what
    ``hermes --version`` prints, then ``hermes_cli.__version__``).
-5. Install Mordred's own requirements for those extras (read from the *new*
+4. Install Mordred's own requirements for those extras (read from the *new*
    metadata in a fresh interpreter, stdout only, self-references and
    ``hermes-agent`` dropped) under the constraints from step 1.
-6. ``uv pip check`` and warn when the install introduced a conflict.
-7. Best-effort: run the plugin's start-time placement (``ensure_page`` +
+5. ``uv pip check`` and warn when the install introduced a conflict.
+6. Best-effort: run the plugin's start-time placement (``ensure_page`` +
    ``ensure_member``) in a fresh interpreter so the new code records itself
    as the package-manager member (``desktop/member.py``) before the next
    Hermes rebuild; the plugin would do the same at its next start anyway.
 
-A failure after step 3 rolls the package back to the previous release
+A failure after step 2 rolls the package back to the previous release
 (``--no-deps``; the dependencies it had are still there), so the environment
 never stays half-updated; :class:`UpdateFailed` says whether that worked.
 
@@ -79,7 +78,6 @@ from ._home import hermes_home
 _LOG = logging.getLogger(__name__)
 
 DISTRIBUTION: Final = "hermes-mordred"
-LEGACY_DISTRIBUTION: Final = "mordred-hermes"
 HERMES_DISTRIBUTION: Final = "hermes-agent"
 #: The Hermes entry-point name Mordred registers under (pyproject
 #: ``[project.entry-points."hermes_agent.plugins"]``); Hermes's plugin-check
@@ -783,7 +781,7 @@ def _constraints(freeze_output: str, closure: set[str] | None) -> list[str]:
     return [
         line
         for name, line in _frozen_names(freeze_output)
-        if name not in {DISTRIBUTION, LEGACY_DISTRIBUTION} and (closure is None or name in closure)
+        if name != DISTRIBUTION and (closure is None or name in closure)
     ]
 
 
@@ -872,7 +870,7 @@ def apply(
 
 
 def _write_constraints(session: _Session) -> Path:
-    """Steps 1-2: the constraints file (Hermes's closure pinned) and the legacy package."""
+    """Step 1: the constraints file (Hermes's closure pinned)."""
     quick = QUICK_TIMEOUT_SECONDS
     freeze = session.step("freeze", session.uv_cmd("freeze"), timeout=quick)
     closure_result = session.probe(session.python_cmd(_HERMES_CLOSURE_SCRIPT), timeout=quick)
@@ -884,16 +882,11 @@ def _write_constraints(session: _Session) -> Path:
     constraints = session.workdir / "constraints.txt"
     pins = _constraints(freeze.stdout, closure)
     constraints.write_text("\n".join(pins) + ("\n" if pins else ""), encoding="utf-8")
-    if any(name == LEGACY_DISTRIBUTION for name, _ in _frozen_names(freeze.stdout)):
-        session.step("remove-legacy", session.uv_cmd("uninstall", LEGACY_DISTRIBUTION), timeout=quick)
-        # The legacy package owned the same files: from here on a failure must
-        # reinstall the previous release to put them back.
-        session.replaced = True
     return constraints
 
 
 def _install(session: _Session, target: str, current: Installed) -> None:
-    """Steps 3-5: the package, its Hermes floor, its requirements under the constraints."""
+    """Steps 2-4: the package, its Hermes floor, its requirements under the constraints."""
     quick, slow = QUICK_TIMEOUT_SECONDS, INSTALL_TIMEOUT_SECONDS
     was_consistent = session.probe(session.uv_cmd("check"), timeout=quick).code == 0
     session.step(
@@ -935,7 +928,7 @@ def _install(session: _Session, target: str, current: Installed) -> None:
 
 
 def _finish(session: _Session, home: Path, *, record_member: bool) -> None:
-    """Step 7: the Desktop page and the package-manager member, from the new code (best effort)."""
+    """Step 6: the Desktop page and the package-manager member, from the new code (best effort)."""
     if not record_member:
         return
     env = {**os.environ, "HERMES_HOME": str(home)}

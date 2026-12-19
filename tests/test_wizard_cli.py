@@ -393,7 +393,7 @@ class TestLazyProductionDefaults:
                 "resolve_store",
                 "mordred_hermes.keyvault._anchor_keychain",
                 "HelperAnchorStore",
-                "/x/mordred-hermes-sekey",
+                "/x/hermes-mordred-sekey",
             ),
             ("resolve_prompt_io", "mordred_hermes.wizard.configure", "PromptToolkitIO", None),
         ],

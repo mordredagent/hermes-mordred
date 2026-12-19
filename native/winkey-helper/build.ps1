@@ -41,7 +41,7 @@ try {
     $targetDir = Join-Path $PSScriptRoot 'target'
     & cargo build --release --locked --manifest-path (Join-Path $PSScriptRoot 'Cargo.toml') --target $target --target-dir $targetDir
     if ($LASTEXITCODE -ne 0) { throw 'Cargo build failed; the installed helper has not been changed.' }
-    $name = 'mordred-hermes-winkey.exe'
+    $name = 'hermes-mordred-winkey.exe'
     $built = Join-Path $targetDir "$target\release\$name"
     $stream = [IO.File]::OpenRead($built)
     try {

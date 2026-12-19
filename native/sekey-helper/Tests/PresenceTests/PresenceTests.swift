@@ -1,6 +1,6 @@
 import CryptoKit
 import XCTest
-@testable import mordred_hermes_sekey
+@testable import hermes_mordred_sekey
 
 final class PresenceTests: XCTestCase {
     func testDeadlineDoesNotSlideAndIncludesSleep() throws {

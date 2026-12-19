@@ -224,7 +224,7 @@ def test_sign_helper_override_wins(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
 def test_generate_public_key_delete_roundtrip(fake_helper: str) -> None:
     ops = _HelperSecKeyOps(fake_helper)
-    tag = b"mordred-hermes.wrap.test-tag-aaaa"
+    tag = b"hermes-mordred.wrap.test-tag-aaaa"
 
     pub = ops.create_keypair(tag, "label")
     assert len(pub) == 65 and pub[:1] == b"\x04"
@@ -252,7 +252,7 @@ def test_generate_public_key_delete_roundtrip(fake_helper: str) -> None:
 
 def test_ecdh_agrees_with_local_peer(fake_helper: str) -> None:
     ops = _HelperSecKeyOps(fake_helper)
-    tag = b"mordred-hermes.wrap.test-tag-bbbb"
+    tag = b"hermes-mordred.wrap.test-tag-bbbb"
 
     enclave_pub_bytes = ops.create_keypair(tag, "label")
     enclave_pub = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), enclave_pub_bytes)
@@ -269,7 +269,7 @@ def test_delete_is_idempotent(fake_helper: str) -> None:
     ops = _HelperSecKeyOps(fake_helper)
     # Deleting a never-created tag does not raise.
     with pytest.raises(DatabaseRefused):
-        ops.delete_key(b"mordred-hermes.wrap.never-existed")
+        ops.delete_key(b"hermes-mordred.wrap.never-existed")
 
 
 def test_probe_succeeds(fake_helper: str) -> None:
@@ -293,7 +293,7 @@ def test_error_json_maps_to_opserror_with_raw_status(fake_helper: str) -> None:
 
 def test_duplicate_generate_maps_to_duplicate_status(fake_helper: str) -> None:
     ops = _HelperSecKeyOps(fake_helper)
-    tag = b"mordred-hermes.wrap.dup-tag"
+    tag = b"hermes-mordred.wrap.dup-tag"
     ops.create_keypair(tag, "label")
     with pytest.raises(_OpsError) as exc:
         ops.create_keypair(tag, "label")
@@ -405,7 +405,7 @@ def test_swift_helper_uses_fullfsync_for_blob_publication_and_delete() -> None:
     """macOS ``fsync`` alone does not promise stable-media durability."""
     src = _seckey_helper._locate_helper_source()
     assert src is not None
-    source = (src / "Sources" / "mordred-hermes-sekey" / "main.swift").read_text(encoding="utf-8")
+    source = (src / "Sources" / "hermes-mordred-sekey" / "main.swift").read_text(encoding="utf-8")
 
     assert "fcntl(fd, F_FULLFSYNC)" in source
     assert "fullSyncError != ENOTSUP && fullSyncError != EINVAL" in source
@@ -418,25 +418,25 @@ def test_swift_helper_uses_fullfsync_for_blob_publication_and_delete() -> None:
 def _make_fake_sekey_source(
     root: Path,
     *,
-    name: str = "mordred-hermes-sekey",
+    name: str = "hermes-mordred-sekey",
     with_manifest: bool = True,
     with_main: bool = True,
 ) -> Path:
     """Materialize a (possibly decoy) ``native/sekey-helper`` Swift package under ``root``.
 
-    The entry-point dir is fixed at ``Sources/mordred-hermes-sekey/`` (the
+    The entry-point dir is fixed at ``Sources/hermes-mordred-sekey/`` (the
     ``_HELPER_NAME`` constant ``_is_sekey_source`` checks), independent of
     ``name`` — ``name`` only varies the *manifest* package name so the
     wrong-name case isolates the manifest-name rejection with every structural
     file present (mirrors ``_make_fake_tpmkey_crate``).
     """
     src = root / "native" / "sekey-helper"
-    (src / "Sources" / "mordred-hermes-sekey").mkdir(parents=True)
+    (src / "Sources" / "hermes-mordred-sekey").mkdir(parents=True)
     (src / "build.sh").write_text("#!/usr/bin/env bash\n")
     if with_manifest:
         (src / "Package.swift").write_text(f'let package = Package(\n    name: "{name}",\n)\n')
     if with_main:
-        (src / "Sources" / "mordred-hermes-sekey" / "main.swift").write_text('print("hi")\n')
+        (src / "Sources" / "hermes-mordred-sekey" / "main.swift").write_text('print("hi")\n')
     return src
 
 
@@ -473,13 +473,13 @@ class TestIsSekeySource:
         assert _seckey_helper._is_sekey_source(src)
         assert (src / "build.sh").is_file()
         assert (src / "Package.swift").is_file()
-        assert (src / "Sources" / "mordred-hermes-sekey" / "main.swift").is_file()
+        assert (src / "Sources" / "hermes-mordred-sekey" / "main.swift").is_file()
 
 
 def _make_fake_tpmkey_crate(
     root: Path,
     *,
-    name: str = "mordred-hermes-tpmkey",
+    name: str = "hermes-mordred-tpmkey",
     with_manifest: bool = True,
     with_main: bool = True,
 ) -> Path:

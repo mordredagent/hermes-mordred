@@ -32,7 +32,7 @@ def executable(path: Path) -> Path:
 
 
 def test_winkey_installed_home_precedes_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    target = executable(_home.hermes_home() / "bin" / "mordred-hermes-winkey.exe")
+    target = executable(_home.hermes_home() / "bin" / "hermes-mordred-winkey.exe")
     other = executable(tmp_path / "other" / target.name)
     monkeypatch.setenv("PATH", str(other.parent))
     assert helper.find_winkey_helper() == str(target)
@@ -48,7 +48,7 @@ def test_winkey_explicit_unicode_exe(tmp_path: Path, monkeypatch: pytest.MonkeyP
 def test_winkey_invalid_override_is_authoritative(
     override: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    executable(_home.hermes_home() / "bin" / "mordred-hermes-winkey.exe")
+    executable(_home.hermes_home() / "bin" / "hermes-mordred-winkey.exe")
     monkeypatch.chdir(tmp_path)
     if override in {"script.ps1", "relative.exe"}:
         executable(tmp_path / override)
@@ -59,11 +59,11 @@ def test_winkey_invalid_override_is_authoritative(
 
 def test_winkey_only_explicit_absolute_path_entries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
-    executable(tmp_path / "mordred-hermes-winkey.exe")
-    executable(tmp_path / "relative" / "mordred-hermes-winkey.exe")
+    executable(tmp_path / "hermes-mordred-winkey.exe")
+    executable(tmp_path / "relative" / "hermes-mordred-winkey.exe")
     monkeypatch.setenv("PATH", os.pathsep.join(["", ".", "relative"]))
     assert helper.find_winkey_helper() is None
-    target = executable(tmp_path / "trusted 日本語" / "mordred-hermes-winkey.exe")
+    target = executable(tmp_path / "trusted 日本語" / "hermes-mordred-winkey.exe")
     monkeypatch.setenv("PATH", os.pathsep.join(["", ".", str(target.parent)]))
     assert helper.find_winkey_helper() == str(target)
 

@@ -18,7 +18,7 @@ from .wrap import NativeBackend
 if TYPE_CHECKING:
     from ._native_deletion import NativeDeletePermit
 
-KEY_ID = "mordred-hermes.mail.credentials.v1"
+KEY_ID = "hermes-mordred.mail.credentials.v1"
 
 
 def mail_key_id(home: Path) -> str:

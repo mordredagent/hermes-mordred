@@ -50,8 +50,8 @@ _NATIVE_OWNERSHIP_META_FIELDS: Final = frozenset(
 )
 """Top-level fields proving or journaling profile-owned native keys."""
 
-_NATIVE_KEY_ID_PREFIX: Final = "mordred-hermes.native.v1."
-_RESERVED_MAIN_KEY_IDS: Final = frozenset({"mordred.audit-log", "mordred-hermes.mail.credentials.v1"})
+_NATIVE_KEY_ID_PREFIX: Final = "hermes-mordred.native.v1."
+_RESERVED_MAIN_KEY_IDS: Final = frozenset({"mordred.audit-log", "hermes-mordred.mail.credentials.v1"})
 """Logical ids owned by internal auxiliary keys, never by the main vault."""
 
 
@@ -127,8 +127,8 @@ def _native_key_id_for_root_name(root_name: str, logical_key_id: str) -> str:
     # surrogateescape. ``os.fsencode`` therefore remains deterministic for a
     # valid POSIX byte path that is not representable as strict UTF-8.
     root_bytes = os.fsencode(root_name)
-    profile_digest = hashlib.sha256(b"mordred-hermes.native-profile.v1\0" + root_bytes).hexdigest()[:32]
-    logical_digest = hashlib.sha256(b"mordred-hermes.native-logical.v1\0" + logical_bytes).hexdigest()[:32]
+    profile_digest = hashlib.sha256(b"hermes-mordred.native-profile.v1\0" + root_bytes).hexdigest()[:32]
+    logical_digest = hashlib.sha256(b"hermes-mordred.native-logical.v1\0" + logical_bytes).hexdigest()[:32]
     return f"{_NATIVE_KEY_ID_PREFIX}{profile_digest}.{logical_digest}"
 
 
@@ -382,7 +382,7 @@ def _checked_main_logical(logical: object) -> str:
     value = validate_main_key_id(logical)
     # These namespaces belong to independent managed custody producers. Their
     # opaque selectors must never gain main-key permission through a metadata row.
-    if value.startswith(("mordred-hermes.", "mordred.windows.", "mordred.memory", "mordred.vault")):
+    if value.startswith(("hermes-mordred.", "mordred.windows.", "mordred.memory", "mordred.vault")):
         raise NativeKeyIdMismatch("managed native selectors cannot be generic main keys")
     return value
 

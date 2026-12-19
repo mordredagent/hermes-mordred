@@ -2,7 +2,7 @@
 # Mordred.pkg postinstall: run the one-step installer as the logged-in user.
 #
 # Installer.app runs this as root. Everything Mordred installs belongs to the
-# user (their ~/.mordred-hermes, ~/.local/bin and login items), so the real
+# user (their ~/.hermes-mordred, ~/.local/bin and login items), so the real
 # work runs as that user inside their login session: Touch ID dialogs and the
 # installer's own dialogs appear on their screen, and nothing is typed anywhere.
 #

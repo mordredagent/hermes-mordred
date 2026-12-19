@@ -37,7 +37,7 @@ def test_compiled_helper_production_wrap(tmp_path: Path, monkeypatch: pytest.Mon
     # real default discovery. No ctypes adapter, software ops, or native-call mocks.
     source = Path(os.environ["MORDRED_WINKEY_HELPER"])
     home = tmp_path / "Hermes 日本語"
-    installed = home / "bin" / "mordred-hermes-winkey.exe"
+    installed = home / "bin" / "hermes-mordred-winkey.exe"
     installed.parent.mkdir(parents=True)
     shutil.copy2(source, installed)
     monkeypatch.setenv("HERMES_HOME", str(home))

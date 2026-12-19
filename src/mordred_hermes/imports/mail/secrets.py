@@ -53,7 +53,7 @@ __all__ = [
     "setup_generation",
 ]
 
-KEY_ID: Final = "mordred-hermes.mail.credentials.v1"
+KEY_ID: Final = "hermes-mordred.mail.credentials.v1"
 _MAGIC: Final = b"MMC1"
 _NONCE_LEN: Final = 12
 _AAD: Final = b"mordred-mail-credentials-v1"
