@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._core._config_io import POLICY_TRANSACTION_MARKER
-from mordred_hermes.privacy_check import _runtime, egress, hooks
-from mordred_hermes.privacy_check._exceptions import MordredIntegrityRefused
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._core._config_io import POLICY_TRANSACTION_MARKER
+from hermes_mordred.privacy_check import _runtime, egress, hooks
+from hermes_mordred.privacy_check._exceptions import MordredIntegrityRefused
 from tests.test_private_fs_confidential_windows import shared_home as shared_home
 
 
@@ -31,7 +31,7 @@ def profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.Fix
     monkeypatch.setattr(_runtime, "DEFAULT_HERMES_CONFIG_PATH", tmp_path / "config.yaml")
     monkeypatch.setattr(_runtime, "build_audit_writer", lambda *a, **kw: Audit())
     if os.name != "nt":
-        from mordred_hermes._private_fs import open_private_directory
+        from hermes_mordred._private_fs import open_private_directory
 
         @contextmanager
         def optional(path):
@@ -59,7 +59,7 @@ def write_pair(home: Path, *, mode: str = "off", level: str = "off") -> None:
     config = {"plugins": {"enabled": ["mordred"], "mordred_privacy_check": section}}
     for path, data in [(home / "config.yaml", config), (home / "mordred/policy.json", {"policy": mode})]:
         if os.name == "nt" and path.name == "policy.json":
-            from mordred_hermes._private_fs import open_private_directory
+            from hermes_mordred._private_fs import open_private_directory
 
             with open_private_directory(path.parent, create=True) as directory, directory.transaction() as tx:
                 if path.exists():
@@ -126,7 +126,7 @@ def test_fresh_snapshot_refreshes_mode_and_egress_together(profile: Path) -> Non
 
 
 def test_one_generation_per_tool_decision(profile: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.privacy_check import _checked_policy
+    from hermes_mordred.privacy_check import _checked_policy
 
     original = _checked_policy.read_canonical_snapshot
     reads = []
@@ -150,7 +150,7 @@ def test_one_generation_per_tool_decision(profile: Path, monkeypatch: pytest.Mon
 def test_install_cannot_authorize_unsafe_generation(
     profile: Path, monkeypatch: pytest.MonkeyPatch, skill: str, damage: str
 ) -> None:
-    from mordred_hermes.privacy_check import install_wrapper
+    from hermes_mordred.privacy_check import install_wrapper
     from tests import test_install_wrapper
 
     if damage == "stale-off":
@@ -181,8 +181,8 @@ def test_checked_absence_preserves_fresh_install_defaults(profile: Path) -> None
 
 @pytest.mark.parametrize("fault", ["unsafe", "busy", "io"])
 def test_failure_after_snapshot_is_not_cached_allow(profile: Path, monkeypatch: pytest.MonkeyPatch, fault: str) -> None:
-    from mordred_hermes._private_fs import PrivateFSError
-    from mordred_hermes.privacy_check import _checked_policy
+    from hermes_mordred._private_fs import PrivateFSError
+    from hermes_mordred.privacy_check import _checked_policy
 
     assert hooks.pre_tool_call(tool_name="web_search") is None
 
@@ -241,7 +241,7 @@ def test_native_busy_generation_blocks_without_waiting(profile: Path) -> None:
     script = """
 import sys
 from pathlib import Path
-from mordred_hermes._core._config_io import CanonicalPaths, canonical_session
+from hermes_mordred._core._config_io import CanonicalPaths, canonical_session
 with canonical_session(CanonicalPaths(Path(sys.argv[1])), scope="policy"):
     print("locked", flush=True)
     sys.stdin.readline()
@@ -315,7 +315,7 @@ def test_native_cached_allow_rejects_policy_directory_junction(profile: Path) ->
 
 
 def test_integrity_mode_and_enabled_list_share_one_generation(profile: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.privacy_check import _checked_policy
+    from hermes_mordred.privacy_check import _checked_policy
 
     original = _checked_policy.read_canonical_snapshot
     write_pair(profile, mode="strict", level="off")
@@ -337,7 +337,7 @@ def test_integrity_mode_and_enabled_list_share_one_generation(profile: Path, mon
 def test_session_start_reuses_integrity_generation_before_audit_marker(
     profile: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.privacy_check import _checked_policy
+    from hermes_mordred.privacy_check import _checked_policy
 
     original = _checked_policy.read_canonical_snapshot
     entries = []

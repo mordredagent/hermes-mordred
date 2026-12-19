@@ -36,12 +36,12 @@ def test_current_wheel_vfs_callbacks() -> None:
     assert evidence["encryption_verified"] and evidence["fts_japanese_verified"]
     assert evidence["bootstrap_closed"] and evidence["shm_denial_verified"]
     assert evidence["production_filesystem_acceptance"] is False
-    import mordred_hermes
+    import hermes_mordred
 
     expected = os.environ.get("MORDRED_DBCRYPT_PRODUCT_PREFIX")
     assert expected, "source and installed-wheel import provenance must be set explicitly"
-    assert Path(mordred_hermes.__file__).resolve().is_relative_to(Path(expected).resolve())
-    print(json.dumps({"passed": True, "report": str(output), "product": mordred_hermes.__file__}))
+    assert Path(hermes_mordred.__file__).resolve().is_relative_to(Path(expected).resolve())
+    print(json.dumps({"passed": True, "report": str(output), "product": hermes_mordred.__file__}))
 
 
 @pytest.mark.parametrize("name", ["mordred_probe_stats", "mordred_probe_deny_shm", "mordred_probe_vfs"])

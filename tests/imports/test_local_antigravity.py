@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.imports.local import antigravity, run_local_import
-from mordred_hermes.imports.records import Source
-from mordred_hermes.imports.store import ImportStore
+from hermes_mordred.imports.local import antigravity, run_local_import
+from hermes_mordred.imports.records import Source
+from hermes_mordred.imports.store import ImportStore
 
 CONV = "3bfc6a4e-f4b4-4d0e-8cdc-397a039b78e2"
 T0 = 1_795_377_707

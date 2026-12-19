@@ -218,7 +218,7 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    tree = ast.parse((root / "src/mordred_hermes/__about__.py").read_text())
+    tree = ast.parse((root / "src/hermes_mordred/__about__.py").read_text())
     versions = [
         ast.literal_eval(node.value)
         for node in tree.body

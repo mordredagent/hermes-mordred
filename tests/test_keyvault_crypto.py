@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.keyvault.crypto`` — AES-GCM primitives.
+"""Tests for ``hermes_mordred.keyvault.crypto`` — AES-GCM primitives.
 
 Phase 4 PR1 first RED → GREEN target. The module wraps
 ``cryptography.hazmat.primitives.ciphers.aead.AESGCM`` to produce a
@@ -21,7 +21,7 @@ from cryptography.exceptions import InvalidTag
 
 class TestAesGcmRoundtrip:
     def test_encrypt_then_decrypt_returns_plaintext(self) -> None:
-        from mordred_hermes.keyvault import crypto
+        from hermes_mordred.keyvault import crypto
 
         key = b"\x00" * 32
         plaintext = b"hello mordred"
@@ -32,7 +32,7 @@ class TestAesGcmRoundtrip:
 
     def test_roundtrip_with_empty_aad_default(self) -> None:
         """``aad`` defaults to empty bytes — must roundtrip when omitted."""
-        from mordred_hermes.keyvault import crypto
+        from hermes_mordred.keyvault import crypto
 
         key = b"\x11" * 32
         plaintext = b"no aad here"
@@ -43,7 +43,7 @@ class TestAesGcmRoundtrip:
     def test_roundtrip_with_aes128_key(self) -> None:
         """AES-128 (16-byte key) must work — DEKs are 256-bit but the
         primitive itself supports the smaller sizes per FIPS 197."""
-        from mordred_hermes.keyvault import crypto
+        from hermes_mordred.keyvault import crypto
 
         key = b"\xab" * 16
         plaintext = b"x"
@@ -55,7 +55,7 @@ class TestAesGcmRoundtrip:
         """AES-192 (24-byte key) — closes the gap between the AES-128
         and AES-256 coverage so the docstring claim of "128 / 192 / 256
         bit" is exercised end-to-end."""
-        from mordred_hermes.keyvault import crypto
+        from hermes_mordred.keyvault import crypto
 
         key = b"\xcc" * 24
         plaintext = b"phase4 review L1"
@@ -66,7 +66,7 @@ class TestAesGcmRoundtrip:
 
 class TestAesGcmAuthenticatedFailures:
     def test_decrypt_tampered_ciphertext_raises_invalid_tag(self) -> None:
-        from mordred_hermes.keyvault import crypto
+        from hermes_mordred.keyvault import crypto
 
         key = b"\x00" * 32
         blob = bytearray(crypto.encrypt(key, b"sensitive", aad=b"v1"))
@@ -77,7 +77,7 @@ class TestAesGcmAuthenticatedFailures:
             crypto.decrypt(key, bytes(blob), aad=b"v1")
 
     def test_decrypt_wrong_key_raises_invalid_tag(self) -> None:
-        from mordred_hermes.keyvault import crypto
+        from hermes_mordred.keyvault import crypto
 
         blob = crypto.encrypt(b"\x00" * 32, b"sensitive")
 
@@ -88,7 +88,7 @@ class TestAesGcmAuthenticatedFailures:
         """AAD is authenticated — supplying a different AAD on decrypt
         must fail the GCM tag check. This is what binds a DEK to its
         purpose label (e.g. ``aad=b"audit-log"`` vs ``aad=b"backup"``)."""
-        from mordred_hermes.keyvault import crypto
+        from hermes_mordred.keyvault import crypto
 
         key = b"\x00" * 32
         blob = crypto.encrypt(key, b"sensitive", aad=b"audit-log")
@@ -99,7 +99,7 @@ class TestAesGcmAuthenticatedFailures:
     def test_decrypt_truncated_blob_raises(self) -> None:
         """A blob too short to contain ``nonce || ct || tag`` must raise —
         cryptography's AESGCM rejects short ciphertexts."""
-        from mordred_hermes.keyvault import crypto
+        from hermes_mordred.keyvault import crypto
 
         key = b"\x00" * 32
         blob = crypto.encrypt(key, b"sensitive")
@@ -115,7 +115,7 @@ class TestAesGcmAuthenticatedFailures:
         signal — not as a raw ``ValueError`` from AESGCM's nonce-size check.
         Without an explicit guard the error type flips between the two
         depending on how many bytes survived truncation (< 12 vs < 28)."""
-        from mordred_hermes.keyvault import crypto
+        from hermes_mordred.keyvault import crypto
 
         with pytest.raises(InvalidTag):
             crypto.decrypt(b"\x00" * 32, short_blob)
@@ -126,7 +126,7 @@ class TestAesGcmKeyLengthValidation:
     def test_encrypt_rejects_non_standard_key_size(self, bad_key: bytes) -> None:
         """AES-GCM only accepts 128 / 192 / 256-bit keys (FIPS 197).
         cryptography's AESGCM raises ``ValueError`` for any other size."""
-        from mordred_hermes.keyvault import crypto
+        from hermes_mordred.keyvault import crypto
 
         with pytest.raises(ValueError):
             crypto.encrypt(bad_key, b"x")

@@ -12,9 +12,9 @@ pytest.importorskip("eth_account")
 pytest.importorskip("rlp")
 from eth_account import Account  # noqa: E402
 
-from mordred_hermes.extension import wallet as extension_wallet  # noqa: E402
-from mordred_hermes.keyvault import extension_sign  # noqa: E402
-from mordred_hermes.keyvault.ethereum import EthereumSignature  # noqa: E402
+from hermes_mordred.extension import wallet as extension_wallet  # noqa: E402
+from hermes_mordred.keyvault import extension_sign  # noqa: E402
+from hermes_mordred.keyvault.ethereum import EthereumSignature  # noqa: E402
 
 _PRIV = eth_keys.keys.PrivateKey(b"\x42" * 32)
 _ADDR = _PRIV.public_key.to_checksum_address()

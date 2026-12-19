@@ -24,8 +24,8 @@ from email.utils import format_datetime
 from html import escape
 from typing import Final
 
-from mordred_hermes.imports.records import PartKind, mail_conv_uid, mail_source_uid, part_uid
-from mordred_hermes.imports.render import format_date
+from hermes_mordred.imports.records import PartKind, mail_conv_uid, mail_source_uid, part_uid
+from hermes_mordred.imports.render import format_date
 
 from .scenarios import JST_MINUTES, MessageSpec, QuoteStyle, ThreadSpec
 from .tokens import find_tokens, visible_tokens

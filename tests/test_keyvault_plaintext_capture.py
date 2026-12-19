@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import _plaintext_capture
+from hermes_mordred.keyvault import _plaintext_capture
 
 
 def test_raced_symlink_is_quarantined_without_chmodding_target(

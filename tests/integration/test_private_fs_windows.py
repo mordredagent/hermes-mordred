@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-import mordred_hermes
-from mordred_hermes._private_fs import open_private_directory
+import hermes_mordred
+from hermes_mordred._private_fs import open_private_directory
 
 pytestmark = [
     pytest.mark.integration,
@@ -31,7 +31,7 @@ def test_packaged_private_filesystem_persistence() -> None:
     root = Path(root_text)
     assert root.is_absolute() and root.name.startswith("mordred-fs-validation-")
     assert not ctypes.windll.shell32.IsUserAnAdmin(), "An elevated pass is not ordinary-user acceptance"
-    module = Path(mordred_hermes.__file__)
+    module = Path(hermes_mordred.__file__)
     assert "site-packages" in module.parts, "Acceptance must run the installed wheel outside its checkout"
     phase = os.environ.get("MORDRED_WINDOWS_FS_PHASE", "reopen")
     assert phase in ("provision", "reopen")

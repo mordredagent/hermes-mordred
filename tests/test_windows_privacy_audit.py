@@ -18,14 +18,14 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes._core import _audit_support
-from mordred_hermes._core._audit_session import AuditSession
-from mordred_hermes._core._config_io import POLICY_TRANSACTION_MARKER
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault._exceptions import WrapNativeUnavailable
-from mordred_hermes.privacy_check import _runtime, audit, egress, hooks, install_wrapper
-from mordred_hermes.privacy_check._exceptions import AuditWriterRefused, MordredIntegrityRefused
-from mordred_hermes.privacy_check._windows_audit import WindowsPlaintextAuditWriter
+from hermes_mordred._core import _audit_support
+from hermes_mordred._core._audit_session import AuditSession
+from hermes_mordred._core._config_io import POLICY_TRANSACTION_MARKER
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.keyvault._exceptions import WrapNativeUnavailable
+from hermes_mordred.privacy_check import _runtime, audit, egress, hooks, install_wrapper
+from hermes_mordred.privacy_check._exceptions import AuditWriterRefused, MordredIntegrityRefused
+from hermes_mordred.privacy_check._windows_audit import WindowsPlaintextAuditWriter
 from tests import test_windows_custody
 from tests._keyvault_fakes import FakeBackend
 from tests._private_files import write_private
@@ -38,14 +38,14 @@ MRAL_LINE = b'{"fmt":"MRAL","v":1}\n'
 
 @pytest.fixture(name="fs")
 def windows_fs(custody_fixture, monkeypatch):
-    from mordred_hermes._core import _audit_session, _config_io
-    from mordred_hermes.keyvault import windows_audit
+    from hermes_mordred._core import _audit_session, _config_io
+    from hermes_mordred.keyvault import windows_audit
 
     monkeypatch.setattr(windows_audit, "open_optional_private_directory", _config_io.open_optional_private_directory)
     monkeypatch.setattr(
         _audit_session.fs, "open_optional_private_directory", _config_io.open_optional_private_directory
     )
-    from mordred_hermes.privacy_check import _windows_audit
+    from hermes_mordred.privacy_check import _windows_audit
 
     for name in ("open_optional_private_directory", "open_optional_confidential_directory"):
         monkeypatch.setattr(_windows_audit, name, getattr(_config_io, name))
@@ -56,7 +56,7 @@ def windows_fs(custody_fixture, monkeypatch):
 
 
 def forget_construction_refusals() -> None:
-    from mordred_hermes.privacy_check import _windows_audit
+    from hermes_mordred.privacy_check import _windows_audit
 
     _windows_audit._forget_construction_refusals_for_tests()
 
@@ -76,7 +76,7 @@ def make(path: Path, home: Path, backend):
 
 
 def forbid_file_vault_probe(monkeypatch) -> None:
-    from mordred_hermes.privacy_check import _keyvault_probe
+    from hermes_mordred.privacy_check import _keyvault_probe
 
     def forbidden(*_args, **_kwargs):
         raise AssertionError("the Windows factory consulted the file-vault probe")
@@ -96,7 +96,7 @@ def audit_files(directory: Path) -> dict[str, bytes]:
 
 
 def decrypt(path: Path, home: Path, backend) -> list[dict[str, object]]:
-    from mordred_hermes.keyvault.windows_audit import decrypt_windows_log_file
+    from hermes_mordred.keyvault.windows_audit import decrypt_windows_log_file
 
     return decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda _event: None)
 
@@ -326,7 +326,7 @@ def test_concurrent_plaintext_writers_preserve_every_entry(fs):
 @pytest.mark.parametrize("where", ["active", "history"])
 @pytest.mark.parametrize("custody_state", ["lost", "corrupt"])
 def test_retained_mral_with_lost_or_unsafe_custody_refuses_untouched(fs, where, custody_state):
-    from mordred_hermes.keyvault.windows_audit import WindowsAuditProvider
+    from hermes_mordred.keyvault.windows_audit import WindowsAuditProvider
 
     _, _, home, backend = fs
     enroll(fs)
@@ -556,7 +556,7 @@ def test_invalid_canonical_home_is_a_sticky_invalid_refusal(fs, home):
 
 @pytest.mark.parametrize("reset", ["runtime", "registry"])
 def test_test_resets_forget_remembered_construction_refusals(fs, reset):
-    from mordred_hermes.privacy_check import _windows_audit
+    from hermes_mordred.privacy_check import _windows_audit
 
     _, _, home, backend = fs
     private_dir(home / "mordred")
@@ -600,7 +600,7 @@ def test_recoverable_construction_refusal_is_retried(fs):
 
 
 def test_nested_canonical_misuse_is_labelled_and_recoverable(fs, tmp_path):
-    from mordred_hermes._core._config_io import CanonicalPaths, canonical_session
+    from hermes_mordred._core._config_io import CanonicalPaths, canonical_session
 
     _, _, home, backend = fs
     path = home / "mordred" / "audit.log"
@@ -656,8 +656,8 @@ def test_managed_backend_and_identity_failures_have_precise_labels(fs, monkeypat
 
 
 def test_keyvault_probe_is_unsupported_without_file_vault_reads_on_windows(monkeypatch, tmp_path):
-    from mordred_hermes.keyvault import _storage
-    from mordred_hermes.privacy_check import _keyvault_probe
+    from hermes_mordred.keyvault import _storage
+    from hermes_mordred.privacy_check import _keyvault_probe
 
     def forbidden(*_args, **_kwargs):
         raise AssertionError("file-vault storage touched on Windows")
@@ -835,8 +835,8 @@ def test_unrecorded_egress_approval_becomes_a_block(hooked, monkeypatch):
 
 
 def test_hooked_appends_never_nest_custody_inside_a_held_canonical_session(hooked, monkeypatch):
-    from mordred_hermes._core import _config_io as cio
-    from mordred_hermes.keyvault import _windows_custody as custody
+    from hermes_mordred._core import _config_io as cio
+    from hermes_mordred.keyvault import _windows_custody as custody
 
     original = custody.windows_custody_session
     seen: list[tuple[object, object]] = []

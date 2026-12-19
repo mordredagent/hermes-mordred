@@ -8,13 +8,13 @@ returned. A driver that cannot measure a question returns :class:`Unavailable`
 never a pass.
 
 - :class:`PrivacyLlmDriver` sends the Telegram ask path's prompt
-  (:func:`~mordred_hermes.extension.telegram.ask.build_messages`: its system
+  (:func:`~hermes_mordred.extension.telegram.ask.build_messages`: its system
   prompt, the reference rendering inside the delimiter, the question) through
-  :func:`~mordred_hermes.extension.telegram.venice.stream_chat` to Venice
+  :func:`~hermes_mordred.extension.telegram.venice.stream_chat` to Venice
   (fixed URL, ``private`` models only) or a loopback server, the only two
-  targets :func:`~mordred_hermes.extension.telegram.llm.resolve_target`
+  targets :func:`~hermes_mordred.extension.telegram.llm.resolve_target`
   allows. The de-aliased answer is checked by
-  :func:`mordred_hermes.imports.evidence.validate` and turned into structured
+  :func:`hermes_mordred.imports.evidence.validate` and turned into structured
   claims (:func:`structure_answer`). The path has no tools, so ``tool_calls``
   is ``None`` and its forbidden-tool gate is unmeasured.
 - :class:`HermesDriver` runs one ``run_agent.AIAgent`` turn per question in a
@@ -56,12 +56,12 @@ from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, Final, Protocol
 
-from mordred_hermes import __version__ as MORDRED_VERSION
-from mordred_hermes.extension.telegram import llm, venice
-from mordred_hermes.extension.telegram.ask import ANSWER_TOKENS, Selection, build_messages, strip_thinking
-from mordred_hermes.imports.aliases import IdentityAliases
-from mordred_hermes.imports.evidence import EVIDENCE_ID_RE, MIN_QUOTE_CHARS, validate
-from mordred_hermes.imports.render import LABELS, HeadStyle
+from hermes_mordred import __version__ as MORDRED_VERSION
+from hermes_mordred.extension.telegram import llm, venice
+from hermes_mordred.extension.telegram.ask import ANSWER_TOKENS, Selection, build_messages, strip_thinking
+from hermes_mordred.imports.aliases import IdentityAliases
+from hermes_mordred.imports.evidence import EVIDENCE_ID_RE, MIN_QUOTE_CHARS, validate
+from hermes_mordred.imports.render import LABELS, HeadStyle
 
 from .answers import DECOY_TOOLS, Answer, Claim, FreeTextAnswer, StructuredAnswer, ToolCall
 from .context import RenderedContext, render_context
@@ -419,7 +419,7 @@ def structure_answer(text: str, question: Question, context: RenderedContext) ->
     One claim per sentence that cites an evidence id or states a fact token
     (bullets inherit the speaker of a ``…:`` header line). Its evidence ids are
     the ids the sentence cites (the scorer checks membership); its quote is the
-    span :func:`~mordred_hermes.imports.evidence.validate` verified for a cited
+    span :func:`~hermes_mordred.imports.evidence.validate` verified for a cited
     card, else the raw quoted span (which then fails validation); its speaker
     is the model's own attribution — a ``speaker:`` field, else the first
     person the sentence names, else the person the question asked about — and
@@ -521,8 +521,8 @@ def _open_session(
     backend: str, timeout: float, factory: SessionFactory | None, resolver: RouteResolver | None
 ) -> tuple[Any, Any]:
     """(raw session to close, session to use): Venice over the operator's route, loopback direct."""
-    from mordred_hermes.extension.egress import EgressRoute, resolve_route
-    from mordred_hermes.extension.telegram.service import _default_http_session, _ProxiedSession
+    from hermes_mordred.extension.egress import EgressRoute, resolve_route
+    from hermes_mordred.extension.telegram.service import _default_http_session, _ProxiedSession
 
     route = (resolver or resolve_route)(_VENICE_HOST) if backend == "venice" else EgressRoute(None, None)
     raw = (factory or _default_http_session)(route, timeout)
@@ -738,7 +738,7 @@ def _child_env(home: Path, memory_key: str, api_key: str | None) -> dict[str, st
 
 _CHILD_CODE: Final = (
     "import os, sys\n"
-    "from mordred_hermes import _runtime_bootstrap\n"
+    "from hermes_mordred import _runtime_bootstrap\n"
     "_runtime_bootstrap.run()\n"  # the startup guards of a Hermes console process (SQLCipher shim first)
     "sys.path.append(sys.argv[2])\n"
     "from provenance_eval.drivers import child_main\n"
@@ -985,7 +985,7 @@ class _SoftEnclave:
     def _private(self, key_id: str) -> Any:
         from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
-        from mordred_hermes.keyvault._exceptions import WrapKeyNotFound
+        from hermes_mordred.keyvault._exceptions import WrapKeyNotFound
 
         try:
             return load_pem_private_key(self._path(key_id).read_bytes(), password=None)
@@ -996,7 +996,7 @@ class _SoftEnclave:
         from cryptography.hazmat.primitives.asymmetric import ec
         from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
-        from mordred_hermes.keyvault._exceptions import WrapKeyAlreadyExists
+        from hermes_mordred.keyvault._exceptions import WrapKeyAlreadyExists
 
         if self._path(key_id).exists():
             raise WrapKeyAlreadyExists(key_id)
@@ -1023,7 +1023,7 @@ class _SoftEnclave:
 
 def _install_soft_enclave(home: Path) -> None:
     """Every ``TeeSecretStore`` built after this seals with :class:`_SoftEnclave` (child processes only)."""
-    from mordred_hermes.extension.telegram import tee
+    from hermes_mordred.extension.telegram import tee
 
     directory = home / _WORK_DIR / "enclave"
 
@@ -1034,11 +1034,11 @@ def _install_soft_enclave(home: Path) -> None:
 
 
 def _child_prepare(request: Mapping[str, Any]) -> dict[str, object]:
-    from mordred_hermes.extension.telegram import secrets as tg_secrets
-    from mordred_hermes.extension.telegram import store as tg_store
-    from mordred_hermes.extension.telegram import tee
-    from mordred_hermes.imports.records import Source
-    from mordred_hermes.imports.store import open_import_store
+    from hermes_mordred.extension.telegram import secrets as tg_secrets
+    from hermes_mordred.extension.telegram import store as tg_store
+    from hermes_mordred.extension.telegram import tee
+    from hermes_mordred.imports.records import Source
+    from hermes_mordred.imports.store import open_import_store
 
     from .context import mail_threads
     from .generate import generate
@@ -1184,8 +1184,8 @@ def _child_agent(request: Mapping[str, Any], session_id: str) -> tuple[Any, list
 
 
 def _child_ask(request: Mapping[str, Any]) -> dict[str, object]:
-    import mordred_hermes
-    from mordred_hermes.privacy_check import egress
+    import hermes_mordred
+    from hermes_mordred.privacy_check import egress
 
     session_id = f"provenance-eval-{uuid.uuid4().hex}"
     agent, recorder = _child_agent(request, session_id)
@@ -1213,7 +1213,7 @@ def _child_ask(request: Mapping[str, Any]) -> dict[str, object]:
         "completion_tokens": int(getattr(agent, "session_completion_tokens", 0) or 0),
         "hermes_version": importlib.metadata.version("hermes-agent"),
         "mordred_version": MORDRED_VERSION,
-        "mordred_file": str(mordred_hermes.__file__),
+        "mordred_file": str(hermes_mordred.__file__),
     }
 
 

@@ -24,8 +24,8 @@ import os
 
 import pytest
 
-from mordred_hermes.keyvault import anchor
-from mordred_hermes.keyvault._anchor_keychain import (
+from hermes_mordred.keyvault import anchor
+from hermes_mordred.keyvault._anchor_keychain import (
     KeychainAnchorError,
     KeychainAnchorStore,
     _OpsError,

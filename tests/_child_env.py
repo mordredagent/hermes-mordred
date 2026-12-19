@@ -1,4 +1,4 @@
-"""Child interpreters that import the ``mordred_hermes`` under test.
+"""Child interpreters that import the ``hermes_mordred`` under test.
 
 A child launched with a scrubbed or replaced ``PYTHONPATH`` imports whatever
 copy its site-packages holds. In a source checkout run against another
@@ -14,9 +14,9 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 
-import mordred_hermes
+import hermes_mordred
 
-PACKAGE_ROOT = Path(os.path.realpath(mordred_hermes.__file__)).parents[1]
+PACKAGE_ROOT = Path(os.path.realpath(hermes_mordred.__file__)).parents[1]
 
 
 def with_package_under_test(env: Mapping[str, str], *extra: Path) -> dict[str, str]:

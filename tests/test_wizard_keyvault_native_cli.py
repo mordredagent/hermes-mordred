@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.wizard import keyvault_native_cli
+from hermes_mordred.wizard import keyvault_native_cli
 
 
 @dataclass(frozen=True)
@@ -193,7 +193,7 @@ class TestEnableSE:
     def test_existing_key_allows_install_without_claiming_hardware_promotion(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        from mordred_hermes.keyvault import _storage
+        from hermes_mordred.keyvault import _storage
 
         calls = _patch_all_ok(monkeypatch, tmp_path, SE)
         root = _storage.resolve_keyvault_dir(tmp_path)
@@ -219,7 +219,7 @@ class TestEnableSE:
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        from mordred_hermes.keyvault import _storage
+        from hermes_mordred.keyvault import _storage
 
         calls = _patch_all_ok(monkeypatch, tmp_path, SE)
         root = _storage.resolve_keyvault_dir(tmp_path)
@@ -244,7 +244,7 @@ class TestEnableSE:
         # failure) -> fall back to _find_helper, which here finds nothing.
         empty_dir = tmp_path / "empty"
         empty_dir.mkdir()
-        monkeypatch.setattr("mordred_hermes.keyvault._seckey_helper._find_helper", lambda: None)
+        monkeypatch.setattr("hermes_mordred.keyvault._seckey_helper._find_helper", lambda: None)
         assert keyvault_native_cli._verify_sekey_helper(install_dir=empty_dir) is False
 
     @pytest.mark.parametrize("force_color", [True, False], ids=["tty", "plain"])
@@ -322,14 +322,14 @@ class TestNativeHelperSeams:
         assert rc == 1 and "no bash" in out
 
     def test_verify_false_when_no_binary(self, monkeypatch: pytest.MonkeyPatch, helper: str, finder: str) -> None:
-        monkeypatch.setattr(f"mordred_hermes.keyvault._seckey_helper.{finder}", lambda: None)
+        monkeypatch.setattr(f"hermes_mordred.keyvault._seckey_helper.{finder}", lambda: None)
         assert getattr(keyvault_native_cli, f"_verify_{helper}_helper")() is False
 
     @pytest.mark.parametrize("probe_ok", [True, False], ids=["probe-ok", "probe-error"])
     def test_verify_reflects_probe_result(
         self, monkeypatch: pytest.MonkeyPatch, helper: str, finder: str, probe_ok: bool
     ) -> None:
-        monkeypatch.setattr(f"mordred_hermes.keyvault._seckey_helper.{finder}", lambda: "/fake/helper")
+        monkeypatch.setattr(f"hermes_mordred.keyvault._seckey_helper.{finder}", lambda: "/fake/helper")
 
         class _Ops:
             def __init__(self, binary: str) -> None:
@@ -339,7 +339,7 @@ class TestNativeHelperSeams:
                 if not probe_ok:
                     raise RuntimeError("boom")
 
-        monkeypatch.setattr("mordred_hermes.keyvault._seckey_helper._HelperSecKeyOps", _Ops)
+        monkeypatch.setattr("hermes_mordred.keyvault._seckey_helper._HelperSecKeyOps", _Ops)
         assert getattr(keyvault_native_cli, f"_verify_{helper}_helper")() is probe_ok
 
     def test_verify_prefers_install_dir(
@@ -348,7 +348,7 @@ class TestNativeHelperSeams:
         binary = tmp_path / f"hermes-mordred-{helper}"
         binary.write_text("#!/bin/sh\n")
         monkeypatch.setattr(
-            f"mordred_hermes.keyvault._seckey_helper.{finder}",
+            f"hermes_mordred.keyvault._seckey_helper.{finder}",
             lambda: pytest.fail("must not fall back when install_dir has the binary"),
         )
         seen: dict[str, str] = {}
@@ -360,6 +360,6 @@ class TestNativeHelperSeams:
             def probe(self) -> None:
                 return None
 
-        monkeypatch.setattr("mordred_hermes.keyvault._seckey_helper._HelperSecKeyOps", _Ops)
+        monkeypatch.setattr("hermes_mordred.keyvault._seckey_helper._HelperSecKeyOps", _Ops)
         assert getattr(keyvault_native_cli, f"_verify_{helper}_helper")(install_dir=tmp_path) is True
         assert seen["binary"] == str(binary)

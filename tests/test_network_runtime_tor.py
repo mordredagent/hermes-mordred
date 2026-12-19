@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.network._exceptions import BringupFailed, PathSwitchRequiresRestart
-from mordred_hermes.network.paths import tor as tor_mod
+from hermes_mordred.network._exceptions import BringupFailed, PathSwitchRequiresRestart
+from hermes_mordred.network.paths import tor as tor_mod
 from tests._network_runtime_fakes import (
     _FakeAudit,
     _FakeTorProcess,
@@ -32,7 +32,7 @@ class TestTorHealthDefaultIsDeepProbe:
     """
 
     def test_default_tor_health_is_circuit_status_health(self) -> None:
-        from mordred_hermes.network.runtime import Runtime, RuntimeConfig
+        from hermes_mordred.network.runtime import Runtime, RuntimeConfig
 
         # No ``tor_health=`` injection → the runtime must pick the deep probe.
         rt = Runtime(config=RuntimeConfig(), env={})
@@ -42,7 +42,7 @@ class TestTorHealthDefaultIsDeepProbe:
     def test_injected_tor_health_still_overrides_default(self) -> None:
         """The ``tor_health=`` injection point must keep working so tests
         (and any future strict operator override) can swap in a fake."""
-        from mordred_hermes.network.runtime import Runtime, RuntimeConfig
+        from hermes_mordred.network.runtime import Runtime, RuntimeConfig
 
         def fake_health(_handle: Any) -> bool:
             return False
@@ -55,8 +55,8 @@ class TestTorHealthDefaultIsDeepProbe:
         runtime's consecutive-failure threshold."""
         import functools
 
-        from mordred_hermes.network.paths import tor as tor_paths
-        from mordred_hermes.network.runtime import Runtime, RuntimeConfig, State, _ActiveHandle
+        from hermes_mordred.network.paths import tor as tor_paths
+        from hermes_mordred.network.runtime import Runtime, RuntimeConfig, State, _ActiveHandle
 
         # A cookie file must exist so circuit_status_health opens the control
         # port instead of short-circuiting to the shallow fallback.

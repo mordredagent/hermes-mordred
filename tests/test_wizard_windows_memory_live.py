@@ -2,7 +2,7 @@
 
 Gated: Windows, an ordinary token, ``MORDRED_TEST_WINDOWS_WIZARD_LIVE=1``, an
 existing retained ``MORDRED_WINDOWS_CUSTODY_TEST_ROOT``, the installed Hermes
-interpreter in ``MORDRED_HERMES_PYTHON`` (which must also run this test) and
+interpreter in ``HERMES_MORDRED_PYTHON`` (which must also run this test) and
 an owned helper in ``MORDRED_WINKEY_HELPER``. Through the real CLI it runs
 ``keyvault native init`` -> ``encryption enable memory`` -> a fresh
 installed-runtime read -> ``encryption status`` -> ``encryption disable
@@ -28,7 +28,7 @@ pytestmark = pytest.mark.integration
 READER = r"""
 import hashlib, json, os
 from pathlib import Path
-from mordred_hermes.keyvault._memory_storage import windows_memory_session
+from hermes_mordred.keyvault._memory_storage import windows_memory_session
 with windows_memory_session(Path(os.environ["HERMES_HOME"])) as session:
     rows = {
         row.name: hashlib.sha256(session.read_plaintext(row.name).encode()).hexdigest()
@@ -40,7 +40,7 @@ CONTENT = "synthetic wizard smoke\n§\nsecond entry"
 
 
 def _fresh_read(python: str, home: Path) -> dict[str, str]:
-    from mordred_hermes._core._windows_runtime import scrubbed_environment
+    from hermes_mordred._core._windows_runtime import scrubbed_environment
 
     env = {k: v for k, v in scrubbed_environment(os.environ).items() if k.upper() != "HERMES_MEMORY_KEY"}
     env.update(HERMES_HOME=str(home), PYTHONUTF8="1", MORDRED_CONFIG_DECRYPT="0")
@@ -57,15 +57,15 @@ def _fresh_read(python: str, home: Path) -> dict[str, str]:
 def test_wizard_ceremony_enable_status_disable_purge_real_cng(monkeypatch, capsys):
     import ctypes
 
-    from mordred_hermes._private_fs import open_confidential_directory
-    from mordred_hermes.keyvault._memory_storage import windows_memory_runtime_admitted
-    from mordred_hermes.keyvault._windows_custody import windows_custody_session
-    from mordred_hermes.keyvault.memory_crypto import is_sealed
-    from mordred_hermes.wizard import cli
+    from hermes_mordred._private_fs import open_confidential_directory
+    from hermes_mordred.keyvault._memory_storage import windows_memory_runtime_admitted
+    from hermes_mordred.keyvault._windows_custody import windows_custody_session
+    from hermes_mordred.keyvault.memory_crypto import is_sealed
+    from hermes_mordred.wizard import cli
 
     assert not ctypes.windll.shell32.IsUserAnAdmin(), "ordinary-user acceptance required"
     assert windows_memory_runtime_admitted(), "run pytest with the admitted installed Hermes interpreter"
-    python = os.environ.get("MORDRED_HERMES_PYTHON")
+    python = os.environ.get("HERMES_MORDRED_PYTHON")
     assert python, "explicit installed Hermes interpreter required"
     assert os.environ.get("MORDRED_WINKEY_HELPER"), "explicit owned helper required"
     root_value = os.environ.get("MORDRED_WINDOWS_CUSTODY_TEST_ROOT")

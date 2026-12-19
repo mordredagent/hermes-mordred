@@ -6,10 +6,10 @@ from dataclasses import replace
 
 import pytest
 
-import mordred_hermes._private_fs as fs
-from mordred_hermes._private_fs import FileIdentity, FileMetadata, PrivateFSError
-from mordred_hermes._private_fs import _windows_security as s
-from mordred_hermes._private_fs._windows_api import Metadata, OwnedHandle
+import hermes_mordred._private_fs as fs
+from hermes_mordred._private_fs import FileIdentity, FileMetadata, PrivateFSError
+from hermes_mordred._private_fs import _windows_security as s
+from hermes_mordred._private_fs._windows_api import Metadata, OwnedHandle
 
 ROLES = ["image", "image_parent", "upper_ancestor"]
 STRICT_ROLES = ["image", "image_parent"]
@@ -377,7 +377,7 @@ PHASES = {
 
 @pytest.fixture
 def native(monkeypatch):
-    from mordred_hermes._private_fs import _windows_api, _windows_managed
+    from hermes_mordred._private_fs import _windows_api, _windows_managed
 
     api = API()
     monkeypatch.setattr(_windows_api, "get_api", lambda: api)
@@ -561,7 +561,7 @@ def test_parent_role_is_preserved_through_rechecks_and_named_reopens(native, pha
     ],
 )
 def test_every_observation_reuses_the_stored_role(native, monkeypatch, path, roles):
-    from mordred_hermes._private_fs import _windows_managed
+    from hermes_mordred._private_fs import _windows_managed
 
     seen = []
     checker = _windows_managed.check_managed_image
@@ -605,7 +605,7 @@ def test_nonwindows_platform_refuses(monkeypatch):
 def test_service_sid_resolution_refuses_unvalidated_or_unbounded_result(failure):
     import ctypes as c
 
-    from mordred_hermes._private_fs._windows_api import DWORD, NativeAPI
+    from hermes_mordred._private_fs._windows_api import DWORD, NativeAPI
 
     api = NativeAPI.__new__(NativeAPI)
     resolver = getattr(api, "managed_service_sid", None)
@@ -641,7 +641,7 @@ def test_service_sid_resolution_refuses_unvalidated_or_unbounded_result(failure)
 def test_service_sid_success_requires_exact_native_bytes_and_two_bounded_calls():
     import ctypes as c
 
-    from mordred_hermes._private_fs._windows_api import DWORD, NativeAPI
+    from hermes_mordred._private_fs._windows_api import DWORD, NativeAPI
 
     api = NativeAPI.__new__(NativeAPI)
     calls = []
@@ -671,7 +671,7 @@ def test_service_sid_success_requires_exact_native_bytes_and_two_bounded_calls()
 def test_security_descriptor_free_failure_prevents_metadata_or_preserves_body(body_error):
     import ctypes as c
 
-    from mordred_hermes._private_fs._windows_api import PTR, NativeAPI
+    from hermes_mordred._private_fs._windows_api import PTR, NativeAPI
 
     api = NativeAPI.__new__(NativeAPI)
 
@@ -697,7 +697,7 @@ def test_security_descriptor_free_failure_prevents_metadata_or_preserves_body(bo
 def test_sid_string_free_failure_is_checked_or_preserves_body(monkeypatch, body_error):
     import ctypes as c
 
-    from mordred_hermes._private_fs._windows_api import PTR, NativeAPI
+    from hermes_mordred._private_fs._windows_api import PTR, NativeAPI
 
     api = NativeAPI.__new__(NativeAPI)
     text = c.create_unicode_buffer("S-1-5-18")
@@ -726,7 +726,7 @@ def test_sid_string_free_failure_is_checked_or_preserves_body(monkeypatch, body_
 def test_successful_sid_string_free_returns_text():
     import ctypes as c
 
-    from mordred_hermes._private_fs._windows_api import PTR, NativeAPI
+    from hermes_mordred._private_fs._windows_api import PTR, NativeAPI
 
     api = NativeAPI.__new__(NativeAPI)
     text = c.create_unicode_buffer("S-1-5-18")
@@ -744,7 +744,7 @@ def test_successful_sid_string_free_returns_text():
 
 @pytest.mark.parametrize("path", ["\\\\?\\Volume{broken", "\\\\?\\Volume{"])
 def test_malformed_native_volume_guid_path_is_classified(path):
-    from mordred_hermes._private_fs._windows_api import NativeAPI
+    from hermes_mordred._private_fs._windows_api import NativeAPI
 
     api = NativeAPI.__new__(NativeAPI)
 

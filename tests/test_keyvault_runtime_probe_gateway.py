@@ -4,7 +4,7 @@
 (override → managed venv → ``hermes`` on ``$PATH``). This module covers the
 complementary question the 2026-06-25 incident exposed: **which interpreter is
 running the gateway right now**. There, ``hermes gateway run`` had been started
-from a repo ``.venv`` that had no ``mordred_hermes``, while the managed venv (the
+from a repo ``.venv`` that had no ``hermes_mordred``, while the managed venv (the
 one the probe checked, and the one named by ``gateway_state.json``'s recorded
 ``argv``) did — so the seal passed its check and the live gateway could not
 unseal the files.
@@ -27,8 +27,8 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import _runtime_probe
-from mordred_hermes.keyvault._runtime_probe import (
+from hermes_mordred.keyvault import _runtime_probe
+from hermes_mordred.keyvault._runtime_probe import (
     GatewayRuntime,
     discover_running_gateway_pythons,
     discover_running_gateway_runtimes,
@@ -155,8 +155,8 @@ class TestScanMatching:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, macos: None
     ) -> None:
         # The live incident: the gateway ran from a repo checkout's .venv, which
-        # had no mordred_hermes, while the managed venv (probed, passing) did.
-        py = _make_python(tmp_path / "Mordred-Hermes" / ".venv" / "bin", "python")
+        # had no hermes_mordred, while the managed venv (probed, passing) did.
+        py = _make_python(tmp_path / "hermes-mordred" / ".venv" / "bin", "python")
         _install_ps(monkeypatch, _FakePs(scan=_scan_row(9111, _REPO_ARGV.format(py=py))))
         runtimes = discover_running_gateway_runtimes(home=tmp_path / "home")
         assert runtimes == [GatewayRuntime(pid=9111, python=py)]
@@ -308,7 +308,7 @@ class TestPsUnavailable:
     def test_windows_known_empty_inventory_without_running_ps(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mordred_hermes.keyvault import _windows_processes
+        from hermes_mordred.keyvault import _windows_processes
         from tests._helpers import PlatformSys
 
         monkeypatch.setattr(_runtime_probe, "sys", PlatformSys("win32"))
@@ -667,7 +667,7 @@ def _make_desktop_home(tmp_path: Path) -> tuple[Path, Path, Path]:
 
 def _run_gate(home: Path, probe: Callable[..., tuple[bool, str]]) -> int:
     """Run the ``.env`` runtime gate on darwin with production gateway discovery."""
-    from mordred_hermes.wizard._runtime_gate import runtime_gate
+    from hermes_mordred.wizard._runtime_gate import runtime_gate
 
     return runtime_gate(
         home=home,

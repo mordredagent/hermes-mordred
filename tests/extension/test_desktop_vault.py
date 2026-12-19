@@ -16,11 +16,11 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from mordred_hermes.desktop import _seams, _vault, api
-from mordred_hermes.keyvault import _identity
-from mordred_hermes.keyvault import vault as kv_vault
-from mordred_hermes.keyvault._memory_hook import memory_marker_path
-from mordred_hermes.wizard import env_decrypt_cli, memory_cli, vault_cli
+from hermes_mordred.desktop import _seams, _vault, api
+from hermes_mordred.keyvault import _identity
+from hermes_mordred.keyvault import vault as kv_vault
+from hermes_mordred.keyvault._memory_hook import memory_marker_path
+from hermes_mordred.wizard import env_decrypt_cli, memory_cli, vault_cli
 
 
 def _tree(path: Path) -> list[str]:
@@ -58,11 +58,11 @@ def ceremony(desktop: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(env_decrypt_cli, "enable", env_enable)
     monkeypatch.setattr(memory_cli, "enable", memory_enable)
     monkeypatch.setattr(
-        "mordred_hermes.wizard.encryption_cli._enrolled_names",
+        "hermes_mordred.wizard.encryption_cli._enrolled_names",
         lambda r: {".env"} if state["enrolled"] else set(),
     )
     monkeypatch.setattr(
-        "mordred_hermes.extension.telegram.memory_guard.memory_encryption_active",
+        "hermes_mordred.extension.telegram.memory_guard.memory_encryption_active",
         lambda home=None: state["active"],
     )
     return SimpleNamespace(desktop=desktop, root=root, state=state, home=desktop.home)
@@ -227,7 +227,7 @@ def anchors(ceremony: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
         pytest.fail("default_anchor_store().read() can migrate and prompt")
 
     monkeypatch.setattr(env_decrypt_cli, "enable", env_enable)
-    monkeypatch.setattr("mordred_hermes.keyvault._anchor_keychain.default_anchor_store", forbidden)
+    monkeypatch.setattr("hermes_mordred.keyvault._anchor_keychain.default_anchor_store", forbidden)
     found = SimpleNamespace(helper=None, legacy=_Anchors(None))
     monkeypatch.setattr(_vault, "_helper_anchor_store", lambda: found.helper)
     monkeypatch.setattr(_vault, "_legacy_anchor_store", lambda: found.legacy)
@@ -293,7 +293,7 @@ def test_no_anchor_anywhere_is_a_plain_failure(ceremony: Any, anchors: Any) -> N
 
 def _cli_creates_the_vault(root: Path, anchors: Any) -> None:
     """``encryption enable env`` in another process: init_vault's critical section under the vault locks."""
-    from mordred_hermes.keyvault._storage import keyvault_lock
+    from hermes_mordred.keyvault._storage import keyvault_lock
 
     kv_vault._ensure_dir(root)
     kv_vault._ensure_lock(root)
@@ -368,9 +368,9 @@ def test_a_cli_init_waits_for_the_diagnosis_lock(racing: Any) -> None:
 
 
 def test_the_helper_store_has_no_legacy_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("mordred_hermes.keyvault._seckey_helper.find_sekey_helper", lambda: None)
+    monkeypatch.setattr("hermes_mordred.keyvault._seckey_helper.find_sekey_helper", lambda: None)
     assert _vault._helper_anchor_store() is None
-    monkeypatch.setattr("mordred_hermes.keyvault._seckey_helper.find_sekey_helper", lambda: "/bin/helper")
+    monkeypatch.setattr("hermes_mordred.keyvault._seckey_helper.find_sekey_helper", lambda: "/bin/helper")
     store = _vault._helper_anchor_store()
     assert store is not None and store._legacy is None
     assert type(_vault._legacy_anchor_store()).__name__ == "KeychainAnchorStore"
@@ -517,7 +517,7 @@ def test_linux_memory_enable_runs_under_the_lock(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(_seams, "CEREMONY_LOCK", lock)
     armed: list[bool] = []
     monkeypatch.setattr(
-        "mordred_hermes.extension.telegram.memory_guard.memory_encryption_active", lambda home=None: bool(armed)
+        "hermes_mordred.extension.telegram.memory_guard.memory_encryption_active", lambda home=None: bool(armed)
     )
 
     def enable(**kwargs: Any) -> int:
@@ -624,7 +624,7 @@ def test_the_real_ceremony_creates_a_vault_that_the_prepared_phrase_recovers(
     for module in (env_decrypt_cli, memory_cli):
         monkeypatch.setattr(module, "enable", functools.partial(module.enable, backend=backend, store=store))
     monkeypatch.setattr(
-        "mordred_hermes.extension.telegram.memory_guard.memory_encryption_active",
+        "hermes_mordred.extension.telegram.memory_guard.memory_encryption_active",
         lambda home=None: memory_marker_path(desktop.home).is_file(),
     )
 
@@ -725,7 +725,7 @@ def test_reaper_interval_is_thirty_seconds() -> None:
 @pytest.fixture
 def keychain(desktop: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     """Only the native boundaries are simulated: the Keychain (SimKeychain), the SE helper and the SE key."""
-    from mordred_hermes.keyvault import _anchor_keychain, _seckey_helper
+    from hermes_mordred.keyvault import _anchor_keychain, _seckey_helper
     from tests._keychain_sim import SimHelperRunner, SimKeychain, SimPyobjcOps
     from tests._keyvault_fakes import FakeBackend
     from tests.test_wizard_flow_session import _stub_runtime_probes
@@ -753,7 +753,7 @@ def _real_commit(k: Any) -> dict[str, Any]:
 
 
 def _no_migration(k: Any) -> None:
-    from mordred_hermes.keyvault._anchor_keychain import HELPER_SERVICE
+    from hermes_mordred.keyvault._anchor_keychain import HELPER_SERVICE
 
     assert not any(cmd in ("anchor_add", "anchor_set") for cmd in k.runner.calls)  # no helper.add / put
     assert not any(op == "SecItemDelete" for _binary, op, _service in k.kc.ops)  # no legacy.discard
@@ -762,7 +762,7 @@ def _no_migration(k: Any) -> None:
 
 def test_real_path_legacy_anchor_is_diagnosed_before_the_wizard_migrates_it(keychain: Any) -> None:
     """Finding 2: the wizard's default_anchor_store().read() would move the item into the helper store."""
-    from mordred_hermes.keyvault._anchor_keychain import DEFAULT_SERVICE
+    from hermes_mordred.keyvault._anchor_keychain import DEFAULT_SERVICE
 
     keychain.kc.seed(DEFAULT_SERVICE, keychain.identity, b"pin", creator="python-dev")
     answer = _real_commit(keychain)
@@ -780,7 +780,7 @@ def test_real_path_legacy_anchor_is_diagnosed_before_the_wizard_migrates_it(keyc
 
 
 def test_real_path_helper_anchor_is_reported_without_a_remedy(keychain: Any) -> None:
-    from mordred_hermes.keyvault._anchor_keychain import HELPER_SERVICE
+    from hermes_mordred.keyvault._anchor_keychain import HELPER_SERVICE
 
     keychain.kc.seed(HELPER_SERVICE, keychain.identity, b"pin", creator="hermes-mordred-sekey")
     answer = _real_commit(keychain)
@@ -790,7 +790,7 @@ def test_real_path_helper_anchor_is_reported_without_a_remedy(keychain: Any) -> 
 
 def test_real_path_old_helper_with_a_legacy_item_is_unknown(keychain: Any) -> None:
     """Finding 4 through the real path: an old helper cannot say, so no deletion command is offered."""
-    from mordred_hermes.keyvault._anchor_keychain import DEFAULT_SERVICE
+    from hermes_mordred.keyvault._anchor_keychain import DEFAULT_SERVICE
 
     keychain.runner.supports_anchor = False
     keychain.kc.seed(DEFAULT_SERVICE, keychain.identity, b"pin", creator="python-dev")
@@ -800,7 +800,7 @@ def test_real_path_old_helper_with_a_legacy_item_is_unknown(keychain: Any) -> No
 
 
 def test_real_path_without_any_anchor_creates_the_vault(keychain: Any) -> None:
-    from mordred_hermes.keyvault._anchor_keychain import DEFAULT_SERVICE, HELPER_SERVICE
+    from hermes_mordred.keyvault._anchor_keychain import DEFAULT_SERVICE, HELPER_SERVICE
 
     answer = _real_commit(keychain)
     assert answer == {"ok": True, "passphrase_reused": False}

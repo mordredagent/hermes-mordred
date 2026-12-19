@@ -11,7 +11,7 @@ It is a **test fixture**, not shipped Mordred code. It deliberately lets
 :mod:`httpx` read proxy configuration from the process environment
 (``HTTPS_PROXY`` / ``ALL_PROXY`` / ``NO_PROXY``) the way a real skill's
 HTTP client would, so the test exercises the
-``mordred_hermes.network.proxy_env`` contract rather than a bespoke
+``hermes_mordred.network.proxy_env`` contract rather than a bespoke
 client config.
 """
 

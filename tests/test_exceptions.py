@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.llm_guard._exceptions``.
+"""Tests for ``hermes_mordred.llm_guard._exceptions``.
 
 Codex review H2 (Phase 2 PR1): strict-mode aborts must propagate past
 the ``except Exception:`` wrapper inside ``hermes_cli.plugins.invoke_hook``
@@ -21,7 +21,7 @@ import pytest
 
 def test_unreachable_is_exception_subclass() -> None:
     """Local-endpoint unreachable is a recoverable error — runtime can catch."""
-    from mordred_hermes.llm_guard._exceptions import MordredLocalUnreachable
+    from hermes_mordred.llm_guard._exceptions import MordredLocalUnreachable
 
     assert issubclass(MordredLocalUnreachable, Exception)
     # Bare ``Exception`` catch (Hermes invoke_hook style) must swallow it
@@ -36,9 +36,9 @@ def test_harness_refused_propagates_past_exception_wrapper() -> None:
     """Simulate Hermes ``invoke_hook`` ``except Exception:`` wrapper.
 
     Mirrors the privacy_check hook handler reasoning in
-    ``hermes-mordred/src/mordred_hermes/privacy_check/hooks.py:10-14``.
+    ``hermes-mordred/src/hermes_mordred/privacy_check/hooks.py:10-14``.
     """
-    from mordred_hermes.llm_guard._exceptions import MordredHarnessRefused
+    from hermes_mordred.llm_guard._exceptions import MordredHarnessRefused
 
     def hermes_invoke_hook(callback: object) -> None:
         try:
@@ -66,7 +66,7 @@ def test_session_refused_escapes_double_nested_exception_wrappers() -> None:
 
     Pins the propagation contract Codex review P1 round 3 questioned.
     """
-    from mordred_hermes.llm_guard._exceptions import MordredSessionRefused
+    from hermes_mordred.llm_guard._exceptions import MordredSessionRefused
 
     def hermes_invoke_hook(callback: object) -> None:
         # plugins.py:1108-1118 — per-callback wrapper.
@@ -96,7 +96,7 @@ def test_refusal_classes_distinguishable_from_systemexit() -> None:
     A handler catching ``SystemExit`` (e.g. signal/cleanup code) must NOT
     catch a Mordred refusal — they have different remediation paths.
     """
-    from mordred_hermes.llm_guard._exceptions import (
+    from hermes_mordred.llm_guard._exceptions import (
         MordredHarnessRefused,
         MordredSessionRefused,
     )

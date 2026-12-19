@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import vault
-from mordred_hermes.wizard import _vault_lifecycle, _vault_open, vault_cli
+from hermes_mordred.keyvault import vault
+from hermes_mordred.wizard import _vault_lifecycle, _vault_open, vault_cli
 
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend, FixedPassphrasePromptIO
 from ._wizard_vault_cli_helpers import (

@@ -16,7 +16,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Final
 
-from mordred_hermes.imports.records import (
+from hermes_mordred.imports.records import (
     ConversationKind,
     ImportConversation,
     ImportMessage,
@@ -34,7 +34,7 @@ from mordred_hermes.imports.records import (
     validate_conversation,
     validate_message,
 )
-from mordred_hermes.imports.render import format_date
+from hermes_mordred.imports.render import format_date
 
 from ._json import (
     FormatError,

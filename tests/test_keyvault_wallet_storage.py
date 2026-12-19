@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault import extension_sign
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.keyvault import extension_sign
 
 RAW = {"kind": "raw", "key_id": "synthetic", "envelope_id": "test-envelope", "chain_id": 1}
 HD = {"kind": "hd", "key_id": "synthetic", "seed_envelope_id": "test-seed", "index": 2}
@@ -91,7 +91,7 @@ def test_hardlinked_wallet_is_refused_for_read_and_write(wallet: Path) -> None:
 def test_missing_lock_error_is_not_absence(
     wallet: Path, monkeypatch: pytest.MonkeyPatch, phase: str, present: bool
 ) -> None:
-    from mordred_hermes.keyvault import _wallet_storage
+    from hermes_mordred.keyvault import _wallet_storage
 
     if present:
         put(wallet, json.dumps(RAW).encode())
@@ -116,7 +116,7 @@ def test_missing_lock_error_is_not_absence(
 
 @pytest.mark.parametrize("reason", ["io", "missing"])
 def test_directory_cleanup_after_save_is_uncertain(wallet: Path, monkeypatch: pytest.MonkeyPatch, reason: str) -> None:
-    from mordred_hermes.keyvault import _wallet_storage
+    from hermes_mordred.keyvault import _wallet_storage
 
     @contextlib.contextmanager
     def fail_cleanup(path, *, create=False):
@@ -135,7 +135,7 @@ def test_directory_cleanup_after_save_is_uncertain(wallet: Path, monkeypatch: py
 
 
 def test_read_cleanup_missing_is_not_absence(wallet: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.keyvault import _wallet_storage
+    from hermes_mordred.keyvault import _wallet_storage
 
     put(wallet, json.dumps(RAW).encode())
 
@@ -184,7 +184,7 @@ def test_windows_junction_is_refused_without_writing_target(wallet: Path) -> Non
 def test_native_save_failure_preserves_complete_selection(
     wallet: Path, monkeypatch: pytest.MonkeyPatch, fail_after: int
 ) -> None:
-    from mordred_hermes._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_api import get_api
 
     extension_sign.set_wallet(RAW)
     api = get_api()
@@ -210,7 +210,7 @@ def test_native_save_failure_preserves_complete_selection(
 _CHILD = """
 import json, sys
 from pathlib import Path
-from mordred_hermes.keyvault import extension_sign as signer
+from hermes_mordred.keyvault import extension_sign as signer
 signer._WINDOWS_WALLET_STORAGE = True
 signer._ext_dir = lambda: Path(sys.argv[1])
 print('ready', flush=True)

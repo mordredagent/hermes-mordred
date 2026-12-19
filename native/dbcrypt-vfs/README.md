@@ -219,7 +219,7 @@ verification remains mandatory. No SQLite implementation is extracted or linked.
 The build hook validates and pins a private copy of these two headers, invokes
 `build.ps1 -Target Checked`, verifies the resulting PE machine is AMD64, and
 ships only the production bridge as
-`mordred_hermes/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll` in a
+`hermes_mordred/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll` in a
 `py3-none-win_amd64` wheel. Missing headers/compiler, unsupported architectures,
 compiler failures, missing output, or a wrong PE machine refuse the build.
 The default `Probe` and `CheckedTest` targets never become the shipped bridge.

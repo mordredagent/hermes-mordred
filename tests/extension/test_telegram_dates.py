@@ -10,9 +10,9 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.extension.egress import EgressRoute
-from mordred_hermes.extension.telegram import ask, hermes_tools, history, secrets, service, store
-from mordred_hermes.wizard import telegram_cli
+from hermes_mordred.extension.egress import EgressRoute
+from hermes_mordred.extension.telegram import ask, hermes_tools, history, secrets, service, store
+from hermes_mordred.wizard import telegram_cli
 
 
 def _ts(day: str, hour: int = 12) -> int:
@@ -299,7 +299,7 @@ class _Client:
 
 
 def test_recent_days_skips_idle_chats_and_old_messages_and_puts_pinned_first(tmp_path):
-    from mordred_hermes.extension.telegram import client as tg
+    from hermes_mordred.extension.telegram import client as tg
 
     now = dt.datetime(2026, 9, 28, 12, tzinfo=dt.UTC)
     day = dt.timedelta(days=1)
@@ -400,7 +400,7 @@ def _group_fixture(full_count: int | None = None) -> _GroupClient:
 
 
 def _sync(fake: Any, tmp_path, **opts: Any) -> list[int]:
-    from mordred_hermes.extension.telegram import client as tg
+    from hermes_mordred.extension.telegram import client as tg
 
     archive = store.ArchiveStore(b"\x01" * 32, tmp_path)
     now = dt.datetime(2026, 9, 28, 12, tzinfo=dt.UTC).timestamp()
@@ -426,7 +426,7 @@ def test_large_groups_on_request(tmp_path):
 
 
 def test_full_channel_lookup_is_allow_listed():
-    from mordred_hermes.extension.telegram import readonly
+    from hermes_mordred.extension.telegram import readonly
 
     assert "channels.GetFullChannelRequest" in readonly.READ_REQUESTS
 
@@ -470,7 +470,7 @@ def _counting_client(now: dt.datetime) -> _Client:
 
 
 def test_second_sync_requests_nothing_for_unchanged_chats(tmp_path):
-    from mordred_hermes.extension.telegram import client as tg
+    from hermes_mordred.extension.telegram import client as tg
 
     now = dt.datetime(2026, 9, 28, 12, tzinfo=dt.UTC)
     fake = _counting_client(now)
@@ -494,7 +494,7 @@ def test_second_sync_requests_nothing_for_unchanged_chats(tmp_path):
 
 
 def test_interrupted_window_sync_resumes_without_refetching(tmp_path, monkeypatch):
-    from mordred_hermes.extension.telegram import client as tg
+    from hermes_mordred.extension.telegram import client as tg
 
     monkeypatch.setattr(tg, "_FLUSH_EVERY", 2)
     now = dt.datetime(2026, 9, 28, 12, tzinfo=dt.UTC)

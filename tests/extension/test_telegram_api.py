@@ -8,12 +8,12 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.extension import api as extension_api
-from mordred_hermes.extension.crypto import decrypt_message, encrypt_message_v2, hkdf_subkey, key_id
-from mordred_hermes.extension.egress import EgressRoute
-from mordred_hermes.extension.telegram import secrets, service, store, venice
-from mordred_hermes.extension.telegram.ask import AskRequest
-from mordred_hermes.wizard import telegram_cli
+from hermes_mordred.extension import api as extension_api
+from hermes_mordred.extension.crypto import decrypt_message, encrypt_message_v2, hkdf_subkey, key_id
+from hermes_mordred.extension.egress import EgressRoute
+from hermes_mordred.extension.telegram import secrets, service, store, venice
+from hermes_mordred.extension.telegram.ask import AskRequest
+from hermes_mordred.wizard import telegram_cli
 from tests.extension._trust_helpers import authenticate
 
 _AES = b"\x01" * 32
@@ -547,7 +547,7 @@ class _LoginClient:
 
 def test_cli_login_stores_session_in_vault_only(tmp_path, monkeypatch):
     monkeypatch.setattr(telegram_cli, "_secret_store", lambda: None)
-    monkeypatch.setattr("mordred_hermes.extension.telegram.client.save_session", lambda c: c.session)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.client.save_session", lambda c: c.session)
     fake = _LoginClient(needs_password=True)
     policies: list[Any] = []
 
@@ -583,7 +583,7 @@ def test_cli_login_revokes_when_saving_the_session_fails(monkeypatch):
     def broken_save(_client: Any) -> str:
         raise RuntimeError("boom")
 
-    monkeypatch.setattr("mordred_hermes.extension.telegram.client.save_session", broken_save)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.client.save_session", broken_save)
     answers = iter(["12345", "+810000", "11111"])
     mem = _MemorySecrets(None)
     rc = telegram_cli.telegram_login(

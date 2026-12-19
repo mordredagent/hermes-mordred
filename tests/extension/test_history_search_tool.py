@@ -21,9 +21,9 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.activity import _gate
-from mordred_hermes.extension.telegram import hermes_tools, search, secrets, service, store
-from mordred_hermes.imports.records import (
+from hermes_mordred.activity import _gate
+from hermes_mordred.extension.telegram import hermes_tools, search, secrets, service, store
+from hermes_mordred.imports.records import (
     ConversationKind,
     ImportConversation,
     ImportMessage,
@@ -32,9 +32,9 @@ from mordred_hermes.imports.records import (
     telegram_conv_uid,
     telegram_source_uid,
 )
-from mordred_hermes.imports.render import TRUNCATION_MARKER
-from mordred_hermes.imports.store import TELEGRAM_RETIRED_ACCOUNT, ImportRefused, ImportStore
-from mordred_hermes.privacy_check import egress
+from hermes_mordred.imports.render import TRUNCATION_MARKER
+from hermes_mordred.imports.store import TELEGRAM_RETIRED_ACCOUNT, ImportRefused, ImportStore
+from hermes_mordred.privacy_check import egress
 from tests.imports._factories import (
     DIALOG,
     MAIL_CONV_UID,

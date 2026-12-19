@@ -16,10 +16,10 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError
-from mordred_hermes.keyvault import _memory_key, _storage, _windows_capability, _windows_processes
-from mordred_hermes.keyvault._runtime_probe import GatewayRuntime
-from mordred_hermes.wizard import (
+from hermes_mordred._private_fs import PrivateFSError
+from hermes_mordred.keyvault import _memory_key, _storage, _windows_capability, _windows_processes
+from hermes_mordred.keyvault._runtime_probe import GatewayRuntime
+from hermes_mordred.wizard import (
     _keyvault_init,
     _runtime_gate,
     _vault_lifecycle,

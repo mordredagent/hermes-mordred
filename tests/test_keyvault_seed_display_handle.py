@@ -32,7 +32,7 @@ import pickle
 
 import pytest
 
-from mordred_hermes.keyvault import api
+from hermes_mordred.keyvault import api
 from tests._keyvault_lifecycle_helpers import (
     _FAR_FUTURE,
     _FAR_PAST,

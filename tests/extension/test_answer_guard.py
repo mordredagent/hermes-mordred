@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes.extension import answer_guard as guard
+from hermes_mordred.extension import answer_guard as guard
 
 LOOKUP_TOOLS = ("mordred_memory_search", "mordred_history_search")
 

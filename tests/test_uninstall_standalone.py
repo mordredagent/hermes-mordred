@@ -24,12 +24,12 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import _runtime_probe
-from mordred_hermes.keyvault._backup_file import MAGIC, pack
-from mordred_hermes.wizard import _runtime_gate, _uninstall_coordinator, encryption_cli, uninstall_cli
-from mordred_hermes.wizard import _uninstall_standalone as standalone
-from mordred_hermes.wizard.policy_writer import PolicySnapshot, PolicyWriter
-from mordred_hermes.wizard.uninstall_cli import UninstallContext, UninstallOptions, run_uninstall
+from hermes_mordred.keyvault import _runtime_probe
+from hermes_mordred.keyvault._backup_file import MAGIC, pack
+from hermes_mordred.wizard import _runtime_gate, _uninstall_coordinator, encryption_cli, uninstall_cli
+from hermes_mordred.wizard import _uninstall_standalone as standalone
+from hermes_mordred.wizard.policy_writer import PolicySnapshot, PolicyWriter
+from hermes_mordred.wizard.uninstall_cli import UninstallContext, UninstallOptions, run_uninstall
 
 from ._checked_fixture_helpers import seed_private_directory, seed_private_text
 from ._checked_fixture_helpers import tmp_path as tmp_path
@@ -1054,7 +1054,7 @@ class TestUninstall:
     def test_one_touch_id_window_opens_after_the_services_stopped_and_closes_before_the_folder_goes(
         self, pkg: Pkg, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mordred_hermes.keyvault import _presence
+        from hermes_mordred.keyvault import _presence
 
         events: list[str] = []
         opened: list[tuple[Path, str]] = []

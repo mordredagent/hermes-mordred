@@ -17,7 +17,7 @@ Heuristic only. It tokenizes the single Bash command string, so:
 - ``HERMES_HOME`` exported in an *earlier* Bash call is not seen (the inherited
   process environment is). Prefer the one-line form:
       env HERMES_HOME="$(cd "$(mktemp -d)" && pwd -P)" .venv/bin/hermes-mordred setup
-- ``python -c "import mordred_hermes ..."`` and scripts that call the CLI are
+- ``python -c "import hermes_mordred ..."`` and scripts that call the CLI are
   not inspected.
 
 Runs under the system ``python3``: standard library only, Python 3.9+.
@@ -364,7 +364,9 @@ def _match_command(base: str, rest: list[str], env: dict[str, str]) -> _Invocati
         return None
     if _PYTHON.match(base):
         for position, arg in enumerate(rest[:-1]):
-            if arg == "-m" and rest[position + 1].startswith("mordred_hermes"):
+            # Releases before the package rename installed it as mordred_hermes;
+            # the Hermes venv may still hold one.
+            if arg == "-m" and rest[position + 1].startswith(("hermes_mordred", "mordred_hermes")):
                 return _Invocation("module", rest[position + 1 :], env)
         return None
     if base in _SHELLS and "-c" in rest:

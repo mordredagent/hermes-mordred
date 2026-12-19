@@ -1,4 +1,4 @@
-"""The single ``mordred`` Hermes plugin (``mordred_hermes.plugin``).
+"""The single ``mordred`` Hermes plugin (``hermes_mordred.plugin``).
 
 Pins the load order, the de-duplication of the shared integrity hook, and the
 failure semantics carried over from the six-plugin layout: a component's
@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes import plugin
-from mordred_hermes.privacy_check.hooks import check_plugin_integrity
+from hermes_mordred import plugin
+from hermes_mordred.privacy_check.hooks import check_plugin_integrity
 
 
 class _Handle:
@@ -223,3 +223,27 @@ def test_entry_module_source_does_not_look_like_a_category_plugin() -> None:
     for marker in ("register_memory_provider", "MemoryProvider", "register_cron_scheduler", "CronScheduler"):
         assert marker not in source
     assert not ("register_provider" in source and "ProviderProfile" in source)
+
+
+def test_register_heals_a_pre_rename_extension_agent_best_effort(
+    fake_components: Callable[..., list[str]], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from pathlib import Path
+
+    from hermes_mordred._core._home import hermes_home
+    from hermes_mordred.extension import launch_agent
+
+    homes: list[Path] = []
+
+    def heal(home: Path) -> bool:
+        homes.append(home)
+        raise RuntimeError("launchctl unavailable")
+
+    monkeypatch.setattr(launch_agent, "heal_legacy_module", heal)
+    fake_components(a=None)
+
+    with caplog.at_level("WARNING", logger="mordred.plugin"):
+        plugin.register(_FakeContext())
+
+    assert homes == [Path(hermes_home())]
+    assert "Mordred extension agent not healed: RuntimeError" in caplog.text

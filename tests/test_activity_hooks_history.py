@@ -11,12 +11,12 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.activity import _history_access, history
-from mordred_hermes.activity._gate import ActivityRefused, refusal
-from mordred_hermes.activity.config import ActivityConfig
-from mordred_hermes.activity.hooks_history import RESULT_KEY, pre_llm_call, transform_tool_result
-from mordred_hermes.activity.ingest import PeerPrincipal, StoreReceiver
-from mordred_hermes.activity.tools import browser_history, browser_history_episode
+from hermes_mordred.activity import _history_access, history
+from hermes_mordred.activity._gate import ActivityRefused, refusal
+from hermes_mordred.activity.config import ActivityConfig
+from hermes_mordred.activity.hooks_history import RESULT_KEY, pre_llm_call, transform_tool_result
+from hermes_mordred.activity.ingest import PeerPrincipal, StoreReceiver
+from hermes_mordred.activity.tools import browser_history, browser_history_episode
 from tests._activity_history_helpers import (
     CORRECTION,
     ENABLED,
@@ -231,7 +231,7 @@ def test_master_switch_applies_on_the_next_turn_without_restart(seeded) -> None:
 
 
 def test_config_is_read_once_per_file_version(seeded, monkeypatch) -> None:
-    from mordred_hermes.activity.config import ActivityConfig
+    from hermes_mordred.activity.config import ActivityConfig
 
     loads: list[Path] = []
     original = ActivityConfig.load
@@ -269,9 +269,9 @@ def test_gate_refusal_fails_open_and_is_audited_once_per_code(seeded, monkeypatc
 
 def test_the_real_reader_runs_the_protection_gate_first(seeded, monkeypatch, audit_entries) -> None:
     monkeypatch.setattr(_history_access, "reader", REAL_READER)
-    monkeypatch.setattr("mordred_hermes.activity._history_access.check_protection", lambda _h: refusal("no_key"))
+    monkeypatch.setattr("hermes_mordred.activity._history_access.check_protection", lambda _h: refusal("no_key"))
     opened: list[Path] = []
-    monkeypatch.setattr("mordred_hermes.activity._gate.open_store", lambda h, **_: opened.append(h))
+    monkeypatch.setattr("hermes_mordred.activity._gate.open_store", lambda h, **_: opened.append(h))
 
     assert _navigate() is None
     assert opened == []
@@ -281,16 +281,16 @@ def test_the_real_reader_runs_the_protection_gate_first(seeded, monkeypatch, aud
 def _real_reader_on(monkeypatch, store) -> None:
     """The real reader over the plain test store: gate passed, keyed opener replaced by the test opener."""
     monkeypatch.setattr(_history_access, "reader", REAL_READER)
-    monkeypatch.setattr("mordred_hermes.activity._history_access.check_protection", lambda _h: None)
-    monkeypatch.setattr("mordred_hermes.activity._history_access.STORE_NAME", store.path.name)
-    monkeypatch.setattr("mordred_hermes.activity._history_access.PLUGIN_DATA_SUBPATH", ())
+    monkeypatch.setattr("hermes_mordred.activity._history_access.check_protection", lambda _h: None)
+    monkeypatch.setattr("hermes_mordred.activity._history_access.STORE_NAME", store.path.name)
+    monkeypatch.setattr("hermes_mordred.activity._history_access.PLUGIN_DATA_SUBPATH", ())
     monkeypatch.setattr(_history_access, "OPENER", store._opener)
 
 
 def test_the_real_reader_opens_read_only_after_the_gate(seeded, monkeypatch) -> None:
     home, store = seeded
     _real_reader_on(monkeypatch, store)
-    monkeypatch.setattr("mordred_hermes.activity._gate.open_store", lambda *_a, **_k: pytest.fail("never opened"))
+    monkeypatch.setattr("hermes_mordred.activity._gate.open_store", lambda *_a, **_k: pytest.fail("never opened"))
     before = store.path.stat().st_mtime_ns
 
     opened = REAL_READER(home)
@@ -328,13 +328,13 @@ def test_a_refusal_keeps_the_store_untouched_for_a_while(seeded, monkeypatch, au
         calls.append(h)
         return refusal("no_key")
 
-    monkeypatch.setattr("mordred_hermes.activity._history_access.check_protection", refusing)
+    monkeypatch.setattr("hermes_mordred.activity._history_access.check_protection", refusing)
     assert _navigate() is None
     assert _navigate(session="s2") is None
     assert len(calls) == 1  # the second call did not even run the gate
 
     _history_access.forget(home)
-    monkeypatch.setattr("mordred_hermes.activity._history_access.check_protection", lambda _h: None)
+    monkeypatch.setattr("hermes_mordred.activity._history_access.check_protection", lambda _h: None)
     assert _navigate(session="s3") is not None
     assert [entry["code"] for entry in audit_entries] == ["no_key"]
 
@@ -350,7 +350,7 @@ def test_cached_refusals_never_postpone_the_next_attempt(seeded, monkeypatch, au
         calls.append(h)
         return refusal("no_key")
 
-    monkeypatch.setattr("mordred_hermes.activity._history_access.check_protection", refusing)
+    monkeypatch.setattr("hermes_mordred.activity._history_access.check_protection", refusing)
     key = os.path.realpath(home)
 
     assert _navigate() is None  # a real attempt, refused: the deadline is 1060
@@ -400,7 +400,7 @@ def test_a_missing_store_is_quietly_no_history(seeded, monkeypatch, audit_entrie
 
 
 def test_reader_without_a_store_file_raises_no_history(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr("mordred_hermes.activity._history_access.check_protection", lambda _h: None)
+    monkeypatch.setattr("hermes_mordred.activity._history_access.check_protection", lambda _h: None)
     with pytest.raises(_history_access.NoHistory):
         REAL_READER(tmp_path)
     assert not (tmp_path / "plugin-data").exists()
@@ -427,7 +427,7 @@ class _Ctx:
 
 
 def test_register_wires_hooks_tools_and_skill_without_reading_anything(monkeypatch) -> None:
-    from mordred_hermes import activity
+    from hermes_mordred import activity
 
     def forbidden(*_args: Any, **_kwargs: Any) -> Any:
         raise AssertionError("registration must not read configuration or open the store")
@@ -438,7 +438,7 @@ def test_register_wires_hooks_tools_and_skill_without_reading_anything(monkeypat
 
     activity.register(ctx)
 
-    from mordred_hermes.activity import capture_hermes
+    from hermes_mordred.activity import capture_hermes
 
     # The capture hooks come last: a turn's history block is read before that turn's correction is stored.
     assert ctx.hooks == [

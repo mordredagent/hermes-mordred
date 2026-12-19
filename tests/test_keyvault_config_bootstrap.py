@@ -1,6 +1,6 @@
 """Tests for the config.yaml at-rest transparent-decrypt bootstrap (design §8.2).
 
-Unlike the ``.env`` shim (:mod:`mordred_hermes.keyvault._runtime_env`), which
+Unlike the ``.env`` shim (:mod:`hermes_mordred.keyvault._runtime_env`), which
 injects secrets into ``os.environ`` lazily, ``config.yaml`` is read *eagerly at
 import time* by Hermes (``cli.py`` ``CLI_CONFIG = load_cli_config()`` and the
 direct ``yaml.safe_load`` readers in ``hermes_time`` / ``rl_cli`` /
@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import _config_bootstrap, _identity, vault
+from hermes_mordred.keyvault import _config_bootstrap, _identity, vault
 
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend
 
@@ -342,7 +342,7 @@ class TestConfigHookInstalled:
     the operator whether their runtime will actually seal config.yaml (rather than
     only whether the opt-in marker is set)."""
 
-    _PTH = "mordred_hermes_config_decrypt.pth"
+    _PTH = "hermes_mordred_config_decrypt.pth"
 
     def test_absent_pth_is_not_detected(self, tmp_path: Path) -> None:
         assert _config_bootstrap.config_hook_installed(site_dirs=[str(tmp_path)]) is False
@@ -356,6 +356,6 @@ class TestConfigHookInstalled:
         empty.mkdir()
         has.mkdir()
         (has / self._PTH).write_text(
-            "__import__('mordred_hermes._pth_bootstrap', fromlist=['run']).run()\n", encoding="utf-8"
+            "__import__('hermes_mordred._pth_bootstrap', fromlist=['run']).run()\n", encoding="utf-8"
         )
         assert _config_bootstrap.config_hook_installed(site_dirs=[str(empty), str(has)]) is True

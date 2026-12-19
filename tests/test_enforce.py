@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.llm_guard.enforce`` — TDD Cycle A.
+"""Tests for ``hermes_mordred.llm_guard.enforce`` — TDD Cycle A.
 
 Phase 2 PR2 — v1 refuse-only decision matrix. Cycle A covers the three
 "do not raise" axes:
@@ -33,8 +33,8 @@ from typing import Any
 import httpx
 import pytest
 
-from mordred_hermes.llm_guard import enforce
-from mordred_hermes.llm_guard._exceptions import (
+from hermes_mordred.llm_guard import enforce
+from hermes_mordred.llm_guard._exceptions import (
     MordredLocalUnreachable,
     MordredSessionRefused,
 )
@@ -248,7 +248,7 @@ class TestStrictDegraded:
 
 class TestStrictLocal:
     def test_redirecting_health_probe_refuses_without_following_or_allow_audit(self, tmp_path: Path) -> None:
-        from mordred_hermes.llm_guard import health
+        from hermes_mordred.llm_guard import health
 
         cfg = _write_policy_json(tmp_path, local_llm_endpoint="http://127.0.0.1:1234/v1")
         audit = _FakeAuditWriter()
@@ -553,7 +553,7 @@ class TestPolicyJsonFallbacks:
         allowlist. ``_read_policy_settings`` must drop ``"custom"`` from the
         resulting allowlist rather than admit it as a real provider grant.
         """
-        from mordred_hermes._core._provider_identity import canonicalize_provider
+        from hermes_mordred._core._provider_identity import canonicalize_provider
 
         assert canonicalize_provider("ollama") == "custom"  # basis for this test
         assert canonicalize_provider("claude") == "anthropic"  # existing alias behaviour unaffected

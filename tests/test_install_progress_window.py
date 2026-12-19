@@ -20,7 +20,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 INSTALLER = ROOT / "scripts" / "install-standalone.sh"
 WINDOW = ROOT / "packaging" / "macos" / "progress" / "MordredProgress.swift"
-EN_STRINGS = ROOT / "src" / "mordred_hermes" / "i18n" / "strings" / "en.json"
+EN_STRINGS = ROOT / "src" / "hermes_mordred" / "i18n" / "strings" / "en.json"
 
 
 def _written_status(tmp_path: Path) -> dict[str, object]:

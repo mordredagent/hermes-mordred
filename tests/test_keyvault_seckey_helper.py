@@ -1,6 +1,6 @@
 """Cross-platform tests for the subprocess Secure-Enclave helper bridge.
 
-These exercise ``mordred_hermes.keyvault._seckey_helper`` without any real
+These exercise ``hermes_mordred.keyvault._seckey_helper`` without any real
 Secure Enclave: a stateful *fake helper* script (real software P-256 via
 ``cryptography``, persisted to a temp JSON store) speaks the exact
 JSON-over-stdio protocol the signed Swift binary implements. So the whole
@@ -21,11 +21,11 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.keyvault import _seckey_helper
-from mordred_hermes.keyvault._exceptions import WrapKeyNotFound
-from mordred_hermes.keyvault._native_deletion import rollback_created_key
-from mordred_hermes.keyvault._seckey_backend import (
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.keyvault import _seckey_helper
+from hermes_mordred.keyvault._exceptions import WrapKeyNotFound
+from hermes_mordred.keyvault._native_deletion import rollback_created_key
+from hermes_mordred.keyvault._seckey_backend import (
     _application_tag,
     _OpsError,
     _SecKeyBackend,
@@ -33,7 +33,7 @@ from mordred_hermes.keyvault._seckey_backend import (
     errSecDuplicateItem,
     errSecItemNotFound,
 )
-from mordred_hermes.keyvault._seckey_helper import (
+from hermes_mordred.keyvault._seckey_helper import (
     _HELPER_NAME,
     _find_helper,
     _HelperSecKeyOps,
@@ -241,7 +241,7 @@ def test_generate_public_key_delete_roundtrip(fake_helper: str) -> None:
     with creation_scope("fresh-roundtrip", backend=backend) as receipt:
         rollback_created_key(receipt)
 
-    from mordred_hermes.keyvault import _native_deletion
+    from hermes_mordred.keyvault import _native_deletion
 
     tag = _native_deletion._receipts[receipt].tag
     # After delete the key is gone.

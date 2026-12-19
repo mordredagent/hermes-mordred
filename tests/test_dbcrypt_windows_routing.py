@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes.dbcrypt import _connection, _windows_vfs
-from mordred_hermes.dbcrypt._authority import Authority
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred.dbcrypt import _connection, _windows_vfs
+from hermes_mordred.dbcrypt._authority import Authority
 from tests._dbcrypt_windows_fakes import SELECTOR, protected_windows_environment
 from tests.test_dbcrypt_authority import native_root as _native_root
 
@@ -46,7 +46,7 @@ def test_protected_open_routes_once_through_checked_vfs_under_registered_root(na
 
 
 def test_backup_path_routes_through_checked_vfs(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt._backup import backup_database
+    from hermes_mordred.dbcrypt._backup import backup_database
 
     root = native_root[0]
     native = protected_windows_environment(monkeypatch)
@@ -64,7 +64,7 @@ def test_backup_path_routes_through_checked_vfs(native_root, monkeypatch):
 
 
 def test_maintenance_route_uses_checked_vfs(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _maintenance_windows as windows
+    from hermes_mordred.dbcrypt import _maintenance_windows as windows
 
     root = native_root[0]
     native = protected_windows_environment(monkeypatch)

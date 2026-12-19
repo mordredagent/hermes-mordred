@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from mordred_hermes.imports.render import HeadStyle
+from hermes_mordred.imports.render import HeadStyle
 
 from .context import RenderedContext, mail_threads, render_context
 from .generate import Dataset

@@ -10,7 +10,7 @@ pytest.importorskip("fastapi")
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
-from mordred_hermes.desktop import _ceremony_routes, _mail_routes, _maintenance_routes, api
+from hermes_mordred.desktop import _ceremony_routes, _mail_routes, _maintenance_routes, api
 
 from ._desktop_support import PREFIX
 

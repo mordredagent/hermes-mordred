@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes.keyvault import backup
-from mordred_hermes.keyvault._backup_file import HEAD_BYTES, embedded_digest, pack
+from hermes_mordred.keyvault import backup
+from hermes_mordred.keyvault._backup_file import HEAD_BYTES, embedded_digest, pack
 
 DIGEST = bytes(range(32))
 

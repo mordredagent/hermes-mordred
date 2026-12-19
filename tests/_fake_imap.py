@@ -1,6 +1,6 @@
 """A scripted IMAP4rev1 server for offline tests of the mail collector.
 
-The real :mod:`imaplib` client (through :class:`~mordred_hermes.imports.mail.imap.GuardedIMAP4`)
+The real :mod:`imaplib` client (through :class:`~hermes_mordred.imports.mail.imap.GuardedIMAP4`)
 talks to this server over a ``socket.socketpair()``, so the protocol parsing in
 the collector is exercised for real. Every command line is recorded; any
 command that would change server state (``SELECT``, ``STORE``, ``COPY``,
@@ -28,8 +28,8 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from mordred_hermes.imports.mail._imap_codec import encode_mutf7
-from mordred_hermes.imports.mail.imap import WATCHDOG_NAME, GuardedIMAP4, ImapSession, IoLimits
+from hermes_mordred.imports.mail._imap_codec import encode_mutf7
+from hermes_mordred.imports.mail.imap import WATCHDOG_NAME, GuardedIMAP4, ImapSession, IoLimits
 
 _FORBIDDEN = {"SELECT", "STORE", "COPY", "MOVE", "EXPUNGE", "APPEND", "CREATE", "DELETE", "RENAME", "CLOSE", "XLIST"}
 _ALLOWED = {"CAPABILITY", "LOGIN", "AUTHENTICATE", "LIST", "EXAMINE", "UID", "NOOP", "LOGOUT"}

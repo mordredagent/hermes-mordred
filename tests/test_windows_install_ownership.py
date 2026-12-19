@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from mordred_hermes.wizard import _windows_install as install
+from hermes_mordred.wizard import _windows_install as install
 
 
 @pytest.fixture(autouse=True)
@@ -17,7 +17,7 @@ def require_native_foundation(request, monkeypatch):
             pytest.skip("Windows publisher acceptance pending shared C1b ACL capability")
     elif os.name != "nt":
         monkeypatch.setattr(install, "_confidential_opener", lambda: _local_checked_fixture)
-        import mordred_hermes._private_fs as fs
+        import hermes_mordred._private_fs as fs
 
         monkeypatch.setattr(fs, "read_public_build_output", _local_public_source_fixture)
 

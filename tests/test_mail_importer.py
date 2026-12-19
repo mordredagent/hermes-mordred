@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.imports.mail import (
+from hermes_mordred.imports.mail import (
     EmlBytes,
     EmlSource,
     ImportPlan,
@@ -21,8 +21,8 @@ from mordred_hermes.imports.mail import (
     plan_import,
     quote_contained,
 )
-from mordred_hermes.imports.mail.link import MIN_QUOTE_KEY_CHARS
-from mordred_hermes.imports.records import (
+from hermes_mordred.imports.mail.link import MIN_QUOTE_KEY_CHARS
+from hermes_mordred.imports.records import (
     OwnerClass,
     RecordError,
     validate_conversation,

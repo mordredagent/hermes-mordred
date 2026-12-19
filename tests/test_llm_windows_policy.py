@@ -12,10 +12,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes import llm_guard
-from mordred_hermes._core._config_io import CanonicalPaths, canonical_session
-from mordred_hermes.llm_guard import _windows_policy, auxiliary_guard, enforce, harness_detect, local_adapter
-from mordred_hermes.llm_guard._exceptions import MordredSessionRefused
+from hermes_mordred import llm_guard
+from hermes_mordred._core._config_io import CanonicalPaths, canonical_session
+from hermes_mordred.llm_guard import _windows_policy, auxiliary_guard, enforce, harness_detect, local_adapter
+from hermes_mordred.llm_guard._exceptions import MordredSessionRefused
 from tests._helpers import PlatformSys
 from tests.test_private_fs_confidential_windows import descriptor
 from tests.test_private_fs_confidential_windows import shared_home as shared_home
@@ -73,8 +73,8 @@ def point_registration(monkeypatch, profile, writer):
 @pytest.fixture
 def profile(tmp_path, monkeypatch):
     if os.name != "nt":
-        from mordred_hermes._core import _config_io as cio
-        from mordred_hermes._private_fs import open_private_directory
+        from hermes_mordred._core import _config_io as cio
+        from hermes_mordred._private_fs import open_private_directory
 
         monkeypatch.setattr(cio, "open_confidential_directory", open_private_directory)
         monkeypatch.setattr(cio, "open_optional_confidential_directory", open_private_directory)
@@ -212,7 +212,7 @@ def test_checked_snapshot_is_single_and_released_before_prompt(profile, monkeypa
 
 @pytest.mark.parametrize("fault", ["home:open", "policy:open", "home:close", "policy:close"])
 def test_admission_and_cleanup_errors_never_authorize(monkeypatch, tmp_path, fault):
-    from mordred_hermes._core import _config_io as cio
+    from hermes_mordred._core import _config_io as cio
     from tests.test_config_io import Backend
 
     backend = Backend()
@@ -226,7 +226,7 @@ def test_admission_and_cleanup_errors_never_authorize(monkeypatch, tmp_path, fau
 
 
 def test_only_checked_absence_keeps_fresh_install_default(monkeypatch, tmp_path):
-    from mordred_hermes._core import _config_io as cio
+    from hermes_mordred._core import _config_io as cio
     from tests.test_config_io import Backend
 
     backend = Backend()

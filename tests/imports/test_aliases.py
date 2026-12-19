@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 
-from mordred_hermes.imports.aliases import IdentityAliases, clean_display, neutralize, safe_display
+from hermes_mordred.imports.aliases import IdentityAliases, clean_display, neutralize, safe_display
 
 
 def test_aliases_follow_stable_identity_not_display_name() -> None:

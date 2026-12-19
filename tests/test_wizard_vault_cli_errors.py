@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import vault
-from mordred_hermes.keyvault._exceptions import WrapError
-from mordred_hermes.wizard import vault_cli, vault_memory_key
-from mordred_hermes.wizard._prompt_io import _RefusingPromptIO
+from hermes_mordred.keyvault import vault
+from hermes_mordred.keyvault._exceptions import WrapError
+from hermes_mordred.wizard import vault_cli, vault_memory_key
+from hermes_mordred.wizard._prompt_io import _RefusingPromptIO
 
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend
 from ._wizard_vault_cli_helpers import (
@@ -197,7 +197,7 @@ def test_cli_adapter_resolves_root_and_delegates(tmp_path: Path, monkeypatch: py
 
 
 def test_subcommands_are_wired() -> None:
-    from mordred_hermes.wizard import cli
+    from hermes_mordred.wizard import cli
 
     parser = argparse.ArgumentParser(prog="hermes-mordred")
     cli._setup_subparser(parser)

@@ -15,9 +15,9 @@ from unittest.mock import patch
 
 import pytest
 
-from mordred_hermes.extension.egress import EgressError, EgressRoute
-from mordred_hermes.imports.mail import imap
-from mordred_hermes.imports.mail._imap_codec import (
+from hermes_mordred.extension.egress import EgressError, EgressRoute
+from hermes_mordred.imports.mail import imap
+from hermes_mordred.imports.mail._imap_codec import (
     ImapProtocolError,
     Literal,
     decode_mutf7,
@@ -29,7 +29,7 @@ from mordred_hermes.imports.mail._imap_codec import (
     quote_mailbox,
     search_uids,
 )
-from mordred_hermes.imports.mail.imap import (
+from hermes_mordred.imports.mail.imap import (
     CancelToken,
     GuardedIMAP4,
     GuardedIMAP4SSL,

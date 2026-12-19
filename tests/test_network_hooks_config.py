@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.network._exceptions import (
+from hermes_mordred.network._exceptions import (
     MordredPathBringupFailed,
 )
 from tests._network_hooks_helpers import (
@@ -43,8 +43,8 @@ class TestRegisterLoadsPolicyFromDisk:
     def test_register_with_strict_policy_propagates_to_runtime(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mordred_hermes import network as net_pkg
-        from mordred_hermes.network import api
+        from hermes_mordred import network as net_pkg
+        from hermes_mordred.network import api
 
         policy = _write_policy(tmp_path, "strict")
         config = _write_config(tmp_path, "tor")
@@ -69,8 +69,8 @@ class TestRegisterLoadsPolicyFromDisk:
     def test_register_with_lenient_policy_propagates_to_runtime(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mordred_hermes import network as net_pkg
-        from mordred_hermes.network import api
+        from hermes_mordred import network as net_pkg
+        from hermes_mordred.network import api
 
         policy = _write_policy(tmp_path, "lenient")
         config = _write_config(tmp_path, "vpn")
@@ -92,8 +92,8 @@ class TestRegisterLoadsPolicyFromDisk:
         hard-coded ``~/.hermes``. Sessions using ``HERMES_HOME`` or an
         active_profile must keep their Tor cookies + data isolated.
         """
-        from mordred_hermes import network as net_pkg
-        from mordred_hermes.network import api
+        from hermes_mordred import network as net_pkg
+        from hermes_mordred.network import api
 
         fake_profile = tmp_path / "fake-profile"
         policy = _write_policy(tmp_path, "off")
@@ -119,8 +119,8 @@ class TestRegisterLoadsPolicyFromDisk:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Damaged existing policy must not disable pre-client activation."""
-        from mordred_hermes import network as net_pkg
-        from mordred_hermes.network import api
+        from hermes_mordred import network as net_pkg
+        from hermes_mordred.network import api
 
         # Write a syntactically valid JSON with a non-string `policy` value.
         policy = tmp_path / "policy.json"
@@ -140,8 +140,8 @@ class TestRegisterLoadsPolicyFromDisk:
 
     def test_register_missing_policy_defaults_to_off(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Defensive default: no policy.json -> policy_mode='off' (safe)."""
-        from mordred_hermes import network as net_pkg
-        from mordred_hermes.network import api
+        from hermes_mordred import network as net_pkg
+        from hermes_mordred.network import api
 
         # policy.json absent
         monkeypatch.setattr(net_pkg._registration, "DEFAULT_POLICY_JSON_PATH", tmp_path / "absent.json")
@@ -184,8 +184,8 @@ class TestRegisterLoadsWizardNetworkSettings:
         return policy, config_path
 
     def test_register_reads_tor_binary_path(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes import network as net_pkg
-        from mordred_hermes.network import api
+        from hermes_mordred import network as net_pkg
+        from hermes_mordred.network import api
 
         policy, config = self._seed(tmp_path)
         monkeypatch.setattr(net_pkg._registration, "DEFAULT_POLICY_JSON_PATH", policy)
@@ -217,8 +217,8 @@ class TestRegisterLoadsWizardNetworkSettings:
         written configs), the new readers must NOT crash. They should
         fall back to RuntimeConfig's built-in defaults.
         """
-        from mordred_hermes import network as net_pkg
-        from mordred_hermes.network import api
+        from hermes_mordred import network as net_pkg
+        from hermes_mordred.network import api
 
         policy = _write_policy(tmp_path, "lenient")
         config_path = tmp_path / "config.yaml"
@@ -251,8 +251,8 @@ class TestRegisterLoadsVpnProvider:
     """
 
     def _register(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config_body: str) -> Any:
-        from mordred_hermes import network as net_pkg
-        from mordred_hermes.network import api
+        from hermes_mordred import network as net_pkg
+        from hermes_mordred.network import api
 
         policy = _write_policy(tmp_path, "off")
         config_path = tmp_path / "config.yaml"
@@ -333,8 +333,8 @@ class TestRegisterLoadsDisableIPv6FromDisk:
         policy_path: Path,
         config_path: Path,
     ) -> Any:
-        from mordred_hermes import network as net_pkg
-        from mordred_hermes.network import api
+        from hermes_mordred import network as net_pkg
+        from hermes_mordred.network import api
 
         monkeypatch.setattr(net_pkg._registration, "DEFAULT_POLICY_JSON_PATH", policy_path)
         monkeypatch.setattr(net_pkg._registration, "DEFAULT_CONFIG_PATH", config_path)
@@ -426,8 +426,8 @@ class TestSessionStartRefreshesRuntimePolicy:
     """
 
     def test_session_start_refuses_changed_activation_config_before_mutating_policy(self, tmp_path: Path) -> None:
-        from mordred_hermes.network import api, hooks
-        from mordred_hermes.network.runtime import Runtime, RuntimeConfig
+        from hermes_mordred.network import api, hooks
+        from hermes_mordred.network.runtime import Runtime, RuntimeConfig
 
         cfg = RuntimeConfig(policy_mode="lenient", default_path="clearnet")
         rt = Runtime(
@@ -462,7 +462,7 @@ class TestSessionStartRefreshesRuntimePolicy:
 
 class TestApiHelpers:
     def test_api_is_dropped_delegates_to_runtime(self) -> None:
-        from mordred_hermes.network import api
+        from hermes_mordred.network import api
 
         rt = _FakeRuntime()
         rt.dropped = True
@@ -470,7 +470,7 @@ class TestApiHelpers:
         assert api.is_dropped() is True
 
     def test_api_stop_delegates_to_runtime(self) -> None:
-        from mordred_hermes.network import api
+        from hermes_mordred.network import api
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -478,11 +478,11 @@ class TestApiHelpers:
         assert rt.stop_called
 
     def test_api_is_dropped_no_runtime_returns_false(self) -> None:
-        from mordred_hermes.network import api
+        from hermes_mordred.network import api
 
         assert api.is_dropped() is False
 
     def test_api_stop_no_runtime_is_noop(self) -> None:
-        from mordred_hermes.network import api
+        from hermes_mordred.network import api
 
         api.stop()

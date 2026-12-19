@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from mordred_hermes.network._exceptions import (
+from hermes_mordred.network._exceptions import (
     AlreadySwitching,
     BringupFailed,
     PathSwitchRequiresRestart,
@@ -135,7 +135,7 @@ class TestPathSwitch:
 
 class TestConcurrency:
     def test_already_switching_raises_when_state_is_bringing_up(self) -> None:
-        from mordred_hermes.network.runtime import Runtime, State
+        from hermes_mordred.network.runtime import Runtime, State
 
         rt = _make_runtime()
         rt._state = State.BRINGING_UP  # type: ignore[attr-defined]

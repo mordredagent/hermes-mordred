@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes import dbcrypt
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.dbcrypt import _migrate
-from mordred_hermes.dbcrypt._key import KeyProvider
-from mordred_hermes.wizard import _cli_parsers, databases_cli
+from hermes_mordred import dbcrypt
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.dbcrypt import _migrate
+from hermes_mordred.dbcrypt._key import KeyProvider
+from hermes_mordred.wizard import _cli_parsers, databases_cli
 from tests.test_dbcrypt_authority import native_root as native_root
 from tests.test_dbcrypt_backup import _crashed_backup
 
@@ -27,8 +27,8 @@ def _files(root: Path) -> dict[Path, bytes]:
 @pytest.mark.parametrize("command", ["encrypt", "decrypt"])
 @pytest.mark.parametrize("dry_run", [False, True])
 def test_native_offline_commands_use_ex_without_runtime_provider(native_root, monkeypatch, capsys, command, dry_run):
-    from mordred_hermes._core._database_lifecycle import current_thread_exclusive_leases
-    from mordred_hermes.dbcrypt._capability import DatabaseStatus
+    from hermes_mordred._core._database_lifecycle import current_thread_exclusive_leases
+    from hermes_mordred.dbcrypt._capability import DatabaseStatus
 
     root, backend, _, _ = native_root
     before = _files(root)
@@ -56,8 +56,8 @@ def test_native_offline_commands_use_ex_without_runtime_provider(native_root, mo
 @pytest.mark.skipif(os.name != "posix", reason="uses the POSIX authority fixture; Windows native proof is explicit")
 @pytest.mark.parametrize("command", ["encrypt", "decrypt"])
 def test_cli_and_startup_share_convert_home(native_root, monkeypatch, command):
-    from mordred_hermes._core._database_lifecycle import ExclusiveLease, current_thread_exclusive_leases
-    from mordred_hermes.dbcrypt import _maintenance, _startup
+    from hermes_mordred._core._database_lifecycle import ExclusiveLease, current_thread_exclusive_leases
+    from hermes_mordred.dbcrypt import _maintenance, _startup
 
     root, backend, _, _ = native_root
     dbcrypt.marker_path(root).unlink()
@@ -261,7 +261,7 @@ def test_backup_recover_failure_points_at_abandon(native_root, recover_root, mon
 def test_backup_recover_escapes_control_characters_in_journal_paths(native_root, recover_root, monkeypatch, capsys):
     import json
 
-    from mordred_hermes.dbcrypt._backup import BackupRecovery
+    from hermes_mordred.dbcrypt._backup import BackupRecovery
 
     _crashed_backup(native_root, monkeypatch, "verified")
     journal = recover_root / _JOURNAL
@@ -284,7 +284,7 @@ def test_backup_recover_escapes_control_characters_in_journal_paths(native_root,
 
 
 def test_status_prints_backup_recovery_line_without_changing_capability(native_root, capsys):
-    from mordred_hermes.dbcrypt import database_status
+    from hermes_mordred.dbcrypt import database_status
 
     root = native_root[0]
     fields = lambda status: (status.configured, status.capability, status.authenticated, status.reason)  # noqa: E731
@@ -301,7 +301,7 @@ def test_status_prints_backup_recovery_line_without_changing_capability(native_r
 
 
 def test_backup_recovery_state_is_unknown_when_metadata_is_unreadable(tmp_path, monkeypatch):
-    from mordred_hermes.dbcrypt._capability import backup_recovery_required
+    from hermes_mordred.dbcrypt._capability import backup_recovery_required
 
     assert backup_recovery_required(tmp_path) is False
 
@@ -325,7 +325,7 @@ def test_backup_recovery_state_is_unknown_when_metadata_is_unreadable(tmp_path, 
     ],
 )
 def test_backup_recover_grammar_matches_the_startup_exemption(flags, accepted):
-    from mordred_hermes.dbcrypt._cli import maintenance_process
+    from hermes_mordred.dbcrypt._cli import maintenance_process
 
     argv = ["hermes-mordred", "databases", "backup", "recover", *flags]
     assert maintenance_process(argv) is accepted
@@ -337,7 +337,7 @@ def test_backup_recover_grammar_matches_the_startup_exemption(flags, accepted):
 
 
 def test_backup_recover_reports_non_os_failures_without_a_traceback(recover_root, monkeypatch, capsys):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     class SqliteLikeError(Exception):
         pass

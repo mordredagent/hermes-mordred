@@ -58,7 +58,7 @@ jobs:
         run: .venv/bin/python -m pip install -e ".[dev,keyvault,extension,dbcrypt]"
       - name: pytest with coverage floor
         # The 80% floor is [tool.coverage.report] fail_under in pyproject.toml.
-        run: .venv/bin/python -m pytest -q --cov=mordred_hermes --cov-report=xml -n auto --dist=loadfile --max-worker-restart=0
+        run: .venv/bin/python -m pytest -q --cov=hermes_mordred --cov-report=xml -n auto --dist=loadfile --max-worker-restart=0
   linux:
     name: linux (${{ matrix.python-version }})
     if: github.event_name != 'pull_request'
@@ -218,14 +218,14 @@ jobs:
           from pathlib import Path
           import sysconfig
 
-          import mordred_hermes
-          import mordred_hermes.extension.rpc
+          import hermes_mordred
+          import hermes_mordred.extension.rpc
           import requests
           import socks
           import urllib3
 
           checkout = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
-          package_file = Path(mordred_hermes.__file__).resolve()
+          package_file = Path(hermes_mordred.__file__).resolve()
           assert not package_file.is_relative_to(checkout), package_file
           assert requests.Session
           assert socks.socksocket
@@ -251,7 +251,7 @@ jobs:
           assert "hermes-mordred" in console_eps
           assert callable(console_eps["hermes-mordred"].load())
 
-          package_root = importlib.resources.files("mordred_hermes")
+          package_root = importlib.resources.files("hermes_mordred")
           required_assets = (
               "_native/sekey-helper/build.sh",
               "_native/sekey-helper/Package.swift",
@@ -264,7 +264,7 @@ jobs:
 
           pth = (
               Path(sysconfig.get_paths()["purelib"])
-              / "mordred_hermes_config_decrypt.pth"
+              / "hermes_mordred_config_decrypt.pth"
           )
           assert pth.is_file(), pth
           print(f"Installed wheel package: {package_file}")

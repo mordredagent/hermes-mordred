@@ -11,11 +11,11 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from mordred_hermes.extension.egress import EgressRoute
-from mordred_hermes.extension.telegram import llm, secrets, service, store, tee, venice
-from mordred_hermes.extension.telegram.ask import AskRequest
-from mordred_hermes.keyvault._exceptions import WrapKeyAlreadyExists, WrapKeyNotFound
-from mordred_hermes.wizard import telegram_cli
+from hermes_mordred.extension.egress import EgressRoute
+from hermes_mordred.extension.telegram import llm, secrets, service, store, tee, venice
+from hermes_mordred.extension.telegram.ask import AskRequest
+from hermes_mordred.keyvault._exceptions import WrapKeyAlreadyExists, WrapKeyNotFound
+from hermes_mordred.wizard import telegram_cli
 from tests._platform_test_helpers import require_posix_tee
 from tests.test_windows_telegram_custody import custody_fixture as custody_fixture
 from tests.test_windows_telegram_custody import enroll, ops, sealed_path, windows_store
@@ -69,9 +69,9 @@ def _value(**overrides: Any) -> secrets.TelegramSecrets:
 def _tee_store(tmp_path, enclave: _FakeEnclave | None = None) -> tuple[tee.TeeSecretStore, _FakeEnclave]:
     import sys
 
-    from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
-    from mordred_hermes.keyvault._seckey_errors import _OpsError, errSecDuplicateItem, errSecItemNotFound
-    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+    from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
+    from hermes_mordred.keyvault._seckey_errors import _OpsError, errSecDuplicateItem, errSecItemNotFound
+    from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
     require_posix_tee()
     tmp_path.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -207,7 +207,7 @@ def test_reads_never_create_the_archive_directory(tmp_path):
     assert root.is_dir() and (root / ".gitignore").is_file() and vault.flags()["logged_in"] is True
     root.rename(tmp_path / "moved")
     root.symlink_to(tmp_path / "moved")
-    from mordred_hermes._core._database_contracts import DatabaseRefused
+    from hermes_mordred._core._database_contracts import DatabaseRefused
 
     with pytest.raises(DatabaseRefused):
         vault.flags()  # a planted symlink is still refused on the read path
@@ -234,7 +234,7 @@ def test_tampered_seal_is_refused(tmp_path, sealed_store_factory):
 
 
 def test_no_helper_means_no_seal(monkeypatch):
-    from mordred_hermes.keyvault import _seckey_helper
+    from hermes_mordred.keyvault import _seckey_helper
 
     monkeypatch.setattr(_seckey_helper, "find_sekey_helper", lambda: None)
     monkeypatch.setattr(_seckey_helper, "find_tpmkey_helper", lambda: None)
@@ -243,7 +243,7 @@ def test_no_helper_means_no_seal(monkeypatch):
 
 
 def test_hardware_backend_has_no_software_fallback(monkeypatch, tmp_path):
-    from mordred_hermes.keyvault import _seckey_helper
+    from hermes_mordred.keyvault import _seckey_helper
 
     monkeypatch.setattr(_seckey_helper, "find_sekey_helper", lambda: "/nonexistent/helper")
     monkeypatch.setattr(_seckey_helper, "find_tpmkey_helper", lambda: "/nonexistent/helper")
@@ -529,7 +529,7 @@ def test_cli_venice_missing_key_keeps_error_and_sealed_record(tmp_path, capsys, 
 
 @pytest.mark.skipif(os.name != "nt", reason="native Windows legacy backend refusal")
 def test_windows_legacy_store_refuses_before_creation_or_native_calls(tmp_path, monkeypatch):
-    from mordred_hermes.keyvault import _seckey_backend, _seckey_helper
+    from hermes_mordred.keyvault import _seckey_backend, _seckey_helper
 
     backend_calls = []
 

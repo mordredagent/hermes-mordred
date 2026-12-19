@@ -25,7 +25,7 @@ def source() -> Path:
 
 @pytest.fixture(scope="module")
 def owned_build_source(source: Path):
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     # Hosted CI checkouts (D:\a) grant foreign mutation rights. Exercise owned
     # publication under the real trusted profile instead of weakening admission.
@@ -71,8 +71,8 @@ def install(
 def test_windows_real_build_owned_publication(owned_build_source: Path, powershell: str) -> None:
     if shutil.which(powershell) is None:
         pytest.skip(f"{powershell} unavailable")
-    from mordred_hermes._private_fs import open_private_directory
-    from mordred_hermes.wizard._windows_install import is_owned
+    from hermes_mordred._private_fs import open_private_directory
+    from hermes_mordred.wizard._windows_install import is_owned
 
     destination = owned_build_source.parent / f"owned {powershell} 日本語 bin"
     with open_private_directory(destination, create=True):

@@ -20,13 +20,13 @@ from pathlib import Path
 import pytest
 from ruamel.yaml import YAML
 
-from mordred_hermes.desktop import install as desktop_install
-from mordred_hermes.keyvault import _identity, _runtime_probe
-from mordred_hermes.keyvault._config_bootstrap import _marker_path
-from mordred_hermes.keyvault._memory_hook import memory_marker_path
-from mordred_hermes.keyvault._seckey_errors import _application_tag
-from mordred_hermes.keyvault.memory_crypto import is_sealed
-from mordred_hermes.wizard import (
+from hermes_mordred.desktop import install as desktop_install
+from hermes_mordred.keyvault import _identity, _runtime_probe
+from hermes_mordred.keyvault._config_bootstrap import _marker_path
+from hermes_mordred.keyvault._memory_hook import memory_marker_path
+from hermes_mordred.keyvault._seckey_errors import _application_tag
+from hermes_mordred.keyvault.memory_crypto import is_sealed
+from hermes_mordred.wizard import (
     _runtime_gate,
     _uninstall_standalone,
     config_decrypt_cli,
@@ -35,16 +35,16 @@ from mordred_hermes.wizard import (
     memory_cli,
     uninstall_cli,
 )
-from mordred_hermes.wizard._uninstall_config import plan_config_cleanup
-from mordred_hermes.wizard._uninstall_hermes_env import (
+from hermes_mordred.wizard._uninstall_config import plan_config_cleanup
+from hermes_mordred.wizard._uninstall_hermes_env import (
     HermesEnv,
     classify_helpers,
     classify_launchers,
     detect_hermes_env,
 )
-from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
-from mordred_hermes.wizard.policy_writer import PolicySnapshot, PolicyWriter
-from mordred_hermes.wizard.uninstall_cli import UninstallContext, UninstallOptions, run_uninstall
+from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
+from hermes_mordred.wizard.policy_writer import PolicySnapshot, PolicyWriter
+from hermes_mordred.wizard.uninstall_cli import UninstallContext, UninstallOptions, run_uninstall
 from tests._checked_fixture_helpers import file_symlink as file_symlink
 from tests._platform_test_helpers import posix_modes as posix_modes
 from tests._platform_test_helpers import require_legacy_encrypted_database_custody, require_legacy_sealed_install
@@ -513,7 +513,7 @@ class TestConfigCleanup:
 
 class TestHermesEnvDetection:
     def test_managed_launcher_reports_its_environment(self, tmp_path: Path, monkeypatch) -> None:
-        from mordred_hermes.wizard import _uninstall_hermes_env as model
+        from hermes_mordred.wizard import _uninstall_hermes_env as model
         from tests._helpers import PlatformSys
 
         monkeypatch.setattr(model, "sys", PlatformSys("linux"))
@@ -547,7 +547,7 @@ class TestHermesEnvDetection:
 
     @pytest.mark.usefixtures("file_symlink")
     def test_foreign_launcher_is_kept_and_symlink_to_console_script_removed(self, tmp_path: Path, monkeypatch) -> None:
-        from mordred_hermes.wizard import _uninstall_hermes_env as model
+        from hermes_mordred.wizard import _uninstall_hermes_env as model
         from tests._helpers import PlatformSys
 
         monkeypatch.setattr(model, "sys", PlatformSys("linux"))
@@ -566,7 +566,7 @@ class TestHermesEnvDetection:
         assert [f.remove for f in classify_launchers(env, user_home=user_home)] == [False]
 
     def test_launcher_with_only_the_pre_rename_marker_is_kept(self, tmp_path: Path, monkeypatch) -> None:
-        from mordred_hermes.wizard import _uninstall_hermes_env as model
+        from hermes_mordred.wizard import _uninstall_hermes_env as model
         from tests._helpers import PlatformSys
 
         monkeypatch.setattr(model, "sys", PlatformSys("linux"))
@@ -634,7 +634,7 @@ class TestHermesEnvDetection:
 @pytest.fixture(autouse=True)
 def _macos_key_custody_contract(monkeypatch):
     """These regressions exercise macOS env/vault custody on every CI OS."""
-    import mordred_hermes.wizard.memory_cli as module
+    import hermes_mordred.wizard.memory_cli as module
     from tests._helpers import PlatformSys
 
     monkeypatch.setattr(module, "sys", PlatformSys("darwin"))
@@ -648,14 +648,14 @@ def encrypted_databases(installed: Installed, monkeypatch: pytest.MonkeyPatch) -
 
     require_legacy_encrypted_database_custody()
     pytest.importorskip("sqlcipher3")
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _key, _migrate
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt import _key, _migrate
 
     key = memory_cli._memory_key_from_vault(root=installed.root, backend=installed.backend, store=installed.store)
     assert key is not None
-    from mordred_hermes._core import _database_locking_posix
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.keyvault import _database_authority as custody
+    from hermes_mordred._core import _database_locking_posix
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.keyvault import _database_authority as custody
     from tests._helpers import PlatformSys
 
     monkeypatch.setattr(custody, "sys", PlatformSys("darwin"))
@@ -700,7 +700,7 @@ class TestDatabaseUninstall:
     def test_purge_restores_root_databases_and_profiles_before_deleting_keys(
         self, installed: Installed, encrypted_databases: list[Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mordred_hermes import dbcrypt
+        from hermes_mordred import dbcrypt
 
         # Ambient state may belong to another home; the vault is authoritative.
         monkeypatch.setenv("HERMES_MEMORY_KEY", "hex:" + bytes(32).hex())
@@ -741,7 +741,7 @@ class TestDatabaseUninstall:
         monkeypatch: pytest.MonkeyPatch,
         failure: str,
     ) -> None:
-        from mordred_hermes import dbcrypt
+        from hermes_mordred import dbcrypt
 
         if failure.endswith("-header"):
             path = encrypted_databases[0 if failure == "database-header" else -1]
@@ -760,8 +760,8 @@ class TestDatabaseUninstall:
     def test_database_conversion_failure_stops_the_entire_uninstall(
         self, installed: Installed, encrypted_databases: list[Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mordred_hermes import dbcrypt
-        from mordred_hermes.dbcrypt import _migrate
+        from hermes_mordred import dbcrypt
+        from hermes_mordred.dbcrypt import _migrate
 
         def fail_export(*_args: object) -> Path:
             raise OSError("cannot write prepared database")
@@ -776,8 +776,8 @@ class TestDatabaseUninstall:
     def test_unavailable_native_capability_preserves_keys_and_package(
         self, installed: Installed, encrypted_databases: list[Path], monkeypatch
     ) -> None:
-        from mordred_hermes import dbcrypt
-        from mordred_hermes.dbcrypt._capability import DatabaseStatus
+        from hermes_mordred import dbcrypt
+        from hermes_mordred.dbcrypt._capability import DatabaseStatus
 
         monkeypatch.setattr(
             dbcrypt,
@@ -802,7 +802,7 @@ class TestDatabaseUninstall:
     def test_erase_refuses_unknown_artifacts_before_deleting_confirmed_targets(
         self, installed: Installed, encrypted_databases: list[Path], capsys: pytest.CaptureFixture[str]
     ) -> None:
-        from mordred_hermes.dbcrypt import _migrate
+        from hermes_mordred.dbcrypt import _migrate
 
         erased = list(encrypted_databases)
         for orphan in (
@@ -857,7 +857,7 @@ class TestDatabaseUninstall:
     ) -> None:
         import json
 
-        from mordred_hermes.dbcrypt import _key, _migrate
+        from hermes_mordred.dbcrypt import _key, _migrate
 
         memory_key = memory_cli._memory_key_from_vault(
             root=installed.root, backend=installed.backend, store=installed.store
@@ -883,8 +883,8 @@ class TestDatabaseUninstall:
     def test_unjournaled_preparation_refuses_to_remove_the_key(
         self, installed: Installed, encrypted_databases: list[Path]
     ) -> None:
-        from mordred_hermes import dbcrypt
-        from mordred_hermes.dbcrypt import _migrate
+        from hermes_mordred import dbcrypt
+        from hermes_mordred.dbcrypt import _migrate
 
         prepared = Path(f"{encrypted_databases[0]}{_migrate.PREPARED_SUFFIX}")
         prepared.write_bytes(encrypted_databases[0].read_bytes())
@@ -899,7 +899,7 @@ class TestDatabaseUninstall:
     def test_erase_refuses_open_databases_before_removing_any_files(
         self, installed: Installed, encrypted_databases: list[Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mordred_hermes.dbcrypt import _migrate
+        from hermes_mordred.dbcrypt import _migrate
 
         monkeypatch.setattr(_migrate, "holders", lambda _paths: [4321])
         ctx = installed.context(prompt_io=_TypedPrompt(uninstall_cli.PURGE_PHRASE))
@@ -910,7 +910,7 @@ class TestDatabaseUninstall:
         assert all(is_sealed((installed.home / "memories" / name).read_bytes()) for name in _MEMORIES)
 
     def test_pending_encryption_without_native_authority_is_retained(self, installed: Installed) -> None:
-        from mordred_hermes.dbcrypt import _migrate
+        from hermes_mordred.dbcrypt import _migrate
 
         # Remove the ordinary encryption first so only the pending DB work remains.
         assert run_uninstall(installed.context(), UninstallOptions(yes=True)) == 0
@@ -954,8 +954,8 @@ class TestDatabaseUninstall:
         import sqlite3
 
         pytest.importorskip("sqlcipher3")
-        from mordred_hermes import dbcrypt
-        from mordred_hermes.dbcrypt import _key, _migrate
+        from hermes_mordred import dbcrypt
+        from hermes_mordred.dbcrypt import _key, _migrate
 
         key = memory_cli._memory_key_from_vault(root=installed.root, backend=installed.backend, store=installed.store)
         assert key is not None
@@ -968,8 +968,8 @@ class TestDatabaseUninstall:
 
         def confirm(_ctx: UninstallContext, _opts: UninstallOptions, _plan: uninstall_cli.UninstallPlan) -> bool:
             assert not dbcrypt.marker_path(installed.home).exists()
-            from mordred_hermes._core._database_lifecycle import acquire_exclusive
-            from mordred_hermes.keyvault import _database_authority as custody
+            from hermes_mordred._core._database_lifecycle import acquire_exclusive
+            from hermes_mordred.keyvault import _database_authority as custody
 
             monkeypatch.setattr(custody, "_load_posix", lambda *a: key)
             # The Linux record is a TPM-wrapped header this vault fixture never writes.
@@ -997,7 +997,7 @@ class TestDatabaseUninstall:
     ) -> None:
         from contextlib import contextmanager
 
-        from mordred_hermes.dbcrypt import _migrate
+        from hermes_mordred.dbcrypt import _migrate
 
         original = _migrate.migration_lock
         calls = []
@@ -1019,7 +1019,7 @@ class TestDatabaseUninstall:
         encrypted_databases: list[Path],
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        from mordred_hermes.dbcrypt import _key, _migrate
+        from hermes_mordred.dbcrypt import _key, _migrate
 
         archives = _encrypted_backup_archives(installed, encrypted_databases)
         # Even after live DBs were decrypted, encrypted archives still need the key.
@@ -1070,7 +1070,7 @@ class TestDatabaseUninstall:
         with zipfile.ZipFile(plain_zip, "w") as archive:
             archive.write(plain, "state.db")
         if markerless:
-            from mordred_hermes import dbcrypt
+            from hermes_mordred import dbcrypt
 
             # Simulate retained dependencies after marker loss. A missing marker
             # never grants source deletion or an inventory exemption.
@@ -1133,7 +1133,7 @@ class TestDatabaseUninstall:
         import errno
         from types import SimpleNamespace
 
-        from mordred_hermes.wizard import _uninstall_database_archives as archives
+        from hermes_mordred.wizard import _uninstall_database_archives as archives
 
         directory = installed.home / "backups"
         directory.mkdir()
@@ -1307,7 +1307,7 @@ def test_helper_removal_refuses_dependencies_without_dbcrypt_enabled(plain_insta
 
 
 def test_native_refusal_preserves_helper_wrapper_journal_and_install(installed, monkeypatch):
-    from mordred_hermes._core._database_contracts import DatabaseRefused
+    from hermes_mordred._core._database_contracts import DatabaseRefused
 
     helper = installed.user_home / ".local/bin/hermes-mordred-sekey"
     helper.write_bytes(b"native helper")
@@ -1339,13 +1339,13 @@ def test_native_refusal_preserves_helper_wrapper_journal_and_install(installed, 
 
 @pytest.mark.parametrize("erase", [False, True])
 def test_wrapped_database_refusal_stops_all_later_teardown(installed, monkeypatch, erase):
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes.keyvault._memory_key import MemoryKeyError
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred.keyvault._memory_key import MemoryKeyError
 
     def refuse(*args, **kwargs):
         raise MemoryKeyError("wrapped source guard refusal") from DatabaseRefused("retained dependency")
 
-    from mordred_hermes.wizard import _uninstall_coordinator
+    from hermes_mordred.wizard import _uninstall_coordinator
 
     monkeypatch.setattr(_uninstall_coordinator, "_purge_profile", refuse)
     ctx = installed.context(prompt_io=_TypedPrompt(uninstall_cli.PURGE_PHRASE))
@@ -1358,8 +1358,8 @@ def test_wrapped_database_refusal_stops_all_later_teardown(installed, monkeypatc
 
 
 def _telegram_database_refusal(kind: str) -> Exception:
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes.keyvault._memory_key import MemoryKeyError
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred.keyvault._memory_key import MemoryKeyError
 
     refused = DatabaseRefused("Telegram native source still protects database state")
     if kind == "direct":
@@ -1484,7 +1484,7 @@ def test_unknown_telegram_collaborator_failure_stops_uninstall(plain_install, fa
 def test_default_telegram_forget_proves_local_completion_before_uninstall(
     plain_install, monkeypatch, native_failure, capsys
 ):
-    from mordred_hermes.wizard import telegram_cli
+    from hermes_mordred.wizard import telegram_cli
     from tests.test_posix_telegram_custody import native_store, value
 
     ctx, runner = plain_install
@@ -1550,8 +1550,8 @@ def test_purge_revokes_each_profile_telegram_session_with_its_own_home(plain_ins
 
 
 def test_default_telegram_forget_binds_the_store_to_the_given_home(tmp_path, monkeypatch):
-    from mordred_hermes.extension.telegram.tee import TeeSecretStore
-    from mordred_hermes.wizard import _windows_telegram, telegram_cli
+    from hermes_mordred.extension.telegram.tee import TeeSecretStore
+    from hermes_mordred.wizard import _windows_telegram, telegram_cli
 
     profile = tmp_path / "hermes/profiles/work"
     seen = {}
@@ -1572,7 +1572,7 @@ def test_default_telegram_forget_binds_the_store_to_the_given_home(tmp_path, mon
 
 def test_profile_telegram_forget_revokes_the_profile_session_and_its_rows(tmp_path, monkeypatch, capsys):
     """A profile-bound store forgets that profile's credentials, rows and remote session."""
-    from mordred_hermes.wizard import telegram_cli
+    from hermes_mordred.wizard import telegram_cli
     from tests.test_posix_telegram_custody import native_store, value
 
     root = tmp_path.resolve() / "hermes"
@@ -1601,8 +1601,8 @@ def test_profile_telegram_forget_revokes_the_profile_session_and_its_rows(tmp_pa
 def test_forget_import_rows_reads_the_given_home_archive_and_database(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from mordred_hermes.extension.telegram import history
-    from mordred_hermes.wizard import telegram_migrate_cli
+    from hermes_mordred.extension.telegram import history
+    from hermes_mordred.wizard import telegram_migrate_cli
 
     profile = tmp_path / "hermes/profiles/work"
     seen = []
@@ -1615,7 +1615,7 @@ def test_forget_import_rows_reads_the_given_home_archive_and_database(tmp_path, 
 
 def test_failed_restoration_does_not_name_memory_for_other_targets(plain_install, monkeypatch, capsys):
     """`_restore_all` also fails on config/env; the stop line must not blame memory."""
-    from mordred_hermes.wizard import _uninstall_coordinator as coordinator
+    from hermes_mordred.wizard import _uninstall_coordinator as coordinator
 
     ctx, runner = plain_install
     ctx.platform = "darwin"
@@ -1652,7 +1652,7 @@ def test_dependency_appearing_before_package_removal_retains_key_helper_and_pack
 
 
 def test_plain_database_uninstall_completes_and_preserves_conversations(plain_install, monkeypatch):
-    from mordred_hermes.dbcrypt import _migrate
+    from hermes_mordred.dbcrypt import _migrate
     from tests.test_dbcrypt_uninstall import plain
 
     monkeypatch.setattr(_migrate, "holders", lambda paths: [])
@@ -1696,7 +1696,7 @@ def test_all_profile_configuration_is_cleaned(plain_install):
 
 
 def test_default_native_backend_is_pinned_for_entire_uninstall(installed, monkeypatch):
-    from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
+    from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
 
     original = _identity.resolve_backend
     monkeypatch.setattr(
@@ -1746,7 +1746,7 @@ def test_erase_refuses_unreviewed_new_memory_before_deleting_anything(installed,
 
 
 def test_dry_run_lists_pending_database_blocker_without_authentication(installed, monkeypatch, capsys):
-    from mordred_hermes.dbcrypt import _migrate
+    from hermes_mordred.dbcrypt import _migrate
 
     pending = installed.home / "mordred/db-encryption.pending"
     pending.write_text("incomplete conversion")
@@ -1759,9 +1759,9 @@ def test_dry_run_lists_pending_database_blocker_without_authentication(installed
 
 
 def test_uninstall_with_registered_backup_can_export_after_package_removal(installed, encrypted_databases):
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.dbcrypt import _backup
-    from mordred_hermes.dbcrypt._authority import Authority
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.dbcrypt import _backup
+    from hermes_mordred.dbcrypt._authority import Authority
 
     backup = installed.home.parent / "retained.backup"
     authority = Authority.acquire(installed.home)
@@ -1785,7 +1785,7 @@ def test_uninstall_with_registered_backup_can_export_after_package_removal(insta
 def test_purge_authenticates_unsealed_memory_key_before_any_restore(plain_install, monkeypatch):
     import dataclasses
 
-    from mordred_hermes.wizard import _uninstall_coordinator as coordinator
+    from hermes_mordred.wizard import _uninstall_coordinator as coordinator
 
     ctx, runner = plain_install
     wrapped = ctx.home / "mordred/memory-key.wrapped"
@@ -1800,7 +1800,7 @@ def test_purge_authenticates_unsealed_memory_key_before_any_restore(plain_instal
 
 
 def test_env_cleanup_failure_stops_package_removal(plain_install, monkeypatch):
-    from mordred_hermes.wizard._uninstall_config import EnvCleanup
+    from hermes_mordred.wizard._uninstall_config import EnvCleanup
 
     ctx, runner = plain_install
     monkeypatch.setattr(uninstall_cli, "apply_env_cleanup", lambda path, **kw: EnvCleanup(path, error="disk failed"))
@@ -1809,7 +1809,7 @@ def test_env_cleanup_failure_stops_package_removal(plain_install, monkeypatch):
 
 
 def _vault_env(installed: Installed) -> bytes:
-    from mordred_hermes.keyvault import vault
+    from hermes_mordred.keyvault import vault
 
     key_id = _identity.vault_identity(installed.root)
     with vault.open_vault(
@@ -1826,7 +1826,7 @@ def test_desktop_reenable_after_uninstall_keeps_the_memory_key(installed, encryp
     pytest.importorskip("fastapi")
     from dotenv import dotenv_values
 
-    from mordred_hermes.desktop import _seams, api
+    from hermes_mordred.desktop import _seams, api
     from tests.extension._desktop_support import desktop_client
 
     home, root = installed.home, installed.root
@@ -1843,7 +1843,7 @@ def test_desktop_reenable_after_uninstall_keeps_the_memory_key(installed, encryp
             module, "enable", functools.partial(module.enable, backend=installed.backend, store=installed.store)
         )
     monkeypatch.setattr(
-        "mordred_hermes.extension.telegram.memory_guard.memory_encryption_active",
+        "hermes_mordred.extension.telegram.memory_guard.memory_encryption_active",
         lambda home=None: memory_marker_path(installed.home).is_file(),
     )
     with contextlib.contextmanager(desktop_client)(monkeypatch, tmp_path) as desktop:
@@ -1864,10 +1864,10 @@ def test_desktop_reenable_after_uninstall_keeps_the_memory_key(installed, encryp
 @pytest.mark.parametrize("meta", [None, b"not json"])
 def test_purge_preflight_reads_keyvault_ownership_only_after_keyvault_init(plain_install, meta):
     """Telegram and mail keep native keys under keyvault/sekey; only meta.json marks a created keyvault."""
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes.keyvault._storage import KeyvaultCorruptError
-    from mordred_hermes.wizard._flow_session import FlowSession
-    from mordred_hermes.wizard._uninstall_coordinator import _purge_preflight
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred.keyvault._storage import KeyvaultCorruptError
+    from hermes_mordred.wizard._flow_session import FlowSession
+    from hermes_mordred.wizard._uninstall_coordinator import _purge_preflight
 
     ctx, _runner = plain_install
     ctx.keyvault_reset = None
@@ -1942,7 +1942,7 @@ class _Windows:
 
 @pytest.fixture
 def windows(monkeypatch: pytest.MonkeyPatch) -> _Windows:
-    from mordred_hermes.keyvault import _presence
+    from hermes_mordred.keyvault import _presence
 
     recorder = _Windows()
     monkeypatch.setattr(_presence, "open_window", recorder.open_window)
@@ -1950,7 +1950,7 @@ def windows(monkeypatch: pytest.MonkeyPatch) -> _Windows:
 
 
 def _attended(home: Path) -> None:
-    from mordred_hermes.keyvault import _presence
+    from hermes_mordred.keyvault import _presence
 
     _presence.enable_operation_presence(home)
 
@@ -1969,7 +1969,7 @@ class TestOneTouchId:
     def test_one_window_covers_every_authentication_and_closes_before_cleanup(
         self, installed: Installed, windows: _Windows, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mordred_hermes.wizard import _uninstall_coordinator
+        from hermes_mordred.wizard import _uninstall_coordinator
 
         _attended(installed.home)
         _record(monkeypatch, _uninstall_coordinator, "preflight", windows.events, "preflight")
@@ -2003,8 +2003,8 @@ class TestOneTouchId:
     def test_a_refused_preflight_still_closes_the_window(
         self, installed: Installed, windows: _Windows, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mordred_hermes._core._database_contracts import DatabaseRefused
-        from mordred_hermes.wizard import _uninstall_coordinator
+        from hermes_mordred._core._database_contracts import DatabaseRefused
+        from hermes_mordred.wizard import _uninstall_coordinator
 
         def refuse(*_args: object, **_kwargs: object) -> object:
             raise DatabaseRefused("a protected database is open")
@@ -2021,7 +2021,7 @@ class TestOneTouchId:
     def test_a_window_that_cannot_open_leaves_the_prompts_as_before(
         self, installed: Installed, windows: _Windows
     ) -> None:
-        from mordred_hermes.keyvault._seckey_errors import _OpsError
+        from hermes_mordred.keyvault._seckey_errors import _OpsError
 
         _attended(installed.home)
         windows.error = _OpsError(-1, "helper", "an operation window is already open")
@@ -2051,7 +2051,7 @@ class TestOneTouchId:
     def test_when_one_prompt_applies(
         self, tmp_path: Path, windows: _Windows, platform: str, vaults: int, marker: bool, expected: bool
     ) -> None:
-        from mordred_hermes.wizard import _uninstall_coordinator
+        from hermes_mordred.wizard import _uninstall_coordinator
 
         home = tmp_path / "hermes"
         (home / "mordred").mkdir(parents=True)
@@ -2114,7 +2114,7 @@ class TestOneTouchId:
     def test_a_root_and_profile_purge_opens_one_window_and_no_vault_after_it_closes(
         self, installed: Installed, windows: _Windows, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mordred_hermes.dbcrypt import _migrate
+        from hermes_mordred.dbcrypt import _migrate
 
         _attended(installed.home)
         profile = installed.home / "profiles" / "work"
@@ -2178,7 +2178,7 @@ class TestOneTouchId:
     def test_a_failed_restore_closes_the_window(
         self, installed: Installed, windows: _Windows, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mordred_hermes.wizard import _uninstall_coordinator
+        from hermes_mordred.wizard import _uninstall_coordinator
 
         _attended(installed.home)
         monkeypatch.setattr(_uninstall_coordinator.cli, "_restore_all", lambda *_args, **_kwargs: 1)

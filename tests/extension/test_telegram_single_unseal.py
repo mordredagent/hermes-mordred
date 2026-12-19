@@ -14,9 +14,9 @@ import asyncio
 from dataclasses import replace
 from typing import Any
 
-from mordred_hermes.extension.telegram import secrets
-from mordred_hermes.extension.telegram.login_flow import LoginFlows
-from mordred_hermes.wizard import telegram_cli
+from hermes_mordred.extension.telegram import secrets
+from hermes_mordred.extension.telegram.login_flow import LoginFlows
+from hermes_mordred.wizard import telegram_cli
 
 from .test_telegram_api import _LoginClient
 from .test_telegram_tee import _tee_store, _value
@@ -107,7 +107,7 @@ def test_cli_logout_forget_unseals_once(tmp_path):
 
 def test_cli_login_with_stored_api_credentials_unseals_once(tmp_path, monkeypatch):
     """Re-login after a logout (API credentials kept). Before: load() + update() (2)."""
-    monkeypatch.setattr("mordred_hermes.extension.telegram.client.save_session", lambda c: c.session)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.client.save_session", lambda c: c.session)
     store, enclave = _sealed_store(tmp_path, _value(session=None))
     fake = _LoginClient(needs_password=False)
     answers = iter(["+810000", "11111"])

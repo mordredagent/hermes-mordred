@@ -23,8 +23,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.llm_guard import enforce
-from mordred_hermes.llm_guard._exceptions import MordredSessionRefused
+from hermes_mordred.llm_guard import enforce
+from hermes_mordred.llm_guard._exceptions import MordredSessionRefused
 
 
 @pytest.fixture(autouse=True)

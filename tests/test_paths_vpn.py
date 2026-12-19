@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.network.paths.vpn``.
+"""Tests for ``hermes_mordred.network.paths.vpn``.
 
 Mullvad CLI is fully mocked — no real client install touched. Tests cover:
 
@@ -116,7 +116,7 @@ class _FakeClock:
 
 class TestDetectCli:
     def test_which_returns_path(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         def which(name: str) -> str | None:
             assert name == "mullvad"
@@ -125,7 +125,7 @@ class TestDetectCli:
         assert vpn.detect_cli(which=which) == "/opt/homebrew/bin/mullvad"
 
     def test_macos_app_bundle_fallback(self, monkeypatch: Any) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         bundle = "/Applications/Mullvad VPN.app/Contents/Resources/mullvad"
 
@@ -137,8 +137,8 @@ class TestDetectCli:
         assert result == bundle
 
     def test_not_found_raises_bringup_failed(self, monkeypatch: Any) -> None:
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import vpn
 
         monkeypatch.setattr("pathlib.Path.exists", lambda _self: False)
         with pytest.raises(BringupFailed) as excinfo:
@@ -156,7 +156,7 @@ class TestDetectCli:
 
 class TestBringUp:
     def test_strict_enforces_lockdown(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _LockdownTransitionRunner()
         vpn.bring_up(
@@ -168,7 +168,7 @@ class TestBringUp:
         assert ("/bin/mullvad", "lockdown-mode", "set", "on") in runner.calls
 
     def test_lenient_does_not_enforce_lockdown(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({})
         vpn.bring_up(
@@ -180,7 +180,7 @@ class TestBringUp:
         assert ("/bin/mullvad", "lockdown-mode", "set", "on") not in runner.calls
 
     def test_relay_set_with_region(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({})
         vpn.bring_up(
@@ -192,7 +192,7 @@ class TestBringUp:
         assert ("/bin/mullvad", "relay", "set", "location", "jp") in runner.calls
 
     def test_connect_invoked(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({})
         vpn.bring_up(
@@ -221,31 +221,31 @@ class TestBringUpReturnCodes:
     """
 
     def test_failed_lockdown_command_raises(self) -> None:
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import vpn
 
         runner = _LockdownTransitionRunner({("mullvad", "lockdown-mode", "set", "on"): _result(returncode=1)})
         with pytest.raises(BringupFailed):
             vpn.bring_up(cli_path="mullvad", region="auto", policy_mode="strict", runner=runner)
 
     def test_failed_relay_set_raises(self) -> None:
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({("mullvad", "relay", "set", "location", "jp"): _result(returncode=1)})
         with pytest.raises(BringupFailed):
             vpn.bring_up(cli_path="mullvad", region="jp", policy_mode="off", runner=runner)
 
     def test_failed_connect_raises(self) -> None:
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({("mullvad", "connect"): _result(returncode=3)})
         with pytest.raises(BringupFailed):
             vpn.bring_up(cli_path="mullvad", region="auto", policy_mode="off", runner=runner)
 
     def test_zero_returncode_does_not_raise(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({})  # all responses default to returncode=0
         handle = vpn.bring_up(cli_path="mullvad", region="auto", policy_mode="off", runner=runner)
@@ -260,8 +260,8 @@ class TestPreservePreExistingLockdown:
     """
 
     def test_lockdown_already_on_is_not_disabled_on_failure(self) -> None:
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import vpn
 
         # Pre-existing user state: lockdown ON.
         runner = _FakeRunner(
@@ -280,7 +280,7 @@ class TestPreservePreExistingLockdown:
 
     def test_lockdown_already_on_is_not_set_again(self) -> None:
         """Skip the redundant ``set on`` when state already matches."""
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner(
             {
@@ -298,8 +298,8 @@ class TestPreservePreExistingLockdown:
         ON, the GET command fails, and a later relay failure used to trigger
         ``set off`` against their pre-existing kill-switch.
         """
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner(
             {
@@ -318,7 +318,7 @@ class TestPreservePreExistingLockdown:
         """The returned handle reflects whether *we* enabled lockdown
         (so runtime tear-down can decide whether to undo it).
         """
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _LockdownTransitionRunner()
         handle = vpn.bring_up(cli_path="mullvad", region="auto", policy_mode="strict", runner=runner)
@@ -326,7 +326,7 @@ class TestPreservePreExistingLockdown:
         assert handle.lockdown_applied_by_us is True
 
     def test_handle_records_what_already_was(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner(
             {
@@ -345,8 +345,8 @@ class TestStrictPartialFailureRollback:
         self,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import vpn
 
         runner = _LockdownTransitionRunner({("mullvad", "connect"): _result(returncode=2)})
         with pytest.raises(BringupFailed):
@@ -356,8 +356,8 @@ class TestStrictPartialFailureRollback:
 
     def test_concurrent_owner_barrier_never_turns_lockdown_off(self) -> None:
         """Deterministically interleave another actor after the initial GET."""
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import vpn
 
         calls: list[tuple[str, ...]] = []
         query_count = 0
@@ -394,8 +394,8 @@ class TestStrictPartialFailureRollback:
         assert concurrent_owner_state == "on"
 
     def test_unconfirmed_set_on_is_rolled_back_and_refused(self) -> None:
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import vpn
 
         # The CLI reports OFF both before and after a successful ``set on``.
         runner = _LockdownTransitionRunner(
@@ -411,8 +411,8 @@ class TestStrictPartialFailureRollback:
 
     def test_lenient_failure_does_not_alter_user_settings(self) -> None:
         """Lenient mode never sets lockdown, so no rollback fires."""
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({("mullvad", "connect"): _result(returncode=2)})
         with pytest.raises(BringupFailed):
@@ -431,7 +431,7 @@ class TestMullvadCli2026Drift:
     """
 
     def test_strict_mode_does_not_invoke_removed_subcommand(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         lockdown_state = "off"
 
@@ -464,7 +464,7 @@ class TestMullvadCli2026Drift:
         assert handle.lockdown_enforced is True
 
     def test_strict_mode_never_emits_always_require_argv(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _LockdownTransitionRunner()
         vpn.bring_up(cli_path="mullvad", region="auto", policy_mode="strict", runner=runner)
@@ -483,7 +483,7 @@ class TestRegionTranslation:
     into a :class:`BringupFailed`."""
 
     def test_auto_region_translates_to_any(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({})
         vpn.bring_up(cli_path="mullvad", region="auto", policy_mode="off", runner=runner)
@@ -494,7 +494,7 @@ class TestRegionTranslation:
         )
 
     def test_explicit_country_code_passes_through(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({})
         vpn.bring_up(cli_path="mullvad", region="jp", policy_mode="off", runner=runner)
@@ -504,7 +504,7 @@ class TestRegionTranslation:
 
 class TestWaitConnected:
     def test_succeeds_when_status_reports_connected(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         status_cmd = ("/bin/mullvad", "status")
         runner = _FakeRunner({status_cmd: _result(stdout="Tunnel status: Connected to wg-jp-1\n")})
@@ -517,8 +517,8 @@ class TestWaitConnected:
         assert runner.timeouts == [2.0]
 
     def test_timeout_raises_bringup_failed(self) -> None:
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import vpn
 
         status_cmd = ("/bin/mullvad", "status")
         runner = _FakeRunner({status_cmd: _result(stdout="Tunnel status: Disconnected\n")})
@@ -531,8 +531,8 @@ class TestWaitConnected:
             )
 
     def test_nonzero_status_refuses_even_if_stdout_says_connected(self) -> None:
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import vpn
 
         status_cmd = ("/bin/mullvad", "status")
         runner = _FakeRunner(
@@ -547,8 +547,8 @@ class TestWaitConnected:
             vpn.wait_connected(cli_path="/bin/mullvad", runner=runner)
 
     def test_not_connected_diagnostic_never_marks_ready(self) -> None:
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({("/bin/mullvad", "status"): _result(stdout="Not Connected (last state: Connected)\n")})
         with pytest.raises(BringupFailed, match="did not reach Connected"):
@@ -567,7 +567,7 @@ class TestWaitConnected:
 
 class TestDisconnect:
     def test_calls_mullvad_disconnect(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({})
         handle = vpn.MullvadHandle(cli_path="/bin/mullvad", region="auto", lockdown_enforced=True)
@@ -577,7 +577,7 @@ class TestDisconnect:
         assert ("/bin/mullvad", "lockdown-mode", "set", "off") not in runner.calls
 
     def test_preserve_lockdown_false_clears_it(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({})
         handle = vpn.MullvadHandle(cli_path="/bin/mullvad", region="auto", lockdown_enforced=True)
@@ -595,8 +595,8 @@ class TestDisconnect:
         self,
         failed_command: tuple[str, ...],
     ) -> None:
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({failed_command: _result(returncode=9)})
         handle = vpn.MullvadHandle(cli_path="/bin/mullvad", region="auto", lockdown_enforced=True)
@@ -624,14 +624,14 @@ class TestHealth:
     _CONNECTING = "Connecting to jp-tyo-wg-001...\n"
 
     def test_connected_status_is_healthy(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({("/bin/mullvad", "status"): _result(stdout=self._CONNECTED)})
         handle = vpn.MullvadHandle(cli_path="/bin/mullvad", region="auto", lockdown_enforced=True)
         assert vpn.health(handle, runner=runner) is True
 
     def test_disconnected_status_is_unhealthy(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({("/bin/mullvad", "status"): _result(stdout=self._DISCONNECTED)})
         handle = vpn.MullvadHandle(cli_path="/bin/mullvad", region="auto", lockdown_enforced=True)
@@ -639,14 +639,14 @@ class TestHealth:
         assert vpn.health(handle, runner=runner) is False
 
     def test_connecting_status_is_unhealthy(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({("/bin/mullvad", "status"): _result(stdout=self._CONNECTING)})
         handle = vpn.MullvadHandle(cli_path="/bin/mullvad", region="auto", lockdown_enforced=True)
         assert vpn.health(handle, runner=runner) is False
 
     def test_not_connected_diagnostic_is_unhealthy(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({("/bin/mullvad", "status"): _result(stdout="Not Connected (last state: Connected)\n")})
         handle = vpn.MullvadHandle(cli_path="/bin/mullvad", region="auto", lockdown_enforced=True)
@@ -662,7 +662,7 @@ class TestHealth:
         this scenario is correctly unhealthy. This assertion FAILS if the
         fix is reverted to the freshest-of-all-interfaces logic.
         """
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner(
             {
@@ -691,7 +691,7 @@ class TestHealth:
         catch it and return ``False`` so the PR2 liveness worker records the
         path as unhealthy instead of crashing the thread (fail-closed, Codex
         P2 / HIGH-3 2026-05-13)."""
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         def missing(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
             raise FileNotFoundError("[Errno 2] No such file or directory: 'mullvad'")
@@ -703,7 +703,7 @@ class TestHealth:
         """If the liveness worker passes a ``timeout=`` to the runner,
         :class:`subprocess.TimeoutExpired` must also be coerced into
         ``unhealthy`` rather than propagating."""
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         def slow(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
             raise subprocess.TimeoutExpired(cmd=["mullvad", "status"], timeout=1.0)
@@ -712,7 +712,7 @@ class TestHealth:
         assert vpn.health(handle, runner=slow) is False
 
     def test_status_nonzero_returncode_is_unhealthy(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         runner = _FakeRunner({("/bin/mullvad", "status"): _result(stdout="Connected", returncode=1)})
         handle = vpn.MullvadHandle(cli_path="/bin/mullvad", region="auto", lockdown_enforced=True)
@@ -725,14 +725,14 @@ class TestHealth:
 
 
 def test_default_handshake_ceiling() -> None:
-    from mordred_hermes.network.paths import vpn
+    from hermes_mordred.network.paths import vpn
 
     assert vpn.DEFAULT_MAX_HANDSHAKE_AGE_SECONDS == 180.0
 
 
 def _detect_cli_signature_sanity() -> None:
     """Type-checker sanity: detect_cli is a Callable returning str."""
-    from mordred_hermes.network.paths import vpn
+    from hermes_mordred.network.paths import vpn
 
     cli: Callable[..., str] = vpn.detect_cli
     del cli
@@ -745,7 +745,7 @@ def _detect_cli_signature_sanity() -> None:
 
 class TestParseHandshakeAge:
     def test_compound_age_is_summed_within_one_line(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         out = "peer: AAA\n  latest handshake: 1 minute, 30 seconds ago\n"
         assert vpn.parse_handshake_age(out) == 90.0
@@ -755,7 +755,7 @@ class TestParseHandshakeAge:
         # the age. ``wg show`` (unscoped) lists both; the freshest handshake
         # wins. The old code summed 60s + 150s = 210s > 180s ceiling and
         # false-dropped the path even though Mullvad was healthy.
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         out = (
             "interface: wg0-mullvad\n"
@@ -766,13 +766,13 @@ class TestParseHandshakeAge:
         assert vpn.parse_handshake_age(out) == 60.0
 
     def test_none_handshake_does_not_poison_a_fresh_peer(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         out = "peer: AAA\n  latest handshake: (none)\npeer: BBB\n  latest handshake: 45 seconds ago\n"
         assert vpn.parse_handshake_age(out) == 45.0
 
     def test_all_none_or_absent_returns_none(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         assert vpn.parse_handshake_age("peer: AAA\n  latest handshake: (none)\n") is None
         assert vpn.parse_handshake_age("no handshake lines here at all") is None
@@ -785,7 +785,7 @@ class TestParseHandshakeAge:
 
 class TestGetSettingState:
     def test_labeled_on_reads_on(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         def runner(_argv: Any, **_kwargs: Any) -> subprocess.CompletedProcess[str]:
             return _result("Network lockdown when disconnected: on\n")
@@ -793,7 +793,7 @@ class TestGetSettingState:
         assert vpn._get_setting_state(runner, "/fake/mullvad", "lockdown-mode") == "on"
 
     def test_labeled_off_reads_off(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         def runner(_argv: Any, **_kwargs: Any) -> subprocess.CompletedProcess[str]:
             return _result("Network lockdown when disconnected: off\n")
@@ -805,7 +805,7 @@ class TestGetSettingState:
         # (e.g. "...connection") must NOT read as ON — that would fail OPEN
         # in strict (bring_up would skip enabling the kill-switch, believing
         # it is already active).
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         def runner(_argv: Any, **_kwargs: Any) -> subprocess.CompletedProcess[str]:
             return _result("Tunnel status: no active connection\n")
@@ -813,7 +813,7 @@ class TestGetSettingState:
         assert vpn._get_setting_state(runner, "/fake/mullvad", "lockdown-mode") == "unknown"
 
     def test_nonzero_returncode_reads_unknown(self) -> None:
-        from mordred_hermes.network.paths import vpn
+        from hermes_mordred.network.paths import vpn
 
         def runner(_argv: Any, **_kwargs: Any) -> subprocess.CompletedProcess[str]:
             return _result("on", returncode=1)

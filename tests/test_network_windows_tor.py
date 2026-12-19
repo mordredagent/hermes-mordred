@@ -20,11 +20,11 @@ from typing import Any, TextIO
 
 import pytest
 
-from mordred_hermes._private_fs import FileIdentity, FileMetadata, PrivateFSError, open_private_directory
-from mordred_hermes.network import _windows_exec as wexec
-from mordred_hermes.network._exceptions import BringupFailed
-from mordred_hermes.network.paths import _tor_windows as wtor
-from mordred_hermes.network.paths import tor
+from hermes_mordred._private_fs import FileIdentity, FileMetadata, PrivateFSError, open_private_directory
+from hermes_mordred.network import _windows_exec as wexec
+from hermes_mordred.network._exceptions import BringupFailed
+from hermes_mordred.network.paths import _tor_windows as wtor
+from hermes_mordred.network.paths import tor
 
 MANAGED = r"C:\Program Files\Tor Browser\Tor\tor.exe"
 PRIVATE = r"C:\Users\Jane Doe\AppData\Local\Programs\トール 実行\tor.exe"

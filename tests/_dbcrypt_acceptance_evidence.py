@@ -414,10 +414,10 @@ def complete_qualification(
     critical = [
         *(checkout / "native/dbcrypt-vfs").glob("*.c"),
         *(checkout / "native/dbcrypt-vfs").glob("*.h"),
-        *(checkout / "src/mordred_hermes/_private_fs").glob("*.py"),
+        *(checkout / "src/hermes_mordred/_private_fs").glob("*.py"),
         checkout / "native/dbcrypt-vfs/build.ps1",
         checkout / "pyproject.toml",
-        checkout / "src/mordred_hermes/dbcrypt/_windows_vfs.py",
+        checkout / "src/hermes_mordred/dbcrypt/_windows_vfs.py",
         checkout / "tests/integration/test_dbcrypt_windows_vfs.py",
     ]
     source_hashes = {path.relative_to(checkout).as_posix(): tool.sha256_file(path) for path in critical}
@@ -452,9 +452,9 @@ def complete_qualification(
         probe["driver"]["module"] = environment + r"\Lib\site-packages\sqlcipher3\dbapi2.py"
         probe["versions"]["sqlcipher3-wheels"] = "0.5.7"
         probe["product_file"] = (
-            (guest_checkout + r"\src\mordred_hermes\__init__.py")
+            (guest_checkout + r"\src\hermes_mordred\__init__.py")
             if mode == "source"
-            else (guest_bundle + r"\wheel-env\Lib\site-packages\mordred_hermes\__init__.py")
+            else (guest_bundle + r"\wheel-env\Lib\site-packages\hermes_mordred\__init__.py")
         )
     (bundle_path / bundle["extracted_sdist"] / "pyproject.toml").write_bytes((checkout / "pyproject.toml").read_bytes())
     module = "tests/integration/test_dbcrypt_windows_vfs.py"
@@ -473,7 +473,7 @@ def complete_qualification(
             relative = path.relative_to(checkout).as_posix()
             if relative.startswith("src/"):
                 archive_file.writestr(relative.removeprefix("src/"), path.read_bytes())
-        native = "mordred_hermes/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"
+        native = "hermes_mordred/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"
         native_bytes = b"checked_wheel"
         archive_file.writestr(native, native_bytes)
         digest = base64.urlsafe_b64encode(hashlib.sha256(native_bytes).digest()).rstrip(b"=").decode()
@@ -638,7 +638,7 @@ def complete_qualification(
             "driver_native_sha256": artifacts["driver_native"]["sha256"],
             "executable": r"C:\runtime\python.exe",
             "python_sha256": artifacts["python"]["sha256"],
-            "product_module": r"C:\qualified\source\src\mordred_hermes\__init__.py",
+            "product_module": r"C:\qualified\source\src\hermes_mordred\__init__.py",
             "driver_version": "0.5.7",
             "versions": {"sqlite": "3.51.1", "sqlcipher": "4.12.0 community"},
         }
@@ -790,7 +790,7 @@ def packaged_pipeline_fixture(prepared: tuple[Any, ...], bundle_path: Path, monk
         shutil.copytree(fixture_dir, output / "fixtures")
         dll_hash = hashlib.sha256(asset).hexdigest()
         encoded = base64.urlsafe_b64encode(bytes.fromhex(dll_hash)).rstrip(b"=").decode()
-        record = f"mordred_hermes/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll,sha256={encoded},{len(asset)}\n".encode()
+        record = f"hermes_mordred/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll,sha256={encoded},{len(asset)}\n".encode()
         refs = {
             name: artifact(output, name + ".bin", content)
             for name, content in (
@@ -812,7 +812,7 @@ def packaged_pipeline_fixture(prepared: tuple[Any, ...], bundle_path: Path, monk
             "product_module": manifest[mode + "_probe"]["product_file"],
             "executable": str(env / "Scripts/python.exe"),
             "python_sha256": refs["python"]["sha256"],
-            "dll": str(env / "Lib/site-packages/mordred_hermes/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"),
+            "dll": str(env / "Lib/site-packages/hermes_mordred/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"),
             "dll_sha256": dll_hash,
             "driver_native": str(env / "Lib/site-packages/sqlcipher3/_sqlite3.pyd"),
             "driver_native_sha256": refs["driver_native"]["sha256"],

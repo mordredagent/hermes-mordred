@@ -14,7 +14,7 @@ from tests.test_dbcrypt_authority import native_root as native_root
 
 
 def implementation() -> ModuleType:
-    from mordred_hermes import dbcrypt
+    from hermes_mordred import dbcrypt
 
     assert importlib.util.find_spec(f"{dbcrypt.__name__}._windows_vfs") is not None, "checked VFS admission is missing"
     return importlib.import_module(f"{dbcrypt.__name__}._windows_vfs")
@@ -167,7 +167,7 @@ def test_concurrent_root_leases_share_one_registration(monkeypatch):
 def test_shared_registration_never_reuses_an_incompatible_root(monkeypatch, change):
     from pathlib import PureWindowsPath
 
-    from mordred_hermes._private_fs import FileIdentity
+    from hermes_mordred._private_fs import FileIdentity
     from tests._dbcrypt_windows_fakes import NativeRegistry, registration_environment
 
     module, driver, api, native = registration_environment(monkeypatch)
@@ -203,7 +203,7 @@ def test_windows_identity_uses_private_dacl_instead_of_synthesized_write_bits(mo
     from pathlib import PureWindowsPath
     from types import SimpleNamespace
 
-    from mordred_hermes.dbcrypt import _connection
+    from hermes_mordred.dbcrypt import _connection
     from tests._dbcrypt_windows_fakes import registration_environment
 
     _module, _driver, _api, _native = registration_environment(monkeypatch)
@@ -225,9 +225,9 @@ def test_windows_identity_still_refuses_unsafe_native_metadata(monkeypatch, chan
     from pathlib import PureWindowsPath
     from types import SimpleNamespace
 
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes._private_fs._windows_security import Ace
-    from mordred_hermes.dbcrypt import _connection
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred._private_fs._windows_security import Ace
+    from hermes_mordred.dbcrypt import _connection
     from tests._dbcrypt_windows_fakes import registration_environment
 
     _module, _driver, api, _native = registration_environment(monkeypatch)
@@ -261,8 +261,8 @@ def test_native_shim_refuses_windows_remote_names_before_path_io(monkeypatch, na
     import os
     from types import SimpleNamespace
 
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes.dbcrypt import _policy, _shim
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred.dbcrypt import _policy, _shim
 
     monkeypatch.setattr(_policy, "os", SimpleNamespace(**{**vars(os), "name": "nt"}))
     monkeypatch.setattr(_shim, "os", SimpleNamespace(**{**vars(os), "name": "nt"}))
@@ -291,8 +291,8 @@ def test_native_shim_refuses_encoded_remote_uri_before_exists(monkeypatch, name,
     from types import SimpleNamespace
     from urllib.parse import quote
 
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes.dbcrypt import _policy, _shim
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred.dbcrypt import _policy, _shim
 
     monkeypatch.setattr(_policy, "os", SimpleNamespace(**{**vars(os), "name": "nt"}))
     monkeypatch.setattr(_shim, "os", SimpleNamespace(**{**vars(os), "name": "nt"}))
@@ -314,8 +314,8 @@ def test_windows_relative_path_on_unc_cwd_refused_after_absolutizing(monkeypatch
     from pathlib import PureWindowsPath
     from types import SimpleNamespace
 
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes.dbcrypt import _connection, _policy, _shim
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred.dbcrypt import _connection, _policy, _shim
 
     for module in (_policy, _shim, _connection):
         monkeypatch.setattr(module, "os", SimpleNamespace(**{**vars(os), "name": "nt"}))
@@ -337,8 +337,8 @@ def test_direct_connection_refuses_remote_names_before_absolute_binding_or_sql(m
 
     import sqlcipher3.dbapi2 as sc
 
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes.dbcrypt import _connection, _policy
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred.dbcrypt import _connection, _policy
 
     for module in (_policy, _connection):
         monkeypatch.setattr(module, "os", SimpleNamespace(**{**vars(os), "name": "nt"}))
@@ -363,7 +363,7 @@ def test_windows_lexical_guard_keeps_local_and_memory_paths(monkeypatch, name):
     import os
     from types import SimpleNamespace
 
-    from mordred_hermes.dbcrypt import _policy, _shim
+    from hermes_mordred.dbcrypt import _policy, _shim
 
     for module in (_policy, _shim):
         monkeypatch.setattr(module, "os", SimpleNamespace(**{**vars(os), "name": "nt"}))
@@ -375,7 +375,7 @@ def test_windows_lexical_guard_keeps_local_and_memory_paths(monkeypatch, name):
 def test_posix_double_slash_path_keeps_existing_policy():
     import os
 
-    from mordred_hermes.dbcrypt import _shim
+    from hermes_mordred.dbcrypt import _shim
 
     if os.name == "nt":
         pytest.skip("POSIX compatibility")
@@ -385,8 +385,8 @@ def test_posix_double_slash_path_keeps_existing_policy():
 
 
 def test_native_memory_uri_rw_keeps_existing_refusal(tmp_path, monkeypatch):
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes.dbcrypt import _shim
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred.dbcrypt import _shim
 
     monkeypatch.chdir(tmp_path)
     with pytest.raises(DatabaseRefused, match="does not exist"):
@@ -397,7 +397,7 @@ def _simulate_windows_backup(monkeypatch):
     import os
     from types import SimpleNamespace
 
-    from mordred_hermes.dbcrypt import _backup, _maintenance_windows, _policy
+    from hermes_mordred.dbcrypt import _backup, _maintenance_windows, _policy
 
     for module in (_policy, _backup):
         monkeypatch.setattr(module, "os", SimpleNamespace(**{**vars(os), "name": "nt"}))
@@ -410,7 +410,7 @@ def _forbid_remote_io(guard, remote):
     """Fail on any filesystem step for ``remote``; other paths keep real behavior."""
     import os
 
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     def wrap(owner, name):
         original = getattr(owner, name)
@@ -432,7 +432,7 @@ def _forbid_remote_io(guard, remote):
 def test_backup_destination_refuses_remote_names_before_any_filesystem_call(monkeypatch, name):
     import os
 
-    from mordred_hermes._core._database_contracts import DatabaseRefused
+    from hermes_mordred._core._database_contracts import DatabaseRefused
 
     backup = _simulate_windows_backup(monkeypatch)
 
@@ -452,7 +452,7 @@ def test_backup_destination_refuses_remote_names_before_any_filesystem_call(monk
 def test_backup_relative_destination_under_unc_cwd_refused_after_absolute(monkeypatch):
     from pathlib import PureWindowsPath
 
-    from mordred_hermes._core._database_contracts import DatabaseRefused
+    from hermes_mordred._core._database_contracts import DatabaseRefused
 
     backup = _simulate_windows_backup(monkeypatch)
     monkeypatch.setattr(backup, "open_private_directory", lambda *a, **k: pytest.fail("remote directory opened"))
@@ -475,8 +475,8 @@ def test_backup_relative_destination_under_unc_cwd_refused_after_absolute(monkey
 def test_registered_backup_values_refuse_remote_names_before_filesystem(monkeypatch, tmp_path, name, entry):
     from contextlib import nullcontext
 
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes.dbcrypt import _migrate
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred.dbcrypt import _migrate
 
     backup = _simulate_windows_backup(monkeypatch)
     local = str(tmp_path.resolve() / "x.db")
@@ -515,9 +515,9 @@ def test_registered_backup_values_refuse_remote_names_before_filesystem(monkeypa
     ],
 )
 def test_public_backup_routes_refuse_remote_operator_paths_first(monkeypatch, native_root, route):
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.dbcrypt._authority import Authority
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.dbcrypt._authority import Authority
 
     root = native_root[0]
     remote = r"\\server\share\x.db"
@@ -565,14 +565,14 @@ def test_abandon_state_never_touches_remote_or_device_paths(monkeypatch, remote)
 def test_abandon_with_remote_journal_paths_reports_unknown_without_io(monkeypatch, native_root):
     import json
 
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.dbcrypt._authority import Authority
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.dbcrypt._authority import Authority
     from tests.test_dbcrypt_adoption import cipher
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
     destination = root.parent / (root.name + "-remote.backup")
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     def crash(point):
         if point == "verified":

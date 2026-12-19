@@ -26,16 +26,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault import (
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.keyvault import (
     _memory_storage,
     _seckey_helper,
     _windows_capability,
     _windows_custody,
     _windows_processes,
 )
-from mordred_hermes.keyvault._runtime_probe import GatewayRuntime
-from mordred_hermes.wizard import (
+from hermes_mordred.keyvault._runtime_probe import GatewayRuntime
+from hermes_mordred.wizard import (
     _vault_lifecycle,
     _windows_gates,
     cli,
@@ -72,7 +72,7 @@ def win(proof_env, monkeypatch):
     env = proof_env
     monkeypatch.setattr(_windows_capability, "_platform", lambda: "win32")
     monkeypatch.setattr(_windows_gates, "host_platform", lambda: "win32")
-    monkeypatch.setenv("MORDRED_HERMES_PYTHON", str(env.python))
+    monkeypatch.setenv("HERMES_MORDRED_PYTHON", str(env.python))
     monkeypatch.setenv("HERMES_HOME", str(env.home))
     return env
 
@@ -370,7 +370,7 @@ def test_enable_refuses_at_the_ceremony_step(seeded, monkeypatch, capsys):
 
 def test_enable_refuses_at_the_proof_step_and_keeps_the_inert_key(seeded, monkeypatch, capsys):
     env = seeded
-    monkeypatch.setenv("MORDRED_HERMES_PYTHON", str(env.home.parent / "missing" / "python.exe"))
+    monkeypatch.setenv("HERMES_MORDRED_PYTHON", str(env.home.parent / "missing" / "python.exe"))
     assert memory_cli.enable(home=env.home, root=env.home / "vault", platform="win32") == 1
     captured = capsys.readouterr()
     err = captured.err
@@ -499,17 +499,27 @@ def test_purge_refuses_at_the_gate_without_journal(seeded, monkeypatch, capsys):
     assert not (env.home / "mordred" / "windows-memory.pending.json").exists()
 
 
+def test_proof_python_defers_to_the_legacy_override(monkeypatch, tmp_path):
+    from hermes_mordred.wizard import _uninstall_hermes_env, _windows_memory
+
+    home = tmp_path / "home"
+    monkeypatch.delenv("HERMES_MORDRED_PYTHON", raising=False)
+    monkeypatch.setenv("MORDRED_HERMES_PYTHON", str(home / "override.exe"))
+    monkeypatch.setattr(_uninstall_hermes_env, "find_hermes_launcher", lambda home: home / "bin" / "hermes.exe")
+    assert _windows_memory.proof_python(home) is None, "MORDRED_HERMES_PYTHON stays authoritative"
+
+
 def test_proof_python_routes_through_the_launcher(monkeypatch, tmp_path):
-    from mordred_hermes._core import _windows_runtime
-    from mordred_hermes.keyvault._windows_proof import WindowsRuntimeProofError
-    from mordred_hermes.wizard import _uninstall_hermes_env, _windows_memory
+    from hermes_mordred._core import _windows_runtime
+    from hermes_mordred.keyvault._windows_proof import WindowsRuntimeProofError
+    from hermes_mordred.wizard import _uninstall_hermes_env, _windows_memory
 
     home = tmp_path / "home"
     launcher = home / "bin" / "hermes.exe"
-    monkeypatch.setenv("MORDRED_HERMES_PYTHON", str(home / "override.exe"))
+    monkeypatch.setenv("HERMES_MORDRED_PYTHON", str(home / "override.exe"))
     monkeypatch.setattr(_uninstall_hermes_env, "find_hermes_launcher", lambda home: launcher)
-    assert _windows_memory.proof_python(home) is None, "MORDRED_HERMES_PYTHON stays authoritative"
-    monkeypatch.delenv("MORDRED_HERMES_PYTHON")
+    assert _windows_memory.proof_python(home) is None, "HERMES_MORDRED_PYTHON stays authoritative"
+    monkeypatch.delenv("HERMES_MORDRED_PYTHON")
     selected = Path("C:/hermes/python.exe")
     monkeypatch.setattr(_windows_runtime, "resolve_windows_python", lambda home, found: selected)
     assert _windows_memory.proof_python(home) == selected
@@ -539,7 +549,7 @@ _WRITE_SPIES: tuple[tuple[object, str], ...] = (
 
 
 def spy_wizard_file_operations(monkeypatch, home: Path) -> list[str]:
-    """Record every file open/write/rename/unlink a ``mordred_hermes.wizard`` frame issues under ``home``.
+    """Record every file open/write/rename/unlink a ``hermes_mordred.wizard`` frame issues under ``home``.
 
     Keyvault and private-fs frames (the checked lifecycle) are not recorded: only
     a direct call from wizard code counts.
@@ -550,7 +560,7 @@ def spy_wizard_file_operations(monkeypatch, home: Path) -> list[str]:
     def wrap(name: str, real):
         def spy(*args, **kwargs):
             caller = sys._getframe(1).f_globals.get("__name__", "")
-            if caller.startswith("mordred_hermes.wizard"):
+            if caller.startswith("hermes_mordred.wizard"):
                 paths = [os.fspath(arg) for arg in args[:2] if isinstance(arg, (str, os.PathLike))]
                 if any(path.startswith(root) for path in paths):
                     touched.append(f"{caller}:{name}:{' -> '.join(paths)}")
@@ -570,7 +580,7 @@ def test_lifecycle_never_writes_memory_or_markers_itself(seeded, monkeypatch):
     probe = env.home / "spy-probe"
     exec(  # the spy is not vacuous: a wizard-module frame writing under the home is recorded
         compile("probe.write_bytes(b'x'); os.replace(probe, probe); probe.unlink()", "<wizard-probe>", "exec"),
-        {"__name__": "mordred_hermes.wizard._spy_probe", "probe": probe, "os": os},
+        {"__name__": "hermes_mordred.wizard._spy_probe", "probe": probe, "os": os},
     )
     assert [entry.split(":")[1] for entry in touched] == ["write_bytes", "replace", "unlink"]
     touched.clear()
@@ -626,7 +636,7 @@ def test_existing_memory_with_database_dependencies_is_observation_only(win, mon
     (env.home / "state.db").write_bytes(b"retained database")
     before = snapshot(env)
     calls = list(env.backend.calls)
-    from mordred_hermes.keyvault import _database_mutation
+    from hermes_mordred.keyvault import _database_mutation
 
     def mutation_refused(**kwargs):
         pytest.fail("already-enrolled observation entered the database mutation broker")
@@ -658,7 +668,7 @@ def test_existing_memory_with_database_dependencies_allows_mixed_independent_enr
 
 def test_absent_memory_with_database_dependencies_still_refuses_before_creation(win):
     env = win
-    from mordred_hermes._core._database_contracts import DatabaseRefused
+    from hermes_mordred._core._database_contracts import DatabaseRefused
 
     (env.home / "state.db").write_bytes(b"retained database")
     with pytest.raises(DatabaseRefused):
@@ -672,8 +682,8 @@ def test_memory_creation_rechecks_role_after_acquiring_database_lease(win, monke
     env = win
     from contextlib import contextmanager
 
-    from mordred_hermes._core._custody_order import active_custody_scopes
-    from mordred_hermes.keyvault import _database_mutation
+    from hermes_mordred._core._custody_order import active_custody_scopes
+    from hermes_mordred.keyvault import _database_mutation
 
     mutate = _database_mutation.database_key_mutation
     winner = []

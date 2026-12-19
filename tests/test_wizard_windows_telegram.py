@@ -25,13 +25,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.extension.telegram import _windows_archive, hardening, secrets, service, store, tee
-from mordred_hermes.extension.telegram.memory_guard import MemoryEncryptionRequired
-from mordred_hermes.extension.telegram.windows_secrets import _DEFINITE, WindowsCustodySecretStore
-from mordred_hermes.keyvault import _memory_storage, _seckey_helper, _windows_capability, _windows_custody, wrap
-from mordred_hermes.wizard import (
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred.extension.telegram import _windows_archive, hardening, secrets, service, store, tee
+from hermes_mordred.extension.telegram.memory_guard import MemoryEncryptionRequired
+from hermes_mordred.extension.telegram.windows_secrets import _DEFINITE, WindowsCustodySecretStore
+from hermes_mordred.keyvault import _memory_storage, _seckey_helper, _windows_capability, _windows_custody, wrap
+from hermes_mordred.wizard import (
     _windows_gates,
     _windows_telegram,
     cli,
@@ -165,7 +165,7 @@ def _telegram_seams(monkeypatch, c, home, backend):
     monkeypatch.setattr(c, "windows_backend", lambda: backend)
     monkeypatch.setattr(hardening, "harden_process", lambda: None)
     monkeypatch.setattr(_windows_telegram, "memory_active", lambda home=None: True)
-    monkeypatch.setattr("mordred_hermes.extension.telegram.client.save_session", lambda client: client.session)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.client.save_session", lambda client: client.session)
     monkeypatch.setenv("HERMES_HOME", str(home))
     monkeypatch.delenv(telegram_cli.API_ID_ENV, raising=False)
     monkeypatch.delenv(telegram_cli.API_HASH_ENV, raising=False)
@@ -405,7 +405,7 @@ def test_setup_memory_step_uses_the_windows_memory_enable(wt, monkeypatch, capsy
     def posix_path(*args, **kwargs):
         raise AssertionError("the macOS/Linux memory path was used on Windows")
 
-    from mordred_hermes.wizard import _windows_memory
+    from hermes_mordred.wizard import _windows_memory
 
     monkeypatch.setattr(_windows_memory, "enable", enable)
     monkeypatch.setattr(encryption_cli, "_dispatch", posix_path)
@@ -421,7 +421,7 @@ def test_setup_memory_step_runs_the_real_c6_windows_enable(win, monkeypatch, cap
     monkeypatch.setattr(_windows_archive, "open_optional_private_directory", cio.open_optional_private_directory)
     monkeypatch.setattr(store, "_platform", lambda: "win32")
     monkeypatch.setattr(hardening, "harden_process", lambda: None)
-    monkeypatch.setattr("mordred_hermes.extension.telegram.client.telethon_available", lambda: True)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.client.telethon_available", lambda: True)
 
     def posix_path(*args, **kwargs):
         raise AssertionError("the macOS/Linux memory path was used on Windows")
@@ -566,7 +566,7 @@ def test_every_classified_code_has_a_windows_message_with_a_remedy(windows_routi
 
 
 def test_the_message_table_covers_every_store_and_custody_code():
-    from mordred_hermes._private_fs import PrivateFSError
+    from hermes_mordred._private_fs import PrivateFSError
 
     produced = set(_DEFINITE.values()) | {"custody_unsafe", "custody_uncertain", "custody_broken"}
     for reason in ("busy", "unsafe", "access_denied", "unsupported", "missing", "io", "exists"):
@@ -632,7 +632,7 @@ def test_sync_routes_the_windows_memory_guard(wt, monkeypatch):
             built.append(kwargs)
 
         def sync_options(self, given):
-            from mordred_hermes.extension.telegram.client import SyncOptions
+            from hermes_mordred.extension.telegram.client import SyncOptions
 
             return SyncOptions()
 
@@ -649,7 +649,7 @@ def test_windows_memory_guard_never_uses_the_posix_marker_check(wt, monkeypatch)
     def posix(*args, **kwargs):
         raise AssertionError("the macOS/Linux memory marker check was used on Windows")
 
-    monkeypatch.setattr("mordred_hermes.extension.telegram.memory_guard.memory_encryption_active", posix)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.memory_guard.memory_encryption_active", posix)
     monkeypatch.setattr(_windows_telegram, "memory_active", lambda home=None: False)
     with pytest.raises(MemoryEncryptionRequired):
         _windows_telegram.memory_guard()
@@ -913,7 +913,7 @@ def test_login_ignores_unknown_dialog_files_as_orphans(wt, capsys):
 @pytest.mark.parametrize("state", ["not_committed", "uncertain"])
 @pytest.mark.parametrize("reason", ["unsafe", "unsupported", "missing", "exists", "busy", "access_denied", "io"])
 def test_wizard_store_error_mapping_matches_the_c10b_store(reason, state):
-    from mordred_hermes._private_fs import PrivateFSError
+    from hermes_mordred._private_fs import PrivateFSError
 
     error = PrivateFSError(reason, "telegram_probe", commit_state=state)
     assert _windows_telegram._store_error(error).code == store._store_error(error).code
@@ -985,7 +985,7 @@ def test_logout_and_forget_refuse_a_telegram_journal_before_anything(wt, monkeyp
 def test_cli_logout_forget_routes_to_the_typed_confirmation(wt, monkeypatch, capsys):
     seed(wt)
     monkeypatch.setattr("builtins.input", Answers([(FORGET_PROMPT, "no")]))
-    monkeypatch.setattr("mordred_hermes.extension.telegram.client.build_client", Factory())
+    monkeypatch.setattr("hermes_mordred.extension.telegram.client.build_client", Factory())
     assert cli.main(["telegram", "logout", "--forget"]) == 1
     assert sealed_path(wt.home).exists()
 

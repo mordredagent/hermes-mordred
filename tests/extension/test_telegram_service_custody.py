@@ -13,7 +13,7 @@ def test_revoked_sync_releases_archive_before_fresh_native_authentication(tmp_pa
     # Isolate the home before application imports and replace the audit hook
     # before driving the real service. No ambient audit or native helper runs.
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    from mordred_hermes.extension.telegram import service, store
+    from hermes_mordred.extension.telegram import service, store
     from tests.test_posix_telegram_custody import native_store, value
 
     audit = []

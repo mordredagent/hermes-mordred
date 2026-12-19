@@ -4,8 +4,8 @@ The encrypted audit log requires:
 
 - :class:`EncryptedWriter` is an AES-GCM-encrypting implementation of the
   Phase 1 ``Writer`` Protocol frozen in
-  :mod:`mordred_hermes.privacy_check.audit`. Phase 4 factory-swaps it in
-  for :class:`~mordred_hermes.privacy_check.audit.NDJSONWriter`.
+  :mod:`hermes_mordred.privacy_check.audit`. Phase 4 factory-swaps it in
+  for :class:`~hermes_mordred.privacy_check.audit.NDJSONWriter`.
 - The audit-log data-encryption key (DEK) is **keyvault-wrapped** — only
   the wrapped blob touches disk (in the file header); the plaintext DEK
   lives in process memory for the writer's lifetime.
@@ -40,9 +40,9 @@ from typing import Any
 import pytest
 from cryptography.exceptions import InvalidTag
 
-from mordred_hermes.keyvault import log_encryption as le
-from mordred_hermes.keyvault._exceptions import WrapError
-from mordred_hermes.privacy_check.audit import NDJSONWriter
+from hermes_mordred.keyvault import log_encryption as le
+from hermes_mordred.keyvault._exceptions import WrapError
+from hermes_mordred.privacy_check.audit import NDJSONWriter
 from tests._keyvault_fakes import FakeBackend
 
 AuditSink = Callable[[dict[str, Any]], None]
@@ -53,7 +53,7 @@ import sys
 import time
 from pathlib import Path
 
-from mordred_hermes.keyvault.log_encryption import EncryptedWriter
+from hermes_mordred.keyvault.log_encryption import EncryptedWriter
 
 class PublicBackend:
     def __init__(self, encoded_public_key):
@@ -83,7 +83,7 @@ import base64
 import sys
 from pathlib import Path
 
-from mordred_hermes.keyvault.log_encryption import EncryptedWriter
+from hermes_mordred.keyvault.log_encryption import EncryptedWriter
 
 class PublicBackend:
     def __init__(self, encoded_public_key):
@@ -109,7 +109,7 @@ import sys
 import time
 from pathlib import Path
 
-from mordred_hermes.keyvault import log_encryption as le
+from hermes_mordred.keyvault import log_encryption as le
 
 class PublicBackend:
     def __init__(self, encoded_public_key):

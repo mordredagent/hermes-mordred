@@ -14,7 +14,7 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from mordred_hermes.desktop import _projections, _seams, _status_v4, api
+from hermes_mordred.desktop import _projections, _seams, _status_v4, api
 
 from ._desktop_support import (
     ADDRESS,
@@ -206,18 +206,18 @@ def test_status_never_unlocks_or_treats_environment_keys_as_authority(
     desktop: Any, monkeypatch: pytest.MonkeyPatch, value: str | None, valid: bool
 ) -> None:
     """Absent, empty, malformed and valid keys: no provider, no gate, no Keychain is ever called."""
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _shim
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt import _shim
 
     def forbidden(*args: Any, **kwargs: Any) -> Any:
         pytest.fail("the status path must not call anything that could unlock or prompt")
 
     monkeypatch.setattr(dbcrypt._runtime, "_PROVIDER", forbidden)
-    monkeypatch.setattr("mordred_hermes.dbcrypt._key.KeyProvider", forbidden)
-    monkeypatch.setattr("mordred_hermes.dbcrypt._key._inject_vault_env", forbidden)
-    monkeypatch.setattr("mordred_hermes.activity._gate.check_protection", forbidden)
-    monkeypatch.setattr("mordred_hermes.keyvault._anchor_keychain.default_anchor_store", forbidden)
-    monkeypatch.setattr("mordred_hermes.keyvault._anchor_keychain.KeychainAnchorStore.read", forbidden)
+    monkeypatch.setattr("hermes_mordred.dbcrypt._key.KeyProvider", forbidden)
+    monkeypatch.setattr("hermes_mordred.dbcrypt._key._inject_vault_env", forbidden)
+    monkeypatch.setattr("hermes_mordred.activity._gate.check_protection", forbidden)
+    monkeypatch.setattr("hermes_mordred.keyvault._anchor_keychain.default_anchor_store", forbidden)
+    monkeypatch.setattr("hermes_mordred.keyvault._anchor_keychain.KeychainAnchorStore.read", forbidden)
     monkeypatch.setattr(_shim, "is_installed", lambda: True)
     dbcrypt.arm(desktop.home)
     if value is None:
@@ -234,8 +234,8 @@ def test_status_never_unlocks_or_treats_environment_keys_as_authority(
 
 @pytest.mark.parametrize("marker", ["db-encryption.pending", "db-decryption.pending", "db-encryption.journal.json"])
 def test_pending_work_means_not_runtime_protected(desktop: Any, monkeypatch: pytest.MonkeyPatch, marker: str) -> None:
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _shim
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt import _shim
 
     monkeypatch.setattr(_shim, "is_installed", lambda: True)
     monkeypatch.setenv("HERMES_MEMORY_KEY", VALID_KEY)
@@ -271,15 +271,15 @@ def test_a_failing_shared_observation_is_a_code_not_a_500(desktop: Any, monkeypa
     def boom(home: Path) -> Any:
         raise PermissionError(str(desktop.home))
 
-    monkeypatch.setattr("mordred_hermes.dbcrypt.database_status", boom)
+    monkeypatch.setattr("hermes_mordred.dbcrypt.database_status", boom)
 
-    monkeypatch.setattr("mordred_hermes.dbcrypt._runtime.database_status", boom)
+    monkeypatch.setattr("hermes_mordred.dbcrypt._runtime.database_status", boom)
     databases = desktop.get("/status?client_version=4")["databases"]
     assert databases["code"] == "databases_failed"
 
 
 def test_vault_facts_come_from_files_only(desktop: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("mordred_hermes.wizard.encryption_cli._enrolled_names", lambda root: {".env"})
+    monkeypatch.setattr("hermes_mordred.wizard.encryption_cli._enrolled_names", lambda root: {".env"})
     root = desktop.home / "mordred" / "vault"
     root.mkdir(parents=True)
     (root / "manifest.1.mvmf").write_bytes(b"m")
@@ -299,7 +299,7 @@ def test_a_broken_vault_reader_reports_no_vault(desktop: Any, monkeypatch: pytes
     def boom(root: Path) -> Any:
         raise RuntimeError(ADDRESS)
 
-    monkeypatch.setattr("mordred_hermes.wizard.encryption_cli._enrolled_names", boom)
+    monkeypatch.setattr("hermes_mordred.wizard.encryption_cli._enrolled_names", boom)
     assert desktop.get("/status?client_version=4")["vault"]["exists"] is False
     assert not desktop.leaked()
 
@@ -309,8 +309,8 @@ def test_other_platforms_get_fixed_unsupported_sections(
     platform: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     # Hermes's tool-call setting and the browser-history switches are read on every platform.
-    monkeypatch.setattr("mordred_hermes.dbcrypt._capability.sys", SimpleNamespace(platform=platform))
-    monkeypatch.setattr("mordred_hermes.dbcrypt._capability._driver_present", lambda: False)
+    monkeypatch.setattr("hermes_mordred.dbcrypt._capability.sys", SimpleNamespace(platform=platform))
+    monkeypatch.setattr("hermes_mordred.dbcrypt._capability._driver_present", lambda: False)
     monkeypatch.setattr(_seams, "tools_mode", lambda home: {"direct": True, "source": "config", "raw": "off"})
     monkeypatch.setattr(_seams, "activity_history", lambda home: {"history": True, "tools": False, "raw": 1})
     sections = asyncio.run(_status_v4.sections(platform, tmp_path))
@@ -333,8 +333,8 @@ def test_other_platforms_get_fixed_unsupported_sections(
 
 def test_linux_status_v4_carries_the_unsupported_sections(desktop: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(api, "sys", SimpleNamespace(platform="linux"))
-    monkeypatch.setattr("mordred_hermes.dbcrypt._capability.sys", SimpleNamespace(platform="linux"))
-    monkeypatch.setattr("mordred_hermes.dbcrypt._capability._driver_present", lambda: False)
+    monkeypatch.setattr("hermes_mordred.dbcrypt._capability.sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr("hermes_mordred.dbcrypt._capability._driver_present", lambda: False)
     status = desktop.get("/status?client_version=4")
     assert status["databases"] == {"supported": False} and status["imports"]["code"] == "store_unavailable"
     old = desktop.get("/status?client_version=1")
@@ -342,7 +342,7 @@ def test_linux_status_v4_carries_the_unsupported_sections(desktop: Any, monkeypa
 
 
 def test_windows_status_v4_adds_the_sections(monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.desktop import _windows
+    from hermes_mordred.desktop import _windows
 
     monkeypatch.setattr(api, "sys", SimpleNamespace(platform="win32"))
     monkeypatch.setattr(_windows, "status_payload", lambda home, store: {"telegram_supported": False})

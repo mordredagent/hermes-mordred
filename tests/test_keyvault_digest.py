@@ -1,11 +1,11 @@
-"""Tests for ``mordred_hermes.keyvault.digest`` — BLAKE3 verification digest.
+"""Tests for ``hermes_mordred.keyvault.digest`` — BLAKE3 verification digest.
 
 Phase 4 PR2 second RED → GREEN target (after ``crypto.py`` AES-GCM
 primitives in PR1).
 
 The digest binds together SeedPhrase + Passphrase + PoW so cross-machine
 recovery can detect mis-transcription before unwrapping the secret.
-Canonical algorithm (frozen in ``mordred_hermes.keyvault.digest``):
+Canonical algorithm (frozen in ``hermes_mordred.keyvault.digest``):
 
     H               := BLAKE3 (32-byte digest mode)
     seed_hash       := H(SeedPhrase as UTF-8 bytes)
@@ -44,7 +44,7 @@ class TestSpecFixedVector:
     """
 
     def test_compute_digest_matches_spec_vector(self) -> None:
-        from mordred_hermes.keyvault import digest
+        from hermes_mordred.keyvault import digest
 
         assert digest.compute_digest(SPEC_SEED, SPEC_PASS, SPEC_POW) == SPEC_DIGEST
         assert digest.compute_digest(SPEC_SEED, SPEC_PASS, SPEC_POW[:4]) == SPEC_DIGEST
@@ -52,7 +52,7 @@ class TestSpecFixedVector:
 
 class TestTop4:
     def test_top4_rejects_under_four_bytes(self) -> None:
-        from mordred_hermes.keyvault import digest
+        from hermes_mordred.keyvault import digest
 
         with pytest.raises(ValueError):
             digest.top4(b"\x01\x02\x03")
@@ -60,14 +60,14 @@ class TestTop4:
 
 class TestComputeDigestSensitivity:
     def test_seed_change_changes_digest(self) -> None:
-        from mordred_hermes.keyvault import digest
+        from hermes_mordred.keyvault import digest
 
         a = digest.compute_digest("seed-A", "pass", b"\x00" * 32)
         b = digest.compute_digest("seed-B", "pass", b"\x00" * 32)
         assert a != b
 
     def test_passphrase_change_changes_digest(self) -> None:
-        from mordred_hermes.keyvault import digest
+        from hermes_mordred.keyvault import digest
 
         a = digest.compute_digest("seed", "pass-A", b"\x00" * 32)
         b = digest.compute_digest("seed", "pass-B", b"\x00" * 32)
@@ -76,7 +76,7 @@ class TestComputeDigestSensitivity:
     def test_pow_top4_change_changes_digest(self) -> None:
         """Different ``top4(PoW)`` must produce different digests — this
         is the cross-machine recovery anti-replay property."""
-        from mordred_hermes.keyvault import digest
+        from hermes_mordred.keyvault import digest
 
         a = digest.compute_digest("seed", "pass", b"\x00" * 32)
         b = digest.compute_digest("seed", "pass", b"\xff\xff\xff\xff" + b"\x00" * 28)
@@ -86,7 +86,7 @@ class TestComputeDigestSensitivity:
         """The algorithm uses ONLY ``PoW_bytes[:4]`` — any change to bytes
         beyond index 3 must be ignored. Protects against attackers
         crafting PoWs with mismatched tails."""
-        from mordred_hermes.keyvault import digest
+        from hermes_mordred.keyvault import digest
 
         a = digest.compute_digest("seed", "pass", b"\xde\xad\xbe\xef" + b"\x00" * 28)
         b = digest.compute_digest("seed", "pass", b"\xde\xad\xbe\xef" + b"\xff" * 28)
@@ -110,7 +110,7 @@ class TestXorWidth:
         """
         from blake3 import blake3
 
-        from mordred_hermes.keyvault import digest
+        from hermes_mordred.keyvault import digest
 
         seed = "round-trip seed"
         passphrase = "round-trip pass"
@@ -138,7 +138,7 @@ class TestVerifyDigest:
         """
         import hmac as _hmac
 
-        from mordred_hermes.keyvault import digest
+        from hermes_mordred.keyvault import digest
 
         real_compare = _hmac.compare_digest
         calls: list[tuple[bytes, bytes]] = []

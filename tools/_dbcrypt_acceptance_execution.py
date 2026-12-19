@@ -359,7 +359,7 @@ def _bundle_build(
         previous_home = os.environ.get("HERMES_HOME")
         os.environ["HERMES_HOME"] = str(home)
         try:
-            from mordred_hermes._private_fs import PrivateFSError, open_private_directory
+            from hermes_mordred._private_fs import PrivateFSError, open_private_directory
 
             try:
                 # Python's Windows mkdir(0700) uses OW, not the explicit user
@@ -476,15 +476,15 @@ def _bundle_hashes(output: Path, *, _api: ExecutionAPI) -> dict[str, str]:
             for path in _api._tree_inputs(output / name)
         ]
         site = _api._site_packages(output)
-        paths.extend(_api._tree_inputs(site / "mordred_hermes"))
+        paths.extend(_api._tree_inputs(site / "hermes_mordred"))
         paths.append(_api._input_file(output / "wheel-env/pyvenv.cfg"))
         paths.extend(
             _api._input_file(path)
             for path in site.iterdir()
             if path.suffix == ".pth"
             or (
-                path.name.split(".", 1)[0] in {"sitecustomize", "usercustomize", "mordred_hermes"}
-                and path.name != "mordred_hermes"
+                path.name.split(".", 1)[0] in {"sitecustomize", "usercustomize", "hermes_mordred"}
+                and path.name != "hermes_mordred"
             )
         )
         return {path.relative_to(output).as_posix(): _api.sha256_file(path) for path in sorted(paths)}
@@ -767,8 +767,8 @@ def _native_environment(context: dict[str, Any], root: Path, *, _api: ExecutionA
             "MORDRED_DBCRYPT_TEST_ROOT": str(root),
             "MORDRED_DBCRYPT_ACCEPTANCE_MODE": context["mode"],
             "MORDRED_DBCRYPT_ACCEPTANCE_KIND": context["kind"],
-            "MORDRED_HERMES_RUNTIME_PYTHON": str(_api._native_python(context)),
-            "MORDRED_HERMES_PYTHON": str(_api._native_python(context)),
+            "HERMES_MORDRED_RUNTIME_PYTHON": str(_api._native_python(context)),
+            "HERMES_MORDRED_PYTHON": str(_api._native_python(context)),
             "MORDRED_DBCRYPT_WITHDRAWABLE_HELPER_MANIFEST": str(context["helper_copy_manifest"]),
             "MORDRED_DBCRYPT_PARENT": str(context["parent"]),
         }

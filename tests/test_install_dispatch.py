@@ -21,10 +21,10 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.privacy_check._runtime import PluginState
-from mordred_hermes.privacy_check.audit import NDJSONWriter
-from mordred_hermes.privacy_check.policy import PolicyMode
-from mordred_hermes.wizard import install_dispatch
+from hermes_mordred.privacy_check._runtime import PluginState
+from hermes_mordred.privacy_check.audit import NDJSONWriter
+from hermes_mordred.privacy_check.policy import PolicyMode
+from hermes_mordred.wizard import install_dispatch
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CLEARNET = FIXTURES / "clearnet_skill"

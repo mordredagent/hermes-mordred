@@ -7,10 +7,10 @@ from pathlib import PureWindowsPath
 
 import pytest
 
-from mordred_hermes import _private_fs as fs
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._private_fs import _windows_paths as paths
-from mordred_hermes._private_fs._windows_api import NativeAPI
+from hermes_mordred import _private_fs as fs
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._private_fs import _windows_paths as paths
+from hermes_mordred._private_fs._windows_api import NativeAPI
 from tests.test_private_fs_confidential import PRIVATE, Native, Node
 
 
@@ -131,7 +131,7 @@ def canonical(native):
 
 @pytest.mark.parametrize("caller", ["canonical", "custody"])
 def test_passive_canonical_custody_holds_existing_locks_without_writable_flush(native, canonical, monkeypatch, caller):
-    from mordred_hermes.keyvault import _windows_custody as custody
+    from hermes_mordred.keyvault import _windows_custody as custody
 
     monkeypatch.setattr(custody, "current_principal_id", lambda: b"user")
     monkeypatch.setattr(custody, "windows_backend", lambda: pytest.fail("passive read requested native backend"))
@@ -286,7 +286,7 @@ def test_staging_write_and_close_failure_is_uncertain(native, monkeypatch):
 
 
 def test_bootstrap_accepts_trusted_system_owned_parent_without_relaxing_new_child(native):
-    from mordred_hermes._private_fs import _windows_security as security
+    from hermes_mordred._private_fs import _windows_security as security
 
     native.nodes["C:\\home"].descriptor = security.Descriptor(
         security.SYSTEM,

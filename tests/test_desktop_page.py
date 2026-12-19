@@ -24,11 +24,11 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.imports.mail.imap import IMAP_HINTS
-from mordred_hermes.imports.mail.imap_sync import ERROR_CODES, RESULT_FIELDS
-from mordred_hermes.imports.mail.setup_flow import SETUP_ERROR_CODES
-from mordred_hermes.imports.store import REFUSAL_CODES
-from mordred_hermes.wizard.direct_tools import ERROR_CODES as DIRECT_TOOLS_CODES
+from hermes_mordred.imports.mail.imap import IMAP_HINTS
+from hermes_mordred.imports.mail.imap_sync import ERROR_CODES, RESULT_FIELDS
+from hermes_mordred.imports.mail.setup_flow import SETUP_ERROR_CODES
+from hermes_mordred.imports.store import REFUSAL_CODES
+from hermes_mordred.wizard.direct_tools import ERROR_CODES as DIRECT_TOOLS_CODES
 
 from ._desktop_page import block, render_page, source
 
@@ -719,8 +719,8 @@ def test_backend_answers_version_4_like_version_3(monkeypatch, platform, tmp_pat
     """Version 4 is version 3 plus the seven page keys (vault, databases, imports, mail, telegram_archive, tools,
     activity)."""
     pytest.importorskip("fastapi")
-    from mordred_hermes.desktop import api
-    from mordred_hermes.wizard import telegram_setup_cli
+    from hermes_mordred.desktop import api
+    from hermes_mordred.wizard import telegram_setup_cli
 
     monkeypatch.setattr(api, "sys", SimpleNamespace(platform=platform))
     monkeypatch.setattr(api, "_home", lambda: tmp_path)
@@ -2313,7 +2313,7 @@ def test_no_database_copy_promises_a_prompt():
 
 def test_page_and_route_answer_the_same_code_for_every_outcome():
     pytest.importorskip("fastapi")
-    from mordred_hermes.desktop import _databases
+    from hermes_mordred.desktop import _databases
 
     for outcome, code in OUTCOMES.items():
         assert _databases._OUTCOME_CODES.get(outcome, "startup_refused") == code
@@ -2323,7 +2323,7 @@ def test_page_and_route_answer_the_same_code_for_every_outcome():
 
 def test_every_database_code_of_the_api_has_a_message():
     pytest.importorskip("fastapi")
-    from mordred_hermes.desktop._projections import DATABASE_CODES
+    from hermes_mordred.desktop._projections import DATABASE_CODES
 
     table = block("MESSAGES")
     for code in DATABASE_CODES:
@@ -3868,7 +3868,7 @@ def test_the_card_offers_the_three_lines_to_add_by_hand_with_a_copy_button():
 
 
 def test_the_snippet_is_the_one_the_cli_prints():
-    from mordred_hermes.wizard.direct_tools import SNIPPET
+    from hermes_mordred.wizard.direct_tools import SNIPPET
 
     page = render_page("console.log(JSON.stringify(DIRECT_TOOLS_SNIPPET))")
     assert page + "\n" == SNIPPET
@@ -4012,7 +4012,7 @@ def test_without_a_known_state_there_are_no_buttons(activity, phrase):
 
 def test_the_card_codes_have_their_own_sentences():
     pytest.importorskip("fastapi")  # the routes module needs it; the hermes-agent floor job has no extension extra
-    from mordred_hermes.desktop._maintenance_routes import HISTORY_ERROR_CODES
+    from hermes_mordred.desktop._maintenance_routes import HISTORY_ERROR_CODES
 
     assert set(HISTORY_CODES) == set(HISTORY_ERROR_CODES)
     messages = block("MESSAGES")

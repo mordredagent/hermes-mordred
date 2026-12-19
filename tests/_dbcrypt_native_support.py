@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Any, cast
 
-from mordred_hermes._private_fs._types import FileIdentity, PrivateFSError
-from mordred_hermes._private_fs._windows_api import Metadata, NativeAPI, OwnedHandle, native_error
-from mordred_hermes._private_fs._windows_security import ADMINISTRATORS, SYSTEM, Ace, Descriptor
+from hermes_mordred._private_fs._types import FileIdentity, PrivateFSError
+from hermes_mordred._private_fs._windows_api import Metadata, NativeAPI, OwnedHandle, native_error
+from hermes_mordred._private_fs._windows_security import ADMINISTRATORS, SYSTEM, Ace, Descriptor
 
 USER = bytes.fromhex("010100000000000515000000")
 HOME = "C:\\Users\\Example\\.hermes"

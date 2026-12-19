@@ -34,10 +34,10 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _native_key_id, _secret_ops, _storage, api, backup
-from mordred_hermes.keyvault.backup import BackupCorrupt, BackupImportConflict
-from mordred_hermes.keyvault.digest import VerificationDigestMismatch
-from mordred_hermes.keyvault.recovery import RecoveryDigestMismatch
+from hermes_mordred.keyvault import _native_key_id, _secret_ops, _storage, api, backup
+from hermes_mordred.keyvault.backup import BackupCorrupt, BackupImportConflict
+from hermes_mordred.keyvault.digest import VerificationDigestMismatch
+from hermes_mordred.keyvault.recovery import RecoveryDigestMismatch
 
 # Software Enclave stand-in — see module docstring of test_keyvault_wrap.
 from tests._keyvault_fakes import FakeBackend
@@ -187,7 +187,7 @@ class TestExportBlob:
         unrelated_path = _secret_ops._envelope_path_for(root, key_id, "secret", unrelated_id)
         unrelated_path.write_bytes(b"corrupt envelope that must not be read")
 
-        from mordred_hermes.keyvault import pow as keyvault_pow
+        from hermes_mordred.keyvault import pow as keyvault_pow
 
         monkeypatch.setattr(keyvault_pow, "compute_pow", lambda *a, **k: POW)
         backend.calls.clear()
@@ -902,7 +902,7 @@ def test_backup_exported_is_now_in_freeze() -> None:
     ``test_backup_exported_deliberately_not_frozen_yet``."""
     from typing import get_args
 
-    from mordred_hermes.privacy_check._audit_reasons import ReasonCode
+    from hermes_mordred.privacy_check._audit_reasons import ReasonCode
 
     assert "keyvault.backup_exported" in get_args(ReasonCode)
 

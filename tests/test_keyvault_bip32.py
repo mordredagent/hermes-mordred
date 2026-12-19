@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.keyvault._bip32`` — BIP32/BIP44 derivation.
+"""Tests for ``hermes_mordred.keyvault._bip32`` — BIP32/BIP44 derivation.
 
 Pure-crypto unit tests (no Secure Enclave / Keychain): they pin the new
 derivation module against published, widely-reproduced vectors so a future
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes.keyvault import _bip32, _bip39
+from hermes_mordred.keyvault import _bip32, _bip39
 
 # eth_keys turns a derived private scalar into a checksum address; it lives in
 # the optional `ethereum` extra, which CI does not install (only dev / keyvault

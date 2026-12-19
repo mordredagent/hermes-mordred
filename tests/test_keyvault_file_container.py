@@ -28,7 +28,7 @@ import json
 
 import pytest
 
-from mordred_hermes.keyvault import file_container, kek
+from hermes_mordred.keyvault import file_container, kek
 
 from ._keyvault_fakes import FakeBackend
 

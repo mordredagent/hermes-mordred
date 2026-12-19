@@ -5,8 +5,8 @@ import os
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.keyvault._native_deletion import _issue_native_owner, _owned_delete_scope
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.keyvault._native_deletion import _issue_native_owner, _owned_delete_scope
 from tests._windows_custody_fakes import windows_test_backend
 from tests.test_windows_custody import fs as fs
 
@@ -188,9 +188,9 @@ def test_checked_native_owner_refuses_stale_or_borrowed_session_before_native_io
 
 def test_generic_borrowed_canonical_refuses_late_database_proof(fs, monkeypatch):
     c, _, home, backend = fs
-    from mordred_hermes._core._config_io import CanonicalPaths, canonical_session
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.keyvault import _database_mutation as mutation
+    from hermes_mordred._core._config_io import CanonicalPaths, canonical_session
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.keyvault import _database_mutation as mutation
 
     # Use a separate root with no fixture lease, to prove that canonical intent
     # predates the late database transaction even when custody joins it.
@@ -274,8 +274,8 @@ def test_owner_scope_exit_expires_outstanding_permission(fs):
 @pytest.mark.parametrize("sink", ["backend", "wrap", "raw-ops"])
 def test_windows_native_sink_rechecks_each_database_dependency_before_io(fs, dependency, sink):
     c, _, home, backend = fs
-    from mordred_hermes.keyvault import wrap
-    from mordred_hermes.keyvault._seckey_errors import _application_tag
+    from hermes_mordred.keyvault import wrap
+    from hermes_mordred.keyvault._seckey_errors import _application_tag
 
     with c.windows_custody_session(home, create=True, backend=backend) as owner:
         owner.enroll_memory(database_lease=backend.database_lease)
@@ -363,7 +363,7 @@ def test_memory_enrollment_rejects_nonpreceding_database_proof_before_io(fs, pro
     c, _, home, backend = fs
     from contextlib import ExitStack
 
-    from mordred_hermes._core._database_lifecycle import ExclusiveLease, acquire_exclusive
+    from hermes_mordred._core._database_lifecycle import ExclusiveLease, acquire_exclusive
 
     other = home.parent / "other"
     other.mkdir(mode=0o700)

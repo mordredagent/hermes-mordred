@@ -20,7 +20,7 @@ from urllib.parse import quote
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
+from hermes_mordred._core._database_contracts import DatabaseRefused
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="real Windows database admission")
 
@@ -34,7 +34,7 @@ def _unc_spelling(path: Path) -> str:
 
 
 def _missing_checked_vfs_prerequisites() -> list[str]:
-    from mordred_hermes.dbcrypt import _windows_vfs as vfs
+    from hermes_mordred.dbcrypt import _windows_vfs as vfs
 
     checks = (
         (vfs.NATIVE_QUALIFIED, "a native-qualified build"),
@@ -55,14 +55,14 @@ def checked_vfs() -> None:
 @pytest.fixture
 def admission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Path, Any]]:
     """A private home, a real ``Authority`` and the shim module it admits through."""
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes._private_fs import open_private_directory
-    from mordred_hermes.dbcrypt._authority import Authority
-    from mordred_hermes.dbcrypt._marker import write_marker
-    from mordred_hermes.dbcrypt._shim import build_module
-    from mordred_hermes.keyvault import _windows_custody as custody
-    from mordred_hermes.keyvault._database_authority import enroll_database_source
-    from mordred_hermes.keyvault._database_mutation import database_key_mutation
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred._private_fs import open_private_directory
+    from hermes_mordred.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._marker import write_marker
+    from hermes_mordred.dbcrypt._shim import build_module
+    from hermes_mordred.keyvault import _windows_custody as custody
+    from hermes_mordred.keyvault._database_authority import enroll_database_source
+    from hermes_mordred.keyvault._database_mutation import database_key_mutation
     from tests._keyvault_fakes import FakeBackend
 
     home = tmp_path / "home"
@@ -104,7 +104,7 @@ def _assert_refused_before_target_io(module: Any, spelling: str, monkeypatch: py
     """Refusal order only: in-process nothing can observe an SMB session directly."""
     import sqlcipher3.dbapi2 as sc
 
-    from mordred_hermes.dbcrypt import _connection
+    from hermes_mordred.dbcrypt import _connection
 
     touched: list[str] = []
 

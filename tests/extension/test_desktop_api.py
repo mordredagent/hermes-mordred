@@ -13,9 +13,9 @@ fastapi = pytest.importorskip("fastapi")
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from mordred_hermes._private_fs import open_private_directory  # noqa: E402
-from mordred_hermes.desktop import _maintenance_routes, _seams, api, install  # noqa: E402
-from mordred_hermes.extension.telegram import secrets  # noqa: E402
+from hermes_mordred._private_fs import open_private_directory  # noqa: E402
+from hermes_mordred.desktop import _maintenance_routes, _seams, api, install  # noqa: E402
+from hermes_mordred.extension.telegram import secrets  # noqa: E402
 from tests._private_files import write_private  # noqa: E402
 
 SECRET_HASH = "cd" * 16
@@ -74,7 +74,7 @@ class _Client:
 
 @pytest.fixture
 def env(monkeypatch, tmp_path):
-    from mordred_hermes.extension.telegram.login_flow import LoginFlows
+    from hermes_mordred.extension.telegram.login_flow import LoginFlows
 
     store = _Store()
     client = _Client(needs_password=True)
@@ -89,7 +89,7 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(api, "_home", lambda: home)
     monkeypatch.setattr(api, "_JOBS", api.JobRegistry(emit=lambda event, payload: api._emit(event, payload)))
     monkeypatch.setattr(
-        "mordred_hermes.extension.telegram.memory_guard.memory_encryption_active", lambda home=None: True
+        "hermes_mordred.extension.telegram.memory_guard.memory_encryption_active", lambda home=None: True
     )
 
     async def model_ok() -> dict[str, Any]:
@@ -155,7 +155,7 @@ def test_login_start_validation_returns_codes_only(env, body, code):
 
 def test_login_requires_memory_encryption(env, monkeypatch):
     monkeypatch.setattr(
-        "mordred_hermes.extension.telegram.memory_guard.memory_encryption_active", lambda home=None: False
+        "hermes_mordred.extension.telegram.memory_guard.memory_encryption_active", lambda home=None: False
     )
     result = _post(env, "/telegram/login/start", {"phone": "+1000000", "api_id": "1", "api_hash": SECRET_HASH})
     assert result == {"ok": False, "error": "memory_encryption_required"}
@@ -209,7 +209,7 @@ def test_local_llm_must_be_loopback(env):
 def test_local_llm_changed_endpoint_clears_key_before_resolving_target(env, endpoint):
     from dataclasses import replace
 
-    from mordred_hermes.extension.telegram.service import TelegramService
+    from hermes_mordred.extension.telegram.service import TelegramService
 
     _configured(env)
     env.store.value = replace(
@@ -287,10 +287,10 @@ def test_memory_enable_on_macos_is_memory_only(env, monkeypatch):
     monkeypatch.setattr(api, "sys", SimpleNamespace(platform="darwin"))
     monkeypatch.setattr(_seams, "vault_root", lambda: env.tmp / "mordred" / "vault")
     monkeypatch.setattr(
-        "mordred_hermes.extension.telegram.memory_guard.memory_encryption_active", lambda home=None: False
+        "hermes_mordred.extension.telegram.memory_guard.memory_encryption_active", lambda home=None: False
     )
-    monkeypatch.setattr("mordred_hermes.wizard.env_decrypt_cli.enable", lambda **kw: calls.append("env") or 0)
-    monkeypatch.setattr("mordred_hermes.wizard.memory_cli.enable", lambda **kw: calls.append("memory") or 0)
+    monkeypatch.setattr("hermes_mordred.wizard.env_decrypt_cli.enable", lambda **kw: calls.append("env") or 0)
+    monkeypatch.setattr("hermes_mordred.wizard.memory_cli.enable", lambda **kw: calls.append("memory") or 0)
     result = _post(env, "/memory/enable", {"unattended": True})
     assert result == {"ok": False, "error": "vault_required"} and calls == []
     assert "recovery_passphrase" not in json.dumps(result)
@@ -341,7 +341,7 @@ def test_install_writes_folder_and_enables_the_single_mordred_plugin(posix_insta
     assert page.read_text(encoding="utf-8").startswith("// Mordred setup for Hermes Desktop.")
     assert not (folder / "desktop").exists()
     assert json.loads((folder / "dashboard" / "manifest.json").read_text(encoding="utf-8"))["name"] == "mordred"
-    assert "from mordred_hermes.desktop.api import router" in (folder / "dashboard" / "plugin_api.py").read_text(
+    assert "from hermes_mordred.desktop.api import router" in (folder / "dashboard" / "plugin_api.py").read_text(
         encoding="utf-8"
     )
     # No plugin.yaml: the folder must not become a directory plugin that
@@ -372,7 +372,7 @@ def test_ensure_page_is_idempotent_and_drops_the_legacy_desktop_half(posix_insta
 def test_plugin_register_places_the_page(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(install, "ensure_page", lambda home=None: calls.append(home) or True)
-    from mordred_hermes import plugin
+    from hermes_mordred import plugin
 
     class _Ctx:
         def register_hook(self, *a, **k):
@@ -433,18 +433,18 @@ def test_empty_secrets_roundtrip_and_reject_half_configured():
 def test_hermes_model_check(monkeypatch, base_url, model, catalog, ok):
     import asyncio
 
-    from mordred_hermes.extension.egress import EgressRoute
-    from mordred_hermes.extension.telegram import venice
+    from hermes_mordred.extension.egress import EgressRoute
+    from hermes_mordred.extension.telegram import venice
 
     api._MODEL_CACHE.clear()
-    monkeypatch.setattr("mordred_hermes.extension.telegram.hermes_tools._configured_model", lambda: (model, base_url))
-    monkeypatch.setattr("mordred_hermes.extension.egress.resolve_route", lambda _h: EgressRoute(None, None))
+    monkeypatch.setattr("hermes_mordred.extension.telegram.hermes_tools._configured_model", lambda: (model, base_url))
+    monkeypatch.setattr("hermes_mordred.extension.egress.resolve_route", lambda _h: EgressRoute(None, None))
 
     class _Raw:
         async def close(self) -> None:
             return None
 
-    monkeypatch.setattr("mordred_hermes.extension.telegram.service._default_http_session", lambda _r, _t: _Raw())
+    monkeypatch.setattr("hermes_mordred.extension.telegram.service._default_http_session", lambda _r, _t: _Raw())
 
     async def catalog_check(_session: Any, cfg: Any) -> Any:
         if catalog != "private":
@@ -458,7 +458,7 @@ def test_hermes_model_check(monkeypatch, base_url, model, catalog, ok):
 def test_uninstall_plan_and_run_as_a_job(env, monkeypatch):
     import time as _time
 
-    from mordred_hermes.wizard import uninstall_cli
+    from hermes_mordred.wizard import uninstall_cli
 
     calls = []
 
@@ -500,7 +500,7 @@ def test_uninstall_answers_give_the_phrase_and_passphrase_only():
 def test_uninstall_erase_mode_runs_with_erase_options(env, monkeypatch):
     import time as _time
 
-    from mordred_hermes.wizard import uninstall_cli
+    from hermes_mordred.wizard import uninstall_cli
 
     seen = []
     monkeypatch.setattr(uninstall_cli, "run_uninstall", lambda ctx, opts: seen.append(opts) or 0)
@@ -531,7 +531,7 @@ def update_core(monkeypatch):
     """A fake installed Mordred and a recording ``_self_update`` seam."""
     from pathlib import Path
 
-    from mordred_hermes._core import _self_update as core
+    from hermes_mordred._core import _self_update as core
 
     state = SimpleNamespace(
         installed=core.Installed("0.2.0a1", "pypi", None, False, ("macos",), False, "/env/bin/python3", True),
@@ -573,7 +573,7 @@ def update_core(monkeypatch):
 
 
 def test_update_check_reuses_cached_answer_and_refresh_asks_pypi(env, update_core):
-    from mordred_hermes import __version__
+    from hermes_mordred import __version__
 
     update_core.installed = update_core.installed.__class__(
         __version__, "pypi", None, False, ("macos",), False, "/env/bin/python3", True
@@ -590,7 +590,7 @@ def test_update_check_reuses_cached_answer_and_refresh_asks_pypi(env, update_cor
 
 
 def test_update_check_reports_restart_required_from_versions_on_disk(env, update_core):
-    from mordred_hermes import __version__
+    from hermes_mordred import __version__
 
     # On disk (dist-info) a newer version than the one this process imported.
     update_core.installed = update_core.installed.__class__(
@@ -602,7 +602,7 @@ def test_update_check_reports_restart_required_from_versions_on_disk(env, update
 
 
 def test_update_check_reports_nothing_known_and_refusals(env, update_core):
-    from mordred_hermes._core import _self_update as core
+    from hermes_mordred._core import _self_update as core
 
     update_core.cached = None
     update_core.refusal = core.UpdateRefused("windows", "no in-place updates on Windows")
@@ -613,7 +613,7 @@ def test_update_check_reports_nothing_known_and_refusals(env, update_core):
 
 
 def test_update_check_refresh_failure_keeps_the_cached_answer(env, update_core):
-    from mordred_hermes._core import _self_update as core
+    from hermes_mordred._core import _self_update as core
 
     update_core.fresh = core.UpdateCheckFailed("offline")
     res = env.http.get("/api/plugins/mordred/update/check?refresh=1").json()
@@ -628,7 +628,7 @@ def test_update_check_refresh_failure_keeps_the_cached_answer(env, update_core):
 
 
 def test_update_check_route_survives_a_broken_core(env, update_core, monkeypatch):
-    from mordred_hermes._core import _self_update as core
+    from hermes_mordred._core import _self_update as core
 
     def boom(home=None, **kw):
         raise RuntimeError("metadata exploded")
@@ -638,7 +638,7 @@ def test_update_check_route_survives_a_broken_core(env, update_core, monkeypatch
 
 
 def test_update_check_with_unreadable_metadata_is_unsupported_not_fatal(env, update_core, monkeypatch):
-    from mordred_hermes._core import _self_update as core
+    from hermes_mordred._core import _self_update as core
 
     def boom(home=None):
         raise RuntimeError("no dist-info")
@@ -652,7 +652,7 @@ def test_update_check_with_unreadable_metadata_is_unsupported_not_fatal(env, upd
 def test_update_apply_runs_as_a_job_and_reports(env, update_core, monkeypatch):
     import threading
 
-    from mordred_hermes._core import _self_update as core
+    from hermes_mordred._core import _self_update as core
 
     gate = threading.Event()
     real_apply = core.apply
@@ -677,7 +677,7 @@ def test_update_apply_runs_as_a_job_and_reports(env, update_core, monkeypatch):
 
 
 def test_update_apply_refuses_before_starting_a_job(env, update_core):
-    from mordred_hermes._core import _self_update as core
+    from hermes_mordred._core import _self_update as core
 
     assert _post(env, "/update/apply", {"version": "latest"}) == {"ok": False, "error": "update_bad_version"}
     assert _post(env, "/update/apply", {"version": "0.2.0a1"}) == {"ok": False, "error": "update_not_newer"}
@@ -690,17 +690,17 @@ def test_update_apply_refuses_before_starting_a_job(env, update_core):
 def test_update_and_uninstall_exclude_each_other(env, update_core, monkeypatch):
     import threading
 
-    from mordred_hermes.wizard import uninstall_cli
+    from hermes_mordred.wizard import uninstall_cli
 
     gate = threading.Event()
 
     def slow_apply(target, **kw):
         gate.wait(5)
-        from mordred_hermes._core import _self_update as core
+        from hermes_mordred._core import _self_update as core
 
         return core.UpdateReport("0.2.0a1", target, ())
 
-    monkeypatch.setattr("mordred_hermes._core._self_update.apply", slow_apply)
+    monkeypatch.setattr("hermes_mordred._core._self_update.apply", slow_apply)
     monkeypatch.setattr(uninstall_cli, "run_uninstall", lambda ctx, opts: 0)
     started = _post(env, "/update/apply", {"version": "0.2.0a3"})
     assert started["ok"]
@@ -723,7 +723,7 @@ def test_update_and_uninstall_exclude_each_other(env, update_core, monkeypatch):
 
 
 def test_update_apply_failure_carries_the_step_output(env, update_core):
-    from mordred_hermes._core import _self_update as core
+    from hermes_mordred._core import _self_update as core
 
     update_core.apply_error = core.UpdateFailed("install-package", "resolver said no")
     started = _post(env, "/update/apply", {"version": "0.2.0a3"})
@@ -739,7 +739,7 @@ def test_update_apply_failure_carries_the_step_output(env, update_core):
 
 
 def test_update_apply_failed_rollback_has_its_own_code(env, update_core):
-    from mordred_hermes._core import _self_update as core
+    from hermes_mordred._core import _self_update as core
 
     update_core.apply_error = core.UpdateFailed("install-requirements", "no", rolled_back=False, rollback_output="rb")
     started = _post(env, "/update/apply", {"version": "0.2.0a3"})
@@ -749,7 +749,7 @@ def test_update_apply_failed_rollback_has_its_own_code(env, update_core):
 
 
 def test_update_apply_refusal_inside_the_job_is_reported(env, update_core):
-    from mordred_hermes._core import _self_update as core
+    from hermes_mordred._core import _self_update as core
 
     update_core.apply_error = core.UpdateRefused("no-uv", "uv vanished")
     started = _post(env, "/update/apply", {"version": "0.2.0a3"})
@@ -759,7 +759,7 @@ def test_update_apply_refusal_inside_the_job_is_reported(env, update_core):
 
 
 def test_update_apply_hermes_floor_refusal_reports_a_failed_rollback(env, update_core):
-    from mordred_hermes._core import _self_update as core
+    from hermes_mordred._core import _self_update as core
 
     update_core.apply_error = core.UpdateRefused(
         "hermes-too-old", "needs Hermes 0.30 (restoring FAILED)", rolled_back=False

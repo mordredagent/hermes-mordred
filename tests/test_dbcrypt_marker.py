@@ -7,9 +7,9 @@ from dataclasses import asdict, replace
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused, NativeSnapshot
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes.keyvault._database_authority import resolve_database_domain
+from hermes_mordred._core._database_contracts import DatabaseRefused, NativeSnapshot
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred.keyvault._database_authority import resolve_database_domain
 
 
 @pytest.fixture
@@ -40,7 +40,7 @@ def put(root, raw):
 
 
 def test_marker_round_trip_requires_exclusive_lease(marker_root):
-    from mordred_hermes.dbcrypt._marker import Marker, read_marker, write_marker
+    from hermes_mordred.dbcrypt._marker import Marker, read_marker, write_marker
 
     root, snapshot = marker_root
     assert read_marker(root) is None
@@ -56,14 +56,14 @@ def test_marker_round_trip_requires_exclusive_lease(marker_root):
 
 
 def test_missing_directory_is_unarmed(tmp_path):
-    from mordred_hermes.dbcrypt._marker import read_marker
+    from hermes_mordred.dbcrypt._marker import read_marker
 
     assert read_marker(tmp_path) is None
     assert not (tmp_path / "mordred").exists()
 
 
 def test_legacy_marker_is_explicit_and_never_upgraded(marker_root):
-    from mordred_hermes.dbcrypt._marker import LegacyMarker, read_marker, write_marker
+    from hermes_mordred.dbcrypt._marker import LegacyMarker, read_marker, write_marker
 
     root, snapshot = marker_root
     path = put(root, b"1\n")
@@ -96,7 +96,7 @@ def test_legacy_marker_is_explicit_and_never_upgraded(marker_root):
     ],
 )
 def test_marker_unknown_fields_refuse_and_preserve_bytes(marker_root, damage):
-    from mordred_hermes.dbcrypt._marker import read_marker, write_marker
+    from hermes_mordred.dbcrypt._marker import read_marker, write_marker
 
     root, snapshot = marker_root
     value = json.loads(encoded(snapshot))
@@ -145,7 +145,7 @@ def test_marker_unknown_fields_refuse_and_preserve_bytes(marker_root, damage):
 
 @pytest.mark.parametrize("damage", ["mode", "symlink", "hardlink", "directory"])
 def test_unsafe_marker_refuses_without_modification(marker_root, damage):
-    from mordred_hermes.dbcrypt._marker import read_marker
+    from hermes_mordred.dbcrypt._marker import read_marker
 
     root, snapshot = marker_root
     path = put(root, encoded(snapshot))
@@ -165,7 +165,7 @@ def test_unsafe_marker_refuses_without_modification(marker_root, damage):
 
 
 def test_write_rejects_foreign_root_and_changed_generation(marker_root, tmp_path):
-    from mordred_hermes.dbcrypt._marker import write_marker
+    from hermes_mordred.dbcrypt._marker import write_marker
 
     root, snapshot = marker_root
     other = tmp_path / "other"
@@ -182,8 +182,8 @@ def test_write_rejects_foreign_root_and_changed_generation(marker_root, tmp_path
 
 
 def test_forged_exclusive_lease_refused(marker_root):
-    from mordred_hermes._core._database_lifecycle import ExclusiveLease
-    from mordred_hermes.dbcrypt._marker import write_marker
+    from hermes_mordred._core._database_lifecycle import ExclusiveLease
+    from hermes_mordred.dbcrypt._marker import write_marker
 
     class ForgedLease(ExclusiveLease):
         def __init__(self):
@@ -199,9 +199,9 @@ def test_forged_exclusive_lease_refused(marker_root):
 
 
 def test_windows_marker_encoding_uses_full_generation_and_file_id(marker_root, monkeypatch):
-    from mordred_hermes._core._database_contracts import RootIdentity
-    from mordred_hermes.dbcrypt import _marker
-    from mordred_hermes.keyvault import _database_authority as custody
+    from hermes_mordred._core._database_contracts import RootIdentity
+    from hermes_mordred.dbcrypt import _marker
+    from hermes_mordred.keyvault import _database_authority as custody
 
     root, _ = marker_root
     identity = RootIdentity("win32", 7, "01" * 16, "010100000000000515000000")

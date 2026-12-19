@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import _storage
-from mordred_hermes.keyvault._storage import KeyvaultPermissionError
+from hermes_mordred.keyvault import _storage
+from hermes_mordred.keyvault._storage import KeyvaultPermissionError
 
 
 def _lock(tmp_path: Path) -> Path:

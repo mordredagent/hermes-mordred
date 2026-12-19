@@ -14,7 +14,7 @@ destination so the round trip also yields a real ``200`` response.
 
 Each test additionally asserts the installed library version meets the
 ``min_version`` pinned in
-:data:`mordred_hermes.network.proxy_env.SOCKS5H_LIBRARY_REQUIREMENTS` —
+:data:`hermes_mordred.network.proxy_env.SOCKS5H_LIBRARY_REQUIREMENTS` —
 this is the evidence that backs flipping ``unverified_baseline`` to
 ``False`` for that entry.
 
@@ -32,7 +32,7 @@ import importlib.metadata as importlib_metadata
 import pytest
 from packaging.version import Version
 
-from mordred_hermes.network.proxy_env import SOCKS5H_LIBRARY_REQUIREMENTS
+from hermes_mordred.network.proxy_env import SOCKS5H_LIBRARY_REQUIREMENTS
 
 from ._http_target import http_target
 from ._socks5_inspector import ATYP_DOMAINNAME, socks5_inspector

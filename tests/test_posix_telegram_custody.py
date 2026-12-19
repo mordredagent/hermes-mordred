@@ -14,15 +14,15 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.extension.telegram import tee
-from mordred_hermes.extension.telegram.secrets import TelegramSecrets
-from mordred_hermes.keyvault import _native_deletion as deletion
-from mordred_hermes.keyvault import _storage, wrap
-from mordred_hermes.keyvault._exceptions import WrapError
-from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
-from mordred_hermes.keyvault._seckey_errors import _OpsError, errSecItemNotFound
-from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.extension.telegram import tee
+from hermes_mordred.extension.telegram.secrets import TelegramSecrets
+from hermes_mordred.keyvault import _native_deletion as deletion
+from hermes_mordred.keyvault import _storage, wrap
+from hermes_mordred.keyvault._exceptions import WrapError
+from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
+from hermes_mordred.keyvault._seckey_errors import _OpsError, errSecItemNotFound
+from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
 
 class NativeTelegram:
@@ -117,7 +117,7 @@ def test_no_custody_lock_held_during_unwrap(owned):
 @pytest.mark.parametrize("kind", ["digest", "fabricated", "none"])
 def test_public_snapshot_values_cannot_authorize_forget(owned, kind):
     vault, native = owned
-    from mordred_hermes.keyvault._telegram_custody import TelegramAuthentication
+    from hermes_mordred.keyvault._telegram_custody import TelegramAuthentication
 
     proof = {
         "digest": hashlib.sha256(vault.sealed_path.read_bytes()).digest(),
@@ -131,7 +131,7 @@ def test_public_snapshot_values_cannot_authorize_forget(owned, kind):
 
 
 def test_opaque_authentication_cannot_construct_or_copy(owned):
-    from mordred_hermes.keyvault._telegram_custody import TelegramAuthentication
+    from hermes_mordred.keyvault._telegram_custody import TelegramAuthentication
 
     with pytest.raises(DatabaseRefused):
         TelegramAuthentication()
@@ -197,7 +197,7 @@ def test_native_failure_retains_every_local_file_and_intent(owned):
 
 
 def test_sync_lock_blocks_forget_without_source_changes(owned):
-    from mordred_hermes.extension.telegram.store import ArchiveStore, StoreError
+    from hermes_mordred.extension.telegram.store import ArchiveStore, StoreError
 
     vault, native = owned
     snapshot = vault.load_snapshot()
@@ -252,8 +252,8 @@ def test_update_none_cannot_remove_ownership(owned):
 
 def test_telegram_receipt_refuses_before_native_calls_and_raw_publication_succeeds(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    from mordred_hermes.keyvault import _native_key_id
-    from mordred_hermes.keyvault._telegram_custody import telegram_credential_transaction
+    from hermes_mordred.keyvault import _native_key_id
+    from hermes_mordred.keyvault._telegram_custody import telegram_credential_transaction
 
     vault, native = native_store(tmp_path)
     root = tmp_path / "mordred/keyvault"
@@ -312,7 +312,7 @@ def test_exact_backend_reused_for_authentication_and_delete(owned):
 
 
 def test_owner_scope_is_exact_live_thread_local_and_selector_bound(owned):
-    from mordred_hermes.keyvault._telegram_custody import telegram_credential_transaction
+    from hermes_mordred.keyvault._telegram_custody import telegram_credential_transaction
 
     vault, native = owned
     _current, proof = vault.load_snapshot()
@@ -331,7 +331,7 @@ def test_owner_scope_is_exact_live_thread_local_and_selector_bound(owned):
 
 
 def test_replaced_held_credential_fd_cannot_issue_owner(owned):
-    from mordred_hermes.keyvault._telegram_custody import telegram_credential_transaction
+    from hermes_mordred.keyvault._telegram_custody import telegram_credential_transaction
 
     vault, native = owned
     _current, proof = vault.load_snapshot()
@@ -456,7 +456,7 @@ def test_journal_crash_points_preserve_evidence_and_safe_retry(owned, monkeypatc
 
 
 def test_acknowledgement_cannot_be_asserted_by_caller(owned):
-    from mordred_hermes.keyvault._telegram_custody import telegram_credential_transaction
+    from hermes_mordred.keyvault._telegram_custody import telegram_credential_transaction
 
     vault, native = owned
     _current, proof = vault.load_snapshot()
@@ -468,7 +468,7 @@ def test_acknowledgement_cannot_be_asserted_by_caller(owned):
 
 
 def test_pending_journal_gates_sync_and_every_credential_publisher(owned):
-    from mordred_hermes.extension.telegram.store import ArchiveStore
+    from hermes_mordred.extension.telegram.store import ArchiveStore
 
     vault, native = owned
     snapshot = vault.load_snapshot()
@@ -499,14 +499,14 @@ import sys
 from pathlib import Path
 class Forbidden(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if (fullname.startswith(("mordred_hermes.dbcrypt", "sqlcipher", "pysqlcipher", "mordred_hermes.imports"))
-                or fullname in {"mordred_hermes.extension.telegram.history", "mordred_hermes.extension.telegram.store",
-                                "mordred_hermes.extension.telegram.service", "sqlite3"}):
+        if (fullname.startswith(("hermes_mordred.dbcrypt", "sqlcipher", "pysqlcipher", "hermes_mordred.imports"))
+                or fullname in {"hermes_mordred.extension.telegram.history", "hermes_mordred.extension.telegram.store",
+                                "hermes_mordred.extension.telegram.service", "sqlite3"}):
             raise RuntimeError("forbidden import: " + fullname)
 sys.meta_path.insert(0, Forbidden())
 from tests.test_posix_telegram_custody import NativeTelegram, value
-from mordred_hermes.keyvault import _telegram_custody as custody, _storage, wrap, _native_deletion
-from mordred_hermes.extension.telegram.secrets import encode
+from hermes_mordred.keyvault import _telegram_custody as custody, _storage, wrap, _native_deletion
+from hermes_mordred.extension.telegram.secrets import encode
 home = Path(sys.argv[1])
 home.joinpath("mordred/telegram").mkdir(parents=True, mode=0o700)
 native = NativeTelegram(home)
@@ -539,7 +539,7 @@ def test_source_safety_requires_private_single_link_regular_file(owned, kind):
 
 
 def test_same_content_replaced_journal_refuses_live_scope_use(owned):
-    from mordred_hermes.keyvault._telegram_custody import telegram_credential_transaction
+    from hermes_mordred.keyvault._telegram_custody import telegram_credential_transaction
 
     vault, native = owned
     _current, proof = vault.load_snapshot()
@@ -632,7 +632,7 @@ def test_malformed_or_misbound_deleted_journal_never_cleans_files(owned, monkeyp
 
 
 def test_archive_cleanup_requires_live_exact_held_fd(owned):
-    from mordred_hermes.extension.telegram.store import (
+    from hermes_mordred.extension.telegram.store import (
         PosixArchiveLock,
         StoreError,
         _posix_archive_lock,
@@ -662,7 +662,7 @@ def test_archive_cleanup_requires_live_exact_held_fd(owned):
 
 
 def test_public_cli_native_refusal_returns_integer_but_internal_result_propagates(owned, monkeypatch, capsys):
-    from mordred_hermes.wizard import telegram_cli
+    from hermes_mordred.wizard import telegram_cli
 
     vault, native = owned
     monkeypatch.setattr(telegram_cli.telegram_migrate_cli, "forget_import_rows", lambda current, **_: None)
@@ -675,7 +675,7 @@ def test_public_cli_native_refusal_returns_integer_but_internal_result_propagate
 
 
 def test_custom_store_without_checked_forget_never_falls_back_to_deletes(monkeypatch):
-    from mordred_hermes.wizard import telegram_cli
+    from hermes_mordred.wizard import telegram_cli
 
     class Unchecked:
         def load(self, **kwargs):

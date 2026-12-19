@@ -5,11 +5,11 @@ from dataclasses import replace
 
 import pytest
 
-from mordred_hermes._private_fs import FileIdentity
+from hermes_mordred._private_fs import FileIdentity
 
 
 def module():
-    from mordred_hermes.keyvault import _windows_profile
+    from hermes_mordred.keyvault import _windows_profile
 
     return _windows_profile
 

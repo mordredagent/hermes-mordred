@@ -28,13 +28,13 @@ from types import SimpleNamespace
 
 import pytest
 
-import mordred_hermes
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._core import _windows_runtime
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.keyvault import _windows_processes
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from mordred_hermes.keyvault._runtime_probe import GatewayDiscoveryUnavailable, GatewayRuntime
+import hermes_mordred
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._core import _windows_runtime
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred.keyvault import _windows_processes
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._runtime_probe import GatewayDiscoveryUnavailable, GatewayRuntime
 from tests import _windows_proof_runtime as injected
 from tests.test_windows_custody import fs as fs
 
@@ -43,7 +43,7 @@ INJECTION = Path(os.path.realpath(injected.__file__))
 
 
 def proof_module():
-    from mordred_hermes.keyvault import _windows_proof
+    from hermes_mordred.keyvault import _windows_proof
 
     return _windows_proof
 
@@ -63,9 +63,9 @@ def installed_runtime(tmp_path_factory):
             timeout=60,
         ).stdout.strip()
     )
-    package = Path(os.path.realpath(mordred_hermes.__file__)).parent
-    _copy_static_package(package, purelib / "mordred_hermes")
-    for name in ("mordred_hermes_runtime.pth", "mordred_hermes_config_decrypt.pth"):
+    package = Path(os.path.realpath(hermes_mordred.__file__)).parent
+    _copy_static_package(package, purelib / "hermes_mordred")
+    for name in ("hermes_mordred_runtime.pth", "hermes_mordred_config_decrypt.pth"):
         shutil.copyfile(ROOT / "packaging" / "pth" / name, purelib / name)
     # Path lines only: the test venv's own .pth files (editable source) never run.
     dependencies = sorted({sysconfig.get_paths()["purelib"], sysconfig.get_paths()["platlib"]})
@@ -156,7 +156,7 @@ def _custody_environment(fs, monkeypatch, tmp_path):
     assert (tests / "__init__.py").is_file()
     monkeypatch.setattr(proof_module(), "_source_test_tree", lambda package_file=None: tests)
     if os.name != "nt":
-        from mordred_hermes.keyvault import _memory_storage
+        from hermes_mordred.keyvault import _memory_storage
 
         # The pytest parent may be setup-python's global POSIX interpreter.
         # Emulate its storage admission independently of the real installed
@@ -167,7 +167,7 @@ def _custody_environment(fs, monkeypatch, tmp_path):
     scratch.mkdir(mode=0o700)
     monkeypatch.setattr(tempfile, "tempdir", os.path.realpath(scratch))
     monkeypatch.setenv("MORDRED_TEST_INJECT_BACKEND", str(INJECTION))
-    for name in ("MORDRED_HERMES_PYTHON", "MORDRED_WINKEY_HELPER", "HERMES_MEMORY_KEY"):
+    for name in ("HERMES_MORDRED_PYTHON", "MORDRED_WINKEY_HELPER", "HERMES_MEMORY_KEY"):
         monkeypatch.delenv(name, raising=False)
     return SimpleNamespace(
         custody=custody,
@@ -200,9 +200,9 @@ def refused(reason):
 def transaction_class():
     """The host's checked-transaction implementation, for fault injection."""
     if os.name == "nt":
-        from mordred_hermes._private_fs import _windows_io as implementation
+        from hermes_mordred._private_fs import _windows_io as implementation
     else:
-        from mordred_hermes._private_fs import _posix as implementation
+        from hermes_mordred._private_fs import _posix as implementation
     return implementation._Transaction
 
 
@@ -211,12 +211,12 @@ def test_proof_binds_installed_runtime_and_custody(proof_env, record_property):
     lease = enroll(env)
     proof = prove(env)
     assert proof.python == env.python
-    record_property("parent_package", os.path.realpath(mordred_hermes.__file__))
+    record_property("parent_package", os.path.realpath(hermes_mordred.__file__))
     record_property("child_package", proof.module_path)
     record_property("child_python", os.fspath(env.python))
     runtime_root = Path(os.path.realpath(env.python.parent.parent))
     assert Path(proof.module_path).is_relative_to(runtime_root)
-    assert proof.module_path != os.path.realpath(mordred_hermes.__file__), "editable source cannot prove"
+    assert proof.module_path != os.path.realpath(hermes_mordred.__file__), "editable source cannot prove"
     assert os.path.realpath(proof.helper_path) == str(INJECTION)
     assert proof.seam in {"A", "B", "C"}
     assert proof.memory_generation == lease.generation
@@ -275,7 +275,7 @@ def test_pending_journal_refuses_before_any_launch(proof_env, monkeypatch):
     assert env.launches.argv == []
 
 
-@pytest.mark.parametrize("source", ["argument", "environment", "pythonw"])
+@pytest.mark.parametrize("source", ["argument", "environment", "legacy-environment", "pythonw"])
 def test_override_validation_failure_refuses_without_fallback(proof_env, monkeypatch, tmp_path, source):
     env = proof_env
     enroll(env)
@@ -288,8 +288,11 @@ def test_override_validation_failure_refuses_without_fallback(proof_env, monkeyp
 
     monkeypatch.setattr(_windows_runtime, "validate_windows_python", spy)
     invalid = tmp_path / "other" / ("pythonw.exe" if source == "pythonw" else "python.exe")
-    if source == "environment":
-        monkeypatch.setenv("MORDRED_HERMES_PYTHON", str(invalid))
+    if source in ("environment", "legacy-environment"):
+        monkeypatch.delenv("HERMES_MORDRED_PYTHON", raising=False)
+        monkeypatch.setenv(
+            "HERMES_MORDRED_PYTHON" if source == "environment" else "MORDRED_HERMES_PYTHON", str(invalid)
+        )
         kwargs = {"python": None}
     else:
         kwargs = {"python": invalid}
@@ -321,7 +324,7 @@ CRAFTED = r"""
 import hashlib, json, os, sys, time
 challenge = bytes.fromhex(sys.stdin.readline().strip())
 report = {
-    "module": os.path.realpath(__import__("mordred_hermes").__file__),
+    "module": os.path.realpath(__import__("hermes_mordred").__file__),
     "helper": GENERATION_HELPER,
     "seam": "B",
     "generation": GENERATION,
@@ -460,6 +463,7 @@ def test_child_environment_scrubs_bypasses_and_keeps_test_injection(custody_env)
         "UV_PYTHON": "/evil",
         "MORDRED_CONFIG_DECRYPT": "1",
         "MORDRED_SEKEY_UNATTENDED": "1",
+        "HERMES_MORDRED_PYTHON": "/evil",
         "MORDRED_HERMES_PYTHON": "/evil",
         "MORDRED_WINKEY_HELPER": "C:/owned/winkey-helper.exe",
         "MORDRED_TEST_INJECT_BACKEND": str(INJECTION),
@@ -468,7 +472,8 @@ def test_child_environment_scrubs_bypasses_and_keeps_test_injection(custody_env)
     env = module._child_environment(environ, custody_env.home)
     for name in ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONINSPECT", "HERMES_MEMORY_KEY", "UV_PYTHON"):
         assert name not in env
-    assert "MORDRED_SEKEY_UNATTENDED" not in env and "MORDRED_HERMES_PYTHON" not in env
+    assert "MORDRED_SEKEY_UNATTENDED" not in env and "HERMES_MORDRED_PYTHON" not in env
+    assert "MORDRED_HERMES_PYTHON" not in env
     assert env["MORDRED_CONFIG_DECRYPT"] == "0"
     assert env["HERMES_HOME"] == os.fspath(custody_env.home)
     assert env["MORDRED_WINKEY_HELPER"] == "C:/owned/winkey-helper.exe"
@@ -486,7 +491,7 @@ def _injection(environ_value, *, pytest_marker=True, package_file=None):
 @pytest.fixture
 def source_injection(tmp_path):
     root = tmp_path / "checkout"
-    package = root / "src" / "mordred_hermes" / "__init__.py"
+    package = root / "src" / "hermes_mordred" / "__init__.py"
     package.parent.mkdir(parents=True)
     package.write_text("", encoding="utf-8")
     (root / "pyproject.toml").write_text("", encoding="utf-8")
@@ -530,7 +535,7 @@ def test_injection_dropped_for_modules_outside_test_tree(tmp_path, source_inject
 
 
 def test_injection_dropped_for_installed_package(tmp_path):
-    site = tmp_path / "venv" / "Lib" / "site-packages" / "mordred_hermes"
+    site = tmp_path / "venv" / "Lib" / "site-packages" / "hermes_mordred"
     site.mkdir(parents=True)
     (site / "__init__.py").write_text("", encoding="utf-8")
     assert proof_module()._source_test_tree(str(site / "__init__.py")) is None
@@ -546,8 +551,8 @@ def test_real_installed_origin_drops_injection_without_side_effects(installed_ru
 import json, os, sys
 from pathlib import Path
 import pytest
-import mordred_hermes
-from mordred_hermes.keyvault import _seckey_helper, _windows_custody, _windows_proof
+import hermes_mordred
+from hermes_mordred.keyvault import _seckey_helper, _windows_custody, _windows_proof
 
 calls = []
 def forbidden(*args, **kwargs):
@@ -562,7 +567,7 @@ assert "MORDRED_TEST_INJECT_BACKEND" not in env
 assert "_mordred_proof_injection" not in sys.modules
 assert calls == []
 assert not Path(os.environ["HERMES_HOME"]).exists()
-origin = Path(os.path.realpath(mordred_hermes.__file__))
+origin = Path(os.path.realpath(hermes_mordred.__file__))
 assert origin.is_relative_to(Path(sys.prefix))
 print(json.dumps({"origin": str(origin), "path": sys.path}))
 """
@@ -576,7 +581,7 @@ print(json.dumps({"origin": str(origin), "path": sys.path}))
         timeout=60,
     )
     report = json.loads(result.stdout)
-    assert report["origin"] != os.path.realpath(mordred_hermes.__file__)
+    assert report["origin"] != os.path.realpath(hermes_mordred.__file__)
     assert not any(Path(path).name == "src" for path in report["path"])
     record_property("unpatched_installed_origin", report["origin"])
 
@@ -623,7 +628,7 @@ def test_reader_alive_after_clean_exit_is_unterminated(proof_env, monkeypatch):
 
 
 def test_probe_cleanup_covers_script_creation_failure(proof_env, monkeypatch):
-    from mordred_hermes._private_fs import PrivateFSError
+    from hermes_mordred._private_fs import PrivateFSError
 
     env = proof_env
     enroll(env)

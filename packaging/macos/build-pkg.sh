@@ -9,7 +9,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd -P)"
 root="$(cd "$here/../.." && pwd -P)"
 out="${1:-$root/dist/Mordred.pkg}"
-version="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$root/src/mordred_hermes/__about__.py")"
+version="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$root/src/hermes_mordred/__about__.py")"
 [[ -n "$version" ]] || { echo "build-pkg: cannot read the version" >&2; exit 1; }
 
 stage="$(mktemp -d)"

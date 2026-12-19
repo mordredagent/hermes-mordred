@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="actual Win32 filesystem")
 
@@ -93,7 +93,7 @@ def test_ambiguous_or_remote_paths_refused(path: str) -> None:
 def test_rename_error_and_failed_identity_query_never_delete_publication(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_api import get_api
 
     root = tmp_path / "private"
     with open_private_directory(root, create=True) as d, d.transaction() as tx:
@@ -125,7 +125,7 @@ def test_rename_error_and_failed_identity_query_never_delete_publication(
 def test_close_error_after_publication_is_uncertain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import ctypes
 
-    from mordred_hermes._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_api import get_api
 
     root = tmp_path / "private"
     with open_private_directory(root, create=True) as d, d.transaction() as tx:
@@ -159,7 +159,7 @@ def test_close_error_after_publication_is_uncertain(tmp_path: Path, monkeypatch:
 def test_native_staged_write_faults_preserve_complete_versions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str
 ) -> None:
-    from mordred_hermes._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_api import get_api
 
     root = tmp_path / "private"
     with open_private_directory(root, create=True) as d, d.transaction() as tx:
@@ -194,7 +194,7 @@ def test_native_staged_write_faults_preserve_complete_versions(
 
 
 def test_native_held_target_refusal_preserves_old_bytes(tmp_path: Path) -> None:
-    from mordred_hermes._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_api import get_api
 
     root = tmp_path / "private"
     with open_private_directory(root, create=True) as d, d.transaction() as tx:
@@ -211,7 +211,7 @@ def test_native_held_target_refusal_preserves_old_bytes(tmp_path: Path) -> None:
 def test_native_unsafe_file_states_are_refused(tmp_path: Path, change: str) -> None:
     import ctypes as c
 
-    from mordred_hermes._private_fs._windows_api import DWORD, HANDLE, PTR, get_api
+    from hermes_mordred._private_fs._windows_api import DWORD, HANDLE, PTR, get_api
 
     root = tmp_path / "private"
     with open_private_directory(root, create=True) as d, d.transaction() as tx:
@@ -258,8 +258,8 @@ def test_process_killed_at_publication_boundary_keeps_complete_file(tmp_path: Pa
         tx.create_bytes("secret", b"old")
     worker = r"""
 import sys
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes._private_fs._windows_api import get_api
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred._private_fs._windows_api import get_api
 api=get_api()
 with open_private_directory(sys.argv[1]) as d,d.transaction() as tx:
     original=api.flush if sys.argv[2]=='staged' else api.rename
@@ -292,8 +292,8 @@ with open_private_directory(sys.argv[1]) as d,d.transaction() as tx:
         orphans = list(root.glob(".mordred-fs-tmp-*"))
         if phase == "staged":
             assert len(orphans) == 1
-            from mordred_hermes._private_fs._windows_api import get_api
-            from mordred_hermes._private_fs._windows_security import validate_private
+            from hermes_mordred._private_fs._windows_api import get_api
+            from hermes_mordred._private_fs._windows_security import validate_private
 
             with get_api().open(str(orphans[0])) as handle:
                 validate_private(handle, directory=False)
@@ -356,7 +356,7 @@ def test_long_path_and_overlong_leaf_have_complete_file_semantics(tmp_path: Path
 def test_short_name_alias_cannot_replace_held_sidecar(tmp_path: Path) -> None:
     import ctypes
 
-    from mordred_hermes._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_api import get_api
 
     root = tmp_path / "private"
     short_path = get_api().kernel.GetShortPathNameW
@@ -412,7 +412,7 @@ def test_native_lifecycle_refuses_unsafe_objects(tmp_path: Path, operation: str,
 
 @pytest.mark.parametrize("operation", ["delete", "rename", "append"])
 def test_native_lifecycle_held_handle_refuses_before_mutation(tmp_path: Path, operation: str) -> None:
-    from mordred_hermes._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_api import get_api
 
     root = tmp_path / "private"
     with open_private_directory(root, create=True) as d, d.transaction() as tx:

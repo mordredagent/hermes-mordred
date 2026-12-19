@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.llm_guard.harness_detect``.
+"""Tests for ``hermes_mordred.llm_guard.harness_detect``.
 
 Harnesses (Codex CLI, Claude CLI, Cursor, ACP clients) bypass Hermes hooks for
 their own LLM traffic. Under strict policy
@@ -65,8 +65,8 @@ class TestStrictRefuses:
         ["codex", "claude-cli", "cursor", "acp-claude", "acp-cline", "codex-0.130.0"],
     )
     def test_known_primary_raises_refused(self, tmp_path: Path, harness: str) -> None:
-        from mordred_hermes.llm_guard._exceptions import MordredHarnessRefused
-        from mordred_hermes.llm_guard.harness_detect import check_harness_primary
+        from hermes_mordred.llm_guard._exceptions import MordredHarnessRefused
+        from hermes_mordred.llm_guard.harness_detect import check_harness_primary
 
         cfg = _write_config(tmp_path, harness_primary=harness)
         audit = _FakeAuditWriter()
@@ -84,8 +84,8 @@ class TestStrictRefuses:
 
     def test_refusal_escapes_except_exception(self, tmp_path: Path) -> None:
         """Same propagation contract as :class:`MordredHarnessRefused`."""
-        from mordred_hermes.llm_guard._exceptions import MordredHarnessRefused
-        from mordred_hermes.llm_guard.harness_detect import check_harness_primary
+        from hermes_mordred.llm_guard._exceptions import MordredHarnessRefused
+        from hermes_mordred.llm_guard.harness_detect import check_harness_primary
 
         cfg = _write_config(tmp_path, harness_primary="codex")
         audit = _FakeAuditWriter()
@@ -106,7 +106,7 @@ class TestStrictRefuses:
 
 class TestLenientWarnsButContinues:
     def test_known_primary_warns_and_audits(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-        from mordred_hermes.llm_guard.harness_detect import check_harness_primary
+        from hermes_mordred.llm_guard.harness_detect import check_harness_primary
 
         cfg = _write_config(tmp_path, harness_primary="codex")
         audit = _FakeAuditWriter()
@@ -132,7 +132,7 @@ class TestLenientWarnsButContinues:
 
 class TestOffIsNoop:
     def test_off_skips_audit_even_with_harness(self, tmp_path: Path) -> None:
-        from mordred_hermes.llm_guard.harness_detect import check_harness_primary
+        from hermes_mordred.llm_guard.harness_detect import check_harness_primary
 
         cfg = _write_config(tmp_path, harness_primary="codex")
         audit = _FakeAuditWriter()
@@ -149,7 +149,7 @@ class TestOffIsNoop:
 class TestAbsentHarness:
     @pytest.mark.parametrize("policy_mode", ["strict"])
     def test_missing_field_is_noop(self, tmp_path: Path, policy_mode: str) -> None:
-        from mordred_hermes.llm_guard.harness_detect import check_harness_primary
+        from hermes_mordred.llm_guard.harness_detect import check_harness_primary
 
         cfg = _write_config(tmp_path, harness_primary=None)
         audit = _FakeAuditWriter()
@@ -164,7 +164,7 @@ class TestAbsentHarness:
         ["my-cursor-helper", "anthropic", "codex-style-prompt", "acpd-not-real", ""],
     )
     def test_non_prefix_match_is_noop(self, tmp_path: Path, policy_mode: str, non_harness: str) -> None:
-        from mordred_hermes.llm_guard.harness_detect import check_harness_primary
+        from hermes_mordred.llm_guard.harness_detect import check_harness_primary
 
         cfg = _write_config(tmp_path, harness_primary=non_harness)
         audit = _FakeAuditWriter()
@@ -174,7 +174,7 @@ class TestAbsentHarness:
 
     def test_missing_config_file_is_noop(self, tmp_path: Path) -> None:
         """Wizard not yet run — strict must not abort before the user can configure."""
-        from mordred_hermes.llm_guard.harness_detect import check_harness_primary
+        from hermes_mordred.llm_guard.harness_detect import check_harness_primary
 
         cfg = tmp_path / "nonexistent.yaml"
         audit = _FakeAuditWriter()
@@ -193,7 +193,7 @@ class TestInvalidPolicyMode:
         """If policy.json got corrupted, fall back to the safer warning path
         rather than either silently allowing (off) or aborting (strict).
         """
-        from mordred_hermes.llm_guard.harness_detect import check_harness_primary
+        from hermes_mordred.llm_guard.harness_detect import check_harness_primary
 
         cfg = _write_config(tmp_path, harness_primary="codex")
         audit = _FakeAuditWriter()
@@ -223,8 +223,8 @@ class _RaisingAuditWriter:
 
 class TestAuditFailureDoesNotFailOpen:
     def test_strict_refusal_fires_even_when_audit_append_raises(self, tmp_path: Path) -> None:
-        from mordred_hermes.llm_guard._exceptions import MordredHarnessRefused
-        from mordred_hermes.llm_guard.harness_detect import check_harness_primary
+        from hermes_mordred.llm_guard._exceptions import MordredHarnessRefused
+        from hermes_mordred.llm_guard.harness_detect import check_harness_primary
 
         cfg = _write_config(tmp_path, harness_primary="codex")
         audit = _RaisingAuditWriter()
@@ -236,7 +236,7 @@ class TestAuditFailureDoesNotFailOpen:
             check_harness_primary(policy_mode="strict", config_path=cfg, audit=audit)
 
     def test_lenient_continues_when_audit_append_raises(self, tmp_path: Path) -> None:
-        from mordred_hermes.llm_guard.harness_detect import check_harness_primary
+        from hermes_mordred.llm_guard.harness_detect import check_harness_primary
 
         cfg = _write_config(tmp_path, harness_primary="codex")
         audit = _RaisingAuditWriter()

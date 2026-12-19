@@ -10,12 +10,12 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.imports.local import LocalImportError, claude_code, codex, grok_bot, run_local_import
-from mordred_hermes.imports.local._model import READER_VERSION, place_key, place_recorded_key
-from mordred_hermes.imports.local.runner import local_status
-from mordred_hermes.imports.records import Source, local_conv_uid, local_source_uid, source_of
-from mordred_hermes.imports.store import ImportStore
-from mordred_hermes.recall.index import RecallIndex
+from hermes_mordred.imports.local import LocalImportError, claude_code, codex, grok_bot, run_local_import
+from hermes_mordred.imports.local._model import READER_VERSION, place_key, place_recorded_key
+from hermes_mordred.imports.local.runner import local_status
+from hermes_mordred.imports.records import Source, local_conv_uid, local_source_uid, source_of
+from hermes_mordred.imports.store import ImportStore
+from hermes_mordred.recall.index import RecallIndex
 
 
 def _jsonl(path: Path, rows: list[dict[str, object]]) -> Path:
@@ -297,7 +297,7 @@ def test_refusals_are_codes(tmp_path: Path, store: ImportStore) -> None:
 
 def test_second_writer_is_refused(tmp_path: Path, store: ImportStore) -> None:
     root = _jsonl(tmp_path / "codex/rollout-a.jsonl", _codex_rows()).parent
-    from mordred_hermes.imports.local.runner import _writer_lock
+    from hermes_mordred.imports.local.runner import _writer_lock
 
     with _writer_lock(tmp_path, Source.CODEX), pytest.raises(LocalImportError) as busy:
         _run(Source.CODEX, store, tmp_path, root)
@@ -350,8 +350,8 @@ def test_an_import_waits_for_the_topics_updaters_write(tmp_path: Path) -> None:
     import threading
     import time
 
-    from mordred_hermes.imports.records import Source
-    from mordred_hermes.imports.store import WRITE_BUSY_TIMEOUT_S, ImportStore
+    from hermes_mordred.imports.records import Source
+    from hermes_mordred.imports.store import WRITE_BUSY_TIMEOUT_S, ImportStore
 
     store = ImportStore(tmp_path / "mordred.db", sqlite3.connect)
     store.initialize(tmp_path)

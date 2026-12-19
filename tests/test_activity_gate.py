@@ -7,11 +7,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes import dbcrypt
-from mordred_hermes.activity import _gate
-from mordred_hermes.activity._gate import ActivityRefused, check_protection, open_store
-from mordred_hermes.dbcrypt import _capability, _shim
-from mordred_hermes.dbcrypt._key import KeyProvider
+from hermes_mordred import dbcrypt
+from hermes_mordred.activity import _gate
+from hermes_mordred.activity._gate import ActivityRefused, check_protection, open_store
+from hermes_mordred.dbcrypt import _capability, _shim
+from hermes_mordred.dbcrypt._key import KeyProvider
 from tests._activity_protection import native_root as native_root
 from tests._activity_protection import protected_runtime as protected_runtime
 
@@ -113,7 +113,7 @@ def test_guarded_store_refuses_plaintext_without_raw_probe(protected_runtime, mo
     path.parent.mkdir(mode=0o700, parents=True)
     with sqlite3.connect(path) as conn:
         conn.execute("CREATE TABLE planted(x)")
-    from mordred_hermes.dbcrypt import _monitor
+    from hermes_mordred.dbcrypt import _monitor
 
     def forbidden(*args, **kwargs):
         raise AssertionError("activity must not open a second raw DB handle")

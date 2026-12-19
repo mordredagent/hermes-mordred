@@ -6,10 +6,10 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from mordred_hermes import _private_fs as fs
-from mordred_hermes._private_fs import _windows_paths as paths
-from mordred_hermes._private_fs import _windows_security as security
-from mordred_hermes._private_fs._windows_api import Metadata, OwnedHandle
+from hermes_mordred import _private_fs as fs
+from hermes_mordred._private_fs import _windows_paths as paths
+from hermes_mordred._private_fs import _windows_security as security
+from hermes_mordred._private_fs._windows_api import Metadata, OwnedHandle
 
 USER = b"user"
 SAFE = security.Descriptor(USER, False, [security.Ace(0, 0x10, 0x120089, USER)])
@@ -393,7 +393,7 @@ def test_windows_directory_identity_uses_live_checked_capability(native, private
 def test_windows_directory_identity_revalidates_all_boundaries(native, monkeypatch, private, change):
     from concurrent.futures import ThreadPoolExecutor
 
-    from mordred_hermes._private_fs import _windows_io as win
+    from hermes_mordred._private_fs import _windows_io as win
 
     if private:
         native.nodes["C:\\home"].descriptor = PRIVATE
@@ -425,7 +425,7 @@ def test_windows_directory_identity_revalidates_all_boundaries(native, monkeypat
 def test_windows_transaction_identity_checks_owning_directory(native, monkeypatch, private, change):
     from concurrent.futures import ThreadPoolExecutor
 
-    from mordred_hermes._private_fs import _windows_io as win
+    from hermes_mordred._private_fs import _windows_io as win
 
     if private:
         native.nodes["C:\\home"].descriptor = PRIVATE

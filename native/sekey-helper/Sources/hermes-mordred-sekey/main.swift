@@ -4,7 +4,7 @@
 // object from stdin, performs the Secure Enclave operation, writes a single
 // JSON response object to stdout, and exits (0 on success, 1 on error).
 //
-// The Python side (`mordred_hermes.keyvault._seckey_helper`) spawns this
+// The Python side (`hermes_mordred.keyvault._seckey_helper`) spawns this
 // binary once per `_SecKeyOps` method call. This binary is policy-free: it
 // receives the application tag as hex bytes and uses it verbatim as the
 // store filename, so the cleartext key_id never crosses the process boundary
@@ -124,7 +124,7 @@ func hexEncode(_ d: Data) -> String {
 //   1. MORDRED_SEKEY_STORE — explicit absolute directory (authoritative).
 //   2. $HERMES_HOME/mordred/keyvault/sekey
 //   3. ~/.hermes/mordred/keyvault/sekey
-// This mirrors mordred_hermes._core._home.hermes_home so the SE blobs live under
+// This mirrors hermes_mordred._core._home.hermes_home so the SE blobs live under
 // the same keyvault tree the Python side uses for everything else.
 
 // An operation-window session names the store per request (PresenceSession.swift);

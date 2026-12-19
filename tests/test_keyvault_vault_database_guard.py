@@ -7,12 +7,12 @@ import copy
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.keyvault import vault
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from mordred_hermes.keyvault._identity import vault_identity
-from mordred_hermes.keyvault._native_deletion import _owned_delete_scope
-from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.keyvault import vault
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._identity import vault_identity
+from hermes_mordred.keyvault._native_deletion import _owned_delete_scope
+from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
 from tests._keyvault_fakes import FakeAnchorStore
 from tests._platform_test_helpers import require_legacy_file_vault
 from tests.test_keyvault_seckey_backend import _FakeOps
@@ -26,8 +26,8 @@ def source(tmp_path, monkeypatch):
     require_legacy_file_vault()
     from types import SimpleNamespace
 
-    from mordred_hermes._core import _database_locking_posix
-    from mordred_hermes.keyvault import _database_authority
+    from hermes_mordred._core import _database_locking_posix
+    from hermes_mordred.keyvault import _database_authority
 
     monkeypatch.setattr(_database_authority, "sys", SimpleNamespace(platform="darwin"))
     monkeypatch.setattr(_database_locking_posix, "sys", SimpleNamespace(platform="darwin"))
@@ -96,7 +96,7 @@ def test_manually_constructed_or_copied_vault_cannot_issue_owner(source):
 
 
 def test_shared_env_effective_key_is_last_wins_without_interpolation():
-    from mordred_hermes.keyvault._memory_env import effective_memory_key, parse_env
+    from hermes_mordred.keyvault._memory_env import effective_memory_key, parse_env
 
     payload = b"HERMES_MEMORY_KEY=bad\nHERMES_MEMORY_KEY=hex:" + KEY.hex().encode() + b"\nAPI_KEY=${HOME}\n"
     assert effective_memory_key(payload) == KEY
@@ -165,7 +165,7 @@ def test_factory_backend_substitution_refuses_before_native_io(source):
 )
 def test_final_guard_with_every_dependency_preserves_all_artifacts(source, operation, dependency):
     home, opened, backend, store, ops = source
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
 
     with database_key_mutation(root=home, generation=None) as lease:
         if operation != "add":
@@ -204,8 +204,8 @@ def test_final_guard_with_every_dependency_preserves_all_artifacts(source, opera
 
 @pytest.fixture
 def enrolled_source(source, monkeypatch):
-    from mordred_hermes.keyvault import _database_authority as authority
-    from mordred_hermes.keyvault._memory_env import effective_memory_key
+    from hermes_mordred.keyvault import _database_authority as authority
+    from hermes_mordred.keyvault._memory_env import effective_memory_key
 
     home, opened, _, _, _ = source
     with database_key_mutation(root=home, generation=None) as lease:
@@ -256,7 +256,7 @@ def test_authorized_source_change_retires_old_binding(enrolled_source, operation
 
 @pytest.mark.parametrize("damage", ["malformed", "symlink", "temporary"])
 def test_broken_binding_cannot_be_repaired_by_source_change(source, damage):
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
 
     home, opened, _, _, _ = source
     with database_key_mutation(root=home, generation=None) as lease:
@@ -358,7 +358,7 @@ def test_factory_open_rejects_root_replacement_during_unwrap(source, monkeypatch
 
 
 def test_database_lease_acquired_after_real_vault_custody_cannot_authorize_mutation(source):
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
 
     home, opened, backend, _, ops = source
     with opened._custody_scope(), acquire_exclusive(home) as lease:
@@ -495,7 +495,7 @@ def test_orphaned_source_cannot_be_reinitialized_even_with_dependency_free_exclu
 )
 def test_lost_source_initialization_with_real_exclusion_preserves_every_dependency(tmp_path, dependency):
     require_legacy_file_vault()
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
 
     root = tmp_path / "mordred/vault"
     backend = _SecKeyBackend(ops=_FakeOps(), sw_ops=None)

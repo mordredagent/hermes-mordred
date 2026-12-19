@@ -37,7 +37,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from mordred_hermes.network.paths import vpn
+from hermes_mordred.network.paths import vpn
 
 # Codex P2-1 (2026-05-14): tag the suite ``integration`` so the default
 # unit-test run skips it. ``MORDRED_LIVE_VPN_TEST`` is the runtime opt-

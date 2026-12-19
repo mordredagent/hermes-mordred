@@ -8,9 +8,9 @@ from datetime import date
 
 import pytest
 
-from mordred_hermes import _private_fs as fs
-from mordred_hermes._core import _audit_io as audit
-from mordred_hermes._core import _log_rotation as rotation
+from hermes_mordred import _private_fs as fs
+from hermes_mordred._core import _audit_io as audit
+from hermes_mordred._core import _log_rotation as rotation
 from tests.test_audit_session import audit_path as audit_path_fixture  # noqa: F401
 
 

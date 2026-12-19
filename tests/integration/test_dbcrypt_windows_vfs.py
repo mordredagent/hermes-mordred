@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.dbcrypt._windows_vfs import register_checked_vfs
+from hermes_mordred.dbcrypt._windows_vfs import register_checked_vfs
 
 pytestmark = [
     pytest.mark.integration,
@@ -50,7 +50,7 @@ if mode == 'source' and (
     or os.environ.get('MORDRED_DBCRYPT_VFS_PACKAGE_QUALIFY')
 ):
     raise RuntimeError('diagnostic child forbids Native storage eligibility')
-from mordred_hermes.dbcrypt import _windows_vfs as vfs
+from hermes_mordred.dbcrypt import _windows_vfs as vfs
 if mode == 'packaged':
     import base64, hashlib
     from importlib.metadata import distribution
@@ -59,7 +59,7 @@ if mode == 'packaged':
     assert packaged is not None and packaged.resolve(strict=True) == expected_native
     installed = distribution('hermes-mordred')
     entries = [entry for entry in installed.files or ()
-               if str(entry) == 'mordred_hermes/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll']
+               if str(entry) == 'hermes_mordred/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll']
     assert len(entries) == 1 and Path(entries[0].locate()).resolve(strict=True) == expected_native
     assert entries[0].hash is not None and entries[0].hash.mode == 'sha256'
     observed = base64.urlsafe_b64encode(hashlib.sha256(expected_native.read_bytes()).digest()).rstrip(b'=').decode()
@@ -84,7 +84,7 @@ register_checked_vfs = vfs.register_checked_vfs
 
 
 def checked_vfs_child_args(registration: Any) -> tuple[str, str]:
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     native = Path(registration._native._name).resolve(strict=True)
     if _windows_vfs.NATIVE_QUALIFIED is True:
@@ -102,7 +102,7 @@ def checked_vfs_child_args(registration: Any) -> tuple[str, str]:
 @pytest.fixture(autouse=True)
 def diagnostic_eligibility() -> Iterator[None]:
     """Retain the explicit full CheckedTest gate separately from production rows."""
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     override = os.environ.get("MORDRED_DBCRYPT_CHECKED_LIBRARY")
     if override is None:
@@ -126,7 +126,7 @@ def diagnostic_eligibility() -> Iterator[None]:
 def fixture() -> Iterator[tuple[Any, Any, Path]]:
     import sqlcipher3.dbapi2 as driver
 
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     assert not ctypes.windll.shell32.IsUserAnAdmin(), "elevation is not ordinary-user evidence"
     text = os.environ.get("MORDRED_DBCRYPT_TEST_ROOT")
@@ -259,7 +259,7 @@ def test_hardlink_refuses_before_data_open(fixture: tuple[Any, Any, Path]) -> No
 
 @pytest.mark.parametrize("suffix", ["-journal", "-wal", "-shm"])
 def test_forged_sidecar_hardlink_never_changes_target(fixture: tuple[Any, Any, Path], suffix: str) -> None:
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     driver, _registration, root = fixture
     connection = connect(driver, root)
@@ -340,8 +340,8 @@ def test_sidecar_creation_race_has_no_public_window(fixture: tuple[Any, Any, Pat
     # Creation DACL counters are native handle checks made before any data I/O.
     import threading
 
-    from mordred_hermes._private_fs._windows_api import get_api
-    from mordred_hermes._private_fs._windows_security import validate_private
+    from hermes_mordred._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_security import validate_private
 
     driver, registration, root = fixture
     stop = threading.Event()
@@ -405,8 +405,8 @@ def test_sidecar_creation_race_has_no_public_window(fixture: tuple[Any, Any, Pat
 
 
 def test_every_creation_handle_is_private_before_first_write(fixture: tuple[Any, Any, Path]) -> None:
-    from mordred_hermes._private_fs._windows_api import OwnedHandle, get_api
-    from mordred_hermes._private_fs._windows_security import validate_private
+    from hermes_mordred._private_fs._windows_api import OwnedHandle, get_api
+    from hermes_mordred._private_fs._windows_security import validate_private
 
     driver, registration, root = fixture
     events: list[tuple[str, bool]] = []
@@ -490,7 +490,7 @@ def test_injected_io_failure_never_commits_new_row(fixture: tuple[Any, Any, Path
 
 
 def test_junction_parent_refuses_before_data_open(fixture: tuple[Any, Any, Path]) -> None:
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     driver, registration, root = fixture
     destination = root / "real"
@@ -582,8 +582,8 @@ def test_recovery_exclusive_lock_reports_own_reserved_state(fixture: tuple[Any, 
 
 
 def test_inherited_dacl_race_cannot_broaden_a_created_journal(fixture: tuple[Any, Any, Path]) -> None:
-    from mordred_hermes._private_fs._windows_api import OwnedHandle, get_api
-    from mordred_hermes._private_fs._windows_security import validate_private
+    from hermes_mordred._private_fs._windows_api import OwnedHandle, get_api
+    from hermes_mordred._private_fs._windows_security import validate_private
 
     driver, registration, root = fixture
     connection = connect(driver, root)
@@ -680,8 +680,8 @@ def assert_observed_lifetimes(
     detections: list[tuple[int, str]] | None = None,
     completed_races: list[bool] | None = None,
 ) -> None:
-    from mordred_hermes._private_fs._windows_api import FileId, OwnedHandle, get_api
-    from mordred_hermes._private_fs._windows_security import check_private, validate_private
+    from hermes_mordred._private_fs._windows_api import FileId, OwnedHandle, get_api
+    from hermes_mordred._private_fs._windows_security import check_private, validate_private
 
     driver, registration, root = fixture
     native = registration._native
@@ -819,7 +819,7 @@ def test_checkedtest_raced_file_lifetimes_include_ephemeral_contents(fixture: tu
 def test_checkedtest_incomplete_observation_cannot_pass_as_race_refusal(
     fixture: tuple[Any, Any, Path], fault: int
 ) -> None:
-    from mordred_hermes._private_fs._windows_api import OwnedHandle, get_api
+    from hermes_mordred._private_fs._windows_api import OwnedHandle, get_api
 
     _driver, registration, _root = fixture
     hits: list[int] = []
@@ -912,7 +912,7 @@ def test_native_uri_refusal_has_zero_data_opens(fixture: tuple[Any, Any, Path], 
 
 @pytest.mark.parametrize("component", ["ancestor", "root", "child"])
 def test_pinned_directories_refuse_replacement_during_io(fixture: tuple[Any, Any, Path], component: str) -> None:
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     driver, _registration, root = fixture
     child = root / "child"
@@ -937,7 +937,7 @@ def test_pinned_directories_refuse_replacement_during_io(fixture: tuple[Any, Any
 
 
 def qualification_manifest() -> dict[str, Any]:
-    from mordred_hermes._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_api import get_api
 
     value = os.environ.get("MORDRED_DBCRYPT_QUALIFICATION_MANIFEST")
     assert value, "native qualification requires the owned non-NTFS/reparse fixture manifest"
@@ -952,7 +952,7 @@ def qualification_manifest() -> dict[str, Any]:
 
 
 def test_native_non_ntfs_root_refuses(fixture: tuple[Any, Any, Path]) -> None:
-    from mordred_hermes._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_api import get_api
 
     _driver, registration, _root = fixture
     manifest = qualification_manifest()
@@ -976,7 +976,7 @@ def test_native_non_ntfs_root_refuses(fixture: tuple[Any, Any, Path]) -> None:
 
 @pytest.mark.parametrize("name,tag", [("direct-link.db", 0xA000000C), ("unknown-tag.db", 0x00000042)])
 def test_native_file_reparse_refuses_before_data_open(fixture: tuple[Any, Any, Path], name: str, tag: int) -> None:
-    from mordred_hermes._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_api import get_api
 
     driver, _registration, _root = fixture
     manifest = qualification_manifest()
@@ -1293,9 +1293,9 @@ os._exit(23)
 
 @pytest.mark.parametrize("component", ["ancestor", "root", "child"])
 def test_checkedtest_replacement_at_each_companion_creation(fixture: tuple[Any, Any, Path], component: str) -> None:
-    from mordred_hermes._private_fs import open_private_directory
-    from mordred_hermes._private_fs._windows_api import OwnedHandle, get_api
-    from mordred_hermes._private_fs._windows_security import validate_private
+    from hermes_mordred._private_fs import open_private_directory
+    from hermes_mordred._private_fs._windows_api import OwnedHandle, get_api
+    from hermes_mordred._private_fs._windows_security import validate_private
 
     driver, registration, root = fixture
     child = root / "race-child"
@@ -1347,8 +1347,8 @@ def test_checkedtest_replacement_at_each_companion_creation(fixture: tuple[Any, 
 
 @pytest.mark.parametrize("suffix", ["-wal", "-shm"])
 def test_checkedtest_inherited_dacl_race_on_wal_companion(fixture: tuple[Any, Any, Path], suffix: str) -> None:
-    from mordred_hermes._private_fs._windows_api import OwnedHandle, get_api
-    from mordred_hermes._private_fs._windows_security import validate_private
+    from hermes_mordred._private_fs._windows_api import OwnedHandle, get_api
+    from hermes_mordred._private_fs._windows_security import validate_private
 
     driver, registration, root = fixture
     connection = connect(driver, root)
@@ -1448,8 +1448,8 @@ def test_native_namespace_uri_refusal_has_zero_data_opens(fixture: tuple[Any, An
 def directory_delete_trace(
     registration: Any, parent: Path, target: Path, *, fail_stage: int = 0
 ) -> Iterator[tuple[list[int], list[str]]]:
-    from mordred_hermes._private_fs._windows_api import OwnedHandle, get_api
-    from mordred_hermes._private_fs._windows_security import check_private, validate_private
+    from hermes_mordred._private_fs._windows_api import OwnedHandle, get_api
+    from hermes_mordred._private_fs._windows_security import check_private, validate_private
 
     api = get_api()
     # Capture expected physical identity, then close this test handle so it
@@ -1510,7 +1510,7 @@ def directory_delete_trace(
 
 
 def directory_delete_target(root: Path, nested: bool) -> tuple[Path, Path]:
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     parent = root / "nested-delete" if nested else root
     with open_private_directory(parent, create=nested) as directory, directory.transaction() as transaction:
@@ -1560,7 +1560,7 @@ def test_checkedtest_directory_delete_propagates_close_and_flush_failure(
 def test_checkedtest_directory_delete_extra_commit_requests_barrier(
     fixture: tuple[Any, Any, Path], nested: bool
 ) -> None:
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     driver, registration, root = fixture
     parent = root / "nested-extra" if nested else root

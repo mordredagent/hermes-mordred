@@ -16,8 +16,8 @@ from typing import Any
 import aiohttp
 import pytest
 
-from mordred_hermes.activity.contracts import PeerPrincipal
-from mordred_hermes.extension import activity_api, extension_api, trust
+from hermes_mordred.activity.contracts import PeerPrincipal
+from hermes_mordred.extension import activity_api, extension_api, trust
 from tests.extension._trust_helpers import Browser, with_test_root
 
 
@@ -277,7 +277,7 @@ def test_configured_limit_is_clamped(tmp_path, monkeypatch, value):
     class Config:
         max_batch_bytes = value
 
-    from mordred_hermes.activity import config
+    from hermes_mordred.activity import config
 
     monkeypatch.setattr(config.ActivityConfig, "load", classmethod(lambda cls, home: Config()))
     limit = activity_api.resolve_max_batch_bytes(tmp_path)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes.extension.api import analyze_sign
+from hermes_mordred.extension.api import analyze_sign
 
 _ADDR = "0x" + "ab" * 20
 

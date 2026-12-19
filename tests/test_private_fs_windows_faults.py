@@ -10,8 +10,8 @@ import pytest
 
 @pytest.fixture
 def security():
-    assert importlib.util.find_spec("mordred_hermes._private_fs._windows_security") is not None
-    return importlib.import_module("mordred_hermes._private_fs._windows_security")
+    assert importlib.util.find_spec("hermes_mordred._private_fs._windows_security") is not None
+    return importlib.import_module("hermes_mordred._private_fs._windows_security")
 
 
 @pytest.mark.parametrize(
@@ -121,8 +121,8 @@ def test_owner_rights_ancestor_grant_applies_only_to_validated_owner(security) -
 def test_publication_reconciliation_controls_retry_safety(outcome: str) -> None:
     from types import SimpleNamespace
 
-    from mordred_hermes._private_fs import PrivateFSError
-    from mordred_hermes._private_fs._windows_io import publish
+    from hermes_mordred._private_fs import PrivateFSError
+    from hermes_mordred._private_fs._windows_io import publish
 
     state = {"attempted": False}
 
@@ -146,8 +146,8 @@ def test_publication_reconciliation_controls_retry_safety(outcome: str) -> None:
 def test_failed_native_security_query_never_accepts_object(operation: str) -> None:
     from types import SimpleNamespace
 
-    from mordred_hermes._private_fs import PrivateFSError
-    from mordred_hermes._private_fs._windows_security import ADMINISTRATORS, SYSTEM, Ace, Descriptor, validate_private
+    from hermes_mordred._private_fs import PrivateFSError
+    from hermes_mordred._private_fs._windows_security import ADMINISTRATORS, SYSTEM, Ace, Descriptor, validate_private
 
     def fail():
         raise PrivateFSError("io", "security_query", native_code=1117)
@@ -173,8 +173,8 @@ def test_failed_native_security_query_never_accepts_object(operation: str) -> No
 def test_owned_handle_closes_once_even_when_close_reports_error() -> None:
     from types import SimpleNamespace
 
-    from mordred_hermes._private_fs import PrivateFSError
-    from mordred_hermes._private_fs._windows_api import OwnedHandle
+    from hermes_mordred._private_fs import PrivateFSError
+    from hermes_mordred._private_fs._windows_api import OwnedHandle
 
     closed = []
 
@@ -195,8 +195,8 @@ def test_owned_handle_closes_once_even_when_close_reports_error() -> None:
 def test_native_handle_cleanup_preserves_body_error() -> None:
     from types import SimpleNamespace
 
-    from mordred_hermes._private_fs import PrivateFSError
-    from mordred_hermes._private_fs._windows_api import OwnedHandle
+    from hermes_mordred._private_fs import PrivateFSError
+    from hermes_mordred._private_fs._windows_api import OwnedHandle
 
     def failed_close(result, operation):
         raise PrivateFSError("io", operation, native_code=6)

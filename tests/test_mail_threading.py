@@ -10,8 +10,8 @@ from dataclasses import replace
 
 import pytest
 
-from mordred_hermes.imports.mail.merge_guard import followed_refs
-from mordred_hermes.imports.mail.threading import (
+from hermes_mordred.imports.mail.merge_guard import followed_refs
+from hermes_mordred.imports.mail.threading import (
     HEURISTIC_WINDOW_SECONDS,
     Thread,
     ThreadInput,

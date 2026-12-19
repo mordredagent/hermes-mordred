@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes.privacy_check.policy import (
+from hermes_mordred.privacy_check.policy import (
     PolicyOutcome,
     evaluate_install,
     evaluate_pre_tool_call,

@@ -8,11 +8,11 @@ from unittest.mock import patch
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.keyvault import wrap
-from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
-from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
-from mordred_hermes.keyvault._seckey_ops import _PyobjcSecKeyOps, _SoftwareFallbackOps
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.keyvault import wrap
+from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
+from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
+from hermes_mordred.keyvault._seckey_ops import _PyobjcSecKeyOps, _SoftwareFallbackOps
 from tests._keyvault_creation_context import creation_scope
 
 _PUBLIC_KEY = bytes.fromhex(
@@ -60,7 +60,7 @@ def test_bare_wrap_rejects_even_custom_backend() -> None:
 
 
 def test_fabricated_owner_and_permit_refuse() -> None:
-    from mordred_hermes.keyvault import _native_deletion as deletion
+    from hermes_mordred.keyvault import _native_deletion as deletion
 
     backend = _SecKeyBackend(ops=_HelperSecKeyOps("/not/executed"), sw_ops=None)
 
@@ -78,8 +78,8 @@ def test_fabricated_owner_and_permit_refuse() -> None:
 
 
 def test_create_receipt_rolls_back_only_winning_namespace(monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.keyvault import _native_deletion as deletion
-    from mordred_hermes.keyvault._seckey_errors import _OpsError, errSecItemNotFound, errSecMissingEntitlement
+    from hermes_mordred.keyvault import _native_deletion as deletion
+    from hermes_mordred.keyvault._seckey_errors import _OpsError, errSecItemNotFound, errSecMissingEntitlement
 
     calls = []
     primary = _HelperSecKeyOps("/primary")
@@ -112,7 +112,7 @@ def test_create_receipt_rolls_back_only_winning_namespace(monkeypatch: pytest.Mo
 
 
 def test_owner_permit_consumes_once_and_closure_refuses(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
-    from mordred_hermes.keyvault import _native_deletion as deletion
+    from hermes_mordred.keyvault import _native_deletion as deletion
 
     calls = []
     ops = _HelperSecKeyOps("/fake")
@@ -138,7 +138,7 @@ def test_owner_permit_consumes_once_and_closure_refuses(monkeypatch: pytest.Monk
 
 @contextmanager
 def checked_audit_permit(backend, selector):
-    from mordred_hermes.keyvault import _native_deletion as deletion
+    from hermes_mordred.keyvault import _native_deletion as deletion
 
     facts = deletion._NativeOwnerFacts(home=Path("/isolated-unit-owner"), role="audit")
     with patch.object(deletion, "_checked_owner_facts", lambda scope, key, supplied_backend: facts):
@@ -148,8 +148,8 @@ def checked_audit_permit(backend, selector):
 
 
 def test_legacy_read_adapter_keeps_delete_on_checked_primary(monkeypatch, tmp_path):
-    from mordred_hermes.keyvault import _native_deletion as deletion
-    from mordred_hermes.keyvault._native_key_id import _LegacyReadFallbackBackend
+    from hermes_mordred.keyvault import _native_deletion as deletion
+    from hermes_mordred.keyvault._native_key_id import _LegacyReadFallbackBackend
 
     calls = []
     primary_ops = _HelperSecKeyOps("/isolated-primary")
@@ -172,7 +172,7 @@ def test_legacy_read_adapter_keeps_delete_on_checked_primary(monkeypatch, tmp_pa
 
 @pytest.mark.parametrize("store_name", ["sekey", "tpm"])
 def test_owner_detects_replacement_of_helper_default_store(monkeypatch, tmp_path, store_name):
-    from mordred_hermes.keyvault import _native_deletion as deletion
+    from hermes_mordred.keyvault import _native_deletion as deletion
 
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.delenv("MORDRED_SEKEY_STORE", raising=False)
@@ -196,8 +196,8 @@ def test_owner_detects_replacement_of_helper_default_store(monkeypatch, tmp_path
 
 @pytest.fixture
 def owned_native(monkeypatch: pytest.MonkeyPatch, tmp_path):
-    from mordred_hermes.keyvault import _native_deletion as deletion
-    from mordred_hermes.keyvault._seckey_errors import _OpsError, errSecItemNotFound
+    from hermes_mordred.keyvault import _native_deletion as deletion
+    from hermes_mordred.keyvault._seckey_errors import _OpsError, errSecItemNotFound
 
     calls = []
     keys = {}
@@ -273,8 +273,8 @@ def test_owner_mismatch_refuses_before_io_and_consumes(owned_native, monkeypatch
 
 
 def test_native_error_consumes_permit(owned_native, monkeypatch):
-    from mordred_hermes.keyvault._exceptions import WrapError
-    from mordred_hermes.keyvault._seckey_errors import _OpsError, errSecAuthFailed
+    from hermes_mordred.keyvault._exceptions import WrapError
+    from hermes_mordred.keyvault._seckey_errors import _OpsError, errSecAuthFailed
 
     deletion, backend, owner, calls, *_ = owned_native
 
@@ -343,8 +343,8 @@ def test_receipt_expiry_or_substitution_never_deletes(owned_native, monkeypatch,
 
 @pytest.mark.parametrize("error", ["duplicate", "lost-response"])
 def test_create_failure_has_no_receipt_or_cleanup(owned_native, monkeypatch, error):
-    from mordred_hermes.keyvault._exceptions import WrapError
-    from mordred_hermes.keyvault._seckey_errors import _OpsError, errSecDuplicateItem
+    from hermes_mordred.keyvault._exceptions import WrapError
+    from hermes_mordred.keyvault._seckey_errors import _OpsError, errSecDuplicateItem
 
     _deletion, backend, _owner, calls, *_ = owned_native
 
@@ -380,7 +380,7 @@ def test_owner_requires_final_database_guard_before_delete(owned_native, monkeyp
 
     monkeypatch.setitem(
         sys.modules,
-        "mordred_hermes.keyvault._database_mutation",
+        "hermes_mordred.keyvault._database_mutation",
         SimpleNamespace(_assert_memory_database_mutation_safe=guard),
     )
     with (
@@ -434,7 +434,7 @@ def test_replaced_checked_home_refuses_before_native_io(owned_native, tmp_path):
 def test_python_probe_cleanup_is_fresh_exact_namespace_only(kind, monkeypatch):
     from types import SimpleNamespace
 
-    from mordred_hermes.keyvault import _seckey_ops
+    from hermes_mordred.keyvault import _seckey_ops
 
     cls = _PyobjcSecKeyOps if kind == "pyobjc" else _SoftwareFallbackOps
     keys = {b"existing-managed-key": b"existing-public"}
@@ -463,7 +463,7 @@ def test_python_probe_cleanup_is_fresh_exact_namespace_only(kind, monkeypatch):
 
 
 def test_probe_creation_failure_cannot_delete_existing_key(monkeypatch):
-    from mordred_hermes.keyvault._seckey_errors import _OpsError, errSecDuplicateItem
+    from hermes_mordred.keyvault._seckey_errors import _OpsError, errSecDuplicateItem
 
     calls = []
 
@@ -519,7 +519,7 @@ def test_forked_permission_refuses_without_native_io(owned_native):
 
 
 def test_malformed_create_public_key_never_issues_receipt(owned_native, monkeypatch):
-    from mordred_hermes.keyvault._exceptions import WrapError
+    from hermes_mordred.keyvault._exceptions import WrapError
 
     _deletion, backend, _owner, calls, keys, *_ = owned_native
     original = backend._ops._invoke
@@ -550,14 +550,14 @@ class RejectSql(importlib.abc.MetaPathFinder):
         if any(part in fullname for part in blocked):
             raise RuntimeError('forbidden import: ' + fullname)
 sys.meta_path.insert(0, RejectSql())
-import mordred_hermes.keyvault._native_deletion
+import hermes_mordred.keyvault._native_deletion
 """
     result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
 
 
 def test_publication_revocation_covers_alias_stores_without_granting_delete_authority():
-    from mordred_hermes.keyvault._native_deletion import _revoke_native_creation_rollbacks
+    from hermes_mordred.keyvault._native_deletion import _revoke_native_creation_rollbacks
     from tests.test_keyvault_seckey_backend import _FakeOps
 
     first_ops, second_ops, unrelated_ops = _FakeOps(), _FakeOps(), _FakeOps()
@@ -569,7 +569,7 @@ def test_publication_revocation_covers_alias_stores_without_granting_delete_auth
         creation_scope("same-selector", backend=second) as second_receipt,
         creation_scope("other-selector", backend=unrelated) as unrelated_receipt,
     ):
-        from mordred_hermes.keyvault import _native_deletion
+        from hermes_mordred.keyvault import _native_deletion
 
         _revoke_native_creation_rollbacks(_native_deletion._receipts[first_receipt].binding[1])
         with pytest.raises(DatabaseRefused):

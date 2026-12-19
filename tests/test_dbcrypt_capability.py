@@ -8,19 +8,19 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes import dbcrypt
+from hermes_mordred import dbcrypt
 from tests.test_dbcrypt_authority import native_root as native_root
 
 
 def capability():
-    from mordred_hermes.dbcrypt import _capability
+    from hermes_mordred.dbcrypt import _capability
 
     return _capability
 
 
 @pytest.mark.parametrize("marker", [None, b"1\n", b"unknown marker\n"])
 def test_status_never_enrolls_or_unwraps(tmp_path, monkeypatch, marker):
-    from mordred_hermes.dbcrypt import _key, _windows_vfs
+    from hermes_mordred.dbcrypt import _key, _windows_vfs
 
     home = tmp_path / "home"
     (home / "mordred").mkdir(parents=True)
@@ -47,7 +47,7 @@ def test_status_never_enrolls_or_unwraps(tmp_path, monkeypatch, marker):
 
 
 def test_database_intent_is_lstat_only_and_separates_marker_from_pending(tmp_path, monkeypatch):
-    from mordred_hermes.dbcrypt import _key
+    from hermes_mordred.dbcrypt import _key
 
     module = capability()
     home = tmp_path / "home"
@@ -113,7 +113,7 @@ def test_database_intent_treats_unobservable_metadata_as_unsafe(tmp_path, monkey
 
 
 def test_driver_import_is_not_readiness(tmp_path, monkeypatch):
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     monkeypatch.setattr(_windows_vfs, "NATIVE_QUALIFIED", False)
     monkeypatch.setattr(sys, "platform", "win32")
@@ -126,7 +126,7 @@ def test_driver_import_is_not_readiness(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("server", [False, True], ids=["workstation", "server"])
 def test_windows_edition_gates_status(tmp_path, monkeypatch, server):
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(_windows_vfs, "NATIVE_QUALIFIED", True)
@@ -147,7 +147,7 @@ def _fake_windows_edition(monkeypatch, *, system, product_type, edition):
     import platform as platform_module
     from types import SimpleNamespace
 
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     monkeypatch.setattr(
         _windows_vfs,
@@ -205,15 +205,15 @@ def test_windows_edition_admitted_skips_edition_lookup_off_windows(monkeypatch):
 def test_windows_edition_admitted_fails_closed_on_error(monkeypatch):
     from types import SimpleNamespace
 
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     monkeypatch.setattr(_windows_vfs, "sys", SimpleNamespace(platform="win32"))
     assert _windows_vfs.windows_edition_admitted() is False
 
 
 def test_native_and_lease_admission_flags_agree():
-    from mordred_hermes._core import _database_locking_windows
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred._core import _database_locking_windows
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     assert _windows_vfs.NATIVE_QUALIFIED == _database_locking_windows.WINDOWS_LEASE_QUALIFIED
 
@@ -230,7 +230,7 @@ def test_unknown_platform_and_unsafe_metadata_are_not_available(tmp_path, monkey
 
 
 def test_diagnose_refuses_legacy_and_pending_without_acquiring(tmp_path, monkeypatch):
-    from mordred_hermes.dbcrypt import _key
+    from hermes_mordred.dbcrypt import _key
 
     monkeypatch.setattr(_key, "KeyProvider", lambda **kwargs: pytest.fail("unadopted authority acquired"))
     (tmp_path / "mordred").mkdir()
@@ -244,7 +244,7 @@ def test_diagnose_refuses_legacy_and_pending_without_acquiring(tmp_path, monkeyp
 
 @pytest.mark.skipif(os.name != "posix", reason="uses the POSIX authority fixture; Windows native proof is explicit")
 def test_explicit_diagnosis_authenticates_once_and_releases(native_root):
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
 
     root, backend, _, _ = native_root
     assert capability().database_status(root).authenticated is False
@@ -257,7 +257,7 @@ def test_explicit_diagnosis_authenticates_once_and_releases(native_root):
 
 
 def test_dependency_count_includes_retained_database_objects_without_sql(tmp_path, monkeypatch):
-    from mordred_hermes._core import _database_lifecycle
+    from hermes_mordred._core import _database_lifecycle
 
     (tmp_path / "mordred").mkdir()
     for name in ("state.db", "state.db-wal", "state.db.bak", "mordred/db-encryption.pending"):
@@ -282,7 +282,7 @@ def test_incomplete_inventory_reports_unknown_count(tmp_path):
 
 
 def test_prompt_status_never_runs_monitor_or_acquires_key(tmp_path, monkeypatch):
-    from mordred_hermes.dbcrypt import _hooks
+    from hermes_mordred.dbcrypt import _hooks
 
     (tmp_path / "mordred").mkdir()
     (tmp_path / "mordred/db-encryption.marker").write_bytes(b"1\n")
@@ -300,8 +300,8 @@ def test_native_prompt_does_not_revoke_registered_sql_on_changed_metadata(native
     import weakref
     from types import SimpleNamespace
 
-    from mordred_hermes.dbcrypt import _hooks, _key, _monitor
-    from mordred_hermes.dbcrypt._connection import ProtectedConnection, _RawOwner
+    from hermes_mordred.dbcrypt import _hooks, _key, _monitor
+    from hermes_mordred.dbcrypt._connection import ProtectedConnection, _RawOwner
 
     root, backend, _, _ = native_root
     provider = _key.KeyProvider(home=root)
@@ -356,7 +356,7 @@ def test_native_prompt_does_not_revoke_registered_sql_on_changed_metadata(native
 
 @pytest.mark.skipif(os.name != "posix", reason="uses the POSIX authority fixture; Windows native proof is explicit")
 def test_diagnosis_authentication_failure_releases_lease(native_root, monkeypatch):
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
 
     root, backend, _, _ = native_root
 
@@ -380,10 +380,10 @@ def test_status_has_zero_os_write_and_raw_database_open_events(tmp_path):
     code = """
 import os, sys, types
 from pathlib import Path
-audit = types.ModuleType('mordred_hermes._core._audit_support')
+audit = types.ModuleType('hermes_mordred._core._audit_support')
 audit.safe_audit_append = lambda *args, **kwargs: None
 sys.modules[audit.__name__] = audit
-from mordred_hermes.dbcrypt import database_status
+from hermes_mordred.dbcrypt import database_status
 writes = []
 def observe(event, args):
     if event == 'open':
@@ -415,7 +415,7 @@ assert writes == [], writes
 def test_pending_prompt_is_passive_and_requires_explicit_maintenance(tmp_path, monkeypatch, eligible):
     import sqlcipher3.dbapi2 as driver
 
-    from mordred_hermes.dbcrypt import _hooks, _key, _migrate, _windows_vfs
+    from hermes_mordred.dbcrypt import _hooks, _key, _migrate, _windows_vfs
 
     (tmp_path / "mordred").mkdir()
     (tmp_path / "mordred/db-encryption.pending").write_bytes(b"pending")
@@ -456,8 +456,8 @@ def test_automatic_native_startup_installs_real_guarded_shim(native_root, monkey
     """The public bootstrap must reach native custody, not its old platform refusal."""
     from types import SimpleNamespace
 
-    from mordred_hermes import _runtime_bootstrap
-    from mordred_hermes.dbcrypt import _shim, _windows_vfs
+    from hermes_mordred import _runtime_bootstrap
+    from hermes_mordred.dbcrypt import _shim, _windows_vfs
 
     root, backend, _, _ = native_root
     monkeypatch.setattr(dbcrypt._runtime, "sys", SimpleNamespace(platform=platform))
@@ -489,7 +489,7 @@ def test_automatic_native_startup_installs_real_guarded_shim(native_root, monkey
 def test_native_passive_eligibility_is_unauthenticated_and_requires_driver(tmp_path, monkeypatch, platform):
     from types import SimpleNamespace
 
-    from mordred_hermes.dbcrypt import _key, _windows_vfs
+    from hermes_mordred.dbcrypt import _key, _windows_vfs
 
     module = capability()
     monkeypatch.setattr(module, "sys", SimpleNamespace(platform=platform))
@@ -510,7 +510,7 @@ def test_native_passive_eligibility_is_unauthenticated_and_requires_driver(tmp_p
 def test_windows_activation_still_refuses_unqualified_driver_or_missing_owned_asset(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     monkeypatch.setattr(capability(), "sys", SimpleNamespace(platform="win32"))
     monkeypatch.setattr(_windows_vfs, "windows_edition_admitted", lambda: True)
@@ -527,8 +527,8 @@ def test_windows_activation_still_refuses_unqualified_driver_or_missing_owned_as
 def test_automatic_windows_startup_refuses_unavailable_prerequisite_before_custody(native_root, monkeypatch, failure):
     from types import SimpleNamespace
 
-    from mordred_hermes import _runtime_bootstrap
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred import _runtime_bootstrap
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     root, backend, _, _ = native_root
     monkeypatch.setattr(dbcrypt._runtime, "sys", SimpleNamespace(platform="win32"))

@@ -26,11 +26,11 @@ import pytest
 pytest.importorskip("fastapi")
 pytest.importorskip("sqlcipher3")
 
-from mordred_hermes import dbcrypt
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes.dbcrypt import _migrate, _shim, _startup
-from mordred_hermes.dbcrypt._maintenance import convert_home
-from mordred_hermes.desktop import _seams, api
+from hermes_mordred import dbcrypt
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred.dbcrypt import _migrate, _shim, _startup
+from hermes_mordred.dbcrypt._maintenance import convert_home
+from hermes_mordred.desktop import _seams, api
 from tests.test_dbcrypt_authority import native_root as native_root
 from tests.test_dbcrypt_startup import (
     _configure_policy,
@@ -83,7 +83,7 @@ def _route(home: Any, monkeypatch: pytest.MonkeyPatch, method: str, path: str) -
         guarded.setattr(_migrate, "migrate", forbidden)
         guarded.setattr(dbcrypt._runtime, "arm", forbidden)
         guarded.setattr(dbcrypt, "arm", forbidden)
-        guarded.setattr("mordred_hermes.dbcrypt._key.KeyProvider", forbidden)
+        guarded.setattr("hermes_mordred.dbcrypt._key.KeyProvider", forbidden)
         answer = home.desktop.get(path) if method == "get" else home.desktop.post(path, {})
     assert home.backend.calls == calls, "a route must never reach custody"
     return dict(answer)

@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from mordred_hermes._private_fs import open_private_directory
+from hermes_mordred._private_fs import open_private_directory
 
 
 def write_private(path: Path, data: bytes) -> None:

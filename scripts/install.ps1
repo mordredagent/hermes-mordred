@@ -1,8 +1,8 @@
 # Native Windows installation into the actual Hermes environment. No Bash/WSL.
 [CmdletBinding()]
 param(
-    [string]$Python = $env:MORDRED_HERMES_PYTHON,
-    [string]$Uv = $env:MORDRED_HERMES_UV,
+    [string]$Python = $env:HERMES_MORDRED_PYTHON,
+    [string]$Uv = $env:HERMES_MORDRED_UV,
     [string]$Version,
     [string]$Source,
     [switch]$InstallOnly,
@@ -11,8 +11,15 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+# Releases before the package rename read the selections as MORDRED_HERMES_*; honor them when the current name is unset.
+if (-not $Python) { $Python = $env:MORDRED_HERMES_PYTHON }
+if (-not $Uv) { $Uv = $env:MORDRED_HERMES_UV }
 $constraints = $null
-$cliCode = 'from mordred_hermes.wizard.cli import main; raise SystemExit(main())'
+# The first release that ships the hermes_mordred package; -Version never resolves below it.
+$minRenamedVersion = '0.4.0a0'
+$cliCode = 'from hermes_mordred.wizard.cli import main; raise SystemExit(main())'
+# Releases before the package rename ship only mordred_hermes; uninstall still has to reach them.
+$legacyCliCode = 'from mordred_hermes.wizard.cli import main; raise SystemExit(main())'
 function Invoke-Native {
     param([string]$Executable, [string[]]$Arguments)
     & $Executable @Arguments
@@ -127,10 +134,18 @@ try {
     $Uv = $uvItem.FullName
     # The delegated CLI must target these validated selections, even when PATH,
     # the profile venv or inherited resolver overrides name another environment.
-    $env:MORDRED_HERMES_PYTHON = $Python
-    $env:MORDRED_HERMES_UV = $Uv
+    $env:HERMES_MORDRED_PYTHON = $Python
+    $env:HERMES_MORDRED_UV = $Uv
     if ($Action -eq 'uninstall') {
-        Invoke-Native $Python (@('-c', $cliCode, 'uninstall') + $CommandArgs)
+        $uninstallCode = $cliCode
+        $renamed = Read-PythonJson $Python "import importlib.util, json; print(json.dumps(importlib.util.find_spec('hermes_mordred') is not None))"
+        if (-not $renamed) {
+            # Pre-rename code reads the selections under their old names.
+            $uninstallCode = $legacyCliCode
+            $env:MORDRED_HERMES_PYTHON = $Python
+            $env:MORDRED_HERMES_UV = $Uv
+        }
+        Invoke-Native $Python (@('-c', $uninstallCode, 'uninstall') + $CommandArgs)
         exit 0
     }
     if ($Source -and $Version) { throw 'Choose -Source or -Version, not both.' }
@@ -139,7 +154,7 @@ try {
         $package = "${resolvedSource}[keyvault,dbcrypt,extension]"
     } elseif ($Version) {
         if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:[ab]|rc)?[0-9]*(?:\.post[0-9]+)?$') { throw '-Version must be an exact release pin.' }
-        $package = "hermes-mordred[keyvault,dbcrypt,extension]==$Version,>=0.1.0a16"
+        $package = "hermes-mordred[keyvault,dbcrypt,extension]==$Version,>=$minRenamedVersion"
     } else {
         throw 'Specify an exact -Version release pin or -Source checkout/wheel. Unpublished port acceptance requires -Source.'
     }
@@ -170,8 +185,8 @@ print(json.dumps(result))
     }
     $verify = @'
 import importlib.metadata as m, json, os, sys
-import mordred_hermes
-from mordred_hermes.wizard import _windows_install, keyvault_native_cli
+import hermes_mordred
+from hermes_mordred.wizard import _windows_install, keyvault_native_cli
 from hermes_cli.plugins import PluginManager
 entries = [e for e in m.distribution('hermes-mordred').entry_points if e.group == 'hermes_agent.plugins']
 assert len(entries) == 1 and entries[0].name == 'mordred' and callable(entries[0].load().register), 'single Mordred registration is missing'
@@ -180,10 +195,10 @@ manifest = next((p for p in manager._scan_entry_points() if p.name == 'mordred')
 assert manifest is not None and callable(manager._load_entrypoint_module(manifest).register), 'installed Hermes cannot discover/load Mordred'
 assert os.path.isfile(os.path.join(sys.prefix, 'Scripts', 'hermes-mordred.exe')) or os.path.isfile(os.path.join(sys.prefix, 'hermes-mordred.exe')), 'console executable missing'
 assert callable(keyvault_native_cli.enable_winkey), 'selected distribution does not contain native Windows wizard code'
-print(json.dumps(dict(python=sys.executable, module=mordred_hermes.__file__, version=m.version('hermes-mordred'))))
+print(json.dumps(dict(python=sys.executable, module=hermes_mordred.__file__, version=m.version('hermes-mordred'))))
 '@
     $verified = Read-PythonJson $Python $verify
-    Invoke-Native $Python @('-m', 'mordred_hermes.wizard._windows_install', 'launcher', $Python, (Join-Path $homePath 'bin'))
+    Invoke-Native $Python @('-m', 'hermes_mordred.wizard._windows_install', 'launcher', $Python, (Join-Path $homePath 'bin'))
     if (-not $InstallOnly) {
         Invoke-Native $Python @('-c', $cliCode, 'plugins', 'migrate', '--only-legacy')
         if ($Action -ne 'install') {

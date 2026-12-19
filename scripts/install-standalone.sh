@@ -122,15 +122,15 @@ ui_language() {
   esac
 }
 
-# Translations sit next to Mordred's code (src/mordred_hermes/i18n/strings/<lang>.json).
+# Translations sit next to Mordred's code (src/hermes_mordred/i18n/strings/<lang>.json).
 strings_dir() {
   local here
-  if [[ -n "$SOURCE_DIR" && -d "$SOURCE_DIR/src/mordred_hermes/i18n/strings" ]]; then
-    printf '%s' "$SOURCE_DIR/src/mordred_hermes/i18n/strings"
+  if [[ -n "$SOURCE_DIR" && -d "$SOURCE_DIR/src/hermes_mordred/i18n/strings" ]]; then
+    printf '%s' "$SOURCE_DIR/src/hermes_mordred/i18n/strings"
     return
   fi
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd -P)" || return 0
-  [[ ! -d "$here/src/mordred_hermes/i18n/strings" ]] || printf '%s' "$here/src/mordred_hermes/i18n/strings"
+  [[ ! -d "$here/src/hermes_mordred/i18n/strings" ]] || printf '%s' "$here/src/hermes_mordred/i18n/strings"
 }
 
 # msg KEY "English text with {name}" [name value]...: the text in the Mac's

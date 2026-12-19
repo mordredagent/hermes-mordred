@@ -18,7 +18,7 @@ import pytest
 
 
 def capture():
-    from mordred_hermes.desktop import _capture
+    from hermes_mordred.desktop import _capture
 
     return _capture
 
@@ -101,7 +101,7 @@ def test_nested_capture_in_one_thread_does_not_deadlock():
 def test_desktop_code_has_no_raw_redirects(module):
     from importlib.util import find_spec
 
-    spec = find_spec(f"mordred_hermes.desktop.{module}")
+    spec = find_spec(f"hermes_mordred.desktop.{module}")
     assert spec is not None and spec.origin is not None
     with open(spec.origin, encoding="utf-8") as handle:
         text = handle.read()

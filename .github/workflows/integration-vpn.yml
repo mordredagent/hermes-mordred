@@ -3,7 +3,7 @@
 # never auto-runs on push/PR because the account number is a paid
 # resource and the bring-up mutates real network state on the runner.
 #
-# Restored after the Mordred-Hermes-monorepo -> standalone-repo split
+# Restored after the split of the former monorepo into this standalone repo
 # (2026-07-06). Adapted: hermes-agent resolves from PyPI (no monorepo
 # root install) and the package installs from the repo root.
 #

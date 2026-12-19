@@ -1,6 +1,6 @@
 """Tests for the release version bump helper (``tools/bump_version.py``).
 
-The tool rewrites ``__version__`` in ``src/mordred_hermes/__about__.py``, the
+The tool rewrites ``__version__`` in ``src/hermes_mordred/__about__.py``, the
 package's only version source. These tests exercise it against a throwaway
 tree (``tmp_path`` + monkeypatched module paths) so its own logic — the
 rewrite, dry-run, the monotonic/validity guards, and PEP 440 canonicalization
@@ -32,7 +32,7 @@ def bump(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[ModuleType, P
     mod = _load_tool()
 
     pkg = tmp_path / "hermes-mordred"
-    about = pkg / "src" / "mordred_hermes" / "__about__.py"
+    about = pkg / "src" / "hermes_mordred" / "__about__.py"
     about.parent.mkdir(parents=True)
     about.write_text('__version__ = "0.1.0a0"\n', encoding="utf-8")
 

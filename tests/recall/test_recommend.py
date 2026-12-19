@@ -12,10 +12,10 @@ from typing import Any, ClassVar
 
 import pytest
 
-from mordred_hermes.imports.records import Source, local_conv_uid
-from mordred_hermes.imports.store import ImportStore
-from mordred_hermes.recall import recommend, topics
-from mordred_hermes.recall.headlines import HeadlineTarget
+from hermes_mordred.imports.records import Source, local_conv_uid
+from hermes_mordred.imports.store import ImportStore
+from hermes_mordred.recall import recommend, topics
+from hermes_mordred.recall.headlines import HeadlineTarget
 from tests.recall.test_topics import DAY, FPGA, GIF, NOW, SENT_AT, _chat
 
 TARGET = HeadlineTarget("http://127.0.0.1:8082/v1", "bonsai")

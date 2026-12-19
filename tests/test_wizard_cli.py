@@ -20,9 +20,9 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.wizard import _defaults, _term, keyvault_native_cli, register, status_cli
-from mordred_hermes.wizard._prompt_io import NonInteractiveAbort
-from mordred_hermes.wizard.cli import _setup_subparser, dispatch, main
+from hermes_mordred.wizard import _defaults, _term, keyvault_native_cli, register, status_cli
+from hermes_mordred.wizard._prompt_io import NonInteractiveAbort
+from hermes_mordred.wizard.cli import _setup_subparser, dispatch, main
 
 _ABSENT = object()
 
@@ -258,7 +258,7 @@ class TestMainStandaloneEntry:
 
     @pytest.mark.parametrize("integrated", [False, True], ids=["standalone", "hermes"])
     def test_version_prints_and_exits_zero(self, integrated: bool, capsys: pytest.CaptureFixture[str]) -> None:
-        from mordred_hermes.__about__ import __version__
+        from hermes_mordred.__about__ import __version__
 
         with pytest.raises(SystemExit) as excinfo:
             if integrated:
@@ -387,15 +387,15 @@ class TestLazyProductionDefaults:
     @pytest.mark.parametrize(
         ("resolver", "module", "cls", "helper"),
         [
-            ("resolve_backend", "mordred_hermes.keyvault._seckey_backend", "_SecKeyBackend", None),
-            ("resolve_store", "mordred_hermes.keyvault._anchor_keychain", "KeychainAnchorStore", None),
+            ("resolve_backend", "hermes_mordred.keyvault._seckey_backend", "_SecKeyBackend", None),
+            ("resolve_store", "hermes_mordred.keyvault._anchor_keychain", "KeychainAnchorStore", None),
             (
                 "resolve_store",
-                "mordred_hermes.keyvault._anchor_keychain",
+                "hermes_mordred.keyvault._anchor_keychain",
                 "HelperAnchorStore",
                 "/x/hermes-mordred-sekey",
             ),
-            ("resolve_prompt_io", "mordred_hermes.wizard.configure", "PromptToolkitIO", None),
+            ("resolve_prompt_io", "hermes_mordred.wizard.configure", "PromptToolkitIO", None),
         ],
         ids=["backend", "keychain-store", "helper-owned-store", "prompt-io"],
     )
@@ -404,7 +404,7 @@ class TestLazyProductionDefaults:
     ) -> None:
         """Resolved at *call* time, so a monkeypatched class in the source module
         is honoured (the import happens inside the function, not at module import)."""
-        from mordred_hermes.keyvault import _seckey_helper
+        from hermes_mordred.keyvault import _seckey_helper
 
         class _Fake:
             def __init__(self, *_a: object, **_kw: object) -> None:
@@ -432,7 +432,7 @@ class TestLazyProductionDefaults:
 
             sys.meta_path.insert(0, _Blocker())
 
-            import mordred_hermes.wizard._defaults  # noqa: F401
+            import hermes_mordred.wizard._defaults  # noqa: F401
             """
         )
         proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60, check=False)

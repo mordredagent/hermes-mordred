@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.privacy_check import _runtime as privacy_runtime
-from mordred_hermes.wizard import policy_explainer
+from hermes_mordred.privacy_check import _runtime as privacy_runtime
+from hermes_mordred.wizard import policy_explainer
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CLEARNET = FIXTURES / "clearnet_skill"

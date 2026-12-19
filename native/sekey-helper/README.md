@@ -36,7 +36,7 @@ Python (unsigned)
 2. `$HERMES_HOME/mordred/keyvault/sekey`
 3. `~/.hermes/mordred/keyvault/sekey`
 
-This mirrors `mordred_hermes._core._home.hermes_home`. The directory is created
+This mirrors `hermes_mordred._core._home.hermes_home`. The directory is created
 `0700` and each `<tag_hex>.bin` blob is written `0600`. A blob is completed,
 chmodded, and synced under a private staging name before an atomic no-replace
 hard link publishes it, so neither a short write nor a concurrent generator can
@@ -148,7 +148,7 @@ echo '{"cmd":"probe"}' | ~/.local/bin/hermes-mordred-sekey
 
 ## How Python finds it
 
-`mordred_hermes.keyvault._seckey_helper._find_helper()` looks, in order:
+`hermes_mordred.keyvault._seckey_helper._find_helper()` looks, in order:
 
 1. `MORDRED_SEKEY_HELPER` env var (absolute path)
 2. `~/.local/bin/hermes-mordred-sekey`
@@ -228,7 +228,7 @@ or cancelled prompt leaves nothing half made (the command exits 75 and the
 installer offers to try again). `--reason TEXT` (`"presence_reason":1`) replaces the
 purpose's English Touch ID text with the user's language (one line, at most
 240 UTF-8 bytes, no control characters); Python picks it from
-`mordred_hermes/i18n/strings/<language>.json`. Without these options a
+`hermes_mordred/i18n/strings/<language>.json`. Without these options a
 session is the original single-key one with the credentials text. Python opens
 such a session only inside an *operation window* of Mordred's own operations —
 `setup --no-prompts` creating attended keys (300 seconds), and `extension serve`

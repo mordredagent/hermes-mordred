@@ -10,9 +10,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes.dbcrypt import _migrate
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred.dbcrypt import _migrate
 from tests.test_dbcrypt_adoption import cipher
 from tests.test_dbcrypt_authority import native_root as native_root
 
@@ -26,8 +26,8 @@ def plain(path):
 
 
 def test_plaintext_permit_requires_real_verification_and_live_lease(tmp_path, monkeypatch):
-    from mordred_hermes.dbcrypt._uninstall import preflight, verified
-    from mordred_hermes.keyvault._uninstall_authority import check_authorization
+    from hermes_mordred.dbcrypt._uninstall import preflight, verified
+    from hermes_mordred.keyvault._uninstall_authority import check_authorization
 
     monkeypatch.setattr(_migrate, "holders", lambda paths: [])
     plain(tmp_path / "state.db")
@@ -43,8 +43,8 @@ def test_plaintext_permit_requires_real_verification_and_live_lease(tmp_path, mo
 
 @pytest.mark.parametrize("change", ["new", "replace", "modify", "forge", "thread"])
 def test_permit_rejects_changed_inventory_and_foreign_owner(tmp_path, monkeypatch, change):
-    from mordred_hermes.dbcrypt._uninstall import preflight, verified
-    from mordred_hermes.keyvault._uninstall_authority import UninstallAuthorization, check_authorization
+    from hermes_mordred.dbcrypt._uninstall import preflight, verified
+    from hermes_mordred.keyvault._uninstall_authority import UninstallAuthorization, check_authorization
 
     monkeypatch.setattr(_migrate, "holders", lambda paths: [])
     path = tmp_path / "state.db"
@@ -84,7 +84,7 @@ def test_permit_rejects_changed_inventory_and_foreign_owner(tmp_path, monkeypatc
     "name", ["state.db", "state.db.bak", "mordred/db-backups.journal.json", "state.db.mordred-enc"]
 )
 def test_corrupt_or_pending_state_refuses_before_changes(tmp_path, name):
-    from mordred_hermes.dbcrypt._uninstall import preflight
+    from hermes_mordred.dbcrypt._uninstall import preflight
 
     path = tmp_path / name
     path.parent.mkdir(exist_ok=True)
@@ -95,8 +95,8 @@ def test_corrupt_or_pending_state_refuses_before_changes(tmp_path, name):
 
 
 def test_restore_proves_every_profile_against_preflight(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt._uninstall import preflight, verified
-    from mordred_hermes.keyvault._uninstall_authority import check_authorization
+    from hermes_mordred.dbcrypt._uninstall import preflight, verified
+    from hermes_mordred.keyvault._uninstall_authority import check_authorization
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
@@ -113,9 +113,9 @@ def test_restore_proves_every_profile_against_preflight(native_root, monkeypatch
 
 @pytest.mark.parametrize("checked_policy", [False, True])
 def test_registered_backup_retained_and_exportable_after_decrypt(native_root, monkeypatch, checked_policy):
-    from mordred_hermes.dbcrypt import _backup
-    from mordred_hermes.dbcrypt._authority import Authority
-    from mordred_hermes.dbcrypt._uninstall import preflight, verified
+    from hermes_mordred.dbcrypt import _backup
+    from hermes_mordred.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._uninstall import preflight, verified
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
@@ -135,7 +135,7 @@ def test_registered_backup_retained_and_exportable_after_decrypt(native_root, mo
         with verified(report, lease=lease):
             pass
     # Fresh lease and native authentication, as after uninstall/reinstall.
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     output_dir = root.parent / (root.name + "-export's directory")
     with open_private_directory(output_dir, create=True):
@@ -161,8 +161,8 @@ def test_registered_backup_retained_and_exportable_after_decrypt(native_root, mo
 
 
 def test_zip_backup_export_preserves_archive(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup
-    from mordred_hermes.dbcrypt._uninstall import preflight, verified
+    from hermes_mordred.dbcrypt import _backup
+    from hermes_mordred.dbcrypt._uninstall import preflight, verified
 
     root, _, key, _ = native_root
     source = root / "state.db"
@@ -187,8 +187,8 @@ def test_zip_backup_export_preserves_archive(native_root, monkeypatch):
 
 
 def test_new_dependency_during_permit_issuance_refuses(tmp_path, monkeypatch):
-    from mordred_hermes.dbcrypt._uninstall import preflight, verified
-    from mordred_hermes.keyvault import _uninstall_authority as permissions
+    from hermes_mordred.dbcrypt._uninstall import preflight, verified
+    from hermes_mordred.keyvault import _uninstall_authority as permissions
 
     monkeypatch.setattr(_migrate, "holders", lambda paths: [])
     plain(tmp_path / "state.db")
@@ -209,7 +209,7 @@ def test_new_dependency_during_permit_issuance_refuses(tmp_path, monkeypatch):
 def test_backup_export_cli_requires_paths_and_routes(tmp_path, monkeypatch):
     import argparse
 
-    from mordred_hermes.wizard import _cli_parsers, databases_cli
+    from hermes_mordred.wizard import _cli_parsers, databases_cli
 
     parser = argparse.ArgumentParser()
     _cli_parsers._setup_subparser(parser)
@@ -224,8 +224,8 @@ def test_backup_export_cli_requires_paths_and_routes(tmp_path, monkeypatch):
 
 
 def test_export_rejects_replaced_verified_staging(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup
-    from mordred_hermes.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt import _backup
+    from hermes_mordred.dbcrypt._authority import Authority
 
     root, _, key, _ = native_root
     source = root / "state.db"
@@ -255,7 +255,7 @@ def test_export_rejects_replaced_verified_staging(native_root, monkeypatch):
 
 
 def test_final_preflight_cannot_authorize_new_encrypted_database(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _uninstall
+    from hermes_mordred.dbcrypt import _uninstall
 
     root, _, key, _ = native_root
     plain(root / "state.db")
@@ -275,7 +275,7 @@ def test_final_preflight_cannot_authorize_new_encrypted_database(native_root, mo
 
 
 def test_unregistered_encrypted_backup_refuses_without_conversion(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt._uninstall import preflight
+    from hermes_mordred.dbcrypt._uninstall import preflight
 
     root, _, key, _ = native_root
     backup = root / "state.db.pre-update.bak"
@@ -291,8 +291,8 @@ def test_unregistered_encrypted_backup_refuses_without_conversion(native_root, m
 def test_export_copy_does_not_follow_replaced_staging(native_root, monkeypatch):
     from pathlib import Path
 
-    from mordred_hermes.dbcrypt import _backup
-    from mordred_hermes.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt import _backup
+    from hermes_mordred.dbcrypt._authority import Authority
 
     root, _, key, _ = native_root
     source = root / "state.db"
@@ -324,8 +324,8 @@ def test_export_copy_does_not_follow_replaced_staging(native_root, monkeypatch):
 
 
 def test_uninstall_preflight_refuses_until_backup_recovered(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup
-    from mordred_hermes.dbcrypt._uninstall import preflight
+    from hermes_mordred.dbcrypt import _backup
+    from hermes_mordred.dbcrypt._uninstall import preflight
     from tests.test_dbcrypt_backup import _crashed_backup
 
     root, _, _, _ = native_root
@@ -349,7 +349,7 @@ def open_wal_with_sidecars(path):
 
 def test_preflight_accepts_wal_index_rewritten_by_its_own_read(tmp_path, monkeypatch):
     """Preflight succeeds when its own read updates the WAL index timestamps."""
-    from mordred_hermes.dbcrypt._uninstall import preflight
+    from hermes_mordred.dbcrypt._uninstall import preflight
 
     monkeypatch.setattr(_migrate, "holders", lambda paths: [])
     path = tmp_path / "state.db"
@@ -360,7 +360,7 @@ def test_preflight_accepts_wal_index_rewritten_by_its_own_read(tmp_path, monkeyp
 
 def test_fingerprint_sees_committed_write_beside_held_wal_index(tmp_path):
     """A commit made while a reader holds the WAL index still changes the fingerprint."""
-    from mordred_hermes.keyvault._uninstall_authority import fingerprint
+    from hermes_mordred.keyvault._uninstall_authority import fingerprint
 
     path = tmp_path / "state.db"
     plain(path)
@@ -373,7 +373,7 @@ def test_fingerprint_sees_committed_write_beside_held_wal_index(tmp_path):
 
 def test_fingerprint_sees_removed_wal_index(tmp_path):
     """Removing a closed WAL index beside a database changes the fingerprint."""
-    from mordred_hermes.keyvault._uninstall_authority import fingerprint
+    from hermes_mordred.keyvault._uninstall_authority import fingerprint
 
     plain(tmp_path / "state.db")
     shm = tmp_path / "state.db-shm"
@@ -394,8 +394,8 @@ def test_fingerprint_sees_removed_wal_index(tmp_path):
 )
 def test_select_change_stamp_ignores_only_journal_wal_index_times(tmp_path, name, kind, sizes, changed):
     """Only a journal WAL index ignores time-only changes; its size and every other file's times still count."""
-    from mordred_hermes._core._database_contracts import Dependency
-    from mordred_hermes.keyvault._uninstall_authority import select_change_stamp
+    from hermes_mordred._core._database_contracts import Dependency
+    from hermes_mordred.keyvault._uninstall_authority import select_change_stamp
 
     entry = Dependency(tmp_path / name, kind, None)
     first = SimpleNamespace(st_size=sizes[0], st_mtime_ns=1, st_ctime_ns=1)

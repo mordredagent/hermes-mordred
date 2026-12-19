@@ -6,7 +6,7 @@ PR2 adds 2 codes (already landed):
 
 - ``keyvault.recovery_digest_mismatch`` — emitted by
   ``recovery.import_backup`` BEFORE AES-GCM decryption runs, paired with
-  :class:`mordred_hermes.keyvault.recovery.RecoveryDigestMismatch` raise.
+  :class:`hermes_mordred.keyvault.recovery.RecoveryDigestMismatch` raise.
   Codex review #4: verify-before-decrypt prevents secret materialization
   on mismatch. Decision ``block``. Fields: ``blob_version``,
   ``event="keyvault.import_backup"``.
@@ -25,7 +25,7 @@ key + a software ephemeral private key and never prompts the user
   the full ``key_id``).
 - ``keyvault.unwrap_denied`` — emitted when the Enclave returns
   ``errSecUserCancelled`` / ``errSecAuthFailed`` / equivalent NSError,
-  paired with :class:`mordred_hermes.keyvault.wrap.WrapAuthCancelled`
+  paired with :class:`hermes_mordred.keyvault.wrap.WrapAuthCancelled`
   raise. Decision ``block``. Fields: ``event="keyvault.unwrap_dek"``,
   ``native_error_code`` (translated; never the raw OSStatus).
 
@@ -48,7 +48,7 @@ from typing import get_args
 def test_keyvault_codes_use_dotted_form() -> None:
     """Naming convention check: ``keyvault.*`` mirrors ``policy.*`` /
     ``mordred.*`` / ``network.*`` dotted form."""
-    from mordred_hermes.privacy_check._audit_reasons import ReasonCode
+    from hermes_mordred.privacy_check._audit_reasons import ReasonCode
 
     keyvault_codes = [c for c in get_args(ReasonCode) if c.startswith("keyvault")]
     assert keyvault_codes, "Phase 4 freeze added no keyvault.* codes"
@@ -60,7 +60,7 @@ def test_keyvault_codes_use_dotted_form() -> None:
 
 
 def test_keyvault_audit_reason_contract() -> None:
-    from mordred_hermes.privacy_check._audit_reasons import ReasonCode
+    from hermes_mordred.privacy_check._audit_reasons import ReasonCode
 
     expected = {
         "keyvault.recovery_digest_mismatch",

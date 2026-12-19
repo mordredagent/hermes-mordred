@@ -577,7 +577,7 @@ install_launcher() {
   # Write a wrapper rather than a symlink. Hermes's own launcher unsets
   # PYTHONPATH/PYTHONHOME before exec; a bare symlink to the console script
   # would not, so an ambient PYTHONPATH could make `hermes-mordred` import a
-  # different mordred_hermes than the one `hermes` loads. Owning the file also
+  # different hermes_mordred than the one `hermes` loads. Owning the file also
   # means re-runs replace only launchers this installer wrote.
   local installed_cli="$1" hermes_launcher="$2"
   local link_dir link_path tmp

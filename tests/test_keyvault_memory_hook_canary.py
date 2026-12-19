@@ -23,8 +23,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _memory_hook
-from mordred_hermes.keyvault._memory_hook import (
+from hermes_mordred.keyvault import _memory_hook
+from hermes_mordred.keyvault._memory_hook import (
     MemoryEncryptionUnavailable,
     install_journey_guard,
     install_memory_hook,
@@ -32,8 +32,8 @@ from mordred_hermes.keyvault._memory_hook import (
     memory_seam_shape,
     seam_check,
 )
-from mordred_hermes.keyvault._runtime_probe import runtime_memory_encryption_available
-from mordred_hermes.keyvault.memory_crypto import MAGIC, seal, unseal
+from hermes_mordred.keyvault._runtime_probe import runtime_memory_encryption_available
+from hermes_mordred.keyvault.memory_crypto import MAGIC, seal, unseal
 from tests._upstream_canary import CanaryUnavailable, SeamDrift, import_target, verify_selected_source
 
 _SEAM_NAMES = ("_write_file", "_read_file", "_read_raw_checked", "_detect_external_drift")
@@ -221,7 +221,7 @@ def test_probe_entry_point_exits_zero(tmp_path: Path) -> None:
     import subprocess
 
     proc = subprocess.run(
-        [sys.executable, "-m", "mordred_hermes.keyvault._memory_hook", "--probe"],
+        [sys.executable, "-m", "hermes_mordred.keyvault._memory_hook", "--probe"],
         capture_output=True,
         text=True,
         check=False,
@@ -237,7 +237,7 @@ def test_probe_entry_point_exits_zero(tmp_path: Path) -> None:
 @pytest.fixture(autouse=True)
 def _macos_key_custody_contract(monkeypatch):
     """These regressions exercise macOS env/vault custody on every CI OS."""
-    import mordred_hermes.keyvault._memory_hook as module
+    import hermes_mordred.keyvault._memory_hook as module
     from tests._helpers import PlatformSys
 
     monkeypatch.setattr(module, "sys", PlatformSys("darwin"))

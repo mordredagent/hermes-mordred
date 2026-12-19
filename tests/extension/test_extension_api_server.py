@@ -19,9 +19,9 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from mordred_hermes.extension import extension_api
-from mordred_hermes.extension import extension_crypto as xc
-from mordred_hermes.extension import extension_pairing as pairing
+from hermes_mordred.extension import extension_api
+from hermes_mordred.extension import extension_crypto as xc
+from hermes_mordred.extension import extension_pairing as pairing
 from tests._checked_fixture_helpers import assert_private, seed_private_text
 from tests._checked_fixture_helpers import tmp_path as tmp_path
 from tests.extension._trust_helpers import Browser, authenticate, with_test_root
@@ -141,8 +141,8 @@ async def _run_flow(port: int) -> dict:
                 results["chat"] = "".join(chat_chunks)
 
                 # --- sign flow (stub the keyvault signer) ---
-                import mordred_hermes.extension.api as api_mod
-                from mordred_hermes.keyvault import extension_sign
+                import hermes_mordred.extension.api as api_mod
+                from hermes_mordred.keyvault import extension_sign
 
                 original_do_sign = api_mod._do_sign
                 original_get_address = extension_sign.get_address
@@ -382,7 +382,7 @@ def test_malformed_frames_get_error_and_connection_survives():
 def test_crashed_handler_replies_error(monkeypatch):
     """A handler exception must produce an id-keyed error frame instead of
     leaving the client to await a reply forever."""
-    from mordred_hermes.extension import extension_history
+    from hermes_mordred.extension import extension_history
 
     def _boom():
         raise RuntimeError("boom")
@@ -875,7 +875,7 @@ def test_sign_request_duplicate_request_id_is_rejected(monkeypatch):
     params of the prompt already shown to the user — otherwise a dapp could
     display a benign tx, then swap in a draining tx under the same id before
     the user clicks approve."""
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     signer = "0x" + "aa" * 20
     monkeypatch.setattr(extension_sign, "get_address", lambda: signer)
@@ -947,8 +947,8 @@ def test_transaction_sign_request_rejects_unsafe_rpc_before_prompt():
 
 
 def test_transaction_sign_prompt_freezes_rpc_fields_and_signs_exact_snapshot(monkeypatch):
-    from mordred_hermes.extension import extension_rpc
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.extension import extension_rpc
+    from hermes_mordred.keyvault import extension_sign
 
     monkeypatch.setattr(extension_sign, "chain_id_int", lambda: 1)
     monkeypatch.setattr(extension_sign, "get_address", lambda: "0x" + "aa" * 20)
@@ -1055,15 +1055,15 @@ def test_transaction_sign_prompt_freezes_rpc_fields_and_signs_exact_snapshot(mon
     ],
 )
 def test_message_approval_rejects_wallet_switch_before_signing(monkeypatch, method, account_index):
-    from mordred_hermes.extension.wallet import _do_sign as wallet_do_sign
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.extension.wallet import _do_sign as wallet_do_sign
+    from hermes_mordred.keyvault import extension_sign
 
     approved_signer = "0x" + "aa" * 20
     replacement_signer = "0x" + "bb" * 20
 
     def refuse_changed_key(*args, expected_signer, **kwargs):
         assert expected_signer == approved_signer
-        from mordred_hermes.keyvault.ethereum import _check_expected_signer
+        from hermes_mordred.keyvault.ethereum import _check_expected_signer
 
         _check_expected_signer(replacement_signer, expected_signer)
         pytest.fail("changed key must never sign")
@@ -1130,16 +1130,16 @@ def test_message_approval_rejects_wallet_switch_before_signing(monkeypatch, meth
 
 
 def test_transaction_approval_rejects_wallet_switch_before_signing(monkeypatch):
-    from mordred_hermes.extension import extension_rpc
-    from mordred_hermes.extension.wallet import _do_sign as wallet_do_sign
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.extension import extension_rpc
+    from hermes_mordred.extension.wallet import _do_sign as wallet_do_sign
+    from hermes_mordred.keyvault import extension_sign
 
     approved_signer = "0x" + "aa" * 20
     replacement_signer = "0x" + "bb" * 20
 
     def refuse_changed_key(*args, expected_signer, **kwargs):
         assert expected_signer == approved_signer
-        from mordred_hermes.keyvault.ethereum import _check_expected_signer
+        from hermes_mordred.keyvault.ethereum import _check_expected_signer
 
         _check_expected_signer(replacement_signer, expected_signer)
         pytest.fail("changed key must never sign")
@@ -1213,7 +1213,7 @@ def test_transaction_approval_rejects_wallet_switch_before_signing(monkeypatch):
 
 
 def test_transaction_sign_request_rejects_unconfigured_public_rpc(monkeypatch):
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     monkeypatch.setattr(extension_sign, "chain_id_int", lambda: 1)
     monkeypatch.setattr(extension_sign, "rpc_url_for", lambda _chain_id: "https://trusted.example/rpc")
@@ -1254,7 +1254,7 @@ def test_transaction_sign_request_rejects_unconfigured_public_rpc(monkeypatch):
 def test_pending_sign_table_is_bounded(monkeypatch):
     """Entries only leave ``_pending_sign`` on approve/reject, so an authed socket
     that never approves must not grow it without bound."""
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     signer = "0x" + "aa" * 20
     monkeypatch.setattr(extension_sign, "get_address", lambda: signer)
@@ -1348,8 +1348,8 @@ def test_accounts_request_burst_costs_one_keyvault_resolution():
     (and one Touch ID prompt, and one audit row) per frame it sends. The
     snapshot is public data — addresses the page is already entitled to — so
     the bound is a short-lived cache rather than a refusal."""
-    from mordred_hermes.extension import wallet as extension_wallet
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.extension import wallet as extension_wallet
+    from hermes_mordred.keyvault import extension_sign
 
     calls: list[int] = []
 
@@ -1408,7 +1408,7 @@ def test_accounts_request_burst_costs_one_keyvault_resolution():
 def test_page_response_carries_a_hash_based_csp():
     """The page holds a bearer token in its fragment: deny framing, deny
     referrers, and pin the document's executable content by hash."""
-    from mordred_hermes.extension import page_headers
+    from hermes_mordred.extension import page_headers
 
     async def _flow(port):
         server = extension_api.ExtensionAPIServer(port=port)
@@ -1458,7 +1458,7 @@ def test_history_result_flags_undecryptable_history(tmp_path):
     """The page must be able to tell "no history yet" from "the stored history
     no longer decrypts" — both used to arrive as an empty turn list."""
 
-    from mordred_hermes.extension import extension_history
+    from hermes_mordred.extension import extension_history
 
     pairing.ensure_master()
 
@@ -1498,7 +1498,7 @@ def test_page_allowlist_entries_are_all_used_by_the_shipped_page():
     ``history_clear`` mutates. It stays allowed only because the bundled page
     triggers it from an explicit, confirmed user action — if a bundle refresh
     ever drops that call, the entry must be dropped with it."""
-    from mordred_hermes.extension import page_headers
+    from hermes_mordred.extension import page_headers
 
     bundle = Path(page_headers.__file__).parent / "web" / "index.html"
     if not bundle.exists():  # pragma: no cover - only when the app isn't built
@@ -1541,7 +1541,7 @@ def test_chat_handler_exception_text_never_reaches_the_client(raised, expected_r
 
 
 def test_sign_failure_text_never_reaches_the_client(monkeypatch):
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     signer = "0x" + "ab" * 20
     monkeypatch.setattr(extension_sign, "get_address", lambda: signer)
@@ -1640,12 +1640,12 @@ from pathlib import Path
 
 class RefuseWizard(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path, target=None):
-        if fullname == "mordred_hermes.wizard" or fullname.startswith("mordred_hermes.wizard."):
+        if fullname == "hermes_mordred.wizard" or fullname.startswith("hermes_mordred.wizard."):
             raise AssertionError("dotenv operation imported wizard")
         return None
 
 sys.meta_path.insert(0, RefuseWizard())
-from mordred_hermes.extension.api import _upsert_env_vars, _update_slack_env
+from hermes_mordred.extension.api import _upsert_env_vars, _update_slack_env
 path = Path(sys.argv[1]) / ".env"
 _upsert_env_vars(path, {"KEEP": "unchanged"})
 assert _update_slack_env(path, {"SLACK_BOT_TOKEN": "test-token"}, False)

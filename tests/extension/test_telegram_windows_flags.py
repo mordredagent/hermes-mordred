@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.extension.telegram import _windows_archive as checked
-from mordred_hermes.extension.telegram import tee
-from mordred_hermes.extension.telegram.windows_secrets import WindowsCustodySecretStore
-from mordred_hermes.keyvault import wrap
-from mordred_hermes.wizard import _windows_telegram
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred.extension.telegram import _windows_archive as checked
+from hermes_mordred.extension.telegram import tee
+from hermes_mordred.extension.telegram.windows_secrets import WindowsCustodySecretStore
+from hermes_mordred.keyvault import wrap
+from hermes_mordred.wizard import _windows_telegram
 from tests.extension._windows_storage_support import host_optional_private_directory
 
 DEFAULT_FLAGS = {"version": 1, "logged_in": False, "llm_backend": None, "llm_model": None}

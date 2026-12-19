@@ -33,20 +33,20 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from mordred_hermes.keyvault import _seckey_helper
-from mordred_hermes.keyvault._exceptions import (
+from hermes_mordred.keyvault import _seckey_helper
+from hermes_mordred.keyvault._exceptions import (
     WrapError,
     WrapKeyNotFound,
     WrapNativeUnavailable,
 )
-from mordred_hermes.keyvault._seckey_backend import (
+from hermes_mordred.keyvault._seckey_backend import (
     _default_ops,
     _default_sw_ops,
     _PyobjcSecKeyOps,
     _SecKeyBackend,
     _SoftwareFallbackOps,
 )
-from mordred_hermes.keyvault._seckey_errors import (
+from hermes_mordred.keyvault._seckey_errors import (
     OPS_AUTH_DENIED,
     OPS_EXISTS,
     OPS_NOT_FOUND,
@@ -55,7 +55,7 @@ from mordred_hermes.keyvault._seckey_errors import (
     _translate_error,
     errSecItemNotFound,
 )
-from mordred_hermes.keyvault._seckey_helper import (
+from hermes_mordred.keyvault._seckey_helper import (
     _TPM_HELPER_NAME,
     _WIN_HELPER_NAME,
     _HelperSecKeyOps,
@@ -181,7 +181,7 @@ def test_ecdh_not_found_reason_fail_closed() -> None:
 
 
 def test_ecdh_auth_denied_reason_maps_to_auth_failed() -> None:
-    from mordred_hermes.keyvault.wrap import NativeBackendError
+    from hermes_mordred.keyvault.wrap import NativeBackendError
 
     ops = _ReasonOps()
     ops.exchange_error = _OpsError(-1, "tpm", "user refused", reason=OPS_AUTH_DENIED)
@@ -220,7 +220,7 @@ def test_delete_propagates_reason_error() -> None:
 def test_wrap_unwrap_roundtrip_fail_closed_backend() -> None:
     """End-to-end: a reason-only backend with no software namespace still
     does a genuine ECDH/HKDF/AES-KW wrap->unwrap round-trip."""
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
 
     ops = _ReasonOps()
     backend = _SecKeyBackend(ops=ops, sw_ops=None)
@@ -346,7 +346,7 @@ def test_find_winkey_helper_env_missing_returns_none(tmp_path: Path, monkeypatch
 
 
 def test_find_winkey_helper_path_lookup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes._core import _home
+    from hermes_mordred._core import _home
 
     monkeypatch.delenv("MORDRED_WINKEY_HELPER", raising=False)
     monkeypatch.setattr(_home, "hermes_home", lambda: tmp_path / "empty-home")

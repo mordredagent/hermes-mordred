@@ -22,8 +22,8 @@ from __future__ import annotations
 import pytest
 from cryptography.exceptions import InvalidTag
 
-from mordred_hermes.keyvault import file_container, kek, vault_master
-from mordred_hermes.keyvault.recovery import RecoveryDigestMismatch
+from hermes_mordred.keyvault import file_container, kek, vault_master
+from hermes_mordred.keyvault.recovery import RecoveryDigestMismatch
 
 from ._keyvault_fakes import FakeBackend
 

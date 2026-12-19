@@ -3,7 +3,7 @@
 Gated: Windows, an ordinary token, ``MORDRED_TEST_WINDOWS_DESKTOP_LIVE=1``, an
 existing retained ``MORDRED_WINDOWS_CUSTODY_TEST_ROOT`` and an owned helper in
 ``MORDRED_WINKEY_HELPER``. Run it with the interpreter of the packaged Hermes
-Desktop runtime (or the installed Hermes venv): with ``MORDRED_HERMES_PYTHON``
+Desktop runtime (or the installed Hermes venv): with ``HERMES_MORDRED_PYTHON``
 unset, the Desktop routing proves the interpreter serving the API
 (``sys.executable``), exactly as inside Hermes Desktop. Every gateway must be
 stopped. Through the real Desktop router it reads ``/status?client_version=3``
@@ -41,9 +41,9 @@ def test_desktop_status_helper_memory_enable_and_disable_real_cng(monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from mordred_hermes._private_fs import open_confidential_directory, open_private_directory
-    from mordred_hermes.desktop import api
-    from mordred_hermes.keyvault.memory_crypto import is_sealed
+    from hermes_mordred._private_fs import open_confidential_directory, open_private_directory
+    from hermes_mordred.desktop import api
+    from hermes_mordred.keyvault.memory_crypto import is_sealed
 
     assert not ctypes.windll.shell32.IsUserAnAdmin(), "ordinary-user acceptance required"
     assert os.environ.get("MORDRED_WINKEY_HELPER"), "explicit owned helper required"
@@ -77,7 +77,7 @@ def test_desktop_status_helper_memory_enable_and_disable_real_cng(monkeypatch):
 
         enabled = http.post(f"{base}/memory/enable", json=ACKS).json()
         assert enabled["ok"] is True, enabled
-        expected = None if os.environ.get("MORDRED_HERMES_PYTHON") else sys.executable
+        expected = None if os.environ.get("HERMES_MORDRED_PYTHON") else sys.executable
         if expected is not None:
             assert os.path.normcase(enabled["runtime"]["python"]) == os.path.normcase(expected)
         assert is_sealed((home / "memories" / "MEMORY.md").read_bytes())

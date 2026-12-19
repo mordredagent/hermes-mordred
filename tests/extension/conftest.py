@@ -1,6 +1,6 @@
-"""Make the ``mordred_hermes`` package importable when the suite runs without an
+"""Make the ``hermes_mordred`` package importable when the suite runs without an
 editable install. In CI the package is installed (``pip install -e .``); locally
-this adds the plugin's ``src`` root to the path so ``mordred_hermes.extension.*``
+this adds the plugin's ``src`` root to the path so ``hermes_mordred.extension.*``
 resolves either way."""
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ def _memory_encryption_on(request, monkeypatch):
     if request.node.get_closest_marker("memory_plain"):
         return
     try:
-        from mordred_hermes.extension.telegram import memory_guard
+        from hermes_mordred.extension.telegram import memory_guard
     except ImportError:
         return
     monkeypatch.setattr(memory_guard, "memory_encryption_active", lambda home=None: True)
@@ -50,7 +50,7 @@ def desktop(monkeypatch, tmp_path):
 @pytest.fixture(autouse=True)
 def _fresh_trust_store():
     """No test inherits another's trust store."""
-    from mordred_hermes.extension import trust
+    from hermes_mordred.extension import trust
 
     trust.set_store(None)
     yield

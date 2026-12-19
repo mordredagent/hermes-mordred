@@ -17,8 +17,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.imports.mail import imap_sync
-from mordred_hermes.imports.mail.imap_sync import (
+from hermes_mordred.imports.mail import imap_sync
+from hermes_mordred.imports.mail.imap_sync import (
     RESULT_FIELDS,
     Cursor,
     FetchOptions,
@@ -28,7 +28,7 @@ from mordred_hermes.imports.mail.imap_sync import (
     mailbox_digest,
     run_fetch,
 )
-from mordred_hermes.imports.store import ImportRefused, ImportStore
+from hermes_mordred.imports.store import ImportRefused, ImportStore
 from tests._fake_imap import (
     FakeImapServer,
     FakeMailbox,
@@ -394,7 +394,7 @@ def test_dry_run_writes_nothing_and_moves_no_cursor(home: Path, store: ImportSto
 def test_refusals_are_codes_and_write_nothing(
     change: dict[str, Any], code: str, home: Path, store: ImportStore
 ) -> None:
-    from mordred_hermes.extension.telegram.memory_guard import MemoryEncryptionRequired
+    from hermes_mordred.extension.telegram.memory_guard import MemoryEncryptionRequired
 
     server = gmail_server()
     if "password" in change:
@@ -487,7 +487,7 @@ def test_a_failed_fetch_keeps_the_last_success_visible(home: Path, store: Import
 
 
 def test_a_failed_unseal_is_recorded_as_the_last_attempt(home: Path, store: ImportStore) -> None:
-    from mordred_hermes.imports.mail.secrets import MailSecretsError
+    from hermes_mordred.imports.mail.secrets import MailSecretsError
 
     class Cancelled(SetupSecrets):
         def load(self) -> Any:
@@ -509,7 +509,7 @@ def test_another_setups_record_is_never_overwritten(home: Path, store: ImportSto
 
 
 def test_residual_credentials_are_credentials_left(home: Path, store: ImportStore) -> None:
-    from mordred_hermes.imports.mail.secrets import MailSecretsError
+    from hermes_mordred.imports.mail.secrets import MailSecretsError
 
     class Residue(FakeSecrets):
         def flags(self) -> dict[str, Any] | None:
@@ -1219,7 +1219,7 @@ def test_a_rejected_copy_fetched_with_a_new_message_connects_nothing(home: Path,
 def test_a_failed_revocation_keeps_the_lock_and_a_late_batch_is_still_refused(
     tmp_path: Path, home: Path, store: ImportStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.imports import store as store_module
+    from hermes_mordred.imports import store as store_module
 
     monkeypatch.setattr(store_module, "BUSY_TIMEOUT_S", 0.02)
     key = "mail_imap.mail.mabc"

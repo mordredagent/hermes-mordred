@@ -4,12 +4,12 @@
 During ``hermes-mordred keyvault init`` the operator must independently
 recompute the 32-byte verification digest on an *air-gapped second
 device* and re-enter it on the primary machine. This script does that
-computation. It is **deliberately decoupled** from the ``mordred_hermes``
+computation. It is **deliberately decoupled** from the ``hermes_mordred``
 package so it can be carried to a stripped-down offline machine that
 only has ``python3`` + ``blake3`` installed.
 
 The canonical algorithm (frozen in
-``mordred_hermes.keyvault.digest``)::
+``hermes_mordred.keyvault.digest``)::
 
     H               := BLAKE3 (32-byte digest mode)
     seed_hash       := H(SeedPhrase as UTF-8 bytes)
@@ -20,7 +20,7 @@ The canonical algorithm (frozen in
     digest          := H(seed_hash || masked_pass)        # 32 bytes
 
 Unicode normalization rules (copied verbatim from
-``src/mordred_hermes/keyvault/api.py``):
+``src/hermes_mordred/keyvault/api.py``):
 
 * Seed phrase: NFKD + strip Cf-category chars + casefold +
   whitespace-collapse. Seed words come from the BIP39 list (lowercase
@@ -111,7 +111,7 @@ _SPEC_DIGEST_HEX = "25c17b1e1b249dd278f6de52e6e0dddf855fe9943177c99c5428fc1c321b
 def _normalize_seed_phrase(s: str) -> str:
     """NFKD + strip Cf chars + casefold + collapse whitespace.
 
-    Copied verbatim from ``mordred_hermes.keyvault.api._normalize_seed_phrase``.
+    Copied verbatim from ``hermes_mordred.keyvault.api._normalize_seed_phrase``.
     DO NOT diverge from the upstream implementation — drift here means
     the operator's computed digest will silently disagree with the
     primary machine's expected digest, and init will reject.
@@ -124,7 +124,7 @@ def _normalize_seed_phrase(s: str) -> str:
 def _normalize_passphrase(s: str) -> str:
     """NFKD only — preserves case, whitespace, and Cf chars.
 
-    Copied verbatim from ``mordred_hermes.keyvault.api._normalize_passphrase``.
+    Copied verbatim from ``hermes_mordred.keyvault.api._normalize_passphrase``.
     Same drift warning as ``_normalize_seed_phrase``.
     """
     return unicodedata.normalize("NFKD", s)

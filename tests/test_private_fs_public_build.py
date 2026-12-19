@@ -7,19 +7,19 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes._private_fs import FileIdentity, PrivateFSError
-from mordred_hermes._private_fs._windows_api import Metadata
-from mordred_hermes._private_fs._windows_security import FULL_CONTROL, Ace, Descriptor
+from hermes_mordred._private_fs import FileIdentity, PrivateFSError
+from hermes_mordred._private_fs._windows_api import Metadata
+from hermes_mordred._private_fs._windows_security import FULL_CONTROL, Ace, Descriptor
 
 
 def test_public_source_capability_is_exported():
-    import mordred_hermes._private_fs as fs
+    import hermes_mordred._private_fs as fs
 
     assert callable(getattr(fs, "read_public_build_output", None))
 
 
 def test_public_source_capability_is_windows_only(monkeypatch):
-    import mordred_hermes._private_fs as fs
+    import hermes_mordred._private_fs as fs
 
     monkeypatch.setattr(fs, "_platform", "posix")
     with pytest.raises(PrivateFSError) as refused:
@@ -29,7 +29,7 @@ def test_public_source_capability_is_windows_only(monkeypatch):
 
 @pytest.fixture
 def source_backend(monkeypatch):
-    from mordred_hermes._private_fs import _windows_public as reader
+    from hermes_mordred._private_fs import _windows_public as reader
 
     content = b"MZ public Cargo executable"
     user = b"user"

@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.network._exceptions import (
+from hermes_mordred.network._exceptions import (
     BringupFailed,
     MordredNetworkError,
     MordredPathBringupFailed,
@@ -34,7 +34,7 @@ pytestmark = pytest.mark.usefixtures(_reset_api.__name__)
 class TestRegister:
     @pytest.fixture(autouse=True)
     def _isolated_clearnet_config(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         policy = _write_policy(tmp_path, "off")
         config = _write_config(tmp_path, "clearnet")
@@ -44,8 +44,8 @@ class TestRegister:
         network._registration._build_audit_writer.cache_clear()
 
     def test_register_wires_integrity_and_network_hooks(self) -> None:
-        from mordred_hermes.network import register
-        from mordred_hermes.privacy_check.hooks import check_plugin_integrity
+        from hermes_mordred.network import register
+        from hermes_mordred.privacy_check.hooks import check_plugin_integrity
 
         ctx = _FakeCtx()
         register(ctx)
@@ -60,7 +60,7 @@ class TestRegister:
         assert ctx.hooks[0][1] is check_plugin_integrity
 
     def test_register_sets_runtime_singleton(self) -> None:
-        from mordred_hermes.network import api, register
+        from hermes_mordred.network import api, register
 
         ctx = _FakeCtx()
         register(ctx)
@@ -71,7 +71,7 @@ class TestRegister:
     def test_register_allows_all_managed_proxy_vars_through_execute_code(self) -> None:
         from tools.env_passthrough import is_env_passthrough
 
-        from mordred_hermes.network import proxy_env, register
+        from hermes_mordred.network import proxy_env, register
 
         register(_FakeCtx())
 
@@ -93,8 +93,8 @@ class TestRegister:
     ) -> None:
         from tools.env_passthrough import clear_env_passthrough, is_env_passthrough
 
-        import mordred_hermes.network as network
-        from mordred_hermes.network import proxy_env, register
+        import hermes_mordred.network as network
+        from hermes_mordred.network import proxy_env, register
 
         ctx = _FakeCtx()
         register(ctx)
@@ -110,9 +110,9 @@ class TestRegister:
         self,
         tmp_path: Path,
     ) -> None:
-        import mordred_hermes.network as network
-        from mordred_hermes.network.runtime import RuntimeConfig
-        from mordred_hermes.privacy_check.audit import NDJSONWriter
+        import hermes_mordred.network as network
+        from hermes_mordred.network.runtime import RuntimeConfig
+        from hermes_mordred.privacy_check.audit import NDJSONWriter
 
         audit = NDJSONWriter(tmp_path / "audit.log")
         config = RuntimeConfig(policy_mode="strict", default_path="tor")
@@ -129,7 +129,7 @@ class TestRegister:
         self,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         ctx = _FakeCtx()
         network.register(ctx)
@@ -147,8 +147,8 @@ class TestRegister:
         assert received["policy_json_path"] == network._registration.DEFAULT_POLICY_JSON_PATH
 
     def test_register_is_idempotent(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import mordred_hermes.network as network
-        from mordred_hermes.network import api
+        import hermes_mordred.network as network
+        from hermes_mordred.network import api
 
         class _ReusableRuntime(_FakeRuntime):
             def __init__(self) -> None:
@@ -190,7 +190,7 @@ class TestRegister:
         self,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         callbacks: list[Callable[[], None]] = []
         monkeypatch.setattr(network._registration.atexit, "register", callbacks.append)
@@ -202,8 +202,8 @@ class TestRegister:
         assert callbacks == [network._registration._stop_runtime_at_process_exit]
 
     def test_process_shutdown_cleanup_stops_current_runtime(self) -> None:
-        import mordred_hermes.network as network
-        from mordred_hermes.network import api
+        import hermes_mordred.network as network
+        from hermes_mordred.network import api
 
         rt = _FakeRuntime()
         rt.use("tor")
@@ -223,7 +223,7 @@ class TestRegisterProcessRouteActivation:
         path: str = "tor",
         policy_mode: str = "strict",
     ) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         policy = _write_policy(tmp_path, policy_mode)
         config = _write_config(tmp_path, path)
@@ -239,7 +239,7 @@ class TestRegisterProcessRouteActivation:
     ) -> None:
         import httpx
 
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         self._seed(tmp_path, monkeypatch)
         events: list[str] = []
@@ -299,7 +299,7 @@ class TestRegisterProcessRouteActivation:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         self._seed(tmp_path, monkeypatch)
         runtime = _FakeRuntime()
@@ -322,7 +322,7 @@ class TestRegisterProcessRouteActivation:
         monkeypatch: pytest.MonkeyPatch,
         failure_stage: str,
     ) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         self._seed(tmp_path, monkeypatch)
 
@@ -353,7 +353,7 @@ class TestRegisterProcessRouteActivation:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         self._seed(tmp_path, monkeypatch)
 
@@ -374,7 +374,7 @@ class TestRegisterProcessRouteActivation:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         self._seed(tmp_path, monkeypatch)
 
@@ -403,7 +403,7 @@ class TestRegisterProcessRouteActivation:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         self._seed(tmp_path, monkeypatch)
 
@@ -424,7 +424,7 @@ class TestRegisterProcessRouteActivation:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         self._seed(tmp_path, monkeypatch)
         runtime = _FakeRuntime()
@@ -450,7 +450,7 @@ class TestRegisterProcessRouteActivation:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         self._seed(tmp_path, monkeypatch)
         runtime = _FakeRuntime()
@@ -476,7 +476,7 @@ class TestRegisterProcessRouteActivation:
         monkeypatch: pytest.MonkeyPatch,
         failure_position: int,
     ) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         self._seed(tmp_path, monkeypatch)
         runtime = _FakeRuntime()
@@ -501,7 +501,7 @@ class TestRegisterProcessRouteActivation:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         self._seed(tmp_path, monkeypatch)
         current_config = network._registration._load_runtime_config(
@@ -531,7 +531,7 @@ class TestRegisterProcessRouteActivation:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         self._seed(tmp_path, monkeypatch)
         activation_started = threading.Event()
@@ -579,7 +579,7 @@ class TestRegisterProcessRouteActivation:
         monkeypatch: pytest.MonkeyPatch,
         invalid_state: str,
     ) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         self._seed(tmp_path, monkeypatch)
         runtime = _FakeRuntime()
@@ -638,7 +638,7 @@ class TestRegisterProcessRouteActivation:
         path: str,
         config_change: str,
     ) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         self._seed(tmp_path, monkeypatch, path=path)
         initial_config = network._registration._load_runtime_config(
@@ -679,7 +679,7 @@ class TestRegisterProcessRouteActivation:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        import mordred_hermes.network as network
+        import hermes_mordred.network as network
 
         self._seed(tmp_path, monkeypatch, policy_mode="lenient")
         runtime = _FakeRuntime()

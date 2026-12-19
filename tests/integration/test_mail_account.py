@@ -25,9 +25,9 @@ def test_opted_in_mail_account_connectivity() -> None:
     path = Path(selected)
     if not path.is_absolute() or path != path.resolve(strict=True):
         pytest.fail("account fixture must have a canonical absolute path", pytrace=False)
-    from mordred_hermes._private_fs import open_private_directory
-    from mordred_hermes.imports.mail.imap import IoLimits, connect
-    from mordred_hermes.imports.mail.secrets import decode
+    from hermes_mordred._private_fs import open_private_directory
+    from hermes_mordred.imports.mail.imap import IoLimits, connect
+    from hermes_mordred.imports.mail.secrets import decode
 
     try:
         with open_private_directory(path.parent) as directory:

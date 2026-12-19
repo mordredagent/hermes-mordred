@@ -11,16 +11,16 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes import dbcrypt
-from mordred_hermes.dbcrypt import _key, _migrate, _shim
-from mordred_hermes.dbcrypt._locking import runtime_lease
+from hermes_mordred import dbcrypt
+from hermes_mordred.dbcrypt import _key, _migrate, _shim
+from hermes_mordred.dbcrypt._locking import runtime_lease
 from tests._dbcrypt_platform_support import policy_sys
 
 
 @pytest.fixture(autouse=True)
 def explicit_raw_key_seam(monkeypatch):
     """Legacy portable SQL tests explicitly replace custody, never production policy."""
-    from mordred_hermes.dbcrypt import _locking
+    from hermes_mordred.dbcrypt import _locking
 
     previous = set(_locking._LEASES)
     monkeypatch.setattr(
@@ -58,8 +58,8 @@ def test_wrong_key_decryption_preserves_marker_and_all_databases(tmp_path: Path)
 _START_READER = """
 import sys
 from pathlib import Path
-from mordred_hermes import dbcrypt
-from mordred_hermes.dbcrypt import _key
+from hermes_mordred import dbcrypt
+from hermes_mordred.dbcrypt import _key
 sys.platform = 'darwin'
 home = Path(sys.argv[1])
 provider = _key.KeyProvider(environ={'HERMES_MEMORY_KEY': 'hex:' + bytes(range(32)).hex()}, inject=lambda: 0)
@@ -147,7 +147,7 @@ def test_a_running_reader_prevents_conversion_even_before_opening_a_database(tmp
 
 def test_enabling_an_empty_home_waits_for_existing_runtimes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("sqlcipher3")
-    from mordred_hermes.wizard import databases_cli
+    from hermes_mordred.wizard import databases_cli
 
     monkeypatch.setattr(dbcrypt._runtime, "sys", policy_sys("darwin"))
     monkeypatch.setattr(sys, "argv", ["hermes"])
@@ -166,7 +166,7 @@ def test_a_forked_runtime_keeps_its_lease_after_the_parent_exits(tmp_path: Path)
     script = """
 import os, sys
 from pathlib import Path
-from mordred_hermes import dbcrypt
+from hermes_mordred import dbcrypt
 sys.platform = 'darwin'
 dbcrypt.install(home=Path(sys.argv[1]))
 if os.fork():
@@ -242,8 +242,8 @@ def test_legacy_policy_fixture_preserves_linux_acl_dispatch(tmp_path: Path, monk
     """
     from types import SimpleNamespace
 
-    from mordred_hermes._private_fs import _macos_acl, _posix
-    from mordred_hermes.dbcrypt import _cli
+    from hermes_mordred._private_fs import _macos_acl, _posix
+    from hermes_mordred.dbcrypt import _cli
 
     host = SimpleNamespace(**{**vars(sys), "platform": "linux"})
     monkeypatch.setattr(sys.modules[__name__], "sys", host)
@@ -271,8 +271,8 @@ def test_startup_joins_runtime_that_already_recovered_the_journal(tmp_path: Path
 import sys
 from contextlib import contextmanager
 from pathlib import Path
-from mordred_hermes import dbcrypt
-from mordred_hermes.dbcrypt import _migrate, _key
+from hermes_mordred import dbcrypt
+from hermes_mordred.dbcrypt import _migrate, _key
 sys.platform = 'darwin'
 original = _migrate.migration_lock
 @contextmanager
@@ -338,9 +338,9 @@ from unittest.mock import patch
 # POSIX hosts exercise the real missing-fcntl boundary for Linux. Cross-host
 # native domain adapters are unavailable dependencies, never mocked successes.
 if sys.argv[2] == 'win32':
-    missing_lock = 'mordred_hermes._core._database_locking_windows'
+    missing_lock = 'hermes_mordred._core._database_locking_windows'
 elif os.name == 'nt':
-    missing_lock = 'mordred_hermes._core._database_locking_posix'
+    missing_lock = 'hermes_mordred._core._database_locking_posix'
 else:
     missing_lock = 'fcntl'
 class Unavailable(importlib.abc.MetaPathFinder):
@@ -351,11 +351,11 @@ for name in (missing_lock, 'fcntl'):
     sys.modules.pop(name, None)
 sys.meta_path.insert(0, Unavailable())
 sys.platform = sys.argv[2]
-from mordred_hermes import dbcrypt
-from mordred_hermes._core import _database_lifecycle
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.dbcrypt._authority import Authority
-from mordred_hermes.wizard import databases_cli
+from hermes_mordred import dbcrypt
+from hermes_mordred._core import _database_lifecycle
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.dbcrypt._authority import Authority
+from hermes_mordred.wizard import databases_cli
 home = Path(sys.argv[1])
 configured = sys.argv[3] == 'True'
 forbidden_calls = []
@@ -429,7 +429,7 @@ import sys
 from pathlib import Path
 sys.platform = 'darwin'
 sys.argv = ['hermes', 'setup']
-from mordred_hermes._runtime_bootstrap import run
+from hermes_mordred._runtime_bootstrap import run
 run()
 """
     result = subprocess.run(
@@ -445,8 +445,8 @@ run()
 
 
 def test_missing_identified_root_is_not_silently_recreated(tmp_path: Path) -> None:
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes._core._database_lifecycle import acquire_runtime
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred._core._database_lifecycle import acquire_runtime
 
     missing = tmp_path / "missing-managed-root"
     with pytest.raises(DatabaseRefused), acquire_runtime(missing):
@@ -455,7 +455,7 @@ def test_missing_identified_root_is_not_silently_recreated(tmp_path: Path) -> No
 
 
 def test_legacy_bootstrap_never_recreates_an_already_observed_root(tmp_path: Path) -> None:
-    from mordred_hermes._core._database_contracts import DatabaseRefused
+    from hermes_mordred._core._database_contracts import DatabaseRefused
 
     root = tmp_path / "observed"
     root.mkdir()
@@ -466,7 +466,7 @@ def test_legacy_bootstrap_never_recreates_an_already_observed_root(tmp_path: Pat
         pytest.fail("legacy startup recreated a root it already knew")
     assert not root.exists()
     # This test owns no installed shim: explicitly retire its synthetic lifetime.
-    from mordred_hermes.dbcrypt._locking import _LEASES
+    from hermes_mordred.dbcrypt._locking import _LEASES
 
     context, _lease = _LEASES.pop(root.absolute())
     context.__exit__(None, None, None)
@@ -478,11 +478,11 @@ def test_offline_sql_fork_quarantines_cursors_before_child_finalization(tmp_path
     script = r"""
 import gc, os, sys
 from pathlib import Path
-from mordred_hermes.keyvault import kek
+from hermes_mordred.keyvault import kek
 kek._noop_audit = lambda entry: None
 import sqlcipher3.dbapi2 as sc
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes.dbcrypt._migrate import _offline_connection
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred.dbcrypt._migrate import _offline_connection
 root = Path(os.environ['HERMES_HOME'])
 path = root / 'state.db'
 raw = sc.connect(str(path))
@@ -558,7 +558,7 @@ def test_setup_startup_preserves_pending_conversion(tmp_path, monkeypatch, optio
     ],
 )
 def test_invalid_setup_arguments_keep_runtime_protection(argv):
-    from mordred_hermes.dbcrypt._cli import maintenance_process
+    from hermes_mordred.dbcrypt._cli import maintenance_process
 
     assert maintenance_process(argv) is False
 
@@ -605,7 +605,7 @@ def test_backup_recover_startup_is_offline_and_does_not_take_runtime_lease(tmp_p
 
 @pytest.mark.parametrize("arguments", [["--bogus"], ["extra"], ["--abandon=1"]])
 def test_malformed_backup_recover_is_not_a_startup_exemption(arguments):
-    from mordred_hermes.dbcrypt._cli import maintenance_process
+    from hermes_mordred.dbcrypt._cli import maintenance_process
 
     assert not maintenance_process(["hermes-mordred", "databases", "backup", "recover", *arguments])
 
@@ -619,6 +619,6 @@ def test_malformed_backup_recover_is_not_a_startup_exemption(arguments):
     ],
 )
 def test_malformed_backup_export_is_not_a_startup_exemption(arguments):
-    from mordred_hermes.dbcrypt._cli import maintenance_process
+    from hermes_mordred.dbcrypt._cli import maintenance_process
 
     assert not maintenance_process(["hermes-mordred", "databases", "backup", "export", *arguments])

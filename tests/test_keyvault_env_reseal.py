@@ -1,8 +1,8 @@
 """Tests for the keyvault-owned ``.env`` reseal core
-(:mod:`mordred_hermes.keyvault._env_reseal`).
+(:mod:`hermes_mordred.keyvault._env_reseal`).
 
-This core used to live only in ``mordred_hermes.wizard.env_decrypt_cli.reseal``;
-:mod:`mordred_hermes.keyvault._env_write_guard` (wired onto the
+This core used to live only in ``hermes_mordred.wizard.env_decrypt_cli.reseal``;
+:mod:`hermes_mordred.keyvault._env_write_guard` (wired onto the
 ``on_session_start`` / ``on_session_end`` plugin hooks) reached UP into it at
 runtime — a ``keyvault -> wizard`` layering inversion, backwards from every
 other call site in the codebase. The merge-and-reseal logic now lives here, in
@@ -17,7 +17,7 @@ These tests prove two independent things:
    there so it is not duplicated twice).
 2. ``keyvault`` genuinely no longer depends on ``wizard`` to run this logic —
    both statically (source inspection) and dynamically (a real
-   session-boundary reseal succeeds even with ``mordred_hermes.wizard``
+   session-boundary reseal succeeds even with ``hermes_mordred.wizard``
    blocked from importing).
 
 A revert to the old ``from ..wizard import env_decrypt_cli`` shape in
@@ -36,9 +36,9 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import _env_reseal, _env_write_guard, _identity, vault
-from mordred_hermes.keyvault._env_reseal import reseal_env, update_sealed_env
-from mordred_hermes.keyvault._runtime_env import _env_optout_marker_path
+from hermes_mordred.keyvault import _env_reseal, _env_write_guard, _identity, vault
+from hermes_mordred.keyvault._env_reseal import reseal_env, update_sealed_env
+from hermes_mordred.keyvault._runtime_env import _env_optout_marker_path
 
 from ._helpers import _init_empty_vault
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend
@@ -275,7 +275,7 @@ class TestNoWizardImport:
     def test_session_boundary_reseal_succeeds_with_wizard_blocked(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """End-to-end proof: block ``mordred_hermes.wizard`` from importing
+        """End-to-end proof: block ``hermes_mordred.wizard`` from importing
         (``sys.modules[name] = None`` makes any ``import``/``from ... import``
         of it raise ``ImportError``), then run the exact session-boundary path
         (:func:`_env_write_guard.reseal_stray_env_if_present`) and confirm it
@@ -297,7 +297,7 @@ class TestNoWizardImport:
         monkeypatch.setattr(_env_reseal, "resolve_backend", lambda b: backend if b is None else b)
         monkeypatch.setattr(_env_reseal, "resolve_store", lambda s: store if s is None else s)
         monkeypatch.setattr(_env_write_guard, "default_vault_root", lambda: root)
-        monkeypatch.setitem(sys.modules, "mordred_hermes.wizard", None)
+        monkeypatch.setitem(sys.modules, "hermes_mordred.wizard", None)
 
         result = _env_write_guard.reseal_stray_env_if_present(
             home=home,

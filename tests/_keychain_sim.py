@@ -23,8 +23,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from mordred_hermes.keyvault import _anchor_keychain
-from mordred_hermes.keyvault._seckey_errors import _OpsError as _SeOpsError
+from hermes_mordred.keyvault import _anchor_keychain
+from hermes_mordred.keyvault._seckey_errors import _OpsError as _SeOpsError
 
 errSecItemNotFound = -25300
 errSecDuplicateItem = -25299

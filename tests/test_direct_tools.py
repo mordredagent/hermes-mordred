@@ -19,10 +19,10 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes._core import _config_text_io
-from mordred_hermes.wizard import direct_tools
-from mordred_hermes.wizard import policy_writer as pw
-from mordred_hermes.wizard.direct_tools import (
+from hermes_mordred._core import _config_text_io
+from hermes_mordred.wizard import direct_tools
+from hermes_mordred.wizard import policy_writer as pw
+from hermes_mordred.wizard.direct_tools import (
     ERROR_CODES,
     KEY,
     SNIPPET,
@@ -53,7 +53,7 @@ def write(home: Path, text: str, mode: int = 0o600) -> Path:
 
 
 def _manage(home: Path) -> None:
-    from mordred_hermes.keyvault._config_bootstrap import _marker_path
+    from hermes_mordred.keyvault._config_bootstrap import _marker_path
 
     marker = _marker_path(home)
     marker.parent.mkdir(parents=True, exist_ok=True)
@@ -212,7 +212,7 @@ def test_a_yaml_warning_is_unreadable_and_nothing_reaches_any_output(
 def test_warnings_are_captured_without_changing_the_process_filters() -> None:
     import warnings
 
-    from mordred_hermes.wizard._direct_tools_yaml import hermes_data
+    from hermes_mordred.wizard._direct_tools_yaml import hermes_data
 
     before = list(warnings.filters)
     with pytest.raises(DirectToolsError):
@@ -721,7 +721,7 @@ def fresh_reader():
 @pytest.mark.parametrize("name", list(WARNING_DOCS))
 def test_the_reader_raises_these_warnings_and_refuses(name: str) -> None:
     """In the child the YAML warning is raised, recorded and turned into config_unreadable."""
-    from mordred_hermes.wizard._direct_tools_yaml import answer
+    from hermes_mordred.wizard._direct_tools_yaml import answer
 
     assert answer(WARNING_DOCS[name]) == {"code": "config_unreadable"}
 

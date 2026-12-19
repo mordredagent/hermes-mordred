@@ -1,6 +1,6 @@
 """``hermes-mordred telegram migrate-store``: legacy ``.enc`` archive into ``mordred.db``, content-free.
 
-Library half (:mod:`mordred_hermes.extension.telegram.migrate`) on a synthetic
+Library half (:mod:`hermes_mordred.extension.telegram.migrate`) on a synthetic
 ``ArchiveStore`` with a random key and a plain-SQLite ``ImportStore``; CLI half
 through ``cli.main`` with ``open_import_store`` and the credential store
 replaced. Fixture names, titles and text are canaries that must never reach
@@ -19,11 +19,11 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.extension.telegram import hardening, migrate, secrets, store
-from mordred_hermes.imports import store as store_module
-from mordred_hermes.imports.records import OwnerClass
-from mordred_hermes.imports.store import TELEGRAM_RETIRED_ACCOUNT, ImportRefused, ImportStore
-from mordred_hermes.wizard import cli, telegram_cli, telegram_migrate_cli
+from hermes_mordred.extension.telegram import hardening, migrate, secrets, store
+from hermes_mordred.imports import store as store_module
+from hermes_mordred.imports.records import OwnerClass
+from hermes_mordred.imports.store import TELEGRAM_RETIRED_ACCOUNT, ImportRefused, ImportStore
+from hermes_mordred.wizard import cli, telegram_cli, telegram_migrate_cli
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="mordred.db (and so migrate-store) is macOS-only; Windows keeps the .enc archive"
@@ -138,7 +138,7 @@ class _CheckedSecrets(_Secrets):
     """Accounting wrapper around real POSIX native ownership and sealed storage."""
 
     def __init__(self, store_key: bytes, *, session: str | None = None) -> None:
-        from mordred_hermes._core._home import hermes_home
+        from hermes_mordred._core._home import hermes_home
 
         from .test_telegram_tee import _tee_store
 
@@ -705,8 +705,8 @@ def test_uninstall_forget_never_stops_on_rows_it_cannot_delete(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    from mordred_hermes._core._home import hermes_home
-    from mordred_hermes.wizard import uninstall_cli
+    from hermes_mordred._core._home import hermes_home
+    from hermes_mordred.wizard import uninstall_cli
 
     migrate.run_migration(archive, imports, commit=True)
     _refuse_the_store(monkeypatch)

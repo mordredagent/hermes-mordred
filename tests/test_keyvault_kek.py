@@ -17,8 +17,8 @@ from __future__ import annotations
 import pytest
 from cryptography.exceptions import InvalidTag
 
-from mordred_hermes.keyvault import kek
-from mordred_hermes.keyvault._exceptions import WrapKeyNotFound
+from hermes_mordred.keyvault import kek
+from hermes_mordred.keyvault._exceptions import WrapKeyNotFound
 
 from ._keyvault_fakes import FakeBackend
 

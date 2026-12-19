@@ -5,8 +5,8 @@ from dataclasses import replace
 
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
 from tests.test_windows_custody import enrolled, fs, leased_session, op_count, opt_out  # noqa: F401
 from tests.test_windows_custody_profile import SID
 
@@ -24,7 +24,7 @@ def stopped(fs, monkeypatch):  # noqa: F811
 
 
 def forbid_unwrap(monkeypatch):
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
 
     def tripwire(*args, **kwargs):
         raise AssertionError("reset must not unwrap or decrypt memory")
@@ -149,7 +149,7 @@ def test_memory_reset_refuses_retained_memory_state_naming_c6_without_touching_f
     # retained memory generation never authorizes crypto-shredding: refuse, name
     # the C6 ceremony and touch nothing.
     c, _, home, backend, gates = stopped
-    from mordred_hermes.keyvault.memory_crypto import seal
+    from hermes_mordred.keyvault.memory_crypto import seal
 
     sealed = seal(b"sealed memory", key=b"K" * 32, name="MEMORY.md")
     if state == "retained":
@@ -191,7 +191,7 @@ def test_memory_reset_requires_explicit_opt_out(stopped):
 @pytest.fixture
 def retained_memory(stopped):
     c, _, home, backend, _ = stopped
-    from mordred_hermes.keyvault import _windows_profile as profile
+    from hermes_mordred.keyvault import _windows_profile as profile
 
     enrolled(c, home, backend, "memory")
     opt_out(home)

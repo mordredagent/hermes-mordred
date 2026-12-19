@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.keyvault.recovery`` — verify-before-decrypt.
+"""Tests for ``hermes_mordred.keyvault.recovery`` — verify-before-decrypt.
 
 Phase 4 PR2 fourth RED → GREEN target (after digest + backup).
 
@@ -44,7 +44,7 @@ SECRET = b"the quick brown fox jumps over 24 BIP39 words"
 def valid_blob() -> bytes:
     """A real backup blob produced via ``backup.export`` with the
     canonical ``DIGEST_FIXTURE``, before any test-local monkeypatch."""
-    from mordred_hermes.keyvault import backup
+    from hermes_mordred.keyvault import backup
 
     return backup.export(SECRET, PASSPHRASE, verification_digest=DIGEST_FIXTURE)
 
@@ -52,8 +52,8 @@ def valid_blob() -> bytes:
 class TestDigestMismatchRefuses:
     def test_off_by_one_byte_digest_raises_recovery_digest_mismatch(self, valid_blob: bytes) -> None:
         """A one-byte transcription error produces a digest mismatch."""
-        from mordred_hermes.keyvault import recovery
-        from mordred_hermes.keyvault.digest import VerificationDigestMismatch
+        from hermes_mordred.keyvault import recovery
+        from hermes_mordred.keyvault.digest import VerificationDigestMismatch
 
         with pytest.raises(recovery.RecoveryDigestMismatch) as raised:
             recovery.import_backup(valid_blob, PASSPHRASE, recomputed_digest=OFF_BY_ONE_DIGEST)
@@ -73,7 +73,7 @@ class TestVerifyBeforeDecrypt:
         valid_blob: bytes,
         monkeypatch,  # type: ignore[no-untyped-def]
     ) -> None:
-        from mordred_hermes.keyvault import backup, recovery
+        from hermes_mordred.keyvault import backup, recovery
 
         called = False
 
@@ -107,7 +107,7 @@ class TestVerifyBeforeDecrypt:
         call entirely and produces a silently-passing dead test —
         verified during third-pass review (codex MEDIUM-3, 2026-05-14).
         """
-        from mordred_hermes.keyvault import backup, recovery
+        from hermes_mordred.keyvault import backup, recovery
 
         def boom(*_args, **_kwargs):  # type: ignore[no-untyped-def]
             raise AssertionError(
@@ -129,7 +129,7 @@ class TestVerifyBeforeDecrypt:
         replaces ``_compare_digest(a, b)`` with ``a == b`` would be a
         timing-leakable digest comparison and must trip a test.
         """
-        from mordred_hermes.keyvault import recovery
+        from hermes_mordred.keyvault import recovery
 
         real = recovery._compare_digest
         calls: list[tuple[bytes, bytes]] = []
@@ -179,7 +179,7 @@ class TestAuditSink:
     """
 
     def test_mismatch_emits_audit_entry_with_correct_shape(self, valid_blob: bytes) -> None:
-        from mordred_hermes.keyvault import recovery
+        from hermes_mordred.keyvault import recovery
 
         captured: list[dict[str, object]] = []
         with pytest.raises(recovery.RecoveryDigestMismatch):
@@ -199,7 +199,7 @@ class TestAuditSink:
         assert entry["reason"] == "keyvault.recovery_digest_mismatch"
         from typing import get_args
 
-        from mordred_hermes.privacy_check._audit_reasons import ReasonCode
+        from hermes_mordred.privacy_check._audit_reasons import ReasonCode
 
         assert entry["reason"] in get_args(ReasonCode)
         # Event-specific extras for keyvault.recovery_digest_mismatch:
@@ -220,7 +220,7 @@ class TestAuditSink:
         Safety-critical exceptions always win at the top; operational
         ones live in __context__.
         """
-        from mordred_hermes.keyvault import recovery
+        from hermes_mordred.keyvault import recovery
 
         class AuditDiskFull(RuntimeError):
             pass
@@ -257,7 +257,7 @@ class TestAuditSink:
         not ``RecoveryDigestMismatch``. Same property applies to
         ``SystemExit`` (covered by the next test).
         """
-        from mordred_hermes.keyvault import recovery
+        from hermes_mordred.keyvault import recovery
 
         def ctrl_c_during_audit(_entry: dict[str, object]) -> None:
             raise KeyboardInterrupt
@@ -275,7 +275,7 @@ class TestAuditSink:
         audit sink (e.g. a sink that decides to abort the process)
         must propagate without being chained into
         RecoveryDigestMismatch."""
-        from mordred_hermes.keyvault import recovery
+        from hermes_mordred.keyvault import recovery
 
         def aborting_sink(_entry: dict[str, object]) -> None:
             raise SystemExit(1)
@@ -298,7 +298,7 @@ class TestInvalidTagPropagation:
     mismatch handling; integrity failures are AES's contract.)"""
 
     def test_wrong_passphrase_propagates_invalid_tag(self, valid_blob: bytes) -> None:
-        from mordred_hermes.keyvault import recovery
+        from hermes_mordred.keyvault import recovery
 
         with pytest.raises(InvalidTag):
             recovery.import_backup(
@@ -315,13 +315,13 @@ class TestRecomputedDigestLengthValidation:
     any work."""
 
     def test_short_recomputed_digest_raises(self, valid_blob: bytes) -> None:
-        from mordred_hermes.keyvault import recovery
+        from hermes_mordred.keyvault import recovery
 
         with pytest.raises(recovery.RecoveryDigestMismatch):
             recovery.import_backup(valid_blob, PASSPHRASE, recomputed_digest=b"\x00" * 31)
 
     def test_long_recomputed_digest_raises(self, valid_blob: bytes) -> None:
-        from mordred_hermes.keyvault import recovery
+        from hermes_mordred.keyvault import recovery
 
         with pytest.raises(recovery.RecoveryDigestMismatch):
             recovery.import_backup(valid_blob, PASSPHRASE, recomputed_digest=b"\x00" * 33)

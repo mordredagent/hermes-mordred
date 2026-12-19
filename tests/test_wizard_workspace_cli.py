@@ -24,8 +24,8 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.wizard import workspace_cli
-from mordred_hermes.wizard._workspace_paths import is_mountpoint, resolve_workspace_env
+from hermes_mordred.wizard import workspace_cli
+from hermes_mordred.wizard._workspace_paths import is_mountpoint, resolve_workspace_env
 
 
 def _env(tmp_path: Path) -> workspace_cli.WorkspaceEnv:
@@ -103,7 +103,7 @@ def test_nothing_to_do_is_a_noop_success(tmp_path: Path, verb: str, set_up: bool
 
 class TestEnable:
     def test_cli_runs_setup_when_not_configured(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.wizard import cli
+        from hermes_mordred.wizard import cli
 
         run = _Runner(rc=0)
         monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
@@ -252,7 +252,7 @@ class TestPurge:
         assert external_env.blob.exists()
 
     def test_cli_purge_requires_yes(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.wizard import cli, encryption_cli
+        from hermes_mordred.wizard import cli, encryption_cli
 
         monkeypatch.setattr(encryption_cli, "_hermes_home", lambda: tmp_path / "home")
         calls: list[bool] = []

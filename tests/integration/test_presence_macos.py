@@ -37,19 +37,19 @@ def test_attended_presence(purpose, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(home))
     monkeypatch.delenv("MORDRED_SEKEY_STORE", raising=False)
     monkeypatch.delenv("MORDRED_SEKEY_UNATTENDED", raising=False)
-    from mordred_hermes.keyvault import _presence as presence
-    from mordred_hermes.keyvault._seckey_helper import _run_helper
+    from hermes_mordred.keyvault import _presence as presence
+    from hermes_mordred.keyvault._seckey_helper import _run_helper
 
     assert _run_helper(helper, {"cmd": "capabilities"}).get("presence_session") == 1
     audit = []
     if purpose == "telegram":
-        from mordred_hermes.extension.telegram.secrets import TelegramSecrets
-        from mordred_hermes.extension.telegram.tee import TeeSecretStore
+        from hermes_mordred.extension.telegram.secrets import TelegramSecrets
+        from hermes_mordred.extension.telegram.tee import TeeSecretStore
 
         store = TeeSecretStore(home / "mordred/telegram", audit_sink=audit.append)
         credentials = TelegramSecrets(1, "ab" * 16, b"x" * 32, session="synthetic-session")
     else:
-        from mordred_hermes.imports.mail.secrets import MailSecretStore
+        from hermes_mordred.imports.mail.secrets import MailSecretStore
         from tests._mail_sync_helpers import generic_creds
 
         store = MailSecretStore(home / "mordred/mail", audit_sink=audit.append)
@@ -85,8 +85,8 @@ def test_attended_presence(purpose, monkeypatch):
             else:
                 presence.revoke(home=home)
                 print("Deny/cancel the next authentication prompt.", flush=True)
-                from mordred_hermes.extension.telegram.secrets import TelegramSecretsError
-                from mordred_hermes.imports.mail.secrets import MailSecretsError
+                from hermes_mordred.extension.telegram.secrets import TelegramSecretsError
+                from hermes_mordred.imports.mail.secrets import MailSecretsError
 
                 with pytest.raises((TelegramSecretsError, MailSecretsError)):
                     store.load()

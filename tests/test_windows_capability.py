@@ -16,9 +16,9 @@ import subprocess
 
 import pytest
 
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
 from tests._windows_custody_fakes import windows_test_backend
 from tests.test_private_fs_confidential_windows import descriptor
 from tests.test_private_fs_confidential_windows import shared_home as shared_home
@@ -32,7 +32,7 @@ UNPORTED = ("secret_store",)
 
 
 def capability_module():
-    from mordred_hermes.keyvault import _windows_capability
+    from hermes_mordred.keyvault import _windows_capability
 
     return _windows_capability
 
@@ -40,7 +40,7 @@ def capability_module():
 @pytest.fixture
 def caps(fs, monkeypatch):  # noqa: F811
     c, storage, home, backend = fs
-    from mordred_hermes.keyvault import _seckey_helper
+    from hermes_mordred.keyvault import _seckey_helper
 
     cap = capability_module()
     monkeypatch.setattr(cap, "_platform", lambda: "win32")
@@ -52,7 +52,7 @@ def caps(fs, monkeypatch):  # noqa: F811
 
 def forbid_native(monkeypatch, custody):
     """Fail if a capability read reaches native custody, unwrap or a subprocess."""
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
 
     def tripwire(*args, **kwargs):
         raise AssertionError("capability read reached a forbidden native or subprocess operation")
@@ -146,7 +146,7 @@ def test_unmanaged_roles_stay_independent(caps, monkeypatch):
 @pytest.mark.parametrize("failure", ["missing", "raises"])
 def test_missing_or_uncertain_helper_is_never_available(caps, monkeypatch, failure):
     cap, c, _, home, backend = caps
-    from mordred_hermes.keyvault import _seckey_helper
+    from hermes_mordred.keyvault import _seckey_helper
 
     enrolled(c, home, backend, "memory", "audit")
 
@@ -302,7 +302,7 @@ def hold_in_child(path):
     script = (
         "import sys\n"
         "from pathlib import Path\n"
-        "from mordred_hermes._private_fs import open_private_directory\n"
+        "from hermes_mordred._private_fs import open_private_directory\n"
         "with open_private_directory(Path(sys.argv[1])) as d, d.transaction():\n"
         "    print('held', flush=True)\n"
         "    sys.stdin.read()\n"
@@ -398,9 +398,9 @@ def test_unported_secret_store_is_reported_without_custody(caps, monkeypatch):
 
 @pytest.fixture
 def native_custody(shared_home, monkeypatch):
-    from mordred_hermes.keyvault import _memory_storage as storage
-    from mordred_hermes.keyvault import _seckey_helper
-    from mordred_hermes.keyvault import _windows_custody as custody
+    from hermes_mordred.keyvault import _memory_storage as storage
+    from hermes_mordred.keyvault import _seckey_helper
+    from hermes_mordred.keyvault import _windows_custody as custody
 
     home = shared_home
     backend = windows_test_backend()

@@ -13,8 +13,8 @@ from typing import NoReturn
 
 import pytest
 
-from mordred_hermes.config.launchers import HERMES_LAUNCHER, PINNED_HERMES_MARKER
-from mordred_hermes.wizard import cli, hermes_cli
+from hermes_mordred.config.launchers import HERMES_LAUNCHER, PINNED_HERMES_MARKER
+from hermes_mordred.wizard import cli, hermes_cli
 
 COMMIT = "620ceb86fc753ef538fac5151c13edc0623ef1f6"
 

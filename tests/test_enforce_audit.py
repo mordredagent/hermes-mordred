@@ -1,4 +1,4 @@
-"""Audit-reason-code emission tests for ``mordred_hermes.llm_guard.enforce``.
+"""Audit-reason-code emission tests for ``hermes_mordred.llm_guard.enforce``.
 
 Where ``test_enforce.py`` covers the decision matrix at a behavioural
 level (raises / does-not-raise / probe routed), this file pins down the
@@ -18,8 +18,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.llm_guard import enforce
-from mordred_hermes.llm_guard._exceptions import MordredSessionRefused
+from hermes_mordred.llm_guard import enforce
+from hermes_mordred.llm_guard._exceptions import MordredSessionRefused
 
 
 class _FakeAuditWriter:
@@ -259,7 +259,7 @@ class TestPromptedReasonsFrozen:
         """
         from typing import get_args
 
-        from mordred_hermes.privacy_check import _audit_reasons
+        from hermes_mordred.privacy_check import _audit_reasons
 
         frozen = set(get_args(_audit_reasons.ReasonCode))
         assert "policy.strict.cloud_prompted_allow" in frozen

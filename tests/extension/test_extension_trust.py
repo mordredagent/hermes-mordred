@@ -11,10 +11,10 @@ from typing import Any
 import aiohttp
 import pytest
 
-from mordred_hermes.extension import api as extension_api
-from mordred_hermes.extension import pairing, trust
-from mordred_hermes.extension.crypto import decrypt_message, encrypt_message_v2, key_id
-from mordred_hermes.wizard import extension_devices_cli
+from hermes_mordred.extension import api as extension_api
+from hermes_mordred.extension import pairing, trust
+from hermes_mordred.extension.crypto import decrypt_message, encrypt_message_v2, key_id
+from hermes_mordred.wizard import extension_devices_cli
 from tests.extension._trust_helpers import Browser, MemoryVault, receive, with_test_root
 
 
@@ -335,7 +335,7 @@ def test_a_test_root_is_never_created_under_the_default_home(monkeypatch, tmp_pa
 
 
 def test_the_enclave_signer_reports_a_cancelled_sheet_as_denied(monkeypatch):
-    from mordred_hermes.keyvault._seckey_errors import _OpsError
+    from hermes_mordred.keyvault._seckey_errors import _OpsError
 
     class Ops:
         def sign(self, tag: bytes, messages: list[bytes], reason: str) -> list[bytes]:

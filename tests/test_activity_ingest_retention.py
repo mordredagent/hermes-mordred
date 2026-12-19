@@ -11,12 +11,12 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.activity import _capture_audit, ingest
-from mordred_hermes.activity._gate import ActivityRefused, refusal
-from mordred_hermes.activity.config import ActivityConfig
-from mordred_hermes.activity.ingest import PeerPrincipal, StoreReceiver
-from mordred_hermes.activity.store import ActivityStore, RetentionReport
-from mordred_hermes.privacy_check import _runtime
+from hermes_mordred.activity import _capture_audit, ingest
+from hermes_mordred.activity._gate import ActivityRefused, refusal
+from hermes_mordred.activity.config import ActivityConfig
+from hermes_mordred.activity.ingest import PeerPrincipal, StoreReceiver
+from hermes_mordred.activity.store import ActivityStore, RetentionReport
+from hermes_mordred.privacy_check import _runtime
 
 OPERATOR = PeerPrincipal(peer_id="operator:ab12", kind="operator")
 ENABLED = {"enabled": True, "collection_enabled": True}

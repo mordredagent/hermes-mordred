@@ -74,7 +74,7 @@ import sys
 def native_boundary(event, args):
     if event == 'import' and (args[0] in ('sqlite3', '_sqlite3') or args[0].startswith('sqlcipher3')):
         raise RuntimeError('NATIVE_IMPORT_BEFORE_ADMISSION')
-    if event == 'import' and args[0].startswith('mordred_hermes'):
+    if event == 'import' and args[0].startswith('hermes_mordred'):
         raise RuntimeError('PRODUCT_IMPORT_BEFORE_ADMISSION')
     if event == 'ctypes.dlopen':
         raise RuntimeError('NATIVE_LOAD_BEFORE_ADMISSION')
@@ -153,7 +153,7 @@ def test_activated_packaged_child_never_assigns_eligibility(tmp_path, monkeypatc
                 raise AssertionError("production child assigned qualification")
             super().__setattr__(name, value)
 
-    vfs = ActivatedModule("mordred_hermes.dbcrypt._windows_vfs")
+    vfs = ActivatedModule("hermes_mordred.dbcrypt._windows_vfs")
     vfs.__dict__.update(
         NATIVE_QUALIFIED=True,
         __file__=str(loader),
@@ -161,13 +161,13 @@ def test_activated_packaged_child_never_assigns_eligibility(tmp_path, monkeypatc
         packaged_library_path=lambda: dll,
         register_checked_vfs=object(),
     )
-    package = ModuleType("mordred_hermes.dbcrypt")
+    package = ModuleType("hermes_mordred.dbcrypt")
     package._windows_vfs = vfs
-    monkeypatch.setitem(sys.modules, "mordred_hermes.dbcrypt", package)
+    monkeypatch.setitem(sys.modules, "hermes_mordred.dbcrypt", package)
     monkeypatch.setattr(
         importlib.metadata,
         "distribution",
-        lambda name: SimpleNamespace(files=[OwnedEntry("mordred_hermes/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll")]),
+        lambda name: SimpleNamespace(files=[OwnedEntry("hermes_mordred/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll")]),
     )
     monkeypatch.setattr(sys, "argv", ["child", str(tmp_path), "packaged", str(dll)])
     monkeypatch.delenv("MORDRED_DBCRYPT_CHECKED_LIBRARY", raising=False)
@@ -203,7 +203,7 @@ def _diagnostic_context():
 
 
 def test_production_parent_requires_observed_eligibility_without_assigning(monkeypatch):
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     monkeypatch.delenv("MORDRED_DBCRYPT_CHECKED_LIBRARY", raising=False)
     monkeypatch.setenv("MORDRED_DBCRYPT_ACCEPTANCE_KIND", "production")
@@ -214,7 +214,7 @@ def test_production_parent_requires_observed_eligibility_without_assigning(monke
 
 
 def test_full_diagnostic_context_is_separate_and_restores_source_gate(tmp_path, monkeypatch):
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     dll = tmp_path / "CheckedTest.dll"
     dll.write_bytes(b"inert test artifact")

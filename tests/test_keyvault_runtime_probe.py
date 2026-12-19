@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault._runtime_probe import (
+from hermes_mordred.keyvault._runtime_probe import (
     RUNTIME_PYTHON_ENV,
     discover_runtime_python,
     runtime_config_decrypt_available,
@@ -77,6 +77,20 @@ class TestDiscoverRuntimePython:
         py = tmp_path / "python"
         py.write_text("")
         monkeypatch.setenv(RUNTIME_PYTHON_ENV, str(py))
+        assert discover_runtime_python(home=tmp_path) == py
+
+    def test_legacy_env_var_override(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        py = tmp_path / "python"
+        py.write_text("")
+        monkeypatch.delenv(RUNTIME_PYTHON_ENV, raising=False)
+        monkeypatch.setenv("MORDRED_HERMES_RUNTIME_PYTHON", str(py))
+        assert discover_runtime_python(home=tmp_path) == py
+
+    def test_env_var_override_wins_over_legacy(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        py = tmp_path / "python"
+        py.write_text("")
+        monkeypatch.setenv(RUNTIME_PYTHON_ENV, str(py))
+        monkeypatch.setenv("MORDRED_HERMES_RUNTIME_PYTHON", str(tmp_path / "legacy-missing"))
         assert discover_runtime_python(home=tmp_path) == py
 
     def test_prefers_managed_venv_over_path_lookup(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -282,7 +296,7 @@ class TestRuntimeMemoryEncryptionAvailable:
 
 
 def test_key_probe_uses_hermes_startup_and_sanitizes_failure(tmp_path, monkeypatch):
-    from mordred_hermes.keyvault import _runtime_probe as probe
+    from hermes_mordred.keyvault import _runtime_probe as probe
 
     def run(args, **kwargs):
         assert args[0] == "/runtime/python"

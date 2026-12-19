@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _storage
-from mordred_hermes.wizard import keyvault_cli
+from hermes_mordred.keyvault import _storage
+from hermes_mordred.wizard import keyvault_cli
 from tests._keyvault_fakes import FakeBackend
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32" or not hasattr(os, "getuid"), reason="POSIX file modes")
@@ -45,7 +45,7 @@ def test_init_refuses_unreadable_meta_without_traceback(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, backup: bool
 ) -> None:
     monkeypatch.setattr(
-        "mordred_hermes.keyvault.network_fallback.resolve_blackout_assert",
+        "hermes_mordred.keyvault.network_fallback.resolve_blackout_assert",
         lambda: lambda **_kw: None,
     )
     before = _unreadable_meta(tmp_path)

@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import kek, manifest
-from mordred_hermes.wizard import _vault_entries, vault_cli
-from mordred_hermes.wizard._prompt_io import _RefusingPromptIO
+from hermes_mordred.keyvault import kek, manifest
+from hermes_mordred.wizard import _vault_entries, vault_cli
+from hermes_mordred.wizard._prompt_io import _RefusingPromptIO
 
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend
 from ._wizard_vault_cli_helpers import _PASSPHRASE, _build_vault, _flip_manifest_tag, _PromptIO

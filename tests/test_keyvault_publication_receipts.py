@@ -7,8 +7,8 @@ import sys
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.keyvault import wrap
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.keyvault import wrap
 from tests._keyvault_receipt_ipc import make_backend
 from tests._platform_test_helpers import legacy_secret_store as legacy_secret_store
 
@@ -76,8 +76,8 @@ def test_os_custody_excludes_second_real_producer(tmp_path, legacy_secret_store,
         result = read(b)
         if schedule in ("rollback", "create-return", "rollback-lookup", "alias"):
             assert result == {"result": "published"}
-            from mordred_hermes.keyvault import _native_key_id, _storage
-            from mordred_hermes.keyvault.log_encryption import AUDIT_LOG_KEY_ID
+            from hermes_mordred.keyvault import _native_key_id, _storage
+            from hermes_mordred.keyvault.log_encryption import AUDIT_LOG_KEY_ID
 
             latest, _ = make_backend(tmp_path)
             logical = "default" if role == "main" else AUDIT_LOG_KEY_ID
@@ -94,7 +94,7 @@ def test_os_custody_excludes_second_real_producer(tmp_path, legacy_secret_store,
 
 
 def test_linux_cross_process_adoption_has_no_arbitrary_receipt(tmp_path, legacy_secret_store):
-    from mordred_hermes.keyvault import _memory_key as memory
+    from hermes_mordred.keyvault import _memory_key as memory
 
     backend, ops = make_backend(tmp_path)
     selector = memory.memory_key_id(tmp_path)

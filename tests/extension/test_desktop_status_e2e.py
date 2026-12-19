@@ -22,13 +22,13 @@ pytest.importorskip("sqlcipher3")
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from mordred_hermes import dbcrypt
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.activity._paths import store_path
-from mordred_hermes.dbcrypt import _key, _shim
-from mordred_hermes.desktop import api
-from mordred_hermes.imports.store import ImportStore
-from mordred_hermes.keyvault.memory_crypto import decode_key
+from hermes_mordred import dbcrypt
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred.activity._paths import store_path
+from hermes_mordred.dbcrypt import _key, _shim
+from hermes_mordred.desktop import api
+from hermes_mordred.imports.store import ImportStore
+from hermes_mordred.keyvault.memory_crypto import decode_key
 from tests.imports._factories import authored, tg_conv
 
 MEMORY_KEY = "hex:" + "3c" * 32
@@ -58,7 +58,7 @@ class _Tripwires:
 
 
 def _no_helper(*_args: object, **_kwargs: object) -> object:
-    from mordred_hermes.extension.telegram.secrets import TelegramSecretsError
+    from hermes_mordred.extension.telegram.secrets import TelegramSecretsError
 
     raise TelegramSecretsError("tee_unavailable")  # the native SE boundary: no helper on this host
 
@@ -75,14 +75,14 @@ def cold_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, trips: _Tripwires
         pass
     monkeypatch.setenv("HERMES_HOME", str(home))
     monkeypatch.setattr(sys, "platform", "darwin")
-    monkeypatch.setattr("mordred_hermes.extension.telegram.tee.hardware_backend", _no_helper)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.tee.hardware_backend", _no_helper)
     monkeypatch.setattr(dbcrypt._runtime, "_PROVIDER", trips.wire("dbcrypt._runtime._PROVIDER"))
-    monkeypatch.setattr("mordred_hermes.dbcrypt._key.KeyProvider", trips.wire("KeyProvider"))
-    monkeypatch.setattr("mordred_hermes.dbcrypt._key._inject_vault_env", trips.wire("_inject_vault_env"))
-    monkeypatch.setattr("mordred_hermes.activity._gate.check_protection", trips.wire("activity check_protection"))
-    monkeypatch.setattr("mordred_hermes.imports.store.check_protection", trips.wire("store check_protection"))
+    monkeypatch.setattr("hermes_mordred.dbcrypt._key.KeyProvider", trips.wire("KeyProvider"))
+    monkeypatch.setattr("hermes_mordred.dbcrypt._key._inject_vault_env", trips.wire("_inject_vault_env"))
+    monkeypatch.setattr("hermes_mordred.activity._gate.check_protection", trips.wire("activity check_protection"))
+    monkeypatch.setattr("hermes_mordred.imports.store.check_protection", trips.wire("store check_protection"))
     monkeypatch.setattr(
-        "mordred_hermes.keyvault._anchor_keychain.default_anchor_store", trips.wire("default_anchor_store")
+        "hermes_mordred.keyvault._anchor_keychain.default_anchor_store", trips.wire("default_anchor_store")
     )
     return home
 
@@ -123,8 +123,8 @@ def test_the_real_status_chain_leaves_counts_unknown_without_sql_or_unlocking(
 ) -> None:
     _protected_store(cold_home, monkeypatch, trips)
     before = _tree(cold_home)
-    from mordred_hermes.dbcrypt import _migrate
-    from mordred_hermes.desktop import _seams
+    from hermes_mordred.dbcrypt import _migrate
+    from hermes_mordred.desktop import _seams
 
     monkeypatch.setattr(_seams, "open_store_readonly", trips.wire("read-only import SQL"))
     monkeypatch.setattr(_seams, "imap_status", trips.wire("IMAP cursor SQL"))

@@ -13,10 +13,10 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.activity import _capture_audit, _history_access, hooks_history
-from mordred_hermes.activity.contracts import NormalizedEvent
-from mordred_hermes.activity.store import ActivityStore
-from mordred_hermes.privacy_check import _runtime
+from hermes_mordred.activity import _capture_audit, _history_access, hooks_history
+from hermes_mordred.activity.contracts import NormalizedEvent
+from hermes_mordred.activity.store import ActivityStore
+from hermes_mordred.privacy_check import _runtime
 from tests._activity_episode_helpers import PEER, PRODUCER, make_store, normalized
 
 TASK = "open the invoices page"

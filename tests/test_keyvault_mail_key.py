@@ -5,16 +5,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.keyvault import wrap
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from mordred_hermes.keyvault._exceptions import WrapError
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.keyvault import wrap
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._exceptions import WrapError
 from tests.test_windows_custody import fs as fs
 
 
 def mail_module():
-    assert importlib.util.find_spec("mordred_hermes.keyvault._mail_key") is not None, "native mail source is missing"
-    from mordred_hermes.keyvault import _mail_key
+    assert importlib.util.find_spec("hermes_mordred.keyvault._mail_key") is not None, "native mail source is missing"
+    from hermes_mordred.keyvault import _mail_key
 
     return _mail_key
 
@@ -75,7 +75,7 @@ def test_read_backend_never_upgrades_or_enrolls(fs, monkeypatch):
 
 
 def test_mail_logical_id_is_reserved_from_main_vault():
-    from mordred_hermes.keyvault._native_key_id import InvalidMainKeyId, validate_main_key_id
+    from hermes_mordred.keyvault._native_key_id import InvalidMainKeyId, validate_main_key_id
 
     with pytest.raises(InvalidMainKeyId):
         validate_main_key_id("hermes-mordred.mail.credentials.v1")
@@ -84,7 +84,7 @@ def test_mail_logical_id_is_reserved_from_main_vault():
 @pytest.mark.parametrize("platform", ["linux", "darwin", "unsupported"])
 def test_missing_native_helper_has_no_portable_fallback(tmp_path, monkeypatch, platform):
     mail = mail_module()
-    from mordred_hermes.keyvault import _seckey_helper
+    from hermes_mordred.keyvault import _seckey_helper
 
     monkeypatch.setattr(mail, "sys", SimpleNamespace(platform=platform))
     monkeypatch.setattr(_seckey_helper, "_helper_ops_or_none", lambda finder: None)
@@ -96,8 +96,8 @@ def test_missing_native_helper_has_no_portable_fallback(tmp_path, monkeypatch, p
 def test_posix_mail_preserves_logical_tag_and_binds_home_without_fallback(tmp_path, monkeypatch, platform, store_name):
     """Wrong store/tag routing would strand existing macOS mail or mix Linux homes."""
     mail = mail_module()
-    from mordred_hermes.keyvault import _seckey_backend, _seckey_helper
-    from mordred_hermes.keyvault._seckey_errors import _application_tag
+    from hermes_mordred.keyvault import _seckey_backend, _seckey_helper
+    from hermes_mordred.keyvault._seckey_errors import _application_tag
     from tests._keyvault_fakes import FakeBackend
 
     monkeypatch.setattr(mail, "sys", SimpleNamespace(platform=platform))

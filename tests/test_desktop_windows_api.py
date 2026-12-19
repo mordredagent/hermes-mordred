@@ -27,15 +27,15 @@ pytest.importorskip("fastapi")
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from mordred_hermes._private_fs import PrivateFSError
-from mordred_hermes.desktop import api
-from mordred_hermes.extension.telegram import memory_guard
-from mordred_hermes.extension.telegram import secrets as tg_secrets
-from mordred_hermes.extension.telegram.windows_secrets import WindowsCustodySecretStore
-from mordred_hermes.keyvault import _seckey_helper, _windows_capability
-from mordred_hermes.keyvault._runtime_probe import GatewayRuntime
-from mordred_hermes.wizard import keyvault_windows_cli
-from mordred_hermes.wizard.uninstall_cli import PURGE_PHRASE
+from hermes_mordred._private_fs import PrivateFSError
+from hermes_mordred.desktop import api
+from hermes_mordred.extension.telegram import memory_guard
+from hermes_mordred.extension.telegram import secrets as tg_secrets
+from hermes_mordred.extension.telegram.windows_secrets import WindowsCustodySecretStore
+from hermes_mordred.keyvault import _seckey_helper, _windows_capability
+from hermes_mordred.keyvault._runtime_probe import GatewayRuntime
+from hermes_mordred.wizard import keyvault_windows_cli
+from hermes_mordred.wizard.uninstall_cli import PURGE_PHRASE
 from tests._private_files import write_private
 from tests.test_private_fs_processes import _child, _line
 from tests.test_windows_custody import fs as fs
@@ -75,7 +75,7 @@ SECRET_VENICE = "venice-WINDOWS-secret"
 
 
 def desktop_windows():
-    from mordred_hermes.desktop import _windows
+    from hermes_mordred.desktop import _windows
 
     return _windows
 
@@ -192,7 +192,7 @@ def test_old_client_on_windows_keeps_the_unsupported_shape_without_side_effects(
     monkeypatch.setattr(api, "hermes_model_check", unexpected)
     monkeypatch.setattr(api, "_store", unexpected)
     monkeypatch.setattr(api, "_hermes_venice_key", unexpected)
-    monkeypatch.setattr("mordred_hermes.wizard._windows_memory.observe", unexpected)
+    monkeypatch.setattr("hermes_mordred.wizard._windows_memory.observe", unexpected)
 
     result = asyncio.run(api.status(client_version=client_version))
 
@@ -209,7 +209,7 @@ def test_old_client_on_windows_keeps_the_unsupported_shape_without_side_effects(
 
 
 def test_windows_status_lists_each_capability_without_an_aggregate(desktop, monkeypatch):
-    from mordred_hermes.wizard import _windows_install
+    from hermes_mordred.wizard import _windows_install
 
     def spawn(*args, **kwargs):
         pytest.fail("status must not launch a subprocess")
@@ -265,7 +265,7 @@ def test_windows_status_lists_each_capability_without_an_aggregate(desktop, monk
 
 
 def test_windows_status_requires_the_c10b_store_for_telegram_support(desktop, monkeypatch):
-    from mordred_hermes.extension.telegram.tee import TeeSecretStore
+    from hermes_mordred.extension.telegram.tee import TeeSecretStore
 
     monkeypatch.setattr(api, "_store", lambda: TeeSecretStore())
     result = get(desktop.http, "/status?client_version=3")
@@ -314,7 +314,7 @@ def test_windows_status_follows_memory_and_telegram_state_load_only(desktop_seed
     [("missing", "missing"), ("runtime-error", "uncertain"), ("capabilities-raise", "uncertain")],
 )
 def test_windows_status_helper_comes_from_the_predicates_and_never_raises(desktop, monkeypatch, fault, state):
-    from mordred_hermes.wizard import _windows_install
+    from hermes_mordred.wizard import _windows_install
 
     monkeypatch.setattr(_windows_install, "is_owned", lambda path: pytest.fail("status never locks or hashes"))
     if fault == "missing":
@@ -342,7 +342,7 @@ def test_windows_status_helper_comes_from_the_predicates_and_never_raises(deskto
 # -----------------------------------------------------------------------------
 @pytest.mark.parametrize("state", ["missing", "installed", "validated", "uncertain", "uncertain-runtime"])
 def test_windows_hardware_build_reports_the_helper_state_and_never_builds(windows_api, monkeypatch, tmp_path, state):
-    from mordred_hermes.wizard import _windows_install, keyvault_native_cli
+    from hermes_mordred.wizard import _windows_install, keyvault_native_cli
 
     home = tmp_path / "Hermes home ü"
     (home / "bin").mkdir(parents=True)
@@ -458,7 +458,7 @@ def _native_creation_denied(env, monkeypatch):
 
 
 def _invalid_interpreter(env, monkeypatch):
-    monkeypatch.setenv("MORDRED_HERMES_PYTHON", str(env.home.parent / "missing" / "python.exe"))
+    monkeypatch.setenv("HERMES_MORDRED_PYTHON", str(env.home.parent / "missing" / "python.exe"))
 
 
 def _broken_seal_after_enrollment(env, monkeypatch):
@@ -557,10 +557,10 @@ def test_windows_memory_disable_is_symmetric_and_keeps_the_key(desktop_seeded, m
 
 
 def test_windows_memory_enable_proves_the_desktop_interpreter_end_to_end(desktop_seeded, monkeypatch):
-    """Without ``MORDRED_HERMES_PYTHON`` the proof runs the interpreter serving the API (``sys.executable``)."""
+    """Without ``HERMES_MORDRED_PYTHON`` the proof runs the interpreter serving the API (``sys.executable``)."""
     desktop = desktop_seeded
     env = desktop.env
-    monkeypatch.delenv("MORDRED_HERMES_PYTHON")
+    monkeypatch.delenv("HERMES_MORDRED_PYTHON")
     monkeypatch.setattr(api, "sys", SimpleNamespace(platform="win32", executable=str(env.python)))
     # Also: an enabled write-approval queue is surfaced (the default has no warning; see the C6 test).
     write_private(env.home / "config.yaml", b"memory:\n  write_approval: true\n")
@@ -574,7 +574,7 @@ def test_windows_memory_enable_proves_the_desktop_interpreter_end_to_end(desktop
 
 def test_windows_memory_enable_refuses_an_unadmitted_desktop_interpreter(desktop_seeded, monkeypatch):
     desktop = desktop_seeded
-    monkeypatch.delenv("MORDRED_HERMES_PYTHON")
+    monkeypatch.delenv("HERMES_MORDRED_PYTHON")
     bogus = desktop.env.home.parent / "not-a-venv" / "python.exe"
     monkeypatch.setattr(api, "sys", SimpleNamespace(platform="win32", executable=str(bogus)))
     result = post(desktop.http, "/memory/enable", ACKS)
@@ -592,7 +592,7 @@ def test_windows_telegram_guards_report_busy_custody_distinctly(desktop_seeded, 
         def __init__(self, **kwargs: Any) -> None:
             captured.update(kwargs)
 
-    monkeypatch.setattr("mordred_hermes.extension.telegram.service.TelegramService", _Service)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.service.TelegramService", _Service)
     api._service()
     guard = captured["memory_guard"]
     guard()  # armed, clean and readable: the import may proceed
@@ -633,7 +633,7 @@ def test_windows_memory_status_reports_the_typed_gateway_inventory(desktop, monk
 
 
 def test_windows_gateway_inventory_failure_is_unknown_not_empty(windows_api, monkeypatch, tmp_path):
-    from mordred_hermes.keyvault import _windows_processes
+    from hermes_mordred.keyvault import _windows_processes
 
     def broken(home, **kwargs):
         raise OSError("process table unavailable")
@@ -657,15 +657,22 @@ def test_windows_memory_transitions_are_serialized(desktop_seeded):
 
 
 def test_desktop_proof_routing_prefers_the_desktop_interpreter(monkeypatch):
-    from mordred_hermes.keyvault._windows_proof import WindowsRuntimeProofError
+    from hermes_mordred.keyvault._windows_proof import WindowsRuntimeProofError
 
     routing = desktop_windows().desktop_proof_python
-    monkeypatch.setenv("MORDRED_HERMES_PYTHON", "C:/override/python.exe")
+    monkeypatch.setenv("HERMES_MORDRED_PYTHON", "C:/override/python.exe")
     assert routing("C:/Desktop/runtime/pythonw.exe") is None, "the explicit override stays authoritative"
-    monkeypatch.delenv("MORDRED_HERMES_PYTHON")
+    monkeypatch.delenv("HERMES_MORDRED_PYTHON")
     assert routing("C:/Desktop/runtime/pythonw.exe") == Path("C:/Desktop/runtime/pythonw.exe")
     with pytest.raises(WindowsRuntimeProofError, match=r"\(interpreter-invalid\)"):
         routing("")
+
+
+def test_desktop_proof_routing_honors_the_legacy_override(monkeypatch):
+    routing = desktop_windows().desktop_proof_python
+    monkeypatch.delenv("HERMES_MORDRED_PYTHON", raising=False)
+    monkeypatch.setenv("MORDRED_HERMES_PYTHON", "C:/override/python.exe")
+    assert routing("C:/Desktop/runtime/pythonw.exe") is None, "the legacy override stays authoritative"
 
 
 def test_windows_memory_off_windows_endpoints_refuse(monkeypatch):
@@ -716,9 +723,9 @@ class _Client:
 
 @pytest.fixture
 def telegram(windows_api, fs, monkeypatch, tmp_path):
-    from mordred_hermes._core import _config_io
-    from mordred_hermes.extension.telegram import _windows_archive
-    from mordred_hermes.extension.telegram.login_flow import LoginFlows
+    from hermes_mordred._core import _config_io
+    from hermes_mordred.extension.telegram import _windows_archive
+    from hermes_mordred.extension.telegram.login_flow import LoginFlows
 
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr(_windows_archive, "open_optional_private_directory", _config_io.open_optional_private_directory)
@@ -746,7 +753,7 @@ def telegram(windows_api, fs, monkeypatch, tmp_path):
     def flows(store_arg: Any) -> Any:
         return original_flows(store_arg, client_factory=lambda *a, **k: tg, save_session=lambda c: c.session)
 
-    monkeypatch.setattr("mordred_hermes.extension.telegram.login_flow.LoginFlows", flows)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.login_flow.LoginFlows", flows)
     monkeypatch.setattr(desktop_windows(), "_client_factory", lambda: lambda *a, **k: tg)
     return SimpleNamespace(http=client(), store=store, state=state, client=tg, home=tmp_path)
 
@@ -819,7 +826,7 @@ def test_windows_question_model_needs_the_role_and_the_acknowledgement(telegram,
 def test_windows_local_endpoint_change_clears_key_in_one_acknowledged_update(telegram, monkeypatch):
     from dataclasses import replace
 
-    from mordred_hermes.extension.telegram.service import TelegramService
+    from hermes_mordred.extension.telegram.service import TelegramService
 
     original = replace(
         tg_secrets.empty_secrets(),
@@ -846,12 +853,12 @@ def test_windows_local_endpoint_change_clears_key_in_one_acknowledged_update(tel
 
 
 def test_windows_api_store_is_the_c10b_custody_store(monkeypatch):
-    from mordred_hermes.extension.telegram import store as tg_store
+    from hermes_mordred.extension.telegram import store as tg_store
 
     monkeypatch.setattr(tg_store, "_platform", lambda: "win32")
     assert isinstance(api._store(), WindowsCustodySecretStore)
     monkeypatch.setattr(tg_store, "_platform", lambda: "darwin")
-    from mordred_hermes.extension.telegram.tee import TeeSecretStore
+    from hermes_mordred.extension.telegram.tee import TeeSecretStore
 
     assert isinstance(api._store(), TeeSecretStore), "macOS/Linux keep the Enclave/TPM store"
 
@@ -863,7 +870,7 @@ def test_windows_import_service_uses_the_load_only_memory_guard(telegram, monkey
         def __init__(self, **kwargs: Any) -> None:
             captured.update(kwargs)
 
-    monkeypatch.setattr("mordred_hermes.extension.telegram.service.TelegramService", _Service)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.service.TelegramService", _Service)
     api._service()
     guard = captured["memory_guard"]
     telegram.state["memory_active"] = True
@@ -875,7 +882,7 @@ def test_windows_import_service_uses_the_load_only_memory_guard(telegram, monkey
 
 
 def test_windows_logout_refuses_when_credentials_cannot_be_read(telegram, monkeypatch):
-    from mordred_hermes.extension.telegram import store as tg_store
+    from hermes_mordred.extension.telegram import store as tg_store
 
     def unreadable() -> Any:
         raise tg_secrets.TelegramSecretsError("custody_broken")
@@ -890,7 +897,7 @@ def test_windows_logout_refuses_when_credentials_cannot_be_read(telegram, monkey
 
 @pytest.mark.parametrize("confirm", [None, "", "yes", "delete my", "DELETE MY DATA"])
 def test_windows_forget_requires_the_typed_phrase_server_side(telegram, monkeypatch, confirm):
-    from mordred_hermes.extension.telegram import store as tg_store
+    from hermes_mordred.extension.telegram import store as tg_store
 
     monkeypatch.setattr(tg_store, "wipe_archive", lambda *a, **k: pytest.fail("no phrase, no deletion"))
     telegram.store.value = tg_secrets.TelegramSecrets(
@@ -908,7 +915,7 @@ def test_windows_forget_requires_the_typed_phrase_server_side(telegram, monkeypa
 # Step 1.3: the shared projection and route, by Windows edition
 # -----------------------------------------------------------------------------
 def _edition(monkeypatch, tmp_path, *, admitted: bool) -> None:
-    from mordred_hermes.dbcrypt import _capability, _windows_vfs
+    from hermes_mordred.dbcrypt import _capability, _windows_vfs
 
     monkeypatch.setattr(_capability, "sys", SimpleNamespace(platform="win32"))
     monkeypatch.setattr(_capability, "_driver_present", lambda: True)
@@ -961,7 +968,7 @@ def test_windows_routes_are_never_taken_on_macos_or_linux(monkeypatch):
         monkeypatch.setattr(desktop_windows(), name, unexpected)
     for platform in ("darwin", "linux"):
         monkeypatch.setattr(api, "sys", SimpleNamespace(platform=platform))
-        monkeypatch.setattr("mordred_hermes.wizard.telegram_setup_cli.run_checks", lambda: [])
+        monkeypatch.setattr("hermes_mordred.wizard.telegram_setup_cli.run_checks", lambda: [])
 
         async def model() -> dict[str, Any]:
             return {"ok": False}

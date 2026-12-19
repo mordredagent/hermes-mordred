@@ -19,13 +19,13 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import _identity, _runtime_probe, vault
-from mordred_hermes.keyvault._memory_hook import memory_marker_path, memory_optout_marker_path
-from mordred_hermes.keyvault._runtime_env import _env_optout_marker_path
-from mordred_hermes.keyvault._runtime_probe import GatewayRuntime
-from mordred_hermes.keyvault.memory_crypto import MAGIC, decode_key, is_sealed, seal, unseal
-from mordred_hermes.wizard import encryption_cli, memory_cli
-from mordred_hermes.wizard.vault_memory_key import _MEMORY_KEY_ENV, _effective_memory_key, _is_valid_memory_key
+from hermes_mordred.keyvault import _identity, _runtime_probe, vault
+from hermes_mordred.keyvault._memory_hook import memory_marker_path, memory_optout_marker_path
+from hermes_mordred.keyvault._runtime_env import _env_optout_marker_path
+from hermes_mordred.keyvault._runtime_probe import GatewayRuntime
+from hermes_mordred.keyvault.memory_crypto import MAGIC, decode_key, is_sealed, seal, unseal
+from hermes_mordred.wizard import encryption_cli, memory_cli
+from hermes_mordred.wizard.vault_memory_key import _MEMORY_KEY_ENV, _effective_memory_key, _is_valid_memory_key
 from tests._checked_fixture_helpers import file_symlink as file_symlink
 from tests._platform_test_helpers import legacy_secret_store as legacy_secret_store
 from tests._platform_test_helpers import posix_modes as posix_modes
@@ -62,7 +62,7 @@ def _vault_env_text(root: Path, backend: FakeBackend, store: FakeAnchorStore) ->
 
 
 def _enroll_env_text(root: Path, backend: FakeBackend, store: FakeAnchorStore, text: str) -> None:
-    from mordred_hermes.wizard._vault_entries import _source_change_lease
+    from hermes_mordred.wizard._vault_entries import _source_change_lease
 
     key_id = anchor_label = _identity.vault_identity(root)
     with vault.open_vault(root, key_id=key_id, backend=backend, store=store, anchor_label=anchor_label) as opened:
@@ -150,7 +150,7 @@ def _gate_gateway_cannot_seal(mp: pytest.MonkeyPatch, home: Path, tmp_path: Path
 
 
 def _gate_unsupported_platform(mp: pytest.MonkeyPatch, home: Path, tmp_path: Path) -> None:
-    from mordred_hermes.keyvault import _seckey_helper
+    from hermes_mordred.keyvault import _seckey_helper
 
     mp.setattr(_seckey_helper, "find_winkey_helper", lambda: None)
 
@@ -336,7 +336,7 @@ def test_sealer_skips_a_file_sealed_between_the_read_and_the_write(
     """W3: a concurrently-armed hook (a still-running gateway) may seal the file
     between our read and our write; the concurrent seal must win, never be
     clobbered with our now-stale plaintext."""
-    from mordred_hermes.keyvault import memory_crypto
+    from hermes_mordred.keyvault import memory_crypto
 
     home = tmp_path / "home"
     path = _memories(home) / "MEMORY.md"
@@ -543,7 +543,7 @@ def test_purge_removes_the_key_and_both_markers(tmp_path: Path) -> None:
 # offset-2 dash indent, churning untouched lists like `plugins.enabled`.
 @pytest.mark.usefixtures("posix_modes")
 def test_set_encryption_flag_preserves_plugins_enabled_formatting(tmp_path: Path) -> None:
-    from mordred_hermes.wizard.policy_writer import PolicySnapshot, PolicyWriter
+    from hermes_mordred.wizard.policy_writer import PolicySnapshot, PolicyWriter
 
     home = tmp_path / "home"
     home.mkdir()
@@ -566,7 +566,7 @@ def test_set_encryption_flag_preserves_plugins_enabled_formatting(tmp_path: Path
 
 @pytest.mark.skipif(os.name != "nt", reason="actual checked Windows canonical writer formatting counterpart")
 def test_windows_checked_writer_preserves_plugins_enabled_formatting(tmp_path):
-    from mordred_hermes.wizard.policy_writer import PolicySnapshot, PolicyWriter
+    from hermes_mordred.wizard.policy_writer import PolicySnapshot, PolicyWriter
     from tests._checked_fixture_helpers import assert_private, seed_private_directory
 
     home = tmp_path / "checked-home"

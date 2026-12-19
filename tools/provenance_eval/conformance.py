@@ -16,9 +16,9 @@ from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from mordred_hermes.imports.aliases import safe_display
-from mordred_hermes.imports.records import ImportConversation, ImportMessage, ImportPart, PartKind
-from mordred_hermes.imports.render import LABELS, SOURCE_LABELS, HeadStyle, render_part
+from hermes_mordred.imports.aliases import safe_display
+from hermes_mordred.imports.records import ImportConversation, ImportMessage, ImportPart, PartKind
+from hermes_mordred.imports.render import LABELS, SOURCE_LABELS, HeadStyle, render_part
 
 from .context import mail_threads, person_of_part
 from .encode_telegram import EncodedThread

@@ -5,8 +5,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from mordred_hermes.keyvault import _native_key_id, _storage, wrap
-from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+from hermes_mordred.keyvault import _native_key_id, _storage, wrap
+from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
 
 @contextmanager

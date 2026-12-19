@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.keyvault._bip39`` — BIP39 mnemonic generation.
+"""Tests for ``hermes_mordred.keyvault._bip39`` — BIP39 mnemonic generation.
 
 Phase 4 PR10 step-A RED → GREEN target.
 
@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes.keyvault import _bip39
+from hermes_mordred.keyvault import _bip39
 
 # Canonical BIP39 English test vectors (256-bit entropy).
 ALL_ZERO_ENTROPY = b"\x00" * 32

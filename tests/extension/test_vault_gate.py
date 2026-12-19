@@ -11,9 +11,9 @@ from typing import Any
 import aiohttp
 import pytest
 
-from mordred_hermes.extension import api as extension_api
-from mordred_hermes.extension.vault_gate import LOCKED_REASON, VaultFatal, VaultGate
-from mordred_hermes.keyvault._exceptions import WrapAuthCancelled
+from hermes_mordred.extension import api as extension_api
+from hermes_mordred.extension.vault_gate import LOCKED_REASON, VaultFatal, VaultGate
+from hermes_mordred.keyvault._exceptions import WrapAuthCancelled
 from tests.extension._trust_helpers import Browser, receive, with_test_root
 
 

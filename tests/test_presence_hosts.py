@@ -6,8 +6,8 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
-from mordred_hermes.keyvault import _presence as p
-from mordred_hermes.keyvault import _presence_hosts as hosts
+from hermes_mordred.keyvault import _presence as p
+from hermes_mordred.keyvault import _presence_hosts as hosts
 
 
 def test_hermes_framework_identity_and_profile_switch(tmp_path, monkeypatch):
@@ -46,7 +46,7 @@ def test_desktop_requires_real_host_auth_and_revokes_on_generation_change(tmp_pa
 
 
 def test_mail_raw_worker_propagates_context_and_ignores_argument_identity(tmp_path, monkeypatch):
-    from mordred_hermes.extension.telegram import hermes_tools, mail_tool
+    from hermes_mordred.extension.telegram import hermes_tools, mail_tool
 
     monkeypatch.setattr(hosts, "_home", lambda: tmp_path)
 
@@ -90,7 +90,7 @@ def test_cancelled_operation_cannot_start_a_helper_after_delayed_capability(tmp_
 
 
 def test_mail_cancellation_revokes_before_worker_cleanup(monkeypatch):
-    from mordred_hermes.extension.telegram import mail_tool
+    from hermes_mordred.extension.telegram import mail_tool
 
     calls = []
     monkeypatch.setattr(p, "revoke_current", lambda: calls.append("revoke"))
@@ -114,7 +114,7 @@ def test_mail_cancellation_revokes_before_worker_cleanup(monkeypatch):
 def test_desktop_cancellation_revokes_while_worker_is_still_owned(tmp_path):
     import threading
 
-    from mordred_hermes.desktop._jobs import Job
+    from hermes_mordred.desktop._jobs import Job
 
     entered, release = threading.Event(), threading.Event()
 
@@ -143,7 +143,7 @@ def test_desktop_cancellation_revokes_while_worker_is_still_owned(tmp_path):
 def test_cancelled_credential_operation_cannot_fall_back_when_setting_changes(tmp_path, monkeypatch):
     if sys.platform != "darwin":
         pytest.skip("macOS eligibility")
-    from mordred_hermes.keyvault._seckey_errors import _application_tag
+    from hermes_mordred.keyvault._seckey_errors import _application_tag
 
     monkeypatch.setattr(p, "configured_seconds", lambda home: 0)
     with p.presence_scope(tmp_path, ("hermes", "cancelled"), "mail"), p.credential_scope(tmp_path, "mail", "source"):

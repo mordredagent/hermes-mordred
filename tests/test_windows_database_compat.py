@@ -6,11 +6,11 @@ import sys
 
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.dbcrypt import _migrate
-from mordred_hermes.wizard import _uninstall_coordinator, databases_cli, memory_cli, uninstall_cli
-from mordred_hermes.wizard._uninstall_config import ConfigCleanup
-from mordred_hermes.wizard.uninstall_cli import UninstallOptions, run_uninstall
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.dbcrypt import _migrate
+from hermes_mordred.wizard import _uninstall_coordinator, databases_cli, memory_cli, uninstall_cli
+from hermes_mordred.wizard._uninstall_config import ConfigCleanup
+from hermes_mordred.wizard.uninstall_cli import UninstallOptions, run_uninstall
 from tests.test_windows_custody import fs as fs
 from tests.test_windows_memory_proof import installed_runtime as installed_runtime
 from tests.test_windows_memory_proof import proof_env as proof_env
@@ -101,7 +101,7 @@ def test_uninstall_rechecks_database_state_after_confirmation(win, monkeypatch, 
 def test_windows_database_status_does_not_discover_or_promise_conversion(fs, monkeypatch, capsys, name, eligible):
     import sqlcipher3.dbapi2 as driver
 
-    from mordred_hermes.dbcrypt import _capability, _key, _windows_vfs
+    from hermes_mordred.dbcrypt import _capability, _key, _windows_vfs
 
     _, _, home, backend = fs
     if name:
@@ -145,7 +145,7 @@ def test_windows_database_status_refuses_unknown_checked_home(fs, monkeypatch, c
     # refusal/no-private-error-disclosure intent as well as unsafe lexical paths.
     selected = home
     if failure == "checked_inventory":
-        from mordred_hermes._core import _database_inventory
+        from hermes_mordred._core import _database_inventory
 
         def unsafe(_home):
             raise PrivateFSError("unsafe", "test-DO-NOT-ECHO")

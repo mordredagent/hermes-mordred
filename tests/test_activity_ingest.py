@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.activity._gate import ActivityRefused, refusal
-from mordred_hermes.activity.config import ActivityConfig
-from mordred_hermes.activity.ingest import PeerPrincipal, StoreReceiver, build_receiver
-from mordred_hermes.activity.store import ActivityStore
+from hermes_mordred.activity._gate import ActivityRefused, refusal
+from hermes_mordred.activity.config import ActivityConfig
+from hermes_mordred.activity.ingest import PeerPrincipal, StoreReceiver, build_receiver
+from hermes_mordred.activity.store import ActivityStore
 
 OPERATOR = PeerPrincipal(peer_id="operator:ab12", kind="operator")
 ENABLED = {"enabled": True, "collection_enabled": True}
@@ -291,7 +291,7 @@ def test_an_operator_correction_is_stored_as_a_raw_event_and_nothing_else(tmp_pa
 def test_activity_register_only_wires_the_history_and_capture_surfaces(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import mordred_hermes.activity as activity
+    import hermes_mordred.activity as activity
 
     calls: list[str] = []
 

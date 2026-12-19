@@ -8,12 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.activity._gate import ActivityRefused
+from hermes_mordred.activity._gate import ActivityRefused
 from tests._activity_protection import native_root as native_root
 
 
 def test_checked_source_yields_snapshot_after_source_identity_validation(tmp_path):
-    from mordred_hermes.imports._protected_destination import checked_import_source
+    from hermes_mordred.imports._protected_destination import checked_import_source
 
     source = tmp_path / "export.jsonl"
     source.write_bytes(b'{"text":"original"}\n')
@@ -25,7 +25,7 @@ def test_checked_source_yields_snapshot_after_source_identity_validation(tmp_pat
 
 @pytest.mark.parametrize("kind", ["symlink", "hardlink", "parent_symlink", "database", "sidecar", "writable"])
 def test_unsafe_source_refuses_before_content_escapes(tmp_path, kind):
-    from mordred_hermes.imports._protected_destination import checked_import_source
+    from hermes_mordred.imports._protected_destination import checked_import_source
 
     source = tmp_path / "export.jsonl"
     source.write_bytes(b"private content")
@@ -53,7 +53,7 @@ def test_unsafe_source_refuses_before_content_escapes(tmp_path, kind):
 def test_source_swap_during_worker_handoff_is_refused(tmp_path, monkeypatch):
     import subprocess
 
-    from mordred_hermes.imports._protected_destination import checked_import_source
+    from hermes_mordred.imports._protected_destination import checked_import_source
 
     source = tmp_path / "export.jsonl"
     source.write_bytes(b"original")
@@ -70,7 +70,7 @@ def test_source_swap_during_worker_handoff_is_refused(tmp_path, monkeypatch):
 
 
 def test_database_source_is_never_raw_opened(tmp_path, monkeypatch):
-    from mordred_hermes.imports._protected_destination import checked_import_source
+    from hermes_mordred.imports._protected_destination import checked_import_source
 
     source = tmp_path / "plugin-data/mordred/mordred.db"
 
@@ -83,7 +83,7 @@ def test_database_source_is_never_raw_opened(tmp_path, monkeypatch):
 
 
 def test_destination_is_policy_only_and_creates_nothing(tmp_path):
-    from mordred_hermes.imports._protected_destination import checked_store_destination
+    from hermes_mordred.imports._protected_destination import checked_store_destination
 
     expected = tmp_path / "plugin-data/mordred/mordred.db"
     assert checked_store_destination(expected, home=tmp_path) == expected
@@ -93,7 +93,7 @@ def test_destination_is_policy_only_and_creates_nothing(tmp_path):
 
 
 def test_destination_rejects_planted_parent(tmp_path):
-    from mordred_hermes.imports._protected_destination import checked_store_destination
+    from hermes_mordred.imports._protected_destination import checked_store_destination
 
     target = tmp_path / "elsewhere"
     target.mkdir()
@@ -111,9 +111,9 @@ def test_live_sqlcipher_lock_survives_rejected_database_alias(native_root, monke
 
     import sqlcipher3.dbapi2 as sc
 
-    from mordred_hermes.dbcrypt._authority import Authority
-    from mordred_hermes.dbcrypt._connection import open_protected
-    from mordred_hermes.imports._protected_destination import checked_import_source
+    from hermes_mordred.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._connection import open_protected
+    from hermes_mordred.imports._protected_destination import checked_import_source
 
     root = native_root[0]
     database = root / "protected.db"
@@ -159,7 +159,7 @@ assert 'HERMES_MEMORY_KEY' not in os.environ and 'HERMES_HOME' not in os.environ
 helper, target, expected_inode = sys.argv[1], sys.argv[2], int(sys.argv[3])
 ready, proceed = int(sys.argv[4]), int(sys.argv[5])
 module = runpy.run_path(helper)
-assert not any(name.startswith(('mordred_hermes', 'sqlcipher3')) for name in sys.modules)
+assert not any(name.startswith(('hermes_mordred', 'sqlcipher3')) for name in sys.modules)
 real_open = os.open
 def intercepted(path, flags, *args, **kwargs):
     if os.fspath(path) == target:
@@ -271,7 +271,7 @@ raise SystemExit(code)
 def test_posix_snapshot_transport_rejects_truncated_success(tmp_path, monkeypatch):
     import subprocess
 
-    from mordred_hermes.imports._protected_destination import checked_import_source
+    from hermes_mordred.imports._protected_destination import checked_import_source
 
     source = tmp_path / "export.jsonl"
     source.write_bytes(b"original")
@@ -286,7 +286,7 @@ _posix_only = pytest.mark.skipif(os.name != "posix", reason="POSIX isolated work
 def _fake_worker(monkeypatch, code):
     import sys
 
-    from mordred_hermes.imports import _protected_destination as module
+    from hermes_mordred.imports import _protected_destination as module
 
     real = module._export_request
 
@@ -302,7 +302,7 @@ def _fake_worker(monkeypatch, code):
 def test_export_stream_refuses_sidecar_names_without_spawning(tmp_path, monkeypatch, name):
     import subprocess
 
-    from mordred_hermes.imports._protected_destination import checked_export_stream
+    from hermes_mordred.imports._protected_destination import checked_export_stream
 
     source = tmp_path / name
     source.write_bytes(b"x" * 64)
@@ -317,7 +317,7 @@ def test_export_stream_refuses_sidecar_names_without_spawning(tmp_path, monkeypa
 
 @_posix_only
 def test_export_stream_refuses_short_output_with_success_exit(tmp_path, monkeypatch):
-    from mordred_hermes.imports._protected_destination import checked_export_stream
+    from hermes_mordred.imports._protected_destination import checked_export_stream
 
     source = tmp_path / "mail.mbox"
     source.write_bytes(b"a" * 4096)
@@ -328,7 +328,7 @@ def test_export_stream_refuses_short_output_with_success_exit(tmp_path, monkeypa
 
 @_posix_only
 def test_export_stream_refuses_nonzero_exit_after_full_output(tmp_path, monkeypatch):
-    from mordred_hermes.imports._protected_destination import checked_export_stream
+    from hermes_mordred.imports._protected_destination import checked_export_stream
 
     source = tmp_path / "mail.mbox"
     source.write_bytes(b"a" * 4096)
@@ -344,7 +344,7 @@ def test_export_stream_refuses_nonzero_exit_after_full_output(tmp_path, monkeypa
 def test_export_stream_refuses_empty_output_and_reaps_worker(tmp_path, monkeypatch):
     import subprocess
 
-    from mordred_hermes.imports._protected_destination import checked_export_stream
+    from hermes_mordred.imports._protected_destination import checked_export_stream
 
     source = tmp_path / "mail.mbox"
     source.write_bytes(b"a" * 4096)
@@ -372,7 +372,7 @@ def test_export_stream_refuses_empty_output_and_reaps_worker(tmp_path, monkeypat
 
 @_posix_only
 def test_export_stream_early_exit_is_drained_and_verified(tmp_path):
-    from mordred_hermes.imports._protected_destination import checked_export_stream
+    from hermes_mordred.imports._protected_destination import checked_export_stream
 
     source = tmp_path / "mail.mbox"
     source.write_bytes(os.urandom(2_621_440))  # ~2.5 MiB: crosses a worker chunk boundary
@@ -383,7 +383,7 @@ def test_export_stream_early_exit_is_drained_and_verified(tmp_path):
 @_posix_only
 @pytest.mark.parametrize("size", [4096, 2_621_440])
 def test_export_stream_refuses_source_appended_while_open(tmp_path, size):
-    from mordred_hermes.imports._protected_destination import checked_export_stream
+    from hermes_mordred.imports._protected_destination import checked_export_stream
 
     source = tmp_path / "mail.mbox"
     source.write_bytes(os.urandom(size))

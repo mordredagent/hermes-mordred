@@ -7,7 +7,7 @@ import os
 
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
-from mordred_hermes.extension import extension_crypto as xc
+from hermes_mordred.extension import extension_crypto as xc
 
 
 def test_b64url_roundtrip_unpadded():

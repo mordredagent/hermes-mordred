@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.llm_guard.health``.
+"""Tests for ``hermes_mordred.llm_guard.health``.
 
 The health probe is the cheap pre-request guard that prevents Hermes from
 starting a turn against an unreachable local LLM endpoint (LM Studio /
@@ -38,7 +38,7 @@ def _timeout_handler(request: httpx.Request) -> httpx.Response:
 class TestProbeSuccess:
     def test_returns_none_on_200(self) -> None:
         """Success path: probe completes without raising."""
-        from mordred_hermes.llm_guard.health import probe
+        from hermes_mordred.llm_guard.health import probe
 
         transport = httpx.MockTransport(_success_handler)
         # Should not raise. Return value is documented as None.
@@ -47,7 +47,7 @@ class TestProbeSuccess:
 
     def test_uses_models_endpoint(self) -> None:
         """Probe hits ``{endpoint}/models`` exactly once."""
-        from mordred_hermes.llm_guard.health import probe
+        from hermes_mordred.llm_guard.health import probe
 
         seen: list[str] = []
 
@@ -60,7 +60,7 @@ class TestProbeSuccess:
 
     def test_handles_trailing_slash_endpoint(self) -> None:
         """``http://host/v1/`` with trailing slash must still produce ``/v1/models``."""
-        from mordred_hermes.llm_guard.health import probe
+        from hermes_mordred.llm_guard.health import probe
 
         seen: list[str] = []
 
@@ -72,7 +72,7 @@ class TestProbeSuccess:
         assert seen == ["http://localhost:1234/v1/models"]
 
     def test_probe_drops_query_and_fragment_credentials(self) -> None:
-        from mordred_hermes.llm_guard.health import probe
+        from hermes_mordred.llm_guard.health import probe
 
         seen: list[str] = []
 
@@ -89,8 +89,8 @@ class TestProbeSuccess:
 
 class TestProbeFailure:
     def test_informational_response_is_not_a_successful_probe(self) -> None:
-        from mordred_hermes.llm_guard._exceptions import MordredLocalUnreachable
-        from mordred_hermes.llm_guard.health import probe
+        from hermes_mordred.llm_guard._exceptions import MordredLocalUnreachable
+        from hermes_mordred.llm_guard.health import probe
 
         with pytest.raises(MordredLocalUnreachable, match="103"):
             probe(
@@ -99,8 +99,8 @@ class TestProbeFailure:
             )
 
     def test_500_raises_unreachable(self) -> None:
-        from mordred_hermes.llm_guard._exceptions import MordredLocalUnreachable
-        from mordred_hermes.llm_guard.health import probe
+        from hermes_mordred.llm_guard._exceptions import MordredLocalUnreachable
+        from hermes_mordred.llm_guard.health import probe
 
         with pytest.raises(MordredLocalUnreachable, match="500"):
             probe(
@@ -109,8 +109,8 @@ class TestProbeFailure:
             )
 
     def test_connect_error_raises_unreachable(self) -> None:
-        from mordred_hermes.llm_guard._exceptions import MordredLocalUnreachable
-        from mordred_hermes.llm_guard.health import probe
+        from hermes_mordred.llm_guard._exceptions import MordredLocalUnreachable
+        from hermes_mordred.llm_guard.health import probe
 
         with pytest.raises(MordredLocalUnreachable, match="ConnectError"):
             probe(
@@ -119,8 +119,8 @@ class TestProbeFailure:
             )
 
     def test_timeout_raises_unreachable(self) -> None:
-        from mordred_hermes.llm_guard._exceptions import MordredLocalUnreachable
-        from mordred_hermes.llm_guard.health import probe
+        from hermes_mordred.llm_guard._exceptions import MordredLocalUnreachable
+        from hermes_mordred.llm_guard.health import probe
 
         with pytest.raises(MordredLocalUnreachable, match=r"timed out|ConnectTimeout"):
             probe(
@@ -137,12 +137,12 @@ class TestProbeContract:
         Client's timeout attribute exposes both; we assert the default the
         caller would inherit if ``timeout=`` is not passed.
         """
-        from mordred_hermes.llm_guard.health import DEFAULT_TIMEOUT_SECONDS
+        from hermes_mordred.llm_guard.health import DEFAULT_TIMEOUT_SECONDS
 
         assert 0 < DEFAULT_TIMEOUT_SECONDS <= 5, f"health probe must be fast; got {DEFAULT_TIMEOUT_SECONDS}s"
 
     def test_probe_never_trusts_ambient_proxy_environment(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.llm_guard import health
+        from hermes_mordred.llm_guard import health
 
         seen: dict[str, object] = {}
         real_client = health.httpx.Client

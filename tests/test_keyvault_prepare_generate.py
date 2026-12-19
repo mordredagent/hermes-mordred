@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import api
+from hermes_mordred.keyvault import api
 from tests._keyvault_lifecycle_helpers import (
     _SPEC_DIGEST,
     _SPEC_PASSPHRASE,

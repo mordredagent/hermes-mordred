@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.wizard import upgrade
-from mordred_hermes.wizard.policy_writer import PolicySnapshot
+from hermes_mordred.wizard import upgrade
+from hermes_mordred.wizard.policy_writer import PolicySnapshot
 from tests._checked_fixture_helpers import assert_private, seed_private_file, seed_private_text
 from tests.test_openclaw_migration import windows_source as windows_source
 
@@ -366,7 +366,7 @@ class TestRenderReport:
         """The argparse handler must surface the report, not swallow it."""
         import argparse
 
-        from mordred_hermes.wizard import cli
+        from hermes_mordred.wizard import cli
 
         report = upgrade.UpgradeReport(story1_action="applied", story1_5_action="noop")
         monkeypatch.setattr(upgrade, "run", lambda **_kwargs: report)
@@ -429,7 +429,7 @@ class TestWindowsSourceSnapshot:
         "layout", ["absent-root", "absent-base", "empty", "unrecognized", "scalar", "null-config", "list-config"]
     )
     def test_supported_no_policy_returns_noop(self, windows_source, tmp_path, layout):
-        from mordred_hermes.wizard import openclaw_migration as migration
+        from hermes_mordred.wizard import openclaw_migration as migration
 
         base, _, _ = windows_source
         if layout != "absent-root":
@@ -456,8 +456,8 @@ class TestWindowsSourceSnapshot:
         assert (marker.stat().st_ino, marker.read_bytes()) == before
 
     def test_upgrade_uses_one_snapshot_even_when_source_changes(self, windows_source, tmp_path, monkeypatch):
-        from mordred_hermes._core._config_io import CONFIG_LIMIT
-        from mordred_hermes.wizard import openclaw_migration as migration
+        from hermes_mordred._core._config_io import CONFIG_LIMIT
+        from hermes_mordred.wizard import openclaw_migration as migration
 
         base, events, _ = windows_source
         base.mkdir(parents=True)
@@ -503,7 +503,7 @@ class TestWindowsSourceSnapshot:
 
 def test_windows_admission_prevents_the_former_partial_upgrade(windows_source, tmp_path, monkeypatch):
     """An admitted-source refusal must precede actual plugin and policy writes."""
-    from mordred_hermes.wizard import openclaw_migration as migration
+    from hermes_mordred.wizard import openclaw_migration as migration
     from tests.test_openclaw_migration import _tree_evidence
 
     base, _, _ = windows_source

@@ -6,9 +6,9 @@ from dataclasses import fields
 
 import pytest
 
-from mordred_hermes.imports.evidence import EVIDENCE_ID_RE, EvidenceCard, validate
-from mordred_hermes.imports.records import ImportMessage, OwnerClass, PartKind, ProvenanceQuality
-from mordred_hermes.imports.render import RenderedPartRef, part_ref
+from hermes_mordred.imports.evidence import EVIDENCE_ID_RE, EvidenceCard, validate
+from hermes_mordred.imports.records import ImportMessage, OwnerClass, PartKind, ProvenanceQuality
+from hermes_mordred.imports.render import RenderedPartRef, part_ref
 from tests.imports._factories import (
     ORIGINAL_AT,
     OWNER,

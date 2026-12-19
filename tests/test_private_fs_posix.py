@@ -18,8 +18,8 @@ pytestmark = pytest.mark.skipif(os.name != "posix", reason="POSIX backend contra
 
 @pytest.fixture
 def fs():
-    assert importlib.util.find_spec("mordred_hermes._private_fs") is not None, "private filesystem API missing"
-    return importlib.import_module("mordred_hermes._private_fs")
+    assert importlib.util.find_spec("hermes_mordred._private_fs") is not None, "private filesystem API missing"
+    return importlib.import_module("hermes_mordred._private_fs")
 
 
 def test_symlink_and_hardlink_refused(fs, tmp_path: Path) -> None:
@@ -63,8 +63,8 @@ def test_posix_import_does_not_load_windows(fs) -> None:
         [
             sys.executable,
             "-c",
-            "import sys; import mordred_hermes._private_fs; "
-            'assert not any(n.startswith("mordred_hermes._private_fs._windows") for n in sys.modules)',
+            "import sys; import hermes_mordred._private_fs; "
+            'assert not any(n.startswith("hermes_mordred._private_fs._windows") for n in sys.modules)',
         ],
         capture_output=True,
         text=True,
@@ -165,7 +165,7 @@ def test_macos_deny_only_acl_does_not_break_normal_profiles(fs, tmp_path: Path) 
 
 
 def test_postpublication_refusal_message_matches_uncertain_state(fs, tmp_path: Path, monkeypatch) -> None:
-    from mordred_hermes._private_fs import _posix
+    from hermes_mordred._private_fs import _posix
 
     root = tmp_path.resolve() / "private"
     with fs.open_private_directory(root, create=True) as d, d.transaction() as tx:
@@ -191,7 +191,7 @@ def test_postpublication_refusal_message_matches_uncertain_state(fs, tmp_path: P
 def test_macos_acl_query_failure_refuses_and_frees_copy(fs, tmp_path: Path, monkeypatch, failure: str) -> None:
     import ctypes as c
 
-    from mordred_hermes._private_fs import _macos_acl
+    from hermes_mordred._private_fs import _macos_acl
 
     parent = tmp_path.resolve()
     subprocess.run(["/bin/chmod", "+a", "everyone deny delete", str(parent)], check=True)

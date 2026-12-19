@@ -29,9 +29,9 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import native, wrap
-from mordred_hermes.keyvault._exceptions import WrapKeyNotFound
-from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
+from hermes_mordred.keyvault import native, wrap
+from hermes_mordred.keyvault._exceptions import WrapKeyNotFound
+from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
 
 pytestmark = pytest.mark.integration
 
@@ -92,7 +92,7 @@ def test_signed_helper_is_selected_when_present() -> None:
     """
     _require_live_enclave()
 
-    from mordred_hermes.keyvault import _seckey_backend, _seckey_helper
+    from hermes_mordred.keyvault import _seckey_backend, _seckey_helper
 
     if _seckey_helper._find_helper() is None:
         pytest.skip(
@@ -148,7 +148,7 @@ def test_encrypt_decrypt_roundtrip_through_real_enclave(live_key_id: str, tmp_pa
     prompt — approve it.
     """
     _require_live_enclave()
-    from mordred_hermes.keyvault import api
+    from hermes_mordred.keyvault import api
 
     backend = _SecKeyBackend()
     audit: list[dict[str, object]] = []
@@ -190,7 +190,7 @@ def test_enable_se_builds_installs_and_verifies_helper(tmp_path: Path, monkeypat
     ``MORDRED_SEKEY_HELPER``) so the operator's ``~/.local/bin`` is untouched.
     """
     _require_live_enclave()
-    from mordred_hermes.wizard import keyvault_native_cli
+    from hermes_mordred.wizard import keyvault_native_cli
 
     missing = keyvault_native_cli._missing_build_tools()
     if missing:
@@ -222,11 +222,11 @@ def test_config_decrypt_lifecycle_through_real_enclave(tmp_path: Path, monkeypat
     removed in ``finally``.
     """
     _require_live_enclave()
-    from mordred_hermes.keyvault import _seckey_backend, _seckey_helper
-    from mordred_hermes.keyvault._anchor_keychain import default_anchor_store
-    from mordred_hermes.keyvault._config_bootstrap import _marker_path, materialize_config, reseal_config
-    from mordred_hermes.keyvault._identity import vault_identity
-    from mordred_hermes.wizard import config_decrypt_cli, vault_cli
+    from hermes_mordred.keyvault import _seckey_backend, _seckey_helper
+    from hermes_mordred.keyvault._anchor_keychain import default_anchor_store
+    from hermes_mordred.keyvault._config_bootstrap import _marker_path, materialize_config, reseal_config
+    from hermes_mordred.keyvault._identity import vault_identity
+    from hermes_mordred.wizard import config_decrypt_cli, vault_cli
 
     if _seckey_helper._find_helper() is None:
         pytest.skip("signed helper not installed; build it via native/sekey-helper/build.sh")
@@ -304,11 +304,11 @@ def test_config_decrypt_fail_closed_on_missing_anchor_through_real_enclave(
     default / stale config.
     """
     _require_live_enclave()
-    from mordred_hermes.keyvault import _seckey_helper, vault
-    from mordred_hermes.keyvault._anchor_keychain import default_anchor_store
-    from mordred_hermes.keyvault._config_bootstrap import materialize_config, reseal_config
-    from mordred_hermes.keyvault._identity import vault_identity
-    from mordred_hermes.wizard import config_decrypt_cli, vault_cli
+    from hermes_mordred.keyvault import _seckey_helper, vault
+    from hermes_mordred.keyvault._anchor_keychain import default_anchor_store
+    from hermes_mordred.keyvault._config_bootstrap import materialize_config, reseal_config
+    from hermes_mordred.keyvault._identity import vault_identity
+    from hermes_mordred.wizard import config_decrypt_cli, vault_cli
 
     if _seckey_helper._find_helper() is None:
         pytest.skip("signed helper not installed; build it via native/sekey-helper/build.sh")

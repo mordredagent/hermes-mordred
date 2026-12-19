@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes._core import _dotenv_io
+from hermes_mordred._core import _dotenv_io
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="POSIX lockfile contracts; native canonical tests are separate")
 
@@ -70,7 +70,7 @@ def test_transform_failure_preserves_bytes_and_releases_lock(tmp_path: Path) -> 
 def test_concurrent_slack_no_overwrite_checks_share_the_write_lock(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.extension.api import _update_slack_env
+    from hermes_mordred.extension.api import _update_slack_env
 
     path = tmp_path / ".env"
     path.write_text("KEEP=1\n")

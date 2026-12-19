@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.extension import page_headers
+from hermes_mordred.extension import page_headers
 
 _DOC = (
     "<!doctype html><html><head>"

@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.wizard.env_file_writer`` (Phase 3 PR3a Task #6b).
+"""Tests for ``hermes_mordred.wizard.env_file_writer`` (Phase 3 PR3a Task #6b).
 
 The DotEnvFileWriter upserts ``KEY=value`` lines into ``~/.hermes/.env`` at
 mode 0600 without disturbing unrelated lines a user may have hand-edited.
@@ -33,7 +33,7 @@ from tests._checked_fixture_helpers import tmp_path as tmp_path
 
 class TestDotEnvFileWriter:
     def test_creates_file_with_0600_mode_when_absent(self, tmp_path: Path) -> None:
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 
         env_path = tmp_path / "subdir" / ".env"
         w = DotEnvFileWriter()
@@ -43,22 +43,22 @@ class TestDotEnvFileWriter:
         assert_private(env_path)
 
     def test_creates_parent_dir_with_0700_mode(self, tmp_path: Path) -> None:
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 
         env_path = tmp_path / "freshdir" / ".env"
         DotEnvFileWriter().upsert(env_path, key="FOO", value="bar")
         assert_private(env_path.parent, directory=True)
 
     def test_unreadable_existing_file_is_never_replaced(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes._core import _config_text_io
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+        from hermes_mordred._core import _config_text_io
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 
         env_path = tmp_path / ".env"
         original = b"OPENAI_API_KEY=keep-me\n"
         seed_private_file(env_path, original)
         hits = []
         if os.name == "nt":
-            from mordred_hermes._private_fs import PrivateFSError, _windows_io
+            from hermes_mordred._private_fs import PrivateFSError, _windows_io
 
             real_read = _windows_io._Transaction.read_bytes
 
@@ -88,7 +88,7 @@ class TestDotEnvFileWriter:
         assert env_path.read_bytes() == original
 
     def test_idempotent_repeat_does_not_touch_mtime(self, tmp_path: Path) -> None:
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 
         env_path = tmp_path / ".env"
         w = DotEnvFileWriter()
@@ -98,7 +98,7 @@ class TestDotEnvFileWriter:
         assert env_path.stat().st_mtime_ns == first_mtime
 
     def test_replaces_existing_value(self, tmp_path: Path) -> None:
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 
         env_path = tmp_path / ".env"
         seed_private_text(env_path, "FOO=old\nBAR=keep\n", encoding="utf-8")
@@ -110,7 +110,7 @@ class TestDotEnvFileWriter:
         assert "BAR=keep" in body
 
     def test_preserves_comments_and_unrelated_lines(self, tmp_path: Path) -> None:
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 
         env_path = tmp_path / ".env"
         seed_private_text(
@@ -130,7 +130,7 @@ class TestDotEnvFileWriter:
         assert "MORDRED_MULLVAD_ACCOUNT=acc-xyz" in body
 
     def test_appends_to_end_when_key_absent(self, tmp_path: Path) -> None:
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 
         env_path = tmp_path / ".env"
         seed_private_text(env_path, "EXISTING=1\n", encoding="utf-8")
@@ -144,7 +144,7 @@ class TestDotEnvFileWriter:
         """When the user clears the Mullvad account prompt, the writer must
         remove the line rather than leaving an empty ``KEY=`` (which some
         env loaders interpret as the empty string and pass to ``mullvad``)."""
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 
         env_path = tmp_path / ".env"
         seed_private_text(env_path, "FOO=existing\nBAR=keep\n", encoding="utf-8")
@@ -155,7 +155,7 @@ class TestDotEnvFileWriter:
         assert "BAR=keep" in body
 
     def test_empty_value_no_op_when_key_absent(self, tmp_path: Path) -> None:
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 
         env_path = tmp_path / ".env"
         seed_private_file(env_path, b"BAR=keep\n")
@@ -164,7 +164,7 @@ class TestDotEnvFileWriter:
         assert env_path.stat().st_mtime_ns == first_mtime, "empty value + absent key must no-op"
 
     def test_crlf_normalizes_once_then_is_a_true_no_op(self, tmp_path: Path) -> None:
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 
         env_path = tmp_path / ".env"
         seed_private_file(env_path, b"BAR=old\r\n")
@@ -182,7 +182,7 @@ class TestDotEnvFileWriter:
         """Keys must be valid POSIX env-var names. ``foo`` lowercase, or
         anything with ``;`` or spaces, could be shell-injection vectors via
         downstream tools that ``eval`` .env files."""
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 
         env_path = tmp_path / ".env"
         w = DotEnvFileWriter()
@@ -192,7 +192,7 @@ class TestDotEnvFileWriter:
 
     def test_refuses_value_with_newline(self, tmp_path: Path) -> None:
         """A newline in the value would create a second KEY=... line."""
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 
         env_path = tmp_path / ".env"
         with pytest.raises(ValueError):
@@ -208,7 +208,7 @@ class TestDotEnvFileWriter:
         After the fix, only the first match is kept; subsequent matches
         are stripped.
         """
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 
         env_path = tmp_path / ".env"
         seed_private_text(
@@ -229,7 +229,7 @@ class TestDotEnvFileWriter:
     def test_dedupes_on_empty_value_removal(self, tmp_path: Path) -> None:
         """M2 corollary: removal (empty value) of a key that appears twice
         must strip both lines, not just the first."""
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 
         env_path = tmp_path / ".env"
         seed_private_text(
@@ -245,7 +245,7 @@ class TestDotEnvFileWriter:
         assert "OTHER=keep" in text
 
     def test_refuses_symlink_without_touching_target(self, tmp_path: Path, file_symlink: None) -> None:
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 
         target = tmp_path / "outside.env"
         seed_private_text(target, "KEEP=secret\n", encoding="utf-8")
@@ -260,7 +260,7 @@ class TestDotEnvFileWriter:
 
     @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="FIFO unavailable")
     def test_refuses_fifo_without_blocking(self, tmp_path: Path) -> None:
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 
         env_path = tmp_path / ".env"
         os.mkfifo(env_path, mode=0o600)
@@ -288,9 +288,9 @@ class TestDotEnvFileWriter:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        from mordred_hermes._core import _dotenv_io
-        from mordred_hermes.extension import api as extension_api
-        from mordred_hermes.wizard import env_file_writer
+        from hermes_mordred._core import _dotenv_io
+        from hermes_mordred.extension import api as extension_api
+        from hermes_mordred.wizard import env_file_writer
 
         env_path = tmp_path / ".env"
         seed_private_text(env_path, "KEEP=unchanged\n", encoding="utf-8")
@@ -351,7 +351,7 @@ class TestDotEnvFileWriter:
 
 class TestEnvFileWriterProtocol:
     def test_dotenvfilewriter_satisfies_protocol(self) -> None:
-        from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter, EnvFileWriter
+        from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter, EnvFileWriter
 
         w: EnvFileWriter = DotEnvFileWriter()
         assert w is not None

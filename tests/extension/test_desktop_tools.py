@@ -18,8 +18,8 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from mordred_hermes.desktop import _seams, _status_v4, api
-from mordred_hermes.wizard.direct_tools import ERROR_CODES, DirectToolsError
+from hermes_mordred.desktop import _seams, _status_v4, api
+from hermes_mordred.wizard.direct_tools import ERROR_CODES, DirectToolsError
 from tests.test_direct_tools import CANARY as HERMES_CANARY
 from tests.test_direct_tools import FakeHermes
 from tests.test_direct_tools import hermes as hermes
@@ -111,7 +111,7 @@ def test_an_unreadable_config_is_a_code_and_a_status_state(configured: Any) -> N
 
 
 def test_a_sealed_away_config_is_refused_as_vault_managed(desktop: Any) -> None:
-    from mordred_hermes.keyvault._config_bootstrap import _marker_path
+    from hermes_mordred.keyvault._config_bootstrap import _marker_path
 
     marker = _marker_path(Path(desktop.home))
     marker.parent.mkdir(parents=True, exist_ok=True)
@@ -177,7 +177,7 @@ def test_a_failed_hermes_command_is_config_write_failed_and_hidden(
 def test_no_hermes_command_is_hermes_cli_missing(
     configured: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.wizard import direct_tools
+    from hermes_mordred.wizard import direct_tools
 
     monkeypatch.setattr(direct_tools, "_python", lambda: str(tmp_path / "no-venv" / "python"))
     assert configured.post("/tools/direct", {"direct": True}) == {"ok": False, "error": "hermes_cli_missing"}

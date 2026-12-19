@@ -7,8 +7,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from mordred_hermes.keyvault import _presence as p
-from mordred_hermes.keyvault._seckey_errors import _OpsError
+from hermes_mordred.keyvault import _presence as p
+from hermes_mordred.keyvault._seckey_errors import _OpsError
 
 
 class Channel:
@@ -185,7 +185,7 @@ def test_malformed_yaml_disables_reuse(tmp_path):
 
 
 def test_old_helper_capability_negotiation_is_prompt_free_and_falls_back(setup_pool, monkeypatch):
-    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+    from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
     _, scope, _, _ = setup_pool
     monkeypatch.setattr(p, "eligible", lambda tag: (scope, 300, "source"))
@@ -205,7 +205,7 @@ def test_old_helper_capability_negotiation_is_prompt_free_and_falls_back(setup_p
 
 
 def test_no_fallback_after_session_authentication_started(setup_pool, monkeypatch):
-    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+    from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
     pool, scope, channels, _ = setup_pool
     monkeypatch.setattr(p, "_pool", pool)
@@ -226,7 +226,7 @@ def test_credential_scope_never_authorizes_another_key(tmp_path, monkeypatch):
 
     if sys.platform != "darwin":
         pytest.skip("macOS eligibility")
-    from mordred_hermes.keyvault._seckey_errors import _application_tag
+    from hermes_mordred.keyvault._seckey_errors import _application_tag
 
     monkeypatch.setattr(p, "configured_seconds", lambda home: 300)
     monkeypatch.setattr(p, "_ensure_monitor", lambda: None)
@@ -304,7 +304,7 @@ def test_a_window_admits_the_operations_keys_but_never_credential_keys(tmp_path,
 
     if sys.platform != "darwin":
         pytest.skip("macOS eligibility")
-    from mordred_hermes.keyvault._seckey_errors import _application_tag
+    from hermes_mordred.keyvault._seckey_errors import _application_tag
 
     monkeypatch.setattr(p, "_ensure_monitor", lambda: None)
     vault, database = _application_tag("hermes-mordred.vault.0123"), _application_tag("default")
@@ -327,7 +327,7 @@ def test_one_window_helper_serves_several_keys_and_closes_with_the_window(tmp_pa
 
     if sys.platform != "darwin":
         pytest.skip("macOS eligibility")
-    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+    from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
     made = []
 
@@ -362,7 +362,7 @@ def test_an_uninstall_window_lasts_the_helper_maximum_and_refuses_credential_key
 
     if sys.platform != "darwin":
         pytest.skip("macOS eligibility")
-    from mordred_hermes.keyvault._seckey_errors import _application_tag
+    from hermes_mordred.keyvault._seckey_errors import _application_tag
 
     monkeypatch.setattr(p, "_ensure_monitor", lambda: None)
     vault = _application_tag("hermes-mordred.vault.0123")
@@ -393,7 +393,7 @@ def test_an_uninstall_window_asks_once_through_a_startup_helper_session(tmp_path
 
     if sys.platform != "darwin":
         pytest.skip("macOS eligibility")
-    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+    from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
     pool, made = _window_channels(monkeypatch)
     ops = _HelperSecKeyOps("helper")
@@ -423,7 +423,7 @@ def test_a_window_purpose_the_helper_knows_is_sent_as_is(tmp_path, monkeypatch, 
 
     if sys.platform != "darwin":
         pytest.skip("macOS eligibility")
-    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+    from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
     pool, made = _window_channels(monkeypatch)
     ops = _HelperSecKeyOps("helper")
@@ -448,7 +448,7 @@ def test_one_window_helper_serves_keys_in_several_stores(tmp_path, monkeypatch):
 
     if sys.platform != "darwin":
         pytest.skip("macOS eligibility")
-    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+    from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
     made = []
 
@@ -494,7 +494,7 @@ def test_an_old_helper_keeps_one_prompt_per_key_inside_a_window(tmp_path, monkey
 
     if sys.platform != "darwin":
         pytest.skip("macOS eligibility")
-    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+    from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
     monkeypatch.setattr(p, "_ensure_monitor", lambda: None)
     calls = []
@@ -530,7 +530,7 @@ def test_creating_a_key_or_writing_config_keeps_a_window_but_ends_credential_ses
 
     if sys.platform != "darwin":
         pytest.skip("macOS eligibility")
-    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+    from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
     made = []
 
@@ -566,7 +566,7 @@ def test_creating_a_key_or_writing_config_keeps_a_window_but_ends_credential_ses
 
 
 def _confirming_pool(monkeypatch, capabilities):
-    from mordred_hermes.keyvault import _seckey_helper
+    from hermes_mordred.keyvault import _seckey_helper
 
     made = []
 
@@ -587,7 +587,7 @@ def test_a_window_confirms_first_and_its_keys_reuse_that_touch_id(tmp_path, monk
 
     if sys.platform != "darwin":
         pytest.skip("macOS eligibility")
-    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+    from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
     capabilities = {"presence_session": 1, "presence_keys": 1, "presence_stores": 1, "presence_confirm": 1}
     pool, made = _confirming_pool(monkeypatch, capabilities)
@@ -610,7 +610,7 @@ def test_a_confirmed_window_serves_the_keys_without_another_helper(tmp_path, mon
 
     if sys.platform != "darwin":
         pytest.skip("macOS eligibility")
-    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+    from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
     capabilities = {"presence_session": 1, "presence_keys": 1, "presence_stores": 1, "presence_confirm": 1}
     pool, made = _confirming_pool(monkeypatch, capabilities)

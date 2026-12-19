@@ -8,19 +8,19 @@ from dataclasses import replace
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.imports.mail import imap_sync
-from mordred_hermes.imports.mail.forget import MailForgetError, forget
-from mordred_hermes.imports.mail.secrets import (
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.imports.mail import imap_sync
+from hermes_mordred.imports.mail.forget import MailForgetError, forget
+from hermes_mordred.imports.mail.secrets import (
     KEY_ID,
     MailSecretsError,
     MailSecretStore,
     new_setup_generation,
     setup_generation,
 )
-from mordred_hermes.imports.mail.setup_flow import MailSetupError, MailSetupFlows
-from mordred_hermes.keyvault import _mail_custody, wrap
-from mordred_hermes.keyvault._exceptions import WrapError
+from hermes_mordred.imports.mail.setup_flow import MailSetupError, MailSetupFlows
+from hermes_mordred.keyvault import _mail_custody, wrap
+from hermes_mordred.keyvault._exceptions import WrapError
 from tests._activity_protection import native_root as native_root
 from tests._activity_protection import protected_runtime as protected_runtime
 from tests._mail_sync_helpers import (
@@ -362,7 +362,7 @@ def test_forget_stale_setup_preserves_replacement(tmp_path, change):
     elif change == "root":
         store._root = tmp_path / "other/mordred/mail"
     else:
-        from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
+        from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
 
         store._native_backend = _SecKeyBackend(ops=native.ops, sw_ops=None, legacy_ops=None)
     with pytest.raises(MailSecretsError, match=r"^tee_unavailable$"):
@@ -379,7 +379,7 @@ def test_bare_mail_native_delete_is_refused(tmp_path):
 
 
 def test_windows_mail_uses_genuine_independent_role(fs):
-    from mordred_hermes.keyvault._database_mutation import database_key_mutation
+    from hermes_mordred.keyvault._database_mutation import database_key_mutation
 
     assert hasattr(_mail_custody, "WindowsMailStore"), "genuine mail session mapping is missing"
     c, _, home, backend = fs
@@ -471,10 +471,10 @@ def test_native_setup_cannot_publish_while_another_writer_is_held(tmp_path):
 
 
 def test_mail_mbox_imap_dedup_search_restart(protected_runtime, monkeypatch):
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt._key import KeyProvider
-    from mordred_hermes.imports.mail import MboxSource, plan_import
-    from mordred_hermes.imports.store import open_import_store
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt._key import KeyProvider
+    from hermes_mordred.imports.mail import MboxSource, plan_import
+    from hermes_mordred.imports.store import open_import_store
     from tests._fake_imap import FakeImapServer, FakeMailbox, FakeMessage, mail
     from tests._mail_sync_helpers import FakeSecrets
 
@@ -600,8 +600,8 @@ def test_windows_native_failure_retains_source_and_journals(fs, monkeypatch):
 
 
 def test_mail_forget_rows_preserves_live_root_database_authority(protected_runtime):
-    from mordred_hermes.imports.store import open_import_store
-    from mordred_hermes.keyvault._database_authority import observe_database_source
+    from hermes_mordred.imports.store import open_import_store
+    from hermes_mordred.keyvault._database_authority import observe_database_source
 
     home, provider, _backend = protected_runtime
     store = open_import_store(home)
@@ -616,7 +616,7 @@ def test_mail_forget_rows_preserves_live_root_database_authority(protected_runti
 
 
 def test_absent_native_key_does_not_hide_orphan_metadata(tmp_path):
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     store, _native = sealed_store(tmp_path)
     store.forget()
@@ -630,7 +630,7 @@ def test_absent_native_key_does_not_hide_orphan_metadata(tmp_path):
 @pytest.mark.parametrize("platform", ["posix", "windows"])
 @pytest.mark.parametrize("interruption", ["rows", "cursors", "gap"])
 def test_native_forget_lost_account_requires_named_retry(fs, tmp_path, monkeypatch, capsys, platform, interruption):
-    from mordred_hermes.wizard.mail_sync_cli import _report_forget
+    from hermes_mordred.wizard.mail_sync_cli import _report_forget
 
     if platform == "windows":
         _c, _, home, backend = fs
@@ -682,7 +682,7 @@ def test_native_forget_lost_account_requires_named_retry(fs, tmp_path, monkeypat
 
 @pytest.mark.parametrize("failure", ["native", "custody", "flags", "generation"])
 def test_native_setup_refusal_scrubs_password_bearing_inner_frames(tmp_path, monkeypatch, failure):
-    from mordred_hermes.keyvault._exceptions import WrapNativeUnavailable
+    from hermes_mordred.keyvault._exceptions import WrapNativeUnavailable
 
     store, _native = native_store(tmp_path)
     error = WrapNativeUnavailable if failure == "native" else DatabaseRefused
@@ -724,7 +724,7 @@ def test_native_setup_refusal_scrubs_password_bearing_inner_frames(tmp_path, mon
     ],
 )
 def test_native_load_and_sync_preserve_refusal_taxonomy(tmp_path, monkeypatch, failure, expected):
-    from mordred_hermes.keyvault import _exceptions
+    from hermes_mordred.keyvault import _exceptions
 
     store, _native = sealed_store(tmp_path)
     sealed = store.sealed_path.read_bytes()
@@ -746,7 +746,7 @@ def test_native_load_and_sync_preserve_refusal_taxonomy(tmp_path, monkeypatch, f
 
 
 def test_windows_store_custody_failure_reaches_sanitized_setup_error(fs, monkeypatch):
-    from mordred_hermes.keyvault._windows_profile import CustodyError
+    from hermes_mordred.keyvault._windows_profile import CustodyError
 
     _c, _, home, backend = fs
     store = windows_store(home, backend, audit_sink=lambda _e: None)
@@ -980,7 +980,7 @@ def test_force_orphan_resumes_an_acknowledged_retirement_like_a_plain_forget(tmp
 
 
 def test_orphan_proof_is_unforgeable_and_scoped_to_the_repair(tmp_path):
-    from mordred_hermes.keyvault._native_deletion import _issue_native_owner
+    from hermes_mordred.keyvault._native_deletion import _issue_native_owner
 
     _store, native = orphan_after_refused_login(tmp_path)
     with pytest.raises(DatabaseRefused):
@@ -1028,8 +1028,8 @@ def test_force_orphan_removes_a_sealed_source_whose_key_is_gone(tmp_path):
 @pytest.mark.parametrize("failure", ["helper", "already_exists", "authenticatable"])
 def test_force_orphan_refuses_unless_the_key_is_definitively_absent(tmp_path, monkeypatch, failure):
     """A lost helper response or an "exists" subclass is not an absence; a live source keeps its authenticated path."""
-    from mordred_hermes.keyvault._exceptions import WrapKeyAlreadyExists
-    from mordred_hermes.keyvault._seckey_errors import _OpsError
+    from hermes_mordred.keyvault._exceptions import WrapKeyAlreadyExists
+    from hermes_mordred.keyvault._seckey_errors import _OpsError
 
     store, native = sealed_store(tmp_path)
     if failure == "helper":
@@ -1088,7 +1088,7 @@ def test_linux_orphan_policy_record_is_removed_only_by_force_orphan(tmp_path):
 
 
 def test_windows_force_orphan_retires_a_sourceless_mail_role(fs):
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     c, _, home, backend = fs
     store = windows_store(home, backend, audit_sink=lambda _e: None)

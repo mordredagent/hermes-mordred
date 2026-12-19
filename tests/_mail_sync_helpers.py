@@ -8,10 +8,10 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from mordred_hermes.imports.mail.imap import ImapSession, IoLimits
-from mordred_hermes.imports.mail.imap_sync import FetchEnv, fetch_lock
-from mordred_hermes.imports.mail.secrets import MailCredentials
-from mordred_hermes.imports.store import ImportStore
+from hermes_mordred.imports.mail.imap import ImapSession, IoLimits
+from hermes_mordred.imports.mail.imap_sync import FetchEnv, fetch_lock
+from hermes_mordred.imports.mail.secrets import MailCredentials
+from hermes_mordred.imports.store import ImportStore
 from tests._fake_imap import FakeImapServer, FakeMailbox, FakeMessage, mail
 
 ADDRESS = "owner@example.com"
@@ -186,7 +186,7 @@ def rendered_chain(error: BaseException) -> str:
         parts.append("".join(traceback.format_exception(item)))
         tb = item.__traceback__
         while tb is not None:
-            if "mordred_hermes" in tb.tb_frame.f_code.co_filename:
+            if "hermes_mordred" in tb.tb_frame.f_code.co_filename:
                 parts.append(repr(tb.tb_frame.f_locals))
             tb = tb.tb_next
     return "\n".join(parts)
@@ -228,7 +228,7 @@ def password_released(token: int | None = None) -> bool:
 
 
 def _library_object(value: object) -> bool:
-    return type(value).__module__.startswith("mordred_hermes")
+    return type(value).__module__.startswith("hermes_mordred")
 
 
 def frame_values(error: BaseException) -> list[object]:
@@ -244,7 +244,7 @@ def frame_values(error: BaseException) -> list[object]:
     pending: list[tuple[object, int]] = []
     tb = error.__traceback__
     while tb is not None:
-        if "mordred_hermes" in tb.tb_frame.f_code.co_filename:
+        if "hermes_mordred" in tb.tb_frame.f_code.co_filename:
             pending.extend((value, 0) for name, value in tb.tb_frame.f_locals.items() if name != "self")
         tb = tb.tb_next
     while pending:
@@ -274,7 +274,7 @@ def secrets_in_traceback(error: BaseException, *secrets: str) -> list[str]:
     """
     import traceback
 
-    frames = [item for item in traceback.extract_tb(error.__traceback__) if "mordred_hermes" in item.filename]
+    frames = [item for item in traceback.extract_tb(error.__traceback__) if "hermes_mordred" in item.filename]
     rendered = "".join(traceback.format_exception_only(error)) + "".join(traceback.format_list(frames))
     texts = [value for value in frame_values(error) if isinstance(value, str)]
     return [secret for secret in secrets if secret in rendered or any(secret in text for text in texts)]

@@ -55,7 +55,7 @@ async def test_pre_start_cancellation_finalizes_job(registry):
 
 @pytest.fixture
 def registry():
-    from mordred_hermes.desktop._jobs import JobRegistry
+    from hermes_mordred.desktop._jobs import JobRegistry
 
     events = []
     instance = JobRegistry(emit=lambda event, payload: events.append((event, payload)))
@@ -63,7 +63,7 @@ def registry():
 
 
 try:
-    from mordred_hermes.desktop import _maintenance_routes
+    from hermes_mordred.desktop import _maintenance_routes
 except ImportError:  # no fastapi: the API tests skip in the ``api`` fixture
     _maintenance_routes = None  # type: ignore[assignment]
 
@@ -71,7 +71,7 @@ except ImportError:  # no fastapi: the API tests skip in the ``api`` fixture
 @pytest.fixture
 def api(registry, monkeypatch):
     pytest.importorskip("fastapi")
-    from mordred_hermes.desktop import api
+    from hermes_mordred.desktop import api
 
     monkeypatch.setattr(api, "_JOBS", registry[0])
     return api
@@ -105,7 +105,7 @@ async def succeed(job):
 @async_test
 @pytest.mark.parametrize("outcome", ["success", "coded", "generic", "cancelled"])
 async def test_blocking_work_drains_repeated_cancellation_and_preserves_result(registry, outcome):
-    from mordred_hermes.desktop._jobs import JobBusy
+    from hermes_mordred.desktop._jobs import JobBusy
 
     jobs, events = registry
     loop = asyncio.get_running_loop()
@@ -184,7 +184,7 @@ async def test_async_cancellation_without_worker_fails_and_releases(registry):
 @async_test
 @pytest.mark.parametrize("first,second", [("update", "uninstall"), ("uninstall", "update")])
 async def test_admission_is_synchronous_and_hardware_independent(registry, first, second):
-    from mordred_hermes.desktop._jobs import JobBusy
+    from hermes_mordred.desktop._jobs import JobBusy
 
     jobs, _ = registry
     job = jobs.start(first, succeed)
@@ -203,7 +203,7 @@ async def test_admission_is_synchronous_and_hardware_independent(registry, first
 
 @async_test
 async def test_retention_uses_completion_age_and_exact_ttl_boundary():
-    from mordred_hermes.desktop._jobs import JobRegistry
+    from hermes_mordred.desktop._jobs import JobRegistry
 
     now = [0.0]
     jobs = JobRegistry(emit=lambda *_: None, clock=lambda: now[0])
@@ -225,7 +225,7 @@ async def test_retention_uses_completion_age_and_exact_ttl_boundary():
 
 @async_test
 async def test_terminal_limit_uses_completion_order_then_insertion_and_keeps_active():
-    from mordred_hermes.desktop._jobs import JobRegistry
+    from hermes_mordred.desktop._jobs import JobRegistry
 
     jobs = JobRegistry(emit=lambda *_: None, clock=lambda: 0.0)
     release = asyncio.Event()
@@ -258,7 +258,7 @@ async def test_terminal_limit_uses_completion_order_then_insertion_and_keeps_act
 @async_test
 @pytest.mark.parametrize("trigger", ["start", "lookup", "status", "completion"])
 async def test_prunes_expired_results_at_each_boundary(trigger):
-    from mordred_hermes.desktop._jobs import JobRegistry
+    from hermes_mordred.desktop._jobs import JobRegistry
 
     now = [0.0]
     jobs = JobRegistry(emit=lambda *_: None, clock=lambda: now[0])
@@ -283,7 +283,7 @@ async def test_prunes_expired_results_at_each_boundary(trigger):
 
 @async_test
 async def test_event_failure_does_not_retain_resources_or_running_state():
-    from mordred_hermes.desktop._jobs import JobRegistry
+    from hermes_mordred.desktop._jobs import JobRegistry
 
     def emit(*args):
         raise RuntimeError("unavailable event transport")
@@ -302,8 +302,8 @@ async def test_real_api_callback_keeps_outcome_and_progress_after_cancellation(
 ):
     from types import SimpleNamespace
 
-    from mordred_hermes._core import _self_update as core
-    from mordred_hermes.wizard import keyvault_native_cli, uninstall_cli
+    from hermes_mordred._core import _self_update as core
+    from hermes_mordred.wizard import keyvault_native_cli, uninstall_cli
 
     jobs, events = registry
     loop = asyncio.get_running_loop()
@@ -453,7 +453,7 @@ async def test_status_prunes_and_missing_expired_evicted_results_keep_wire_error
     import json
     from types import SimpleNamespace
 
-    from mordred_hermes.desktop._jobs import JobRegistry
+    from hermes_mordred.desktop._jobs import JobRegistry
 
     now = [0.0]
     jobs = JobRegistry(emit=lambda *_: None, clock=lambda: now[0])
@@ -477,7 +477,7 @@ async def test_status_prunes_and_missing_expired_evicted_results_keep_wire_error
 
 @async_test
 async def test_completion_order_precedes_insertion_order_for_eviction():
-    from mordred_hermes.desktop._jobs import JobRegistry
+    from hermes_mordred.desktop._jobs import JobRegistry
 
     now = [0.0]
     jobs = JobRegistry(emit=lambda *_: None, clock=lambda: now[0])

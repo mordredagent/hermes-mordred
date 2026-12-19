@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes._core import _self_update as core
-from mordred_hermes.wizard import update_cli
+from hermes_mordred._core import _self_update as core
+from hermes_mordred.wizard import update_cli
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -228,7 +228,7 @@ from pathlib import Path
 if sys.platform != "win32":
     import resource
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-from mordred_hermes._core import _self_update as core
+from hermes_mordred._core import _self_update as core
 assert Path(core.__file__).resolve() == Path(sys.argv[3])
 sys.setrecursionlimit(100000)
 payload = "[" * 100000 + "]" * 100000
@@ -435,7 +435,7 @@ class TestAutoCheckEnabled:
     def test_checked_snapshot_absence_is_enabled(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str
     ) -> None:
-        from mordred_hermes._core import _config_io, _yaml_io
+        from hermes_mordred._core import _config_io, _yaml_io
 
         home = tmp_path if missing == "config" else tmp_path / "absent"
         seen: list[_config_io.CanonicalPaths] = []
@@ -450,8 +450,8 @@ class TestAutoCheckEnabled:
         assert [p.home for p in seen] == [home]
 
     def test_checked_snapshot_opt_out_is_honoured(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes._core import _config_io, _yaml_io
-        from mordred_hermes._private_fs import FileIdentity, FileMetadata
+        from hermes_mordred._core import _config_io, _yaml_io
+        from hermes_mordred._private_fs import FileIdentity, FileMetadata
 
         data = b"plugins:\n  auto_update_check_hours: 0\n"
 
@@ -467,7 +467,7 @@ class TestAutoCheckEnabled:
     def test_checked_snapshot_failure_fails_closed(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
     ) -> None:
-        from mordred_hermes._core import _config_io, _yaml_io
+        from hermes_mordred._core import _config_io, _yaml_io
 
         (tmp_path / "config.yaml").write_text("plugins:\n  auto_update_check_hours: 24\n", encoding="utf-8")
         monkeypatch.setattr(_yaml_io, "_platform", "nt")
@@ -611,14 +611,14 @@ class TestRefusals:
     def test_foreign_source(self) -> None:
         with pytest.raises(core.UpdateRefused) as info:
             core.refuse_if_unsupported(
-                _installed(foreign_source="/elsewhere/mordred_hermes"), uv=Path("/uv"), platform="darwin"
+                _installed(foreign_source="/elsewhere/hermes_mordred"), uv=Path("/uv"), platform="darwin"
             )
         assert info.value.code == "foreign-source"
 
     def test_not_a_venv_wins_over_foreign_source(self) -> None:
         with pytest.raises(core.UpdateRefused) as info:
             core.refuse_if_unsupported(
-                _installed(in_venv=False, foreign_source="/elsewhere/mordred_hermes"),
+                _installed(in_venv=False, foreign_source="/elsewhere/hermes_mordred"),
                 uv=Path("/uv"),
                 platform="darwin",
             )
@@ -648,7 +648,7 @@ def test_find_uv_prefers_path_then_hermes_tools(tmp_path: Path, monkeypatch: pyt
 def test_installed_adds_member_extras_for_pm_build(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, editable: bool
 ) -> None:
-    from mordred_hermes.desktop import member
+    from hermes_mordred.desktop import member
 
     venv = tmp_path / "environments" / "target" / "venv"
     source_dir = venv.parent / "workspace" / "plugin-sources" / "mordred"
@@ -659,7 +659,7 @@ def test_installed_adds_member_extras_for_pm_build(
     monkeypatch.setattr(
         member, "environment", lambda: member.Environment(str(venv / "bin" / "python"), str(venv), True)
     )
-    monkeypatch.setattr(member, "running_package", lambda: source_dir / "mordred_hermes")
+    monkeypatch.setattr(member, "running_package", lambda: source_dir / "hermes_mordred")
     monkeypatch.setattr(
         member,
         "member_status",
@@ -677,7 +677,7 @@ def test_installed_adds_member_extras_for_pm_build(
 def test_installed_refuses_unmanaged_plugin_sources(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, editable: bool, location: str
 ) -> None:
-    from mordred_hermes.desktop import member
+    from hermes_mordred.desktop import member
 
     venv = tmp_path / "environments" / "target" / "venv"
     venv.mkdir(parents=True)
@@ -691,7 +691,7 @@ def test_installed_refuses_unmanaged_plugin_sources(
     monkeypatch.setattr(
         member, "environment", lambda: member.Environment(str(venv / "bin" / "python"), str(venv), True)
     )
-    monkeypatch.setattr(member, "running_package", lambda: source_dir / "src" / "mordred_hermes")
+    monkeypatch.setattr(member, "running_package", lambda: source_dir / "src" / "hermes_mordred")
     current = core.installed(tmp_path)
     with pytest.raises(core.UpdateRefused) as info:
         core.refuse_if_unsupported(current, uv=Path("/uv"), platform="linux")
@@ -700,7 +700,7 @@ def test_installed_refuses_unmanaged_plugin_sources(
 
 
 def test_installed_adds_platform_extra(monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.desktop import member
+    from hermes_mordred.desktop import member
 
     source = member.InstallSource("0.2.0a1", "pypi", None, False, ("extension",))
     monkeypatch.setattr(member, "install_source", lambda: source)
@@ -712,7 +712,7 @@ def test_installed_adds_platform_extra(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_installed_carries_environment_and_foreign_source(monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.desktop import member
+    from hermes_mordred.desktop import member
 
     source = member.InstallSource(
         "0.2.0a1", "pypi", None, False, ("extension",), "/pm/venv/lib/python3.14/site-packages"
@@ -720,12 +720,12 @@ def test_installed_carries_environment_and_foreign_source(monkeypatch: pytest.Mo
     monkeypatch.setattr(member, "install_source", lambda: source)
     monkeypatch.setattr(member, "environment", lambda: member.Environment("/pm/venv/bin/python", "/pm/venv", True))
     monkeypatch.setattr(
-        member, "foreign_source", lambda src, env=None: "/stray/mordred_hermes" if src is source and env else None
+        member, "foreign_source", lambda src, env=None: "/stray/hermes_mordred" if src is source and env else None
     )
     monkeypatch.setattr(core, "_platform", lambda: "linux")
     current = core.installed()
     assert current.python == "/pm/venv/bin/python" and current.in_venv is True
-    assert current.foreign_source == "/stray/mordred_hermes"
+    assert current.foreign_source == "/stray/hermes_mordred"
 
 
 class TestUpdateView:
@@ -736,7 +736,7 @@ class TestUpdateView:
         monkeypatch.setattr(core, "_platform", lambda: "linux")
 
     def test_foreign_source_refuses_and_offers_no_restart(self) -> None:
-        from mordred_hermes.desktop import _maintenance_routes
+        from hermes_mordred.desktop import _maintenance_routes
 
         view = _maintenance_routes._update_view(
             None, current=_installed(version="0.2.0a1", foreign_source="/elsewhere")
@@ -747,8 +747,8 @@ class TestUpdateView:
         assert view["refusal"]["code"] == "update_foreign_source"
 
     def test_version_difference_requires_restart_without_foreign_source(self) -> None:
-        from mordred_hermes import __version__
-        from mordred_hermes.desktop import _maintenance_routes
+        from hermes_mordred import __version__
+        from hermes_mordred.desktop import _maintenance_routes
 
         other = "0.0.1a0" if __version__ != "0.0.1a0" else "0.0.2a0"
         view = _maintenance_routes._update_view(None, current=_installed(version=other, foreign_source=None))
@@ -756,7 +756,7 @@ class TestUpdateView:
         assert view["supported"] is True
 
     def test_unreadable_metadata_has_no_foreign_source(self) -> None:
-        from mordred_hermes.desktop import _maintenance_routes
+        from hermes_mordred.desktop import _maintenance_routes
 
         view = _maintenance_routes._update_view(None, current=None)
         assert view["foreign_source"] is None and view["restart_required"] is False
@@ -1131,7 +1131,7 @@ class TestCli:
 
 
 def test_parser_wires_update_flags() -> None:
-    from mordred_hermes.wizard.cli import _setup_subparser
+    from hermes_mordred.wizard.cli import _setup_subparser
 
     parser = argparse_parser()
     ns = parser.parse_args(["mordred", "update", "--check", "--yes", "--version", "0.2.0a9"])
@@ -1143,7 +1143,7 @@ def test_parser_wires_update_flags() -> None:
 def argparse_parser() -> Any:
     import argparse
 
-    from mordred_hermes.wizard.cli import _setup_subparser
+    from hermes_mordred.wizard.cli import _setup_subparser
 
     root = argparse.ArgumentParser()
     sub = root.add_subparsers(dest="command")

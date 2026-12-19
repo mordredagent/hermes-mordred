@@ -3,7 +3,7 @@
 # auto-runs, because publishing to PyPI is an irreversible external
 # action (a deleted version/filename can never be re-uploaded).
 #
-# Restored after the Mordred-Hermes-monorepo -> standalone-repo split
+# Restored after the split of the former monorepo into this standalone repo
 # (2026-07-06). Paths adapted: the package now builds from the repo root
 # instead of a subdirectory of the monorepo.
 #
@@ -223,7 +223,7 @@ jobs:
           source_version = project_metadata.get("version")
           if source_version is None:
               about = ast.parse(
-                  (project_dir / "src/mordred_hermes/__about__.py").read_text(
+                  (project_dir / "src/hermes_mordred/__about__.py").read_text(
                       encoding="utf-8"
                   )
               )
@@ -250,6 +250,12 @@ jobs:
               )
           print(f"Validated {mode} source version: {expected}")
           PY
+
+      - name: Validate version against the install.ps1 rename floor
+        if: steps.resolve.outputs.reservation == 'false'
+        env:
+          PROJECT_DIR: ${{ steps.resolve.outputs.dir }}
+        run: python tools/check_renamed_version_floor.py "$PROJECT_DIR"
 
       - name: Build sdist + wheel
         run: python -m build --outdir dist "${{ steps.resolve.outputs.dir }}"

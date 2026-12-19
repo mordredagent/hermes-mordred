@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from mordred_hermes.keyvault import api
+from hermes_mordred.keyvault import api
 
 _SEED = "abandon abandon abandon abandon abandon abandon"
 _FAR_FUTURE = 1.0e12

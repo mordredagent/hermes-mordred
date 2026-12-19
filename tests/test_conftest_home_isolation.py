@@ -1,6 +1,6 @@
 """Regression test for the root conftest.py self-isolation guard.
 
-Confirms the whole suite imported ``mordred_hermes`` against the throwaway
+Confirms the whole suite imported ``hermes_mordred`` against the throwaway
 ``HERMES_HOME`` set by ``tests/conftest.py`` (or an explicit override), never
 against the developer's real ``~/.hermes``.
 """
@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-import mordred_hermes._core._home as _home
+import hermes_mordred._core._home as _home
 
 
 def test_hermes_base_matches_env_hermes_home_not_the_real_dotfile_home() -> None:

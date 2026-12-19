@@ -29,9 +29,9 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError, inspect_managed_installation_image
-from mordred_hermes._private_fs._windows_api import get_api
-from mordred_hermes._private_fs._windows_security import ADMINISTRATORS, check_managed_image
+from hermes_mordred._private_fs import PrivateFSError, inspect_managed_installation_image
+from hermes_mordred._private_fs._windows_api import get_api
+from hermes_mordred._private_fs._windows_security import ADMINISTRATORS, check_managed_image
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="actual Win32 filesystem")
 

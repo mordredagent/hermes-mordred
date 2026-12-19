@@ -33,15 +33,15 @@ pytest.importorskip("sqlcipher3")
 
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
-from mordred_hermes import _runtime_bootstrap, dbcrypt
-from mordred_hermes._core._database_contracts import DatabaseBusy, DatabaseRefused
-from mordred_hermes._core._database_inventory import scan_dependencies
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.dbcrypt import _capability, _locking, _migrate, _shim, _startup, _windows_vfs
-from mordred_hermes.dbcrypt._key import derive
-from mordred_hermes.dbcrypt._maintenance import convert_home
-from mordred_hermes.dbcrypt._marker import Marker, read_marker
+from hermes_mordred import _runtime_bootstrap, dbcrypt
+from hermes_mordred._core._database_contracts import DatabaseBusy, DatabaseRefused
+from hermes_mordred._core._database_inventory import scan_dependencies
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred.dbcrypt import _capability, _locking, _migrate, _shim, _startup, _windows_vfs
+from hermes_mordred.dbcrypt._key import derive
+from hermes_mordred.dbcrypt._maintenance import convert_home
+from hermes_mordred.dbcrypt._marker import Marker, read_marker
 from tests._dbcrypt_platform_support import policy_sys
 from tests.test_dbcrypt_authority import native_root as native_root
 from tests.test_dbcrypt_marker import encoded, put
@@ -216,7 +216,7 @@ def _reader(root: Path) -> subprocess.Popen[str]:
     code = """
 import sys
 from pathlib import Path
-from mordred_hermes.dbcrypt._locking import runtime_lease
+from hermes_mordred.dbcrypt._locking import runtime_lease
 with runtime_lease(Path(sys.argv[1])):
     pass
 print('ready', flush=True)
@@ -265,11 +265,11 @@ import json, os, sys
 from pathlib import Path
 from types import SimpleNamespace
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
-from mordred_hermes import dbcrypt
-from mordred_hermes._core import _database_locking_posix as locking
-from mordred_hermes.dbcrypt import _capability, _locking, _runtime, _shim, _startup, _windows_vfs
-from mordred_hermes.keyvault import _database_authority as custody
-from mordred_hermes.keyvault import _memory_key as memory
+from hermes_mordred import dbcrypt
+from hermes_mordred._core import _database_locking_posix as locking
+from hermes_mordred.dbcrypt import _capability, _locking, _runtime, _shim, _startup, _windows_vfs
+from hermes_mordred.keyvault import _database_authority as custody
+from hermes_mordred.keyvault import _memory_key as memory
 from tests._dbcrypt_platform_support import policy_sys
 from tests._keyvault_fakes import FakeBackend
 
@@ -394,7 +394,7 @@ def test_sibling_publication_seen_under_shared_lease_releases_it_without_refusal
 
 def test_exclusive_lease_won_after_a_sibling_finished_makes_no_second_conversion(home, monkeypatch):
     """The gate saw pending, but the lease followed the sibling's finished conversion."""
-    from mordred_hermes.dbcrypt import _maintenance
+    from hermes_mordred.dbcrypt import _maintenance
 
     root = home.root
     acquire = _startup.acquire_exclusive
@@ -941,7 +941,7 @@ def test_ordinary_armed_start_with_a_late_record_removes_it(native_root, monkeyp
 
 
 def test_attempting_is_written_under_exclusive_lease_before_the_first_custody_call(home, monkeypatch):
-    from mordred_hermes.dbcrypt import _maintenance
+    from hermes_mordred.dbcrypt import _maintenance
 
     root = home.root
     observed = []
@@ -969,7 +969,7 @@ def _forbid_polling(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize("sticky", ["attempting", "auth_interrupted"])
 def test_exclusive_attempt_never_authenticates_over_a_sticky_record(home, monkeypatch, sticky):
     """auth_interrupted can also appear after the pre-EX read, so EX judges it again."""
-    from mordred_hermes.dbcrypt import _maintenance
+    from hermes_mordred.dbcrypt import _maintenance
 
     monkeypatch.setattr(_maintenance, "convert_home", lambda *a, **k: pytest.fail("attempted over a sticky record"))
     _record(home.root, sticky)
@@ -1138,7 +1138,7 @@ def test_attempt_record_is_only_judged_under_exclusive_lease(home, monkeypatch):
     code = """
 import sys
 from pathlib import Path
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
 with acquire_exclusive(Path(sys.argv[1])):
     print('ready', flush=True)
     sys.stdin.readline()
@@ -1312,7 +1312,7 @@ def test_startup_seam_skips_maintenance_processes(home, monkeypatch, argv):
 
 def test_exclusive_lease_is_released_before_the_runtime_lease(home, monkeypatch):
     """_database_lifecycle refuses SH while this process holds EX and refuses upgrade."""
-    from mordred_hermes._core._database_lifecycle import current_thread_exclusive_leases
+    from hermes_mordred._core._database_lifecycle import current_thread_exclusive_leases
 
     root = home.root
     observed = []

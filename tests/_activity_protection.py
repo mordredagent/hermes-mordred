@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes import dbcrypt
-from mordred_hermes.dbcrypt import _capability, _shim
-from mordred_hermes.dbcrypt._key import KeyProvider
+from hermes_mordred import dbcrypt
+from hermes_mordred.dbcrypt import _capability, _shim
+from hermes_mordred.dbcrypt._key import KeyProvider
 from tests.test_dbcrypt_authority import native_root as native_root
 
 

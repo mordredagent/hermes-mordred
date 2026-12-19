@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.keyvault.pow`` — Proof-of-Work artifact.
+"""Tests for ``hermes_mordred.keyvault.pow`` — Proof-of-Work artifact.
 
 Phase 4 PR10 step-A RED → GREEN target.
 
@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes.keyvault import pow as kvpow
+from hermes_mordred.keyvault import pow as kvpow
 
 # SPEC fixed vectors — canonical regression anchors for the PoW algorithm.
 # Any change that perturbs these requires a PR description note.

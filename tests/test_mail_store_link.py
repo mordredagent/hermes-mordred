@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.imports.mail import (
+from hermes_mordred.imports.mail import (
     EmlBytes,
     ImportPlan,
     MboxSource,
@@ -21,10 +21,10 @@ from mordred_hermes.imports.mail import (
     remember_own_addresses,
     stored_own_addresses,
 )
-from mordred_hermes.imports.mail._text import link_key
-from mordred_hermes.imports.mail.link import text_digest
-from mordred_hermes.imports.records import OwnerClass, PartKind, RecordError
-from mordred_hermes.imports.store import ImportRefused, ImportStore
+from hermes_mordred.imports.mail._text import link_key
+from hermes_mordred.imports.mail.link import text_digest
+from hermes_mordred.imports.records import OwnerClass, PartKind, RecordError
+from hermes_mordred.imports.store import ImportRefused, ImportStore
 
 FIXTURES = Path(__file__).parent / "fixtures" / "mail"
 OWN = ["owner@example.com"]

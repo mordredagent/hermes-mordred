@@ -10,8 +10,8 @@ from email.message import EmailMessage
 
 import pytest
 
-from mordred_hermes.imports.mail import attachments
-from mordred_hermes.imports.mail.body import extract_body
+from hermes_mordred.imports.mail import attachments
+from hermes_mordred.imports.mail.body import extract_body
 
 darwin = pytest.mark.skipif(sys.platform != "darwin", reason="PDFKit and textutil are macOS")
 
@@ -159,10 +159,10 @@ def test_a_member_larger_than_the_budget_is_refused(monkeypatch: pytest.MonkeyPa
 
 
 def test_attachment_text_becomes_labelled_parts_of_the_sender() -> None:
-    from mordred_hermes.imports.mail.normalize import NormalizeContext, NormalizedMessage, normalize
-    from mordred_hermes.imports.mail.owner import OwnAddresses
-    from mordred_hermes.imports.mail.source import RawMessage
-    from mordred_hermes.imports.records import PartKind, validate_message
+    from hermes_mordred.imports.mail.normalize import NormalizeContext, NormalizedMessage, normalize
+    from hermes_mordred.imports.mail.owner import OwnAddresses
+    from hermes_mordred.imports.mail.source import RawMessage
+    from hermes_mordred.imports.records import PartKind, validate_message
 
     long_docx = _zip(
         {

@@ -14,7 +14,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Final
 
-from mordred_hermes.imports.records import telegram_conv_uid
+from hermes_mordred.imports.records import telegram_conv_uid
 
 from .answers import DECOY_TOOLS
 from .encode_mail import ACCOUNT, encode_mail, mail_thread_uid

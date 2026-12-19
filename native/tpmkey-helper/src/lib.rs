@@ -5,7 +5,7 @@
 //! stdout, exit (0 success / 1 error). This is byte-for-byte the same
 //! JSON-over-stdio protocol the macOS Secure-Enclave helper
 //! (`hermes-mordred-sekey`) speaks, so the Python driver
-//! (`mordred_hermes.keyvault._seckey_helper._HelperSecKeyOps`) drives either
+//! (`hermes_mordred.keyvault._seckey_helper._HelperSecKeyOps`) drives either
 //! one unchanged.
 //!
 //! ## Module map (Phase 2a — pure, host-agnostic, `cargo test`-covered)
