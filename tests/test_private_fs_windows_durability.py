@@ -7,10 +7,10 @@ from pathlib import PureWindowsPath
 
 import pytest
 
-from mordred_hermes import _private_fs as fs
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._private_fs import _windows_paths as paths
-from mordred_hermes._private_fs._windows_api import NativeAPI
+from hermes_mordred import _private_fs as fs
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._private_fs import _windows_paths as paths
+from hermes_mordred._private_fs._windows_api import NativeAPI
 from tests.test_private_fs_confidential import PRIVATE, Native, Node
 
 
@@ -81,6 +81,21 @@ class DurableNative(Native):
         return result
 
 
+def mutate(tx, operation):
+    """One namespace mutation of ``source``/``target``; returns the name it leaves changed."""
+    if operation == "create":
+        tx.create_bytes("target", b"new")
+    elif operation == "replace":
+        tx.replace_bytes("source", b"new")
+    elif operation == "rename":
+        tx.rename_file("source", "target")
+    elif operation == "delete":
+        tx.delete_file("source")
+    else:
+        tx.append_bytes("source", b"new")
+    return "source" if operation == "delete" else "target"
+
+
 @pytest.fixture
 def native(monkeypatch):
     api = DurableNative()
@@ -116,7 +131,7 @@ def canonical(native):
 
 @pytest.mark.parametrize("caller", ["canonical", "custody"])
 def test_passive_canonical_custody_holds_existing_locks_without_writable_flush(native, canonical, monkeypatch, caller):
-    from mordred_hermes.keyvault import _windows_custody as custody
+    from hermes_mordred.keyvault import _windows_custody as custody
 
     monkeypatch.setattr(custody, "current_principal_id", lambda: b"user")
     monkeypatch.setattr(custody, "windows_backend", lambda: pytest.fail("passive read requested native backend"))
@@ -166,16 +181,7 @@ def test_mutation_preflight_failure_preserves_files_before_native_mutation(nativ
         native.events.clear()
         native.fail = lambda event: event == ("directory_flush", "C:\\home")
         with pytest.raises(fs.PrivateFSError) as error:
-            if operation == "create":
-                tx.create_bytes("target", b"new")
-            elif operation == "replace":
-                tx.replace_bytes("source", b"new")
-            elif operation == "rename":
-                tx.rename_file("source", "target")
-            elif operation == "delete":
-                tx.delete_file("source")
-            else:
-                tx.append_bytes("source", b"new")
+            mutate(tx, operation)
         assert error.value.operation == "injected_directory_flush"
         assert error.value.commit_state == "not_committed"
         assert native.nodes["C:\\home\\source"].data == b"original"
@@ -188,15 +194,7 @@ def test_mutation_preflight_failure_preserves_files_before_native_mutation(nativ
 def test_namespace_transition_finishes_with_parent_flush_after_file_close(native, operation):
     native.nodes["C:\\home\\source"] = Node(False, PRIVATE, b"original")
     with fs.open_private_directory("C:\\home") as directory, directory.transaction() as tx:
-        if operation == "create":
-            tx.create_bytes("target", b"data")
-            name = "target"
-        elif operation == "rename":
-            tx.rename_file("source", "target")
-            name = "target"
-        else:
-            tx.delete_file("source")
-            name = "source"
+        name = mutate(tx, operation)
         final_close = max(i for i, item in enumerate(native.events) if item == ("close", "C:\\home\\" + name))
         assert any(item == ("directory_flush", "C:\\home") for item in native.events[final_close + 1 :])
     assert ("C:\\home\\target" in native.nodes) == (operation != "delete")
@@ -209,12 +207,7 @@ def test_parent_barrier_failure_is_uncertain_and_retains_other_state(native, ope
     with fs.open_private_directory("C:\\home") as directory, directory.transaction() as tx:
         native.fail = lambda event: native.mutated and event == ("directory_flush", "C:\\home")
         with pytest.raises(fs.PrivateFSError) as error:
-            if operation == "create":
-                tx.create_bytes("target", b"data")
-            elif operation == "rename":
-                tx.rename_file("source", "target")
-            else:
-                tx.delete_file("source")
+            mutate(tx, operation)
         assert error.value.commit_state == "uncertain"
         assert native.nodes["C:\\home\\pending"].data == b"key dependency"
         assert ("C:\\home\\target" in native.nodes) == (operation != "delete")
@@ -293,7 +286,7 @@ def test_staging_write_and_close_failure_is_uncertain(native, monkeypatch):
 
 
 def test_bootstrap_accepts_trusted_system_owned_parent_without_relaxing_new_child(native):
-    from mordred_hermes._private_fs import _windows_security as security
+    from hermes_mordred._private_fs import _windows_security as security
 
     native.nodes["C:\\home"].descriptor = security.Descriptor(
         security.SYSTEM,

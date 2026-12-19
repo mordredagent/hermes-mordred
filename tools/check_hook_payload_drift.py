@@ -45,14 +45,12 @@ from pathlib import Path
 
 #: Directory names never scanned (relative to ``--hermes-root``). ``tests``
 #: and third-party ``plugins`` dispatch hooks for their own purposes; the
-#: contract is about *core* dispatch sites. ``mordred-hermes`` keeps the
-#: vendored-fork self-scan (and the canary test) from matching our own code.
+#: contract is about *core* dispatch sites.
 DEFAULT_EXCLUDES = frozenset(
     {
         "__pycache__",
         "node_modules",
         "tests",
-        "mordred-hermes",
         "website",
         "web",
         "plugins",

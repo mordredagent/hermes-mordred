@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from mordred_hermes.imports.mail.segment import (
+from hermes_mordred.imports.mail.segment import (
     MAX_DEPTH,
     MAX_MARKER_LINE_CHARS,
     MAX_PARTS,
@@ -15,7 +15,7 @@ from mordred_hermes.imports.mail.segment import (
     match_attribution,
     segment_body,
 )
-from mordred_hermes.imports.records import PartKind
+from hermes_mordred.imports.records import PartKind
 
 JST = 540
 A, Q, F = PartKind.AUTHORED, PartKind.QUOTED, PartKind.FORWARDED

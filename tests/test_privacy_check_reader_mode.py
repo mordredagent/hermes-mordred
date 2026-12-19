@@ -14,10 +14,10 @@ from typing import Any, get_args
 
 import pytest
 
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.extension.telegram import hermes_tools
-from mordred_hermes.privacy_check import _reader_sessions, egress, hooks
-from mordred_hermes.privacy_check._audit_reasons import EgressRule, ReasonCode
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred.extension.telegram import hermes_tools
+from hermes_mordred.privacy_check import _reader_sessions, egress, hooks
+from hermes_mordred.privacy_check._audit_reasons import EgressRule, ReasonCode
 
 _POSIX = os.name != "nt"
 _LOCKED_TOOLS = (

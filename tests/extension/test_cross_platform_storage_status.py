@@ -10,9 +10,9 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from mordred_hermes import dbcrypt
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.desktop import _seams
+from hermes_mordred import dbcrypt
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred.desktop import _seams
 from tests._activity_protection import native_root as native_root
 from tests._activity_protection import protected_runtime as protected_runtime
 
@@ -24,23 +24,41 @@ def _snapshot(home: Path) -> list[tuple[str, int, bytes | None]]:
     )
 
 
-def test_desktop_poll_does_not_prompt_or_enroll(desktop: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Opening SQL for counts or calling provider/custody during any repeated poll is a regression."""
-    from mordred_hermes.dbcrypt import _migrate
+def _forbid_passive_authority(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Any authority, SQL, size walk, schedule/cancel or enrollment during a poll is a regression."""
+    import sqlite3
+
+    from hermes_mordred.dbcrypt import _migrate, _startup
+    from hermes_mordred.dbcrypt._authority import Authority
 
     calls: list[str] = []
 
     def forbidden(*args: Any, **kwargs: Any) -> Any:
-        calls.append("authority or SQL")
-        raise AssertionError("passive status may not obtain authority, open SQL or enroll")
+        calls.append("authority or SQL")  # recorded too, in case a caller swallows the failure
+        pytest.fail("passive status may not obtain authority, open SQL, walk for size, schedule or cancel")
 
-    monkeypatch.setattr("mordred_hermes.dbcrypt._key.KeyProvider", forbidden)
-    monkeypatch.setattr(_seams, "open_store_readonly", forbidden)
-    monkeypatch.setattr(_seams, "imap_status", forbidden)
-    monkeypatch.setattr(_migrate, "discover", forbidden)
-    monkeypatch.setattr(_migrate, "schedule", forbidden)
-    monkeypatch.setattr(dbcrypt, "arm", forbidden)
-    monkeypatch.setattr(dbcrypt._runtime, "arm", forbidden)
+    monkeypatch.setattr("hermes_mordred.dbcrypt._key.KeyProvider", forbidden)
+    monkeypatch.setattr("sqlcipher3.dbapi2.connect", forbidden)
+    for owner, name in [
+        (Authority, "acquire"),
+        (Authority, "check"),
+        (sqlite3, "connect"),
+        (_seams, "open_store_readonly"),
+        (_seams, "imap_status"),
+        (_migrate, "discover"),
+        (_migrate, "database_paths"),
+        (_migrate, "schedule"),
+        (_migrate, "unschedule"),
+        (_startup, "conversion_too_large"),
+        (dbcrypt, "arm"),
+        (dbcrypt._runtime, "arm"),
+    ]:
+        monkeypatch.setattr(owner, name, forbidden)
+    return calls
+
+
+def test_desktop_poll_does_not_prompt_or_enroll(desktop: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = _forbid_passive_authority(monkeypatch)
     before = _snapshot(desktop.home)
     for _ in range(3):
         status = desktop.get("/status?client_version=4")
@@ -54,10 +72,7 @@ def test_desktop_poll_does_not_prompt_or_enroll(desktop: Any, monkeypatch: pytes
 
 def test_poll_reads_outcome_without_prompt_sql_or_write(desktop: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """The bounded record read and backup listing are the only additions; nothing else moves."""
-    import sqlite3
-
-    from mordred_hermes.dbcrypt import _migrate, _startup
-    from mordred_hermes.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt import _startup
 
     home = desktop.home
     with open_private_directory(home / "mordred", create=True) as directory, directory.transaction() as tx:
@@ -66,24 +81,7 @@ def test_poll_reads_outcome_without_prompt_sql_or_write(desktop: Any, monkeypatc
     (home / "state.db").write_bytes(b"plain or not: polling never looks")
     (home / "backups").mkdir()
     (home / "backups" / "hermes-1.zip").write_bytes(b"not even a zip: opening it would fail")
-
-    def forbidden(*args: Any, **kwargs: Any) -> Any:
-        pytest.fail("passive status may not obtain authority, open SQL, walk for size, schedule or cancel")
-
-    monkeypatch.setattr("mordred_hermes.dbcrypt._key.KeyProvider", forbidden)
-    monkeypatch.setattr(Authority, "acquire", forbidden)
-    monkeypatch.setattr(Authority, "check", forbidden)
-    monkeypatch.setattr(sqlite3, "connect", forbidden)
-    monkeypatch.setattr("sqlcipher3.dbapi2.connect", forbidden)
-    monkeypatch.setattr(_seams, "open_store_readonly", forbidden)
-    monkeypatch.setattr(_seams, "imap_status", forbidden)
-    monkeypatch.setattr(_migrate, "discover", forbidden)
-    monkeypatch.setattr(_migrate, "database_paths", forbidden)
-    monkeypatch.setattr(_migrate, "schedule", forbidden)
-    monkeypatch.setattr(_migrate, "unschedule", forbidden)
-    monkeypatch.setattr(_startup, "conversion_too_large", forbidden)
-    monkeypatch.setattr(dbcrypt, "arm", forbidden)
-    monkeypatch.setattr(dbcrypt._runtime, "arm", forbidden)
+    calls = _forbid_passive_authority(monkeypatch)
     before = _snapshot(home)
     for _ in range(3):
         status = desktop.get("/status?client_version=4")["databases"]
@@ -99,6 +97,7 @@ def test_poll_reads_outcome_without_prompt_sql_or_write(desktop: Any, monkeypatc
             "plaintext_backups": 1,
             "startup_outcome": "busy",
         }
+    assert calls == []
     assert _snapshot(home) == before
 
 
@@ -138,7 +137,7 @@ OBSERVED = {"runtime_protected": False, "plaintext_backups": 3, "startup_outcome
 def test_database_status_projection_preserves_exact_v4_schema(
     configured: bool, capability: Any, authenticated: bool, intent: Any, observed: Any, expected: dict[str, object]
 ) -> None:
-    from mordred_hermes.desktop import _databases
+    from hermes_mordred.desktop import _databases
 
     status = dbcrypt.DatabaseStatus(configured, None, capability, authenticated, "private arbitrary reason")
     projected = _databases.database_status_projection(status, intent, **observed)
@@ -156,7 +155,7 @@ def test_database_status_projection_preserves_exact_v4_schema(
 
 
 def test_database_status_projection_only_unavailable_is_unsupported() -> None:
-    from mordred_hermes.desktop import _databases
+    from hermes_mordred.desktop import _databases
 
     gone = dbcrypt.DatabaseStatus(True, None, "unavailable", True, "private arbitrary reason")
     assert _databases.database_status_projection(gone) == {"supported": False}
@@ -165,7 +164,7 @@ def test_database_status_projection_only_unavailable_is_unsupported() -> None:
 
 @pytest.mark.parametrize("fields", [{}, {"armed": True}, {"encrypt_pending": True, "journal": True}])
 def test_database_status_projection_unsafe_intent_is_unknown_never_absent(fields: dict[str, bool]) -> None:
-    from mordred_hermes.desktop import _databases
+    from hermes_mordred.desktop import _databases
 
     status = dbcrypt.DatabaseStatus(True, None, "unknown", False, "private arbitrary reason")
     projected = _databases.database_status_projection(status, _intent(unsafe=True, **fields), **OBSERVED)
@@ -176,8 +175,8 @@ def test_database_status_projection_unsafe_intent_is_unknown_never_absent(fields
 def test_runtime_protected_observes_installed_authority_without_check_or_unwrap(
     protected_runtime: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.dbcrypt._authority import Authority
-    from mordred_hermes.desktop import _databases
+    from hermes_mordred.dbcrypt._authority import Authority
+    from hermes_mordred.desktop import _databases
 
     root, provider, backend = protected_runtime
     assert _databases._runtime_protected(root) is False  # a provider without an authority proves nothing
@@ -195,35 +194,33 @@ def test_runtime_protected_observes_installed_authority_without_check_or_unwrap(
         guarded.delenv("HERMES_MEMORY_KEY", raising=False)
         assert _databases._runtime_protected(root) is True
         assert _databases.status_object(root)["runtime_protected"] is True
-        guarded.setattr("mordred_hermes.dbcrypt._shim.is_installed", lambda: False)
+        guarded.setattr("hermes_mordred.dbcrypt._shim.is_installed", lambda: False)
         assert _databases._runtime_protected(root) is False  # the connection would be plain
     assert backend.calls == calls and provider.current_authority is authority
 
 
-def test_terminal_authority_is_not_runtime_protected(protected_runtime: Any) -> None:
-    from mordred_hermes.desktop import _databases
+@pytest.mark.parametrize("loss", ["terminal", "inherited"])
+def test_lost_authority_is_not_runtime_protected(
+    protected_runtime: Any, monkeypatch: pytest.MonkeyPatch, loss: str
+) -> None:
+    """A terminal authority, or one a forked child inherited (terminal only on next use), proves nothing."""
+    from hermes_mordred.desktop import _databases
 
     root, provider, _ = protected_runtime
     authority = provider.authority
     assert _databases._runtime_protected(root) is True
-    authority.invalidate("terminal for the test")
-    assert authority.terminal and _databases._runtime_protected(root) is False
-
-
-def test_inherited_authority_is_not_runtime_protected(protected_runtime: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A forked child inherits the provider, but its authority only goes terminal on next use."""
-    from mordred_hermes.desktop import _databases
-
-    root, provider, _ = protected_runtime
-    authority = provider.authority
-    assert _databases._runtime_protected(root) is True
-    parent = authority._pid
-    monkeypatch.setattr(_databases.os, "getpid", lambda: parent + 1)
-    assert not authority.terminal and _databases._runtime_protected(root) is False
+    if loss == "terminal":
+        authority.invalidate("terminal for the test")
+        assert authority.terminal
+    else:
+        parent = authority._pid
+        monkeypatch.setattr(_databases.os, "getpid", lambda: parent + 1)
+        assert not authority.terminal
+    assert _databases._runtime_protected(root) is False
 
 
 def test_authority_for_another_root_is_not_runtime_protected(protected_runtime: Any, tmp_path_factory: Any) -> None:
-    from mordred_hermes.desktop import _databases
+    from hermes_mordred.desktop import _databases
 
     root, provider, _ = protected_runtime
     assert provider.authority.root == root
@@ -233,30 +230,26 @@ def test_authority_for_another_root_is_not_runtime_protected(protected_runtime: 
 
 
 def test_a_profile_home_observes_the_authority_of_its_root(protected_runtime: Any) -> None:
-    from mordred_hermes.desktop import _databases
+    from hermes_mordred.desktop import _databases
 
     root, provider, _ = protected_runtime
     assert provider.authority.root == root
     assert _databases.status_object(root / "profiles" / "work")["runtime_protected"] is True
 
 
-def test_a_provider_that_is_not_native_is_not_runtime_protected(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("provider", ["not_native", "broken"])
+def test_a_non_native_or_broken_provider_is_not_runtime_protected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str
 ) -> None:
     from types import SimpleNamespace
 
-    from mordred_hermes.desktop import _databases
+    from hermes_mordred.desktop import _databases
 
-    # A non-native provider's key (an environment key) is exactly what must not count.
-    monkeypatch.setattr(dbcrypt._runtime, "_PROVIDER", SimpleNamespace(runtime_native=False))
-    monkeypatch.setattr("mordred_hermes.dbcrypt._shim.is_installed", lambda: True)
-    assert _databases._runtime_protected(tmp_path) is False
-
-
-def test_a_broken_provider_observation_fails_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.desktop import _databases
-
-    monkeypatch.setattr(dbcrypt._runtime, "_PROVIDER", object())  # raises rather than answers
+    # A non-native provider's key (an environment key) is exactly what must not count;
+    # a provider whose observation raises rather than answers fails closed.
+    observed = SimpleNamespace(runtime_native=False) if provider == "not_native" else object()
+    monkeypatch.setattr(dbcrypt._runtime, "_PROVIDER", observed)
+    monkeypatch.setattr("hermes_mordred.dbcrypt._shim.is_installed", lambda: True)
     assert _databases._runtime_protected(tmp_path) is False
 
 
@@ -264,8 +257,8 @@ def test_server_acceptance_does_not_claim_windows11_support(tmp_path: Path, monk
     """A server evidence artifact does not admit workstation editions such as Windows 11."""
     from types import SimpleNamespace
 
-    from mordred_hermes.dbcrypt import _capability, _windows_vfs
-    from mordred_hermes.desktop import _databases
+    from hermes_mordred.dbcrypt import _capability, _windows_vfs
+    from hermes_mordred.desktop import _databases
 
     (tmp_path / "server-storage-acceptance.json").write_text('{"accepted": true}', encoding="utf-8")
     monkeypatch.setattr(_capability, "sys", SimpleNamespace(platform="win32"))
@@ -279,7 +272,7 @@ def test_server_acceptance_does_not_claim_windows11_support(tmp_path: Path, monk
 def test_server_edition_proceeds_past_admission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from types import SimpleNamespace
 
-    from mordred_hermes.dbcrypt import _capability, _windows_vfs
+    from hermes_mordred.dbcrypt import _capability, _windows_vfs
 
     monkeypatch.setattr(_capability, "sys", SimpleNamespace(platform="win32"))
     monkeypatch.setattr(_windows_vfs, "windows_edition_admitted", lambda: True)
@@ -291,7 +284,7 @@ def test_server_edition_proceeds_past_admission(tmp_path: Path, monkeypatch: pyt
 
 @pytest.mark.parametrize("intent", [None, _intent(unsafe=True)], ids=["not-observed", "unsafe"])
 def test_unknown_database_status_never_schedules(desktop: Any, monkeypatch: pytest.MonkeyPatch, intent: Any) -> None:
-    from mordred_hermes.desktop import _databases
+    from hermes_mordred.desktop import _databases
 
     status = dbcrypt.DatabaseStatus(False, 0, "unknown", False, None)
     facts = _databases.database_status_projection(status, intent)
@@ -362,13 +355,13 @@ def test_activity_mail_tools_refuse_lost_authority(
     import asyncio
     from types import SimpleNamespace
 
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes.activity import _history_access, tools
-    from mordred_hermes.activity._gate import open_store
-    from mordred_hermes.desktop import api
-    from mordred_hermes.extension.telegram import mail_tool
-    from mordred_hermes.imports.mail import imap_sync
-    from mordred_hermes.imports.store import ImportRefused, open_import_store
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred.activity import _history_access, tools
+    from hermes_mordred.activity._gate import open_store
+    from hermes_mordred.desktop import api
+    from hermes_mordred.extension.telegram import mail_tool
+    from hermes_mordred.imports.mail import imap_sync
+    from hermes_mordred.imports.store import ImportRefused, open_import_store
     from tests._activity_history_helpers import ENABLED, Seq, seed_episode, write_config
     from tests._mail_sync_helpers import FakeSecrets, gmail_creds, gmail_server, make_env
 
@@ -438,7 +431,7 @@ def test_native_platform_status_consumes_shared_projection_without_authenticatio
 ) -> None:
     import asyncio
 
-    from mordred_hermes.desktop import _status_v4
+    from hermes_mordred.desktop import _status_v4
 
     # An adapter contract test, not native eligibility or platform acceptance.
     monkeypatch.setattr(
@@ -464,7 +457,7 @@ def test_database_operation_uses_shared_unavailability_and_never_schedules_unkno
 ) -> None:
     from types import SimpleNamespace
 
-    from mordred_hermes.desktop import api
+    from hermes_mordred.desktop import api
 
     monkeypatch.setattr(api, "sys", SimpleNamespace(platform="linux"))
     monkeypatch.setattr(
@@ -483,8 +476,8 @@ def test_database_operation_uses_shared_unavailability_and_never_schedules_unkno
 def test_linux_page_renders_what_the_linux_api_answers(desktop: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     from types import SimpleNamespace
 
-    from mordred_hermes.dbcrypt import _capability
-    from mordred_hermes.desktop import api
+    from hermes_mordred.dbcrypt import _capability
+    from hermes_mordred.desktop import api
     from tests._desktop_page import render_page
 
     monkeypatch.setattr(api, "sys", SimpleNamespace(platform="linux"))
@@ -507,7 +500,7 @@ def test_mail_tool_visibility_never_authenticates_or_opens_sql(
     """Synthetic custody plus real passive flags/gate; tool discovery must leave root authority cold."""
     import sqlite3
 
-    from mordred_hermes.extension.telegram import mail_tool
+    from hermes_mordred.extension.telegram import mail_tool
 
     home, provider, backend = protected_runtime
     (home / "config.yaml").write_text("model:\n  default: m\n  base_url: http://127.0.0.1:11434/v1\n", encoding="utf-8")
@@ -523,7 +516,7 @@ def test_mail_tool_visibility_never_authenticates_or_opens_sql(
     def forbidden(*args: Any, **kwargs: Any) -> Any:
         pytest.fail("passive tool visibility attempted native authority or SQL")
 
-    monkeypatch.setattr("mordred_hermes.dbcrypt._authority.Authority.acquire", forbidden)
+    monkeypatch.setattr("hermes_mordred.dbcrypt._authority.Authority.acquire", forbidden)
     monkeypatch.setattr(sqlite3, "connect", forbidden)
     monkeypatch.setattr("sqlcipher3.dbapi2.connect", forbidden)
     assert provider.current_authority is None
@@ -537,9 +530,9 @@ def test_mail_tool_visibility_never_authenticates_or_opens_sql(
 def test_status_reads_counts_while_the_key_is_held_and_never_acquires_it(
     protected_runtime: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.dbcrypt._authority import Authority
-    from mordred_hermes.desktop import _status_v4
-    from mordred_hermes.imports.store import open_import_store
+    from hermes_mordred.dbcrypt._authority import Authority
+    from hermes_mordred.desktop import _status_v4
+    from hermes_mordred.imports.store import open_import_store
 
     root, provider, backend = protected_runtime
     assert _status_v4.imports_sections(root, "darwin")["imports"]["code"] == "store_unavailable"

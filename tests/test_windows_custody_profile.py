@@ -1,14 +1,15 @@
 """Physical-profile schema refuses aliases forged from paths or permissive JSON."""
 
 import json
+from dataclasses import replace
 
 import pytest
 
-from mordred_hermes._private_fs import FileIdentity
+from hermes_mordred._private_fs import FileIdentity
 
 
 def module():
-    from mordred_hermes.keyvault import _windows_profile
+    from hermes_mordred.keyvault import _windows_profile
 
     return _windows_profile
 
@@ -66,14 +67,12 @@ def test_corrupt_manifest_never_becomes_fresh(change):
 
 
 def test_record_selector_fingerprint_and_journal_are_bound():
-    from dataclasses import replace
-
     p = module()
     manifest = p.new_manifest(IDENTITY, SID)
     record = p.new_record(manifest, "memory")
     journal = p.Pending(manifest.profile_nonce, "memory", "create", "intent", record)
     assert p.parse_pending(p.encode_pending(journal), manifest, "memory") == journal
-    forged = replace(record, native_key_id="mordred-hermes.windows.v1." + "0" * 64)
+    forged = replace(record, native_key_id="hermes-mordred.windows.v1." + "0" * 64)
     with pytest.raises(p.CustodyError):
         p.parse_pending(p.encode_pending(replace(journal, record=forged)), manifest, "memory")
     with pytest.raises(p.CustodyError):
@@ -91,8 +90,6 @@ def test_record_selector_fingerprint_and_journal_are_bound():
     ],
 )
 def test_invalid_committed_role_record_refuses(field, value):
-    from dataclasses import replace
-
     p = module()
     manifest = p.new_manifest(IDENTITY, SID)
     record = replace(p.new_record(manifest, "audit"), public_sha256="ab" * 32)
@@ -104,8 +101,6 @@ def test_invalid_committed_role_record_refuses(field, value):
 
 
 def test_delete_journal_cannot_remove_another_memory_generation():
-    from dataclasses import replace
-
     p = module()
     manifest = p.new_manifest(IDENTITY, SID)
     current = replace(p.new_record(manifest, "memory"), public_sha256="ab" * 32)
@@ -117,8 +112,6 @@ def test_delete_journal_cannot_remove_another_memory_generation():
 
 
 def test_retained_record_bound_and_duplicate_generation_refuse():
-    from dataclasses import replace
-
     p = module()
     manifest = p.new_manifest(IDENTITY, SID)
     records = tuple(
@@ -168,3 +161,11 @@ def test_v2_mail_selector_keeps_v1_domain_for_existing_roles():
     for role in ("memory", "audit", "telegram"):
         assert p.native_selector(v1, role, "11" * 32) == p.native_selector(v2, role, "11" * 32)
     assert len({p.native_selector(v2, role, "11" * 32) for role in p.ROLES}) == 4
+
+
+def test_native_selector_uses_the_hermes_mordred_namespace():
+    p = module()
+    manifest = p.new_manifest(IDENTITY, SID, nonce=bytes(32))
+    selector = p.native_selector(manifest, "memory", "11" * 32)
+    assert selector.startswith("hermes-mordred.windows.v1.")
+    assert len(selector) == len("hermes-mordred.windows.v1.") + 64

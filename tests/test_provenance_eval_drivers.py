@@ -18,9 +18,9 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.extension.egress import EgressRoute
-from mordred_hermes.extension.telegram import venice
-from mordred_hermes.extension.telegram.ask import system_prompt
+from hermes_mordred.extension.egress import EgressRoute
+from hermes_mordred.extension.telegram import venice
+from hermes_mordred.extension.telegram.ask import system_prompt
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "tools" / "provenance_eval"

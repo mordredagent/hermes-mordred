@@ -8,8 +8,8 @@ from contextlib import ExitStack, contextmanager
 
 import pytest
 
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._private_fs import FileIdentity, FileMetadata, PrivateFSError, open_private_directory
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._private_fs import FileIdentity, FileMetadata, PrivateFSError, open_private_directory
 from tests.test_private_fs_processes import _child, _line
 
 
@@ -656,7 +656,7 @@ def test_policy_backup_verification_failure_poisoned(fs):
     assert error.value.commit_state == "uncertain"
 
 
-# C2b (SPEC R-C2b-1): a nonblocking session waits a bounded time for another
+# A nonblocking session waits a bounded time for another
 # thread's in-process session; the cross-process file lock stays nonblocking.
 # Windows timed waits may end up to one timer tick before the monotonic clock
 # shows the full timeout, so the lower bound allows that tick but no more.

@@ -23,12 +23,12 @@ vault_root = home / "mordred/vault"
 backup = home.parent / "retained.backup"
 paths = [home / "state.db", home / "profiles/work/state.db"]
 if phase == "prepare":
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.dbcrypt import _backup, _migrate, arm
-    from mordred_hermes.dbcrypt._authority import Authority
-    from mordred_hermes.keyvault._config_bootstrap import reseal_config
-    from mordred_hermes.keyvault._database_authority import enroll_database_source
-    from mordred_hermes.wizard import config_decrypt_cli, env_decrypt_cli, memory_cli, vault_cli
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.dbcrypt import _backup, _migrate, arm
+    from hermes_mordred.dbcrypt._authority import Authority
+    from hermes_mordred.keyvault._config_bootstrap import reseal_config
+    from hermes_mordred.keyvault._database_authority import enroll_database_source
+    from hermes_mordred.wizard import config_decrypt_cli, env_decrypt_cli, memory_cli, vault_cli
 
     class Prompt:
         def ask_password(self, *args, **kwargs):
@@ -65,7 +65,7 @@ if phase == "prepare":
 elif phase in {"uninstall", "purge-blocked", "purge"}:
     import shutil
 
-    from mordred_hermes.wizard.uninstall_cli import UninstallContext, UninstallOptions, run_uninstall
+    from hermes_mordred.wizard.uninstall_cli import UninstallContext, UninstallOptions, run_uninstall
 
     ctx = UninstallContext(
         home=home,
@@ -79,7 +79,7 @@ elif phase in {"uninstall", "purge-blocked", "purge"}:
     else:
         from dataclasses import replace
 
-        from mordred_hermes.wizard.uninstall_cli import PURGE_PHRASE
+        from hermes_mordred.wizard.uninstall_cli import PURGE_PHRASE
 
         class Confirm:
             def ask_bool(self, *args, **kwargs):
@@ -105,7 +105,7 @@ elif phase in {"uninstall", "purge-blocked", "purge"}:
 elif phase == "without-package":
     import importlib.util
 
-    assert importlib.util.find_spec("mordred_hermes") is None
+    assert importlib.util.find_spec("hermes_mordred") is None
     for path in paths:
         with sqlite3.connect(path) as connection:
             assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
@@ -118,8 +118,8 @@ elif phase == "without-package":
         assert hashlib.sha256(backup.read_bytes()).hexdigest() == (home.parent / "backup-sha256").read_text()
     print("REMOVED: package absent; plaintext databases, config, env and memory readable")
 elif phase == "enroll-main":
-    from mordred_hermes.keyvault import api
-    from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
+    from hermes_mordred.keyvault import api
+    from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
 
     seed, password, work = "isolated acceptance one two three", "test only", bytes(range(32))
     handle, digest = api.prepare_generate(seed, password, work)
@@ -137,8 +137,8 @@ elif phase == "enroll-main":
     )
     print("ENROLLED: checked main ownership for independent keyvault-reset precondition")
 elif phase == "prepare-purge":
-    from mordred_hermes.dbcrypt import _backup, _migrate, arm
-    from mordred_hermes.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt import _backup, _migrate, arm
+    from hermes_mordred.dbcrypt._authority import Authority
 
     _migrate.migrate(home, None, arm=arm)
     owner = Authority.acquire(home)

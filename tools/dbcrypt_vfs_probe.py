@@ -93,7 +93,7 @@ def _bootstrap(driver: Any, extension: Path) -> tuple[str, str]:
 
 @contextlib.contextmanager
 def keyed_connection(driver: Any, path: Path, key: Any) -> Iterator[Any]:
-    from mordred_hermes.dbcrypt._shim import apply_key
+    from hermes_mordred.dbcrypt._shim import apply_key
 
     connection = driver.connect(path.resolve().as_uri() + f"?vfs={VFS_NAME}", uri=True)
     try:
@@ -167,8 +167,8 @@ def probe(*, output: Path, extension: Path | None = None) -> ProbeResult:
         raise ProbeRefused("extension_unavailable")
     import sqlcipher3.dbapi2 as driver
 
-    import mordred_hermes
-    from mordred_hermes.dbcrypt._key import derive
+    import hermes_mordred
+    from hermes_mordred.dbcrypt._key import derive
 
     extension = extension.resolve()
     source_id, cipher_version = _bootstrap(driver, extension)
@@ -204,7 +204,7 @@ def probe(*, output: Path, extension: Path | None = None) -> ProbeResult:
             result=asdict(result),
             platform=platform.platform(),
             python=sys.executable,
-            product_module=mordred_hermes.__file__,
+            product_module=hermes_mordred.__file__,
             driver_module=driver.__file__,
             extension=str(extension),
             extension_sha256=hashlib.sha256(extension.read_bytes()).hexdigest(),

@@ -19,12 +19,12 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.imports.mail import imap, setup_flow
-from mordred_hermes.imports.mail._imap_codec import encode_mutf7
-from mordred_hermes.imports.mail.imap import ImapError, ImapStopped
-from mordred_hermes.imports.mail.imap_sync import fetch_lock
-from mordred_hermes.imports.mail.secrets import KEY_ID, MailSecretsError, MailSecretStore
-from mordred_hermes.imports.mail.setup_flow import SETUP_ERROR_CODES, MailSetupError, MailSetupFlows
+from hermes_mordred.imports.mail import imap, setup_flow
+from hermes_mordred.imports.mail._imap_codec import encode_mutf7
+from hermes_mordred.imports.mail.imap import ImapError, ImapStopped
+from hermes_mordred.imports.mail.imap_sync import fetch_lock
+from hermes_mordred.imports.mail.secrets import KEY_ID, MailSecretsError, MailSecretStore
+from hermes_mordred.imports.mail.setup_flow import SETUP_ERROR_CODES, MailSetupError, MailSetupFlows
 from tests._fake_imap import FakeImapServer, FakeMailbox
 from tests._mail_sync_helpers import (
     ADDRESS,
@@ -640,7 +640,7 @@ def test_a_key_deleted_meanwhile_is_recreated_with_the_recorded_policy(
 
 
 def test_a_forget_between_start_and_finish_makes_the_flow_stale(secrets: MailSecretStore, home: Path) -> None:
-    from mordred_hermes.imports.mail.forget import forget
+    from hermes_mordred.imports.mail.forget import forget
 
     flows = make_flows(secrets, home, Connector(no_folder_server()))
     flow = start(flows)
@@ -651,7 +651,7 @@ def test_a_forget_between_start_and_finish_makes_the_flow_stale(secrets: MailSec
 
 
 def test_a_seal_elsewhere_and_its_forget_make_the_flow_stale(secrets: MailSecretStore, home: Path) -> None:
-    from mordred_hermes.imports.mail.forget import forget
+    from hermes_mordred.imports.mail.forget import forget
 
     flows = make_flows(secrets, home, Connector(no_folder_server()))
     flow = start(flows)
@@ -664,7 +664,7 @@ def test_a_seal_elsewhere_and_its_forget_make_the_flow_stale(secrets: MailSecret
 
 
 def test_every_seal_rewrites_the_setup_generation(secrets: MailSecretStore, home: Path) -> None:
-    from mordred_hermes.imports.mail.secrets import GENERATION_ABSENT, setup_generation
+    from hermes_mordred.imports.mail.secrets import GENERATION_ABSENT, setup_generation
 
     assert setup_generation(home) == GENERATION_ABSENT
     start(make_flows(secrets, home, Connector(gmail_server())))
@@ -946,7 +946,7 @@ def test_an_enclave_key_failure_stops_before_the_server(code: str, expected: str
 
 
 def test_the_orphan_key_guidance_names_the_explicit_repair(capsys: pytest.CaptureFixture[str]) -> None:
-    from mordred_hermes.wizard import mail_sync_cli
+    from hermes_mordred.wizard import mail_sync_cli
 
     assert mail_sync_cli._refused("mail_orphan_key") == 1
     err = capsys.readouterr().err.strip()
@@ -1091,7 +1091,7 @@ def test_mail_setup_error_is_a_closed_code_with_a_closed_hint() -> None:
 def test_the_defaults_are_the_real_connect_lock_and_home(
     secrets: MailSecretStore, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.imports.mail import imap
+    from hermes_mordred.imports.mail import imap
 
     seen: list[tuple[str, int]] = []
 
@@ -1160,7 +1160,7 @@ def test_a_generation_failure_after_a_key_replacement_leaves_nothing(
 def test_a_key_whose_policy_cannot_be_recorded_stops_the_setup(
     secrets: MailSecretStore, enclave: FakeEnclave, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.keyvault import _storage
+    from hermes_mordred.keyvault import _storage
 
     real_write = _storage.atomic_write
 

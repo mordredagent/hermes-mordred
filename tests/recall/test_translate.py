@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.recall import translate as tr
-from mordred_hermes.recall.headlines import HeadlineTarget
+from hermes_mordred.recall import translate as tr
+from hermes_mordred.recall.headlines import HeadlineTarget
 
 _TARGET = HeadlineTarget("http://127.0.0.1:8082/v1", "small")
 

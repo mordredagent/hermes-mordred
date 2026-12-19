@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.dbcrypt._authority import Authority
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.dbcrypt._authority import Authority
 from tests.test_dbcrypt_authority import native_root as _native_root
 
 native_root = _native_root
@@ -22,7 +22,7 @@ def authority(native_root):
 
 
 def test_protected_open_refuses_workstation_editions_before_creating_anything(native_root, authority, monkeypatch):
-    from mordred_hermes.dbcrypt import _connection, _windows_vfs
+    from hermes_mordred.dbcrypt import _connection, _windows_vfs
     from tests._dbcrypt_windows_fakes import protected_windows_environment
 
     native = protected_windows_environment(monkeypatch)
@@ -34,7 +34,7 @@ def test_protected_open_refuses_workstation_editions_before_creating_anything(na
 
 
 def test_load_native_refuses_workstation_editions(monkeypatch):
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
     from tests._dbcrypt_windows_fakes import registration_environment
 
     real = _windows_vfs._load_native
@@ -56,7 +56,7 @@ def test_register_checked_vfs_refuses_workstation_editions(monkeypatch):
 
 @pytest.mark.parametrize("qualified", [False, True])
 def test_database_lease_requires_qualified_windows_leases(tmp_path: Path, monkeypatch, qualified):
-    from mordred_hermes._core import _database_lifecycle, _database_locking_windows
+    from hermes_mordred._core import _database_lifecycle, _database_locking_windows
 
     sentinel = object()
     seen: list[Path] = []

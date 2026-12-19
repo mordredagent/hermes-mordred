@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _native_key_id, _storage, api, wrap
+from hermes_mordred.keyvault import _native_key_id, _storage, api, wrap
 from tests._keyvault_fakes import FakeBackend
 from tests._keyvault_lifecycle_helpers import (
     _SPEC_DIGEST,
@@ -42,7 +42,7 @@ def kv_root(home: Path) -> Path:
 
 # ============================ generate (non-interactive wrapper) ============================
 #
-# Contract frozen in SPEC.md §"PR4 API contract / Two-phase generate":
+# Frozen contract:
 #
 #     def generate(seed_phrase, passphrase, pow_bytes, expected_digest, *,
 #                  key_id=None, backend, audit_sink, home=None) -> GenerateResult:
@@ -53,9 +53,8 @@ def kv_root(home: Path) -> Path:
 # Implementation note: generate delegates fully to confirm_generate (it does
 # NOT pre-check the digest itself). confirm_generate reads the handle's
 # prepared digest, compares expected_digest against it, and emits
-# keyvault.init_denied on a mismatch. The SPEC sketch showed an early
-# in-generate check that raised WITHOUT an audit emit; delegating is simpler
-# and gives a non-interactive mismatch the same audit trail as the
+# keyvault.init_denied on a mismatch. Delegating
+# gives a non-interactive mismatch the same audit trail as the
 # interactive path — a strict improvement, documented in the GREEN commit.
 
 

@@ -18,13 +18,13 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from mordred_hermes.desktop import install as desktop_install
-from mordred_hermes.keyvault import _windows_processes
-from mordred_hermes.keyvault._runtime_probe import GatewayRuntime
-from mordred_hermes.wizard import keyvault_windows_cli, memory_cli, uninstall_cli
-from mordred_hermes.wizard._uninstall_config import ConfigCleanup, EnvCleanup
-from mordred_hermes.wizard._uninstall_hermes_env import LauncherFinding
-from mordred_hermes.wizard.uninstall_cli import PURGE_PHRASE, UninstallContext, UninstallOptions, run_uninstall
+from hermes_mordred.desktop import install as desktop_install
+from hermes_mordred.keyvault import _windows_processes
+from hermes_mordred.keyvault._runtime_probe import GatewayRuntime
+from hermes_mordred.wizard import keyvault_windows_cli, memory_cli, uninstall_cli
+from hermes_mordred.wizard._uninstall_config import ConfigCleanup, EnvCleanup
+from hermes_mordred.wizard._uninstall_hermes_env import LauncherFinding
+from hermes_mordred.wizard.uninstall_cli import PURGE_PHRASE, UninstallContext, UninstallOptions, run_uninstall
 from tests.test_windows_custody import fs as fs
 from tests.test_windows_memory_lifecycle import (
     MARKER,
@@ -65,7 +65,7 @@ class Prompt:
 @pytest.fixture(autouse=True)
 def hermes_files(monkeypatch):
     """The C3 config/.env cleanup and Desktop page are recorded, not exercised (not C6)."""
-    from mordred_hermes.wizard._uninstall_hermes_env import HermesEnv
+    from hermes_mordred.wizard._uninstall_hermes_env import HermesEnv
 
     monkeypatch.setattr(uninstall_cli, "detect_hermes_env", lambda *a, **k: HermesEnv(None, None, None, ()))
     calls: list[str] = []
@@ -170,7 +170,7 @@ def test_refusing_gate_or_proof_stops_before_anything_is_removed(enabled, monkey
             lambda home, **kw: _windows_processes.GatewayInventory("known", (GatewayRuntime(5, env.python),), ()),
         )
     else:
-        monkeypatch.setenv("MORDRED_HERMES_PYTHON", str(env.home.parent / "missing" / "python.exe"))
+        monkeypatch.setenv("HERMES_MORDRED_PYTHON", str(env.home.parent / "missing" / "python.exe"))
     before = (files(env.home), markers(env.home), mordred_entries(env))
     assert run_uninstall(context(env), UninstallOptions(yes=True, purge_data=True)) == 1
     err = capsys.readouterr().err
@@ -341,7 +341,7 @@ def test_purge_warning_names_no_key_without_memory_custody(win, capsys, hermes_f
 def test_uninstall_reports_and_preserves_native_mail_custody(fs, monkeypatch, state):
     from types import SimpleNamespace
 
-    from mordred_hermes.wizard import _uninstall_windows as windows
+    from hermes_mordred.wizard import _uninstall_windows as windows
 
     custody, _, home, backend = fs
     custody.upgrade_manifest_v2(home=home)
@@ -379,9 +379,9 @@ def test_uninstall_reports_and_preserves_native_mail_custody(fs, monkeypatch, st
 
 
 def test_qualified_unauthenticated_server_database_can_reach_preflight(monkeypatch, tmp_path):
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt._capability import DatabaseStatus
-    from mordred_hermes.wizard import _windows_databases
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt._capability import DatabaseStatus
+    from hermes_mordred.wizard import _windows_databases
 
     monkeypatch.setattr(_windows_databases, "state_names", lambda home: ("db-encryption.marker",))
     monkeypatch.setattr(
@@ -407,15 +407,15 @@ def test_remove_helper_refuses_before_restore_when_purge_keeps_audit(enabled, he
 
 
 def test_purge_all_profiles_reauthenticates_after_root_source_deleted(inert, monkeypatch):
-    from mordred_hermes._private_fs import open_private_directory
-    from mordred_hermes.wizard import _uninstall_coordinator as coordinator
+    from hermes_mordred._private_fs import open_private_directory
+    from hermes_mordred.wizard import _uninstall_coordinator as coordinator
 
     env = inert
     child = env.home / "profiles" / "work"
     for directory in (child.parent, child):
         with open_private_directory(directory, create=True):
             pass
-    from mordred_hermes.wizard import _windows_memory
+    from hermes_mordred.wizard import _windows_memory
 
     purged = []
     monkeypatch.setattr(_windows_memory, "prepare_uninstall", lambda home: None)

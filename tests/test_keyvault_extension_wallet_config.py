@@ -12,8 +12,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _storage, extension_sign
-from mordred_hermes.keyvault import ethereum as wallet_ethereum
+from hermes_mordred.keyvault import _storage, extension_sign
+from hermes_mordred.keyvault import ethereum as wallet_ethereum
 
 try:
     import fcntl as _fcntl
@@ -288,7 +288,7 @@ def test_wallet_chain_display_propagates_invalid_explicit_config(
     ``_wallet_chain_id_hex`` helper had no production caller left once
     ``api.py`` moved to the single-read snapshot.
     """
-    from mordred_hermes.extension import wallet as extension_wallet
+    from hermes_mordred.extension import wallet as extension_wallet
 
     def invalid_snapshot() -> tuple[str, int]:
         raise extension_sign.WalletConfigError("invalid wallet")
@@ -378,7 +378,7 @@ def test_wallet_cfg_chain_id_checked_before_rpc_url(
     forbids would run. The facade re-export cannot see that internal call
     (see ``extension_sign``'s "Module layout" docstring), so the spy patches
     ``_extension_config`` directly."""
-    from mordred_hermes.keyvault import _extension_config
+    from hermes_mordred.keyvault import _extension_config
 
     directory = tmp_path / "extension"
     monkeypatch.setattr(extension_sign, "_ext_dir", lambda: directory)
@@ -453,7 +453,7 @@ def test_same_process_reader_waits_for_wallet_commit(
         finally:
             reader_done.set()
 
-    monkeypatch.setattr("mordred_hermes.keyvault.extension_sign.atomic_write", delayed_write)
+    monkeypatch.setattr("hermes_mordred.keyvault.extension_sign.atomic_write", delayed_write)
     writer = threading.Thread(target=write_wallet)
     reader = threading.Thread(target=read_wallet)
     writer.start()

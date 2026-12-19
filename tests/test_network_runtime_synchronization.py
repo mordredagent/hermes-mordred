@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from mordred_hermes.network._exceptions import AlreadySwitching, BringupFailed
+from hermes_mordred.network._exceptions import AlreadySwitching, BringupFailed
 from tests._network_runtime_fakes import _make_runtime, _TorFakes, _VpnFakes
 
 
@@ -25,7 +25,7 @@ class TestSwitchLockStateOrdering:
     """
 
     def test_state_is_bringing_up_when_worker_join_runs(self) -> None:
-        from mordred_hermes.network.runtime import State
+        from hermes_mordred.network.runtime import State
 
         rt = _make_runtime()
         rt.use("clearnet")  # establish a worker
@@ -232,7 +232,7 @@ class TestStrictBringupFailureClearsState:
         rt.stop()
 
     def test_unexpected_provider_exception_is_normalized_to_idle(self) -> None:
-        from mordred_hermes.network.runtime import State
+        from hermes_mordred.network.runtime import State
 
         rt = _make_runtime(policy_mode="strict")
 
@@ -282,7 +282,7 @@ class TestSubprocessCounterLockContention:
             counter_release.wait(timeout=2.0)
             return 7
 
-        from mordred_hermes.network.runtime import Runtime, RuntimeConfig
+        from hermes_mordred.network.runtime import Runtime, RuntimeConfig
 
         cfg = RuntimeConfig(
             policy_mode="off",

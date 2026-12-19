@@ -18,14 +18,14 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.activity import _schema
-from mordred_hermes.activity._gate import ActivityRefused
-from mordred_hermes.activity.contracts import (
+from hermes_mordred.activity import _schema
+from hermes_mordred.activity._gate import ActivityRefused
+from hermes_mordred.activity.contracts import (
     NormalizedEvent,
     canonical_digest,
     canonical_json,
 )
-from mordred_hermes.activity.store import SUPPORTED_SCHEMA_VERSION, ActivityStore
+from hermes_mordred.activity.store import SUPPORTED_SCHEMA_VERSION, ActivityStore
 from tests._activity_episode_helpers import event, make_store, plain_opener, rows
 from tests._activity_schema_history import LESSON_TABLES, V2_STATEMENTS, v1_statements
 

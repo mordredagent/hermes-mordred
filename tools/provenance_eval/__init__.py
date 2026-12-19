@@ -1,4 +1,4 @@
-"""Imported-message provenance evaluation harness (SPEC "Imported-message provenance evaluation").
+"""Imported-message provenance evaluation harness.
 
 Development tool only: type-checked with ``tools/`` and never shipped in the
 wheel. This package generates a synthetic dataset (Telegram canonical records

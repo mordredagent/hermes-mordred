@@ -4,7 +4,7 @@
 ``native/sekey-helper/`` at runtime. A source checkout has those sources, but
 a ``pip install``-ed wheel only ships what the build config includes. This
 test builds the wheel and asserts the helper sources land under the package
-(``mordred_hermes/_native/sekey-helper/``) so ``_locate_helper_source`` can
+(``hermes_mordred/_native/sekey-helper/``) so ``_locate_helper_source`` can
 find them post-install — while the Swift ``.build/`` artifacts stay out.
 """
 
@@ -19,11 +19,11 @@ from pathlib import Path
 
 import pytest
 
-#: ``mordred-hermes/`` — the directory holding the real package pyproject.
+#: Repository root — the directory holding the real package pyproject.
 _PKG_ROOT = Path(__file__).resolve().parent.parent
 
 #: Destination prefix the wheel must expose for the helper sources.
-_WHEEL_PREFIX = "mordred_hermes/_native/sekey-helper/"
+_WHEEL_PREFIX = "hermes_mordred/_native/sekey-helper/"
 
 
 def _build_wheel(out_dir: Path, *, uv_cache_dir: Path) -> Path:
@@ -70,11 +70,11 @@ def test_wheel_bundles_sekey_helper_sources(wheel_names: frozenset[str]) -> None
 
 
 #: Destination prefix the wheel must expose for the TPM helper sources.
-_TPMKEY_WHEEL_PREFIX = "mordred_hermes/_native/tpmkey-helper/"
+_TPMKEY_WHEEL_PREFIX = "hermes_mordred/_native/tpmkey-helper/"
 
 
 def test_wheel_bundles_winkey_helper_sources(wheel_names: frozenset[str]) -> None:
-    prefix = "mordred_hermes/_native/winkey-helper/"
+    prefix = "hermes_mordred/_native/winkey-helper/"
     for name in (
         "Cargo.toml",
         "Cargo.lock",
@@ -109,7 +109,7 @@ def test_sdist_ships_native_installer(built_wheel: Path) -> None:
 def test_wheel_bundles_the_plugin_skills(wheel_names: frozenset[str]) -> None:
     """``register_skill`` points at SKILL.md files next to the modules; they must ship in the wheel."""
     for skill in (
-        "mordred_hermes/activity/skills/browser-history/SKILL.md",
-        "mordred_hermes/extension/telegram/skill/SKILL.md",
+        "hermes_mordred/activity/skills/browser-history/SKILL.md",
+        "hermes_mordred/extension/telegram/skill/SKILL.md",
     ):
         assert skill in wheel_names

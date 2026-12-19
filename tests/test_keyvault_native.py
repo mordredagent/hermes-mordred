@@ -1,8 +1,8 @@
 """RED tests for Phase 4 PR3 step-A: lazy ``Security.framework`` wrapper.
 
-Per SPEC.md §Wrap wire format & algorithm (Phase 4 PR3 freeze, 2026-05-14):
+Frozen contract:
 
-- ``import mordred_hermes.keyvault.native`` MUST succeed on any platform
+- ``import hermes_mordred.keyvault.native`` MUST succeed on any platform
   (Linux / Windows / macOS). The pyobjc import is deferred until a
   function that actually needs it is called.
 - ``_lazy_import_security()`` returns the Security module on macOS and
@@ -27,21 +27,19 @@ import pytest
 
 
 def test_module_import_does_not_raise_on_any_platform() -> None:
-    """SPEC.md §Plugin: ``mordred_keyvault`` (Implementation interface +
-    Files): ``native.py`` must import cleanly on Linux/Windows so
-    ``mordred_hermes.keyvault`` is usable for non-keyvault primitives
+    """``native.py`` must import cleanly on Linux/Windows so
+    ``hermes_mordred.keyvault`` is usable for non-keyvault primitives
     (digest, backup, recovery already landed in PR2). pyobjc must be
     deferred to call time.
     """
-    import mordred_hermes.keyvault.native  # noqa: F401
+    import hermes_mordred.keyvault.native  # noqa: F401
 
 
 def test_wrap_error_taxonomy_exported() -> None:
-    """SPEC.md §Wrap wire format & algorithm "Internal Python surface"
-    freezes a 6-class taxonomy. All must be importable from
+    """The internal Python surface freezes a 6-class taxonomy. All must be importable from
     ``keyvault._exceptions`` and form a subclass tree rooted at
     :class:`WrapError`."""
-    from mordred_hermes.keyvault._exceptions import (
+    from hermes_mordred.keyvault._exceptions import (
         WrapAuthCancelled,
         WrapError,
         WrapIntegrityError,
@@ -65,7 +63,7 @@ def test_wrap_error_subclasses_are_distinct() -> None:
     """Codex review NIT-1: ``WrapAuthFailed`` (the originally-proposed
     single class) is ambiguous. The 5 subclasses must be siblings, not
     a chain — callers should be able to catch them independently."""
-    from mordred_hermes.keyvault._exceptions import (
+    from hermes_mordred.keyvault._exceptions import (
         WrapAuthCancelled,
         WrapIntegrityError,
         WrapKeyNotFound,
@@ -95,7 +93,7 @@ def test_lazy_import_security_returns_security_module_on_macos(
     """On Darwin with pyobjc installed, ``_lazy_import_security()`` returns
     the imported Security module. The test injects a fake module so it
     runs on any platform; the cache slot is the integration seam."""
-    import mordred_hermes.keyvault.native as native
+    import hermes_mordred.keyvault.native as native
 
     fake_security = type("FakeSecurity", (), {"kSecClassKey": "<sentinel>"})
     monkeypatch.setattr(native, "_security_module", fake_security)
@@ -109,7 +107,7 @@ def test_lazy_import_security_caches_result(monkeypatch: pytest.MonkeyPatch) -> 
     """The pyobjc bridge is expensive to load. Calling
     ``_lazy_import_security()`` repeatedly must return the same object
     without re-resolving."""
-    import mordred_hermes.keyvault.native as native
+    import hermes_mordred.keyvault.native as native
 
     fake_security = type("FakeSecurity", (), {})
     monkeypatch.setattr(native, "_security_module", fake_security)
@@ -128,8 +126,8 @@ def test_lazy_import_security_raises_wrap_native_unavailable_on_non_darwin(
     the message containing the platform name, not an ImportError chain)."""
     import sys
 
-    import mordred_hermes.keyvault.native as native
-    from mordred_hermes.keyvault._exceptions import WrapNativeUnavailable
+    import hermes_mordred.keyvault.native as native
+    from hermes_mordred.keyvault._exceptions import WrapNativeUnavailable
 
     monkeypatch.setattr(native, "_security_module", None)
     monkeypatch.setattr(sys, "platform", "linux")
@@ -152,8 +150,8 @@ def test_lazy_import_security_raises_with_install_hint_when_pyobjc_missing(
     can introspect."""
     import sys
 
-    import mordred_hermes.keyvault.native as native
-    from mordred_hermes.keyvault._exceptions import WrapNativeUnavailable
+    import hermes_mordred.keyvault.native as native
+    from hermes_mordred.keyvault._exceptions import WrapNativeUnavailable
 
     monkeypatch.setattr(native, "_security_module", None)
     monkeypatch.setattr(sys, "platform", "darwin")
@@ -178,7 +176,7 @@ def test_is_secure_enclave_available_false_on_non_darwin(monkeypatch: pytest.Mon
     string first."""
     import sys
 
-    import mordred_hermes.keyvault.native as native
+    import hermes_mordred.keyvault.native as native
 
     monkeypatch.setattr(native, "_security_module", None)
     monkeypatch.setattr(sys, "platform", "linux")
@@ -194,7 +192,7 @@ def test_is_secure_enclave_available_true_when_probe_generates_and_deletes(
     Success = True."""
     import sys
 
-    import mordred_hermes.keyvault.native as native
+    import hermes_mordred.keyvault.native as native
 
     calls: list[str] = []
 
@@ -217,7 +215,7 @@ def test_is_secure_enclave_available_false_when_probe_fails(
     the exception escape — capability detection must be infallible."""
     import sys
 
-    import mordred_hermes.keyvault.native as native
+    import hermes_mordred.keyvault.native as native
 
     def fake_probe() -> bool:
         raise RuntimeError("simulated SEP unavailable")
@@ -237,8 +235,8 @@ def test_is_secure_enclave_available_false_when_native_unavailable(
     paths (e.g. policy explain) that should not crash."""
     import sys
 
-    import mordred_hermes.keyvault.native as native
-    from mordred_hermes.keyvault._exceptions import WrapNativeUnavailable
+    import hermes_mordred.keyvault.native as native
+    from hermes_mordred.keyvault._exceptions import WrapNativeUnavailable
 
     def fake_probe() -> bool:
         raise WrapNativeUnavailable("pyobjc missing")

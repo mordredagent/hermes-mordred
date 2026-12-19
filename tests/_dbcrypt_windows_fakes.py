@@ -5,9 +5,9 @@ from dataclasses import replace
 from types import ModuleType, SimpleNamespace
 from urllib.parse import unquote
 
-from mordred_hermes._private_fs import FileIdentity, PrivateFSError
-from mordred_hermes._private_fs._windows_api import Metadata
-from mordred_hermes._private_fs._windows_security import ADMINISTRATORS, SYSTEM, Ace, Descriptor
+from hermes_mordred._private_fs import FileIdentity, PrivateFSError
+from hermes_mordred._private_fs._windows_api import Metadata
+from hermes_mordred._private_fs._windows_security import ADMINISTRATORS, SYSTEM, Ace, Descriptor
 
 
 class MetadataAPI:
@@ -84,8 +84,8 @@ class NativeRegistry:
 
 
 def registration_environment(monkeypatch):
-    from mordred_hermes._private_fs import _windows_paths, _windows_security
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred._private_fs import _windows_paths, _windows_security
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     api, native = MetadataAPI(), NativeRegistry()
     monkeypatch.setattr(_windows_paths, "get_api", lambda: api)
@@ -123,7 +123,7 @@ def protected_windows_environment(monkeypatch):
 
     import sqlcipher3.dbapi2 as sc
 
-    from mordred_hermes.dbcrypt import _backup, _connection, _windows_vfs
+    from hermes_mordred.dbcrypt import _backup, _connection, _windows_vfs
 
     native = NativeRegistry()
     native._name = "synthetic native ABI"

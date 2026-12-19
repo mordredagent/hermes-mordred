@@ -31,16 +31,16 @@ pytestmark = [
 _PROVENANCE = """
 import importlib.metadata, inspect, json, sys
 from pathlib import Path
-import mordred_hermes
+import hermes_mordred
 from tools import memory_tool
-from mordred_hermes.keyvault._memory_hook import memory_hook_installed, memory_seam_shape
+from hermes_mordred.keyvault._memory_hook import memory_hook_installed, memory_seam_shape
 assert memory_seam_shape() == "B", "acceptance requires real shape-B Hermes"
 assert memory_hook_installed(), "automatic Hermes startup hook absent"
-for origin in (mordred_hermes.__file__, memory_tool.__file__, inspect.getfile(memory_tool.MemoryStore)):
+for origin in (hermes_mordred.__file__, memory_tool.__file__, inspect.getfile(memory_tool.MemoryStore)):
     assert Path(origin).resolve().is_relative_to(Path(sys.prefix).resolve()), "module outside installed runtime"
 print(json.dumps({"hermes_version": importlib.metadata.version("hermes-agent"),
  "memory_module": memory_tool.__file__, "memory_class": inspect.getfile(memory_tool.MemoryStore),
- "mordred": mordred_hermes.__file__, "shape": memory_seam_shape(), "automatic_hook": True}))
+ "mordred": hermes_mordred.__file__, "shape": memory_seam_shape(), "automatic_hook": True}))
 """
 
 
@@ -68,7 +68,7 @@ def _success(result: subprocess.CompletedProcess[str]) -> str:
 def _setup(home: Path, script: Path, env: dict[str, str], *, noninteractive: bool = False) -> str:
     source = f"""
 from pathlib import Path
-from mordred_hermes.wizard import setup_cli
+from hermes_mordred.wizard import setup_cli
 home = Path({str(home)!r})
 class NoPrompt:
     def __getattr__(self, name):
@@ -116,14 +116,14 @@ def _snapshot(root: Path) -> dict[str, tuple[int, str | None]]:
 
 @pytest.mark.parametrize("entrance", ["setup", "all"])
 def test_real_tpm_orchestration_and_armed_shape_b_backup(tmp_path, entrance):
-    import mordred_hermes
-    from mordred_hermes.keyvault._memory_hook import memory_marker_path
-    from mordred_hermes.keyvault._memory_key import load_linux_memory_key, memory_key_path
-    from mordred_hermes.keyvault._seckey_helper import find_tpmkey_helper
-    from mordred_hermes.keyvault.memory_crypto import is_sealed, seal, unseal
-    from mordred_hermes.wizard import memory_cli
+    import hermes_mordred
+    from hermes_mordred.keyvault._memory_hook import memory_marker_path
+    from hermes_mordred.keyvault._memory_key import load_linux_memory_key, memory_key_path
+    from hermes_mordred.keyvault._seckey_helper import find_tpmkey_helper
+    from hermes_mordred.keyvault.memory_crypto import is_sealed, seal, unseal
+    from hermes_mordred.wizard import memory_cli
 
-    assert Path(mordred_hermes.__file__).resolve().is_relative_to(Path(sys.prefix).resolve()), (
+    assert Path(hermes_mordred.__file__).resolve().is_relative_to(Path(sys.prefix).resolve()), (
         "install the candidate wheel; editable/source evidence is separate"
     )
     assert os.environ.get("HERMES_HOME"), "set an explicitly test-owned parent before interpreter startup"
@@ -163,7 +163,7 @@ def test_real_tpm_orchestration_and_armed_shape_b_backup(tmp_path, entrance):
         "MORDRED_TPM_TEST",
     ):
         env.pop(name, None)
-    env["MORDRED_HERMES_RUNTIME_PYTHON"] = sys.executable
+    env["HERMES_MORDRED_RUNTIME_PYTHON"] = sys.executable
     home = tmp_path / entrance
     home.mkdir(mode=0o700)
     script = tmp_path / "hermes"
@@ -287,7 +287,7 @@ print("BACKUP:" + backup)
                     script,
                     _PROVENANCE
                     + """
-from mordred_hermes.keyvault._memory_hook import MemoryEncryptionUnavailable
+from hermes_mordred.keyvault._memory_hook import MemoryEncryptionUnavailable
 s = memory_tool.MemoryStore(memory_char_limit=40)
 try:
     s._detect_external_drift("memory")

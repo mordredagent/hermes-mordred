@@ -12,16 +12,16 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault._exceptions import (
+from hermes_mordred.keyvault._exceptions import (
     WrapIntegrityError,
     WrapKeyAlreadyExists,
     WrapKeyNotFound,
     WrapNativeUnavailable,
     WrapParseError,
 )
-from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
-from mordred_hermes.keyvault._seckey_helper import find_winkey_helper
-from mordred_hermes.keyvault.wrap import generate_wrapping_key, unwrap_dek, wrap_dek
+from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
+from hermes_mordred.keyvault._seckey_helper import find_winkey_helper
+from hermes_mordred.keyvault.wrap import generate_wrapping_key, unwrap_dek, wrap_dek
 
 pytestmark = [
     pytest.mark.integration,
@@ -37,7 +37,7 @@ def test_compiled_helper_production_wrap(tmp_path: Path, monkeypatch: pytest.Mon
     # real default discovery. No ctypes adapter, software ops, or native-call mocks.
     source = Path(os.environ["MORDRED_WINKEY_HELPER"])
     home = tmp_path / "Hermes 日本語"
-    installed = home / "bin" / "mordred-hermes-winkey.exe"
+    installed = home / "bin" / "hermes-mordred-winkey.exe"
     installed.parent.mkdir(parents=True)
     shutil.copy2(source, installed)
     monkeypatch.setenv("HERMES_HOME", str(home))
@@ -89,8 +89,8 @@ def test_retained_inaccessible_key_delete_refuses() -> None:
     """Run only against a disposable cloned-disk fixture; never a production key."""
     import hashlib
 
-    from mordred_hermes.keyvault._seckey_errors import _OpsError
-    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+    from hermes_mordred.keyvault._seckey_errors import _OpsError
+    from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
     binary = find_winkey_helper()
     assert binary is not None

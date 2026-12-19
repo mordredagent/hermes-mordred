@@ -7,15 +7,15 @@ import PackageDescription
 // Info.plist embedding or unsafe linker flags. Ad-hoc signing (build.sh) is
 // sufficient for Secure Enclave use.
 let package = Package(
-    name: "mordred-hermes-sekey",
+    name: "hermes-mordred-sekey",
     platforms: [
         .macOS(.v13),
     ],
     targets: [
         .executableTarget(
-            name: "mordred-hermes-sekey",
-            path: "Sources/mordred-hermes-sekey"
+            name: "hermes-mordred-sekey",
+            path: "Sources/hermes-mordred-sekey"
         ),
-        .testTarget(name: "PresenceTests", dependencies: ["mordred-hermes-sekey"]),
+        .testTarget(name: "PresenceTests", dependencies: ["hermes-mordred-sekey"]),
     ]
 )

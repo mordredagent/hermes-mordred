@@ -1,8 +1,8 @@
-"""Tests for ``mordred_hermes.keyvault.pow`` — Proof-of-Work artifact.
+"""Tests for ``hermes_mordred.keyvault.pow`` — Proof-of-Work artifact.
 
 Phase 4 PR10 step-A RED → GREEN target.
 
-PoW algorithm frozen in SPEC.md §"Proof-of-Work (PoW) algorithm":
+PoW algorithm (frozen):
 a seed-bound leading-zero-bits counter search over
 ``BLAKE3(MRPOW\\x01 || normalized_seed || n.to_bytes(8, "little"))``.
 The winning 32-byte digest is ``pow_bytes``; ``top4`` feeds the
@@ -14,10 +14,10 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes.keyvault import pow as kvpow
+from hermes_mordred.keyvault import pow as kvpow
 
 # SPEC fixed vectors — canonical regression anchors for the PoW algorithm.
-# Any change that perturbs these requires a SPEC update + PR description note.
+# Any change that perturbs these requires a PR description note.
 SPEC_SEED = "test seed"
 SPEC_POW_D8 = bytes.fromhex("00faa270f9d4a1047cd3f00002d6bd6c3ded6d151e2542ee21742a4665b56ac2")
 SPEC_POW_D8_N = 519
@@ -26,7 +26,7 @@ SPEC_POW_D20_N = 1449850
 
 
 class TestSpecFixedVectors:
-    """SPEC §"Proof-of-Work (PoW) algorithm" pinned vectors."""
+    """Pinned Proof-of-Work vectors."""
 
     def test_difficulty_8_worked_example(self) -> None:
         assert kvpow.compute_pow(SPEC_SEED, difficulty_bits=8) == SPEC_POW_D8

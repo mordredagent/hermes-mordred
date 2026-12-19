@@ -20,8 +20,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes._core import _config_text_io
-from mordred_hermes.wizard.policy_writer import (
+from hermes_mordred._core import _config_text_io
+from hermes_mordred.wizard.policy_writer import (
     MORDRED_CONFIG_SECTIONS,
     MORDRED_PLUGIN_NAMES,
     PolicySnapshot,
@@ -48,7 +48,7 @@ def _load_yaml(path: Path) -> Any:
 
 
 def _network_answers(**overrides: Any) -> Any:
-    from mordred_hermes.wizard.network_cli import NetworkAnswers
+    from hermes_mordred.wizard.network_cli import NetworkAnswers
 
     fields: dict[str, Any] = {
         "default_network_path": "tor",
@@ -72,7 +72,7 @@ class TestEmitPolicyJson:
         # cloud_attempt_action) land here with defaults so llm_guard can
         # read them without needing wizard rerun. Phase 3 PR3a Task #7
         # added ``disable_ipv6`` so the network reader doesn't have to
-        # rerun the mode-default heuristic. See POLICY.md §Phase 2 / §Phase 3.
+        # rerun the mode-default heuristic.
         assert body == {
             "policy": "lenient",
             "allow_cloud_llm": False,
@@ -217,7 +217,7 @@ class TestEmitPolicyJson:
         malformed: object,
     ) -> None:
         """Never repair malformed evidence into an allowed empty mapping."""
-        from mordred_hermes.network.hooks import _read_provider_overrides
+        from hermes_mordred.network.hooks import _read_provider_overrides
 
         w = _writer(tmp_path)
         path = tmp_path / "mordred" / "policy.json"
@@ -833,7 +833,7 @@ class TestWriteCompose:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        from mordred_hermes.wizard import policy_writer as pw
+        from hermes_mordred.wizard import policy_writer as pw
 
         w = _writer(tmp_path)
         marker = pw.policy_transaction_marker_for_policy(w.policy_json_path)
@@ -860,14 +860,14 @@ class TestWriteCompose:
         old_mode: str,
         new_mode: str,
     ) -> None:
-        from mordred_hermes._core import _policy_io
-        from mordred_hermes.privacy_check import _runtime as privacy_runtime
+        from hermes_mordred._core import _policy_io
+        from hermes_mordred.privacy_check import _runtime as privacy_runtime
 
         w = _writer(tmp_path)
         w.write(PolicySnapshot(policy=old_mode))  # type: ignore[arg-type]
         hits = []
         if os.name == "nt":
-            from mordred_hermes._private_fs import PrivateFSError, _windows_io
+            from hermes_mordred._private_fs import PrivateFSError, _windows_io
 
             real_publish = _windows_io._Transaction.replace_bytes
 
@@ -942,7 +942,7 @@ class TestHasConfigYamlSectionProtocol:
     """
 
     def test_protocol_is_runtime_checkable_and_importable(self) -> None:
-        from mordred_hermes.wizard.policy_writer import _HasConfigYamlSection
+        from hermes_mordred.wizard.policy_writer import _HasConfigYamlSection
 
         class _Stub:
             def to_config_yaml_section(self) -> dict[str, object]:
@@ -1003,7 +1003,7 @@ class TestAtomicWriteHardening:
         ``write_text`` and ``os.chmod``; with ``tempfile.mkstemp`` the file
         is at 0o600 from the moment of creation.
         """
-        from mordred_hermes.wizard import policy_writer as pw
+        from hermes_mordred.wizard import policy_writer as pw
 
         target = tmp_path / "policy.json"
         captured_pre_chmod: list[int] = []
@@ -1039,7 +1039,7 @@ class TestAtomicWriteHardening:
         names — predictable ``<name>.tmp`` paths collide under concurrent
         writers (M5) and leave stale-collision footguns after a crash (M6).
         """
-        from mordred_hermes.wizard import policy_writer as pw
+        from hermes_mordred.wizard import policy_writer as pw
 
         target = tmp_path / "policy.json"
         tmpfiles_seen: list[str] = []
@@ -1062,7 +1062,7 @@ class TestAtomicWriteHardening:
         )
 
     def test_matching_symlink_is_replaced_instead_of_treated_as_idempotent(self, tmp_path: Path) -> None:
-        from mordred_hermes.wizard import policy_writer as pw
+        from hermes_mordred.wizard import policy_writer as pw
 
         victim = tmp_path / "victim.txt"
         victim.write_text("same\n", encoding="utf-8")
@@ -1080,7 +1080,7 @@ class TestAtomicWriteHardening:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        from mordred_hermes.wizard import policy_writer as pw
+        from hermes_mordred.wizard import policy_writer as pw
 
         target = tmp_path / "policy.json"
         target.write_text("same\n", encoding="utf-8")
@@ -1106,7 +1106,7 @@ class TestAtomicWriteHardening:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        from mordred_hermes.wizard import policy_writer as pw
+        from hermes_mordred.wizard import policy_writer as pw
 
         target = tmp_path / "policy.json"
         os.mkfifo(target, mode=0o600)

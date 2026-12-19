@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from mordred_hermes.recall.cards import (
+from hermes_mordred.recall.cards import (
     build_card,
     conflict_summary,
     days_in,

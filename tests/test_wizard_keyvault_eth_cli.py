@@ -1,18 +1,8 @@
 """Tests for ``hermes-mordred keyvault eth {new,derive,address}``.
 
-The dedicated Ethereum-key CLI surface over
-:mod:`mordred_hermes.keyvault.ethereum`:
-
-- ``eth new``     — generate a fresh random secp256k1 key.
-- ``eth derive``  — BIP-44 HD account from the stored ``bip39.seed.v1`` seed.
-- ``eth address`` — read back the EIP-55 address for a stored envelope.
-
 The private key never leaves the keyvault: every command returns only the
-checksum address and the opaque ``envelope_id`` handle.
-
-These tests use ``FakeBackend`` (software P-256 stand-in for the Secure
-Enclave) and inject ``backend`` / ``audit_sink`` / ``home`` exactly as the
-``keyvault recover`` tests do. The backend-coupled paths need the optional
+checksum address and the opaque ``envelope_id`` handle. ``FakeBackend`` stands
+in for the Secure Enclave; the backend-coupled paths need the optional
 ``eth-keys`` extra, so the module is import-skipped when it is absent.
 """
 
@@ -22,25 +12,26 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _storage
-from mordred_hermes.keyvault.ethereum import store_seed_phrase
-from mordred_hermes.wizard import keyvault_eth_cli
+from hermes_mordred.keyvault import _storage
+from hermes_mordred.keyvault.ethereum import store_seed_phrase
+from hermes_mordred.wizard import keyvault_eth_cli
 from tests._keyvault_fakes import FakeBackend
 
 pytest.importorskip("eth_keys")
 
-# Foundry / Hardhat default mnemonic — a valid 12-word BIP-39 phrase whose
-# account 0 (m/44'/60'/0'/0/0) is the well-known address below. Using a
-# fixed vector lets us assert the *exact* derivation, not just shape.
+# Foundry / Hardhat default mnemonic: account 0 (m/44'/60'/0'/0/0) is the
+# well-known address below, so the exact derivation is asserted, not just shape.
 _TEST_MNEMONIC = "test test test test test test test test test test test junk"
 _TEST_ADDRESS_0 = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"  # lower-cased for comparison
 
 
-def _backend(tmp_path: Path) -> tuple[FakeBackend, list[dict], dict]:
-    """Return (backend, audit_log, kwargs) wired to ``tmp_path``."""
+@pytest.fixture
+def kw(tmp_path: Path) -> dict[str, Any]:
+    """Injected ``backend`` / ``audit_sink`` / ``home`` over an initialized vault."""
     backend = FakeBackend()
     backend.generate_enclave_key("default")
     root = _storage.resolve_keyvault_dir(tmp_path)
@@ -50,196 +41,142 @@ def _backend(tmp_path: Path) -> tuple[FakeBackend, list[dict], dict]:
     meta = _storage.load_meta(root)
     meta["keys"][key_hash] = {"key_id": "default", "created_at": "2026-01-01T00:00:00Z"}
     _storage.save_meta(root, meta)
-    log: list[dict] = []
-    kwargs: dict = {"backend": backend, "audit_sink": log.append, "home": tmp_path}
-    return backend, log, kwargs
+    log: list[dict[str, Any]] = []
+    return {"backend": backend, "audit_sink": log.append, "home": tmp_path}
 
 
-def _run_cli(monkeypatch: pytest.MonkeyPatch, kwargs: dict, *args: str) -> int:
+def _mordred_parser() -> argparse.ArgumentParser:
+    """Build an isolated ``hermes mordred`` parser the same way Hermes would."""
+    from hermes_mordred.wizard.cli import _setup_subparser
+
+    root = argparse.ArgumentParser(prog="hermes")
+    sub = root.add_subparsers(dest="command")
+    _setup_subparser(sub.add_parser("mordred"))
+    return root
+
+
+def _run_cli(monkeypatch: pytest.MonkeyPatch, kw: dict[str, Any], *args: str) -> int:
     """Exercise parsed adapters with the real Ethereum consumer and a temporary vault."""
-    monkeypatch.setenv("HERMES_HOME", str(kwargs["home"]))
-    monkeypatch.setattr(keyvault_eth_cli, "resolve_backend", lambda backend: kwargs["backend"])
+    monkeypatch.setenv("HERMES_HOME", str(kw["home"]))
+    monkeypatch.setattr(keyvault_eth_cli, "resolve_backend", lambda backend: kw["backend"])
     ns = _mordred_parser().parse_args(["mordred", "keyvault", "eth", *args])
-    return ns.func(ns)
+    result: int = ns.func(ns)
+    return result
 
 
-# ---------------------------------------------------------------------------
-# eth new — generate a random secp256k1 key
-# ---------------------------------------------------------------------------
+def _json_out(capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:
+    payload: dict[str, Any] = json.loads(capsys.readouterr().out)
+    return payload
 
 
-def test_eth_new_prints_address_and_stores_one_envelope(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    _, _, kw = _backend(tmp_path)
-    rc = keyvault_eth_cli.eth_new(as_json=False, **kw)
-    assert rc == 0
-    out = capsys.readouterr().out
-    assert "0x" in out
+def test_eth_new_prints_address_and_stores_one_envelope_per_key(
+    tmp_path: Path, kw: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert keyvault_eth_cli.eth_new(as_json=False, **kw) == 0
+    assert "0x" in capsys.readouterr().out
     assert len(list(tmp_path.rglob("*.gcm"))) == 1, "expected exactly one ciphertext envelope"
 
-
-def test_eth_new_two_keys_differ(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    _, _, kw = _backend(tmp_path)
     keyvault_eth_cli.eth_new(as_json=True, **kw)
-    first = json.loads(capsys.readouterr().out)
+    first = _json_out(capsys)
     keyvault_eth_cli.eth_new(as_json=True, **kw)
-    second = json.loads(capsys.readouterr().out)
+    second = _json_out(capsys)
     assert first["address"] != second["address"]
     assert first["envelope_id"] != second["envelope_id"]
 
 
-# ---------------------------------------------------------------------------
-# eth address — read back the address for a stored envelope
-# ---------------------------------------------------------------------------
-
-
 def test_eth_address_matches_new(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    kw: dict[str, Any], capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _, _, kw = _backend(tmp_path)
     assert _run_cli(monkeypatch, kw, "new", "--json") == 0
-    created = json.loads(capsys.readouterr().out)
+    created = _json_out(capsys)
     assert created["address"].startswith("0x")
     assert len(created["address"]) == 42
     assert created["key_id"] == "default"
     assert isinstance(created["envelope_id"], str)
     assert len(created["envelope_id"]) == 22
 
-    rc = _run_cli(monkeypatch, kw, "address", "--envelope-id", created["envelope_id"], "--json")
-    assert rc == 0
-    read = json.loads(capsys.readouterr().out)
-    assert read["address"] == created["address"]
-    assert read["envelope_id"] == created["envelope_id"]
-    assert read["key_id"] == "default"
+    assert _run_cli(monkeypatch, kw, "address", "--envelope-id", created["envelope_id"], "--json") == 0
+    read = _json_out(capsys)
+    assert (read["address"], read["envelope_id"], read["key_id"]) == (
+        created["address"],
+        created["envelope_id"],
+        "default",
+    )
     with pytest.raises(SystemExit) as exc:
         _mordred_parser().parse_args(["mordred", "keyvault", "eth", "address"])
     assert exc.value.code == 2
 
 
-def test_eth_address_unknown_envelope_returns_1(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    _, _, kw = _backend(tmp_path)
-    rc = keyvault_eth_cli.eth_address("A" * 22, as_json=False, **kw)
-    assert rc == 1
+@pytest.mark.parametrize("envelope_id", ["A" * 22, "../escape"], ids=["unknown", "malformed"])
+def test_eth_address_bad_envelope_returns_1(envelope_id: str, kw: dict[str, Any]) -> None:
+    assert keyvault_eth_cli.eth_address(envelope_id, as_json=False, **kw) == 1
 
 
-def test_eth_address_malformed_envelope_returns_1(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    _, _, kw = _backend(tmp_path)
-    rc = keyvault_eth_cli.eth_address("../escape", as_json=False, **kw)
-    assert rc == 1
-
-
-# ---------------------------------------------------------------------------
-# eth derive — HD account from the stored seed
-# ---------------------------------------------------------------------------
-
-
-def test_eth_derive_known_address_and_path(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    _, _, kw = _backend(tmp_path)
+def test_eth_derive_known_address_path_and_distinct_indexes(
+    kw: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
     store_seed_phrase("default", _TEST_MNEMONIC, **kw)
 
-    rc = keyvault_eth_cli.eth_derive(index=0, as_json=True, **kw)
-    assert rc == 0
-    payload = json.loads(capsys.readouterr().out)
+    assert keyvault_eth_cli.eth_derive(index=0, as_json=True, **kw) == 0
+    payload = _json_out(capsys)
     assert payload["address"].lower() == _TEST_ADDRESS_0
     assert payload["path"] == "m/44'/60'/0'/0/0"
     assert payload["index"] == 0
 
-
-def test_eth_derive_distinct_indexes_distinct_addresses(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    _, _, kw = _backend(tmp_path)
-    store_seed_phrase("default", _TEST_MNEMONIC, **kw)
-
-    keyvault_eth_cli.eth_derive(index=0, as_json=True, **kw)
-    addr0 = json.loads(capsys.readouterr().out)["address"]
     keyvault_eth_cli.eth_derive(index=1, as_json=True, **kw)
-    addr1 = json.loads(capsys.readouterr().out)["address"]
-    assert addr0 != addr1
+    assert _json_out(capsys)["address"].lower() != _TEST_ADDRESS_0
 
 
-def test_eth_derive_no_seed_returns_1_with_actionable_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    _, _, kw = _backend(tmp_path)
-    rc = keyvault_eth_cli.eth_derive(index=0, as_json=False, **kw)
-    assert rc == 1
-    err = capsys.readouterr().err
-    assert "init" in err.lower()
+def test_eth_derive_no_seed_returns_1_with_actionable_error(
+    kw: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert keyvault_eth_cli.eth_derive(index=0, as_json=False, **kw) == 1
+    assert "init" in capsys.readouterr().err.lower()
 
 
-def test_eth_derive_multiple_seeds_requires_explicit_id(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    _, _, kw = _backend(tmp_path)
+def test_eth_derive_multiple_seeds_requires_explicit_id(kw: dict[str, Any], capsys: pytest.CaptureFixture[str]) -> None:
     id1 = store_seed_phrase("default", _TEST_MNEMONIC, **kw)
-    store_seed_phrase("default", _TEST_MNEMONIC, **kw)  # second seed → ambiguous
+    store_seed_phrase("default", _TEST_MNEMONIC, **kw)  # second seed -> ambiguous
 
-    rc = keyvault_eth_cli.eth_derive(index=0, as_json=False, **kw)
-    assert rc == 1
-    err = capsys.readouterr().err
-    assert "seed-envelope-id" in err
+    assert keyvault_eth_cli.eth_derive(index=0, as_json=False, **kw) == 1
+    assert "seed-envelope-id" in capsys.readouterr().err
 
-    # An explicit envelope id resolves the ambiguity.
-    rc2 = keyvault_eth_cli.eth_derive(index=0, seed_envelope_id=id1, as_json=True, **kw)
-    assert rc2 == 0
-    assert json.loads(capsys.readouterr().out)["address"].lower() == _TEST_ADDRESS_0
+    assert keyvault_eth_cli.eth_derive(index=0, seed_envelope_id=id1, as_json=True, **kw) == 0
+    assert _json_out(capsys)["address"].lower() == _TEST_ADDRESS_0
 
 
-# ---------------------------------------------------------------------------
-# error paths — an Enclave / extra failure maps to rc 1, not a traceback
-# ---------------------------------------------------------------------------
-
-
-def test_eth_new_enclave_failure_returns_1(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("command", "seam", "expected"),
+    [("new", "generate_ethereum_key", "Ethereum key"), ("derive", "derive_ethereum_key", "derive")],
+)
+def test_enclave_failure_returns_1_without_traceback(
+    command: str,
+    seam: str,
+    expected: str,
+    kw: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from mordred_hermes.keyvault import ethereum
-    from mordred_hermes.keyvault._exceptions import WrapError
-
-    _, _, kw = _backend(tmp_path)
+    from hermes_mordred.keyvault import ethereum
+    from hermes_mordred.keyvault._exceptions import WrapError
 
     def boom(*_a: object, **_k: object) -> tuple[str, str]:
         raise WrapError("enclave unavailable")
 
-    monkeypatch.setattr(ethereum, "generate_ethereum_key", boom)
-    rc = keyvault_eth_cli.eth_new(as_json=False, **kw)
+    if command == "derive":
+        store_seed_phrase("default", _TEST_MNEMONIC, **kw)
+    monkeypatch.setattr(ethereum, seam, boom)
+    if command == "new":
+        rc = keyvault_eth_cli.eth_new(as_json=False, **kw)
+    else:
+        rc = keyvault_eth_cli.eth_derive(index=0, as_json=False, **kw)
     assert rc == 1
-    assert "Ethereum key" in capsys.readouterr().err
-
-
-def test_eth_derive_enclave_failure_returns_1(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from mordred_hermes.keyvault import ethereum
-    from mordred_hermes.keyvault._exceptions import WrapError
-
-    _, _, kw = _backend(tmp_path)
-    store_seed_phrase("default", _TEST_MNEMONIC, **kw)
-
-    def boom(*_a: object, **_k: object) -> tuple[str, str]:
-        raise WrapError("enclave unavailable")
-
-    monkeypatch.setattr(ethereum, "derive_ethereum_key", boom)
-    rc = keyvault_eth_cli.eth_derive(index=0, as_json=False, **kw)
-    assert rc == 1
-    assert "derive" in capsys.readouterr().err.lower()
-
-
-# ---------------------------------------------------------------------------
-# Parser wiring — `keyvault eth ...` is registered on the mordred tree and
-# routes to the right adapter (cli._add_keyvault -> add_eth_subparsers).
-# ---------------------------------------------------------------------------
-
-
-def _mordred_parser() -> argparse.ArgumentParser:
-    """Build an isolated ``hermes mordred`` parser the same way Hermes would."""
-    from mordred_hermes.wizard.cli import _setup_subparser
-
-    root = argparse.ArgumentParser(prog="hermes")
-    sub = root.add_subparsers(dest="command")
-    plugin_parser = sub.add_parser("mordred")
-    _setup_subparser(plugin_parser)
-    return root
+    assert expected.lower() in capsys.readouterr().err.lower()
 
 
 def test_parser_routes_eth_derive_with_options(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    kw: dict[str, Any], capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _, _, kw = _backend(tmp_path)
     store_seed_phrase("default", _TEST_MNEMONIC, **kw)
     assert _run_cli(monkeypatch, kw, "derive", "--index", "2", "--account", "1") == 0
     out = capsys.readouterr().out

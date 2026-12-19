@@ -11,10 +11,10 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.imports import store as store_module
-from mordred_hermes.imports.mail import stored_own_addresses
-from mordred_hermes.imports.store import ImportRefused, ImportStore
-from mordred_hermes.wizard import cli, mail_cli
+from hermes_mordred.imports import store as store_module
+from hermes_mordred.imports.mail import stored_own_addresses
+from hermes_mordred.imports.store import ImportRefused, ImportStore
+from hermes_mordred.wizard import cli, mail_cli
 
 FIXTURES = Path(__file__).parent / "fixtures" / "mail"
 TAKEOUT = str(FIXTURES / "takeout_small.mbox")

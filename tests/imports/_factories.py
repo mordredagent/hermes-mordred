@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from mordred_hermes.imports.records import (
+from hermes_mordred.imports.records import (
     ConversationKind,
     ImportConversation,
     ImportMessage,

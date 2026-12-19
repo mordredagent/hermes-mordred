@@ -9,13 +9,13 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._private_fs import FileIdentity, PrivateFSError
-from mordred_hermes._private_fs import _windows_io as win
-from mordred_hermes._private_fs._windows_api import Metadata, OwnedHandle
-from mordred_hermes._private_fs._windows_paths import CheckedDirectory
-from mordred_hermes._private_fs._windows_security import ADMINISTRATORS, SYSTEM, Ace, Descriptor
-from mordred_hermes.keyvault._windows_custody import _read
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._private_fs import FileIdentity, PrivateFSError
+from hermes_mordred._private_fs import _windows_io as win
+from hermes_mordred._private_fs._windows_api import Metadata, OwnedHandle
+from hermes_mordred._private_fs._windows_paths import CheckedDirectory
+from hermes_mordred._private_fs._windows_security import ADMINISTRATORS, SYSTEM, Ace, Descriptor
+from hermes_mordred.keyvault._windows_custody import _read
 
 
 class ReadAPI:

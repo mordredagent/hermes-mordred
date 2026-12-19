@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes.text_language import detect, name
+from hermes_mordred.text_language import detect, name
 
 
 @pytest.mark.parametrize(

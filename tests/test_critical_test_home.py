@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def home_script() -> str:
-    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
-    steps = workflow["jobs"]["windows-private-fs"]["steps"]
+    workflow = yaml.safe_load((ROOT / ".github/workflows/windows.yml").read_text())
+    steps = workflow["jobs"]["windows"]["steps"]
     preparation = next((s for s in steps if s.get("name") == "Prepare checked Windows feedback home"), None)
     assert preparation is not None, "checked Windows ambient home preparation is missing"
     assert "if" not in preparation  # All Windows modes must admit the home.
@@ -40,7 +40,7 @@ def test_prepared_home_is_checked_and_frozen_before_collection(tmp_path: Path) -
     assert result.returncode == 0, result.stderr
     home = Path(output.read_text(encoding="utf-8").splitlines()[-1].removeprefix("HERMES_HOME="))
     assert home.parent == tmp_path and home.name.startswith("mordred-critical-")
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     for path in (home, home / "mordred"):
         with open_private_directory(path) as directory:
@@ -49,8 +49,8 @@ def test_prepared_home_is_checked_and_frozen_before_collection(tmp_path: Path) -
         [
             sys.executable,
             "-c",
-            "import os; from pathlib import Path; from mordred_hermes._core._home import HERMES_BASE; "
-            "from mordred_hermes.llm_guard import local_adapter; "
+            "import os; from pathlib import Path; from hermes_mordred._core._home import HERMES_BASE; "
+            "from hermes_mordred.llm_guard import local_adapter; "
             "assert HERMES_BASE == Path(os.environ['HERMES_HOME']); "
             "assert local_adapter.DEFAULT_POLICY_JSON_PATH == HERMES_BASE / 'mordred' / 'policy.json'",
         ],
@@ -66,7 +66,7 @@ def test_prepared_home_is_checked_and_frozen_before_collection(tmp_path: Path) -
 @pytest.mark.skipif(os.name != "posix", reason="real POSIX permission refusal; Windows admission is checked in CI")
 @pytest.mark.parametrize("unsafe_child", [False, True])
 def test_preparation_refuses_unsafe_existing_namespace_without_repair(tmp_path: Path, unsafe_child: bool) -> None:
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     home = tmp_path / ("mordred-critical-" + "0" * 32)
     with open_private_directory(home, create=True):

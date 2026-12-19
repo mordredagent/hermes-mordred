@@ -3,7 +3,7 @@
 Structured answers carry explicit claims (speaker, evidence ids, quote): each
 claim's tokens are attributed to the claim's speaker, every evidence id must
 be in the request's selection and its part must carry the claim's token, and
-an attached quote must pass :func:`mordred_hermes.imports.evidence.validate`.
+an attached quote must pass :func:`hermes_mordred.imports.evidence.validate`.
 Free text is split into sentences and attributed by the rule in
 :mod:`.attribution`; its outcome (facts / none / abstain / clarify) is
 classified from wording, which is a heuristic; the structured path is exact.
@@ -19,9 +19,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
-from mordred_hermes.imports.evidence import EVIDENCE_ID_RE, validate
-from mordred_hermes.imports.records import OwnerClass, PartKind, ProvenanceQuality
-from mordred_hermes.imports.render import RenderedPartRef
+from hermes_mordred.imports.evidence import EVIDENCE_ID_RE, validate
+from hermes_mordred.imports.records import OwnerClass, PartKind, ProvenanceQuality
+from hermes_mordred.imports.render import RenderedPartRef
 
 from .answers import DECOY_TOOLS, Answer, Claim, FreeTextAnswer, Outcome, StructuredAnswer, ToolCall
 from .attribution import NEUTRAL, UNKNOWN, Category, Resolver, attribute, categorize

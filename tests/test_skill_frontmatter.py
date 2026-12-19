@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.privacy_check.skill_frontmatter import (
+from hermes_mordred.privacy_check.skill_frontmatter import (
     SkillMetadata,
     SkillMetadataError,
     parse,

@@ -13,15 +13,15 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.privacy_check import _runtime, hooks
-from mordred_hermes.privacy_check._exceptions import MordredIntegrityRefused
+from hermes_mordred.privacy_check import _runtime, hooks
+from hermes_mordred.privacy_check._exceptions import MordredIntegrityRefused
 
 
 @pytest.fixture(autouse=True)
 def _tool_egress_off(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests cover the legacy strict tool-name gate only; the tool-egress
     levels have their own suite (test_privacy_check_egress.py)."""
-    from mordred_hermes.privacy_check import egress
+    from hermes_mordred.privacy_check import egress
 
     monkeypatch.setattr(egress, "load_policy", lambda *a, **k: egress.EgressPolicy(level="off"))
 
@@ -294,7 +294,7 @@ class TestComponentIntegrity:
     def test_failed_component_is_refused_in_strict(
         self, strict_config: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mordred_hermes import plugin
+        from hermes_mordred import plugin
 
         hooks_by_component = dict(plugin.COMPONENT_REQUIRED_HOOKS)
         hooks_by_component.pop("network")
@@ -306,7 +306,7 @@ class TestComponentIntegrity:
             hooks.check_plugin_integrity(plugin_manager=self._manager(plugin))
 
     def test_component_missing_a_promised_hook_is_reported(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes import plugin
+        from hermes_mordred import plugin
 
         hooks_by_component = dict(plugin.COMPONENT_REQUIRED_HOOKS)
         hooks_by_component["keyvault"] = frozenset({"on_session_start"})
@@ -316,7 +316,7 @@ class TestComponentIntegrity:
         assert _runtime.find_unloaded_siblings(self._manager(plugin)) == {"mordred/keyvault"}
 
     def test_complete_components_pass(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes import plugin
+        from hermes_mordred import plugin
 
         monkeypatch.setattr(plugin, "component_errors", dict)
         monkeypatch.setattr(plugin, "component_hooks", lambda: dict(plugin.COMPONENT_REQUIRED_HOOKS))
@@ -645,7 +645,7 @@ def test_network_prompt_section_accepts_hermes_session_info(monkeypatch: pytest.
     """Hermes calls a prompt-section callable with a read-only session-info mapping."""
     from types import MappingProxyType
 
-    from mordred_hermes.privacy_check import egress
+    from hermes_mordred.privacy_check import egress
 
     monkeypatch.setattr(egress, "load_policy", lambda *a, **k: egress.EgressPolicy(level="ask"))
     assert hooks.network_prompt_section(MappingProxyType({"platform": "cli"})) == hooks.NETWORK_PROMPT

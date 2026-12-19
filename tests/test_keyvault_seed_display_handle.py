@@ -1,10 +1,7 @@
 """Tests for the ``SeedDisplayHandle`` lifecycle and opaque-class contract.
 
-The ``SeedDisplayHandle`` contract is frozen in SPEC.md §"PR4 API
-contract / SeedDisplayHandle (opaque, codex BLOCKER #3)", with two
-step-D extensions landed in PR4c-1 (the 4th + 5th slots), both
-documented in SPEC.md under the "Step-D extension" callout in the
-same section.
+The ``SeedDisplayHandle`` contract is frozen (opaque, codex BLOCKER #3),
+with two step-D extensions landed in PR4c-1 (the 4th + 5th slots).
 
     class SeedDisplayHandle:
         __slots__ = ("_payload", "_consumed", "_deadline",
@@ -35,7 +32,7 @@ import pickle
 
 import pytest
 
-from mordred_hermes.keyvault import api
+from hermes_mordred.keyvault import api
 from tests._keyvault_lifecycle_helpers import (
     _FAR_FUTURE,
     _FAR_PAST,

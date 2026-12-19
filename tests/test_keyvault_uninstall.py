@@ -6,9 +6,9 @@ import sqlite3
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes.dbcrypt import _migrate
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred.dbcrypt import _migrate
 from tests.test_dbcrypt_adoption import cipher
 from tests.test_linux_memory_database_guard import enrolled as enrolled
 
@@ -22,8 +22,8 @@ def plain(path):
 
 
 def test_keyvault_consumes_explicit_deletion_proof_only(tmp_path, monkeypatch):
-    from mordred_hermes.dbcrypt._uninstall import preflight, verified
-    from mordred_hermes.keyvault._database_mutation import database_key_mutation
+    from hermes_mordred.dbcrypt._uninstall import preflight, verified
+    from hermes_mordred.keyvault._database_mutation import database_key_mutation
 
     monkeypatch.setattr(_migrate, "holders", lambda paths: [])
     plain(tmp_path / "state.db")
@@ -46,15 +46,15 @@ def test_keyvault_consumes_explicit_deletion_proof_only(tmp_path, monkeypatch):
 def test_native_memory_deletion_uses_final_plaintext_proof(enrolled, monkeypatch, empty_registry):
     from types import SimpleNamespace
 
-    from mordred_hermes.dbcrypt._uninstall import preflight, verified
-    from mordred_hermes.keyvault import _database_authority as custody
-    from mordred_hermes.keyvault import _memory_key as memory
-    from mordred_hermes.keyvault._memory_key import delete_linux_memory_key
+    from hermes_mordred.dbcrypt._uninstall import preflight, verified
+    from hermes_mordred.keyvault import _database_authority as custody
+    from hermes_mordred.keyvault import _memory_key as memory
+    from hermes_mordred.keyvault._memory_key import delete_linux_memory_key
     from tests.test_dbcrypt_marker import encoded, put
 
     root, backend, _ops = enrolled
     monkeypatch.setattr(custody, "sys", SimpleNamespace(platform="linux"))
-    from mordred_hermes._core import _database_locking_posix as locking
+    from hermes_mordred._core import _database_locking_posix as locking
 
     monkeypatch.setattr(locking, "sys", SimpleNamespace(platform="linux"))
     monkeypatch.setattr(memory, "linux_memory_backend", lambda home: backend)

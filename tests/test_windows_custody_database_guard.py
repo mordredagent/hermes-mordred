@@ -5,7 +5,9 @@ import os
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.keyvault._native_deletion import _issue_native_owner, _owned_delete_scope
+from tests._windows_custody_fakes import windows_test_backend
 from tests.test_windows_custody import fs as fs
 
 
@@ -35,6 +37,34 @@ def snapshot(home):
     return {p.relative_to(home): p.read_bytes() for p in home.rglob("*") if p.is_file()}
 
 
+def prepare_memory(c, owner, backend, operation):
+    """Enroll memory (unless enrolling is under test) and stage the requested pending journal."""
+    if operation == "enroll":
+        return None
+    owner.enroll_memory(database_lease=backend.database_lease)
+    memory = owner.lease("memory")
+    owner._publish(c.OPTOUT, b"1\n", create=True)
+    if operation in ("create-pending", "deleted-pending", "reconcile"):
+        manifest = owner._manifest()
+        kind, phase = ("create", "verified") if operation == "create-pending" else ("delete", "deleted")
+        # A validated interrupted ownership commit, not a fabricated owner.
+        owner._journal(
+            c.Pending(manifest.profile_nonce, "memory", kind, phase, manifest.role("memory").current), create=True
+        )
+    return memory
+
+
+def mutate_memory(owner, memory, backend, operation):
+    if operation == "enroll":
+        owner.enroll_memory(database_lease=backend.database_lease)
+    elif operation == "delete":
+        owner.delete_role(memory, erase_authorized=True, database_lease=backend.database_lease)
+    elif operation == "reset":
+        owner.reset_role("memory", erase_authorized=True, database_lease=backend.database_lease)
+    else:
+        owner.reconcile_pending("memory", erase_authorized=True, database_lease=backend.database_lease)
+
+
 @pytest.mark.parametrize("dependency", DEPENDENCIES)
 @pytest.mark.parametrize("operation", ["enroll", "delete", "reset", "create-pending", "deleted-pending"])
 def test_every_memory_mutation_preserves_dependencies_and_custody(fs, monkeypatch, dependency, operation):
@@ -42,32 +72,12 @@ def test_every_memory_mutation_preserves_dependencies_and_custody(fs, monkeypatc
 
     monkeypatch.setattr(c, "require_stopped_windows_gateways", lambda home: None)
     with c.windows_custody_session(home, create=True, backend=backend) as owner:
-        if operation != "enroll":
-            owner.enroll_memory(database_lease=backend.database_lease)
-            memory = owner.lease("memory")
-            owner._publish(c.OPTOUT, b"1\n", create=True)
-        if operation == "create-pending":
-            manifest = owner._manifest()
-            record = manifest.role("memory").current
-            # This is a validated interrupted ownership commit, not a fabricated owner.
-            owner._journal(c.Pending(manifest.profile_nonce, "memory", "create", "verified", record), create=True)
-        if operation == "deleted-pending":
-            manifest = owner._manifest()
-            record = manifest.role("memory").current
-            owner._journal(c.Pending(manifest.profile_nonce, "memory", "delete", "deleted", record), create=True)
-        path = home / dependency
-        path.write_bytes(b"retained database evidence")
+        memory = prepare_memory(c, owner, backend, operation)
+        (home / dependency).write_bytes(b"retained database evidence")
         before = snapshot(home)
         calls = list(backend.calls)
         with pytest.raises(DatabaseRefused):
-            if operation == "enroll":
-                owner.enroll_memory(database_lease=backend.database_lease)
-            elif operation == "delete":
-                owner.delete_role(memory, erase_authorized=True, database_lease=backend.database_lease)
-            elif operation == "reset":
-                owner.reset_role("memory", erase_authorized=True, database_lease=backend.database_lease)
-            else:
-                owner.reconcile_pending("memory", erase_authorized=True, database_lease=backend.database_lease)
+            mutate_memory(owner, memory, backend, operation)
         assert snapshot(home) == before
         assert backend.calls == calls
 
@@ -91,8 +101,6 @@ def test_lost_memory_source_cannot_be_recreated_over_database(fs):
 @pytest.mark.parametrize("role", ["audit", "telegram"])
 def test_independent_current_retained_roles_delete_with_memory_dependencies(fs, role):
     c, _, home, backend = fs
-    from mordred_hermes.keyvault._native_deletion import _issue_native_owner, _owned_delete_scope
-
     with c.windows_custody_session(home, create=True, backend=backend) as owner:
         owner.enroll_memory(database_lease=backend.database_lease)
         memory = owner.lease("memory")
@@ -112,8 +120,6 @@ def test_independent_current_retained_roles_delete_with_memory_dependencies(fs, 
 
 def test_owner_facts_preserve_full_memory_generation_and_raw_delete_refuses(fs):
     c, _, home, backend = fs
-    from mordred_hermes.keyvault._native_deletion import _issue_native_owner, _owned_delete_scope
-
     with c.windows_custody_session(home, create=True, backend=backend) as owner:
         owner.enroll_memory(database_lease=backend.database_lease)
         lease = owner.lease("memory")
@@ -136,9 +142,6 @@ def test_owner_facts_preserve_full_memory_generation_and_raw_delete_refuses(fs):
 def test_checked_native_owner_refuses_stale_or_borrowed_session_before_native_io(fs, changed):
     c, _, home, backend = fs
     from concurrent.futures import ThreadPoolExecutor
-
-    from mordred_hermes.keyvault._native_deletion import _issue_native_owner, _owned_delete_scope
-    from tests._windows_custody_fakes import windows_test_backend
 
     with c.windows_custody_session(home, create=True, backend=backend) as owner:
         lease = owner.enroll_role("audit")
@@ -185,9 +188,9 @@ def test_checked_native_owner_refuses_stale_or_borrowed_session_before_native_io
 
 def test_generic_borrowed_canonical_refuses_late_database_proof(fs, monkeypatch):
     c, _, home, backend = fs
-    from mordred_hermes._core._config_io import CanonicalPaths, canonical_session
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.keyvault import _database_mutation as mutation
+    from hermes_mordred._core._config_io import CanonicalPaths, canonical_session
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.keyvault import _database_mutation as mutation
 
     # Use a separate root with no fixture lease, to prove that canonical intent
     # predates the late database transaction even when custody joins it.
@@ -214,28 +217,12 @@ def test_child_memory_mutation_guards_actual_root_all_generations(fs, monkeypatc
     child.mkdir(parents=True, mode=0o700)
     monkeypatch.setattr(c, "require_stopped_windows_gateways", lambda home: None)
     with c.windows_custody_session(child, create=True, backend=backend) as owner:
-        if operation != "enroll":
-            owner.enroll_memory(database_lease=backend.database_lease)
-            memory = owner.lease("memory")
-            owner._publish(c.OPTOUT, b"1\n", create=True)
-        if operation == "reconcile":
-            manifest = owner._manifest()
-            owner._journal(
-                c.Pending(manifest.profile_nonce, "memory", "delete", "deleted", manifest.role("memory").current),
-                create=True,
-            )
+        memory = prepare_memory(c, owner, backend, operation)
         (home / "older-generation.db").write_bytes(b"legacy root or child ciphertext")
         before = snapshot(home)
         calls = list(backend.calls)
         with pytest.raises(DatabaseRefused):
-            if operation == "enroll":
-                owner.enroll_memory(database_lease=backend.database_lease)
-            elif operation == "delete":
-                owner.delete_role(memory, erase_authorized=True, database_lease=backend.database_lease)
-            elif operation == "reset":
-                owner.reset_role("memory", erase_authorized=True, database_lease=backend.database_lease)
-            else:
-                owner.reconcile_pending("memory", erase_authorized=True, database_lease=backend.database_lease)
+            mutate_memory(owner, memory, backend, operation)
         assert snapshot(home) == before
         assert backend.calls == calls
 
@@ -243,8 +230,6 @@ def test_child_memory_mutation_guards_actual_root_all_generations(fs, monkeypatc
 def test_retained_memory_generation_has_exact_checked_facts_and_database_guard(fs):
     c, _, home, backend = fs
     from dataclasses import replace
-
-    from mordred_hermes.keyvault._native_deletion import _issue_native_owner, _owned_delete_scope
 
     with c.windows_custody_session(home, create=True, backend=backend) as owner:
         owner.enroll_memory(database_lease=backend.database_lease)
@@ -271,8 +256,6 @@ def test_retained_memory_generation_has_exact_checked_facts_and_database_guard(f
 
 def test_owner_scope_exit_expires_outstanding_permission(fs):
     c, _, home, backend = fs
-    from mordred_hermes.keyvault._native_deletion import _issue_native_owner, _owned_delete_scope
-
     with c.windows_custody_session(home, create=True, backend=backend) as owner:
         lease = owner.enroll_role("audit")
         native = _issue_native_owner(owner, native_key_id=lease.native_key_id, backend=backend)
@@ -291,9 +274,8 @@ def test_owner_scope_exit_expires_outstanding_permission(fs):
 @pytest.mark.parametrize("sink", ["backend", "wrap", "raw-ops"])
 def test_windows_native_sink_rechecks_each_database_dependency_before_io(fs, dependency, sink):
     c, _, home, backend = fs
-    from mordred_hermes.keyvault import wrap
-    from mordred_hermes.keyvault._native_deletion import _issue_native_owner, _owned_delete_scope
-    from mordred_hermes.keyvault._seckey_errors import _application_tag
+    from hermes_mordred.keyvault import wrap
+    from hermes_mordred.keyvault._seckey_errors import _application_tag
 
     with c.windows_custody_session(home, create=True, backend=backend) as owner:
         owner.enroll_memory(database_lease=backend.database_lease)
@@ -317,8 +299,6 @@ def test_windows_native_sink_rechecks_each_database_dependency_before_io(fs, dep
 
 def test_swapped_store_refuses_before_native_ownership_lookup(fs):
     c, _, home, backend = fs
-    from tests._windows_custody_fakes import windows_test_backend
-
     with c.windows_custody_session(home, create=True, backend=backend) as owner:
         audit = owner.enroll_role("audit")
         public = backend.get_enclave_public_key(audit.native_key_id)
@@ -377,12 +357,13 @@ def test_deleted_reconciliation_rechecks_dependencies_after_gateway_observation(
         assert all((home / name).read_bytes() == data for name, data in before.items())
 
 
-@pytest.mark.parametrize("proof", ["fabricated", "expired", "wrong-root"])
+@pytest.mark.parametrize("proof", ["missing", "fabricated", "expired", "wrong-root"])
 def test_memory_enrollment_rejects_nonpreceding_database_proof_before_io(fs, proof):
+    # "missing": an already-held custody session without any database proof.
     c, _, home, backend = fs
     from contextlib import ExitStack
 
-    from mordred_hermes._core._database_lifecycle import ExclusiveLease, acquire_exclusive
+    from hermes_mordred._core._database_lifecycle import ExclusiveLease, acquire_exclusive
 
     other = home.parent / "other"
     other.mkdir(mode=0o700)
@@ -390,20 +371,19 @@ def test_memory_enrollment_rejects_nonpreceding_database_proof_before_io(fs, pro
         lease = leases.enter_context(acquire_exclusive(other))
         if proof == "expired":
             leases.close()
-        candidate = object.__new__(ExclusiveLease) if proof == "fabricated" else lease
+        candidate = {"missing": None, "fabricated": object.__new__(ExclusiveLease)}.get(proof, lease)
         with c.windows_custody_session(home, create=True, backend=backend) as owner:
-            before = snapshot(home)
+            before, listing = snapshot(home), tuple((home / "mordred").iterdir())
             with pytest.raises(DatabaseRefused):
                 owner.enroll_memory(database_lease=candidate)
             assert snapshot(home) == before
+            assert tuple((home / "mordred").iterdir()) == listing
             assert backend.calls == []
 
 
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="POSIX process-bound custody registry")
 def test_forked_session_cannot_issue_or_use_native_authority(fs):
     c, _, home, backend = fs
-    from mordred_hermes.keyvault._native_deletion import _issue_native_owner, _owned_delete_scope
-
     with c.windows_custody_session(home, create=True, backend=backend) as owner:
         lease = owner.enroll_role("audit")
         native = _issue_native_owner(owner, native_key_id=lease.native_key_id, backend=backend)

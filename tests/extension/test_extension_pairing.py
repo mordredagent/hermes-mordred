@@ -17,8 +17,8 @@ from cryptography.hazmat.primitives.serialization import (
     load_der_public_key,
 )
 
-from mordred_hermes.extension import extension_crypto as xc
-from mordred_hermes.extension import extension_pairing as pairing
+from hermes_mordred.extension import extension_crypto as xc
+from hermes_mordred.extension import extension_pairing as pairing
 
 
 def _verify_attestation(challenge: bytes, se_pubkey_b64: str, signed_b64: str) -> bool:

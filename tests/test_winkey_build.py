@@ -25,7 +25,7 @@ def source() -> Path:
 
 @pytest.fixture(scope="module")
 def owned_build_source(source: Path):
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     # Hosted CI checkouts (D:\a) grant foreign mutation rights. Exercise owned
     # publication under the real trusted profile instead of weakening admission.
@@ -71,15 +71,15 @@ def install(
 def test_windows_real_build_owned_publication(owned_build_source: Path, powershell: str) -> None:
     if shutil.which(powershell) is None:
         pytest.skip(f"{powershell} unavailable")
-    from mordred_hermes._private_fs import open_private_directory
-    from mordred_hermes.wizard._windows_install import is_owned
+    from hermes_mordred._private_fs import open_private_directory
+    from hermes_mordred.wizard._windows_install import is_owned
 
     destination = owned_build_source.parent / f"owned {powershell} 日本語 bin"
     with open_private_directory(destination, create=True):
         pass
     result = install(owned_build_source, destination, powershell=powershell, owned=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    binary = destination / "mordred-hermes-winkey.exe"
+    binary = destination / "hermes-mordred-winkey.exe"
     assert binary.read_bytes().startswith(b"MZ")
     assert binary.stat().st_nlink == 1 and is_owned(binary)
     result = install(owned_build_source, destination, powershell=powershell, owned=True)
@@ -96,7 +96,7 @@ def installed(source: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
     destination = tmp_path_factory.mktemp("winkey-install") / "Hermes 日本語 bin"
     result = install(source, destination)
     assert result.returncode == 0, result.stdout + result.stderr
-    binary = destination / "mordred-hermes-winkey.exe"
+    binary = destination / "hermes-mordred-winkey.exe"
     assert binary.read_bytes()[:2] == b"MZ"
     result = subprocess.run([str(binary)], input=b'{"cmd":"unknown"}', capture_output=True, timeout=15)
     assert result.returncode != 0 and b'"error"' in result.stdout
@@ -157,7 +157,7 @@ def test_windows_default_home_unicode_independent_of_codepage(source: Path, tmp_
         timeout=600,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert (home / "bin/mordred-hermes-winkey.exe").read_bytes()[:2] == b"MZ"
+    assert (home / "bin/hermes-mordred-winkey.exe").read_bytes()[:2] == b"MZ"
 
 
 @pytest.mark.parametrize("destination", ["relative-bin", "C:relative-bin", "C:", r"\relative-bin", "/relative-bin"])

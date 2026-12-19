@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.activity.config import ActivityConfig
-from mordred_hermes.activity.contracts import DEFAULT_EXCLUDED_SITES, site_excluded
+from hermes_mordred.activity.config import ActivityConfig
+from hermes_mordred.activity.contracts import DEFAULT_EXCLUDED_SITES, site_excluded
 
 
 def test_site_keys_default_to_the_built_in_exclusions() -> None:

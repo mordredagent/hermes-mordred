@@ -2,7 +2,7 @@
 
 The ``.pth`` file ships to the venv's site-packages root and runs at *every*
 interpreter start in that environment. The module it imports
-(:mod:`mordred_hermes._pth_bootstrap`) therefore must:
+(:mod:`hermes_mordred._pth_bootstrap`) therefore must:
 
 * engage **only** for an actual Hermes CLI invocation (or an explicit
   ``MORDRED_CONFIG_DECRYPT=1`` override) — never for unrelated python (pytest,
@@ -21,7 +21,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes import _pth_bootstrap
+from hermes_mordred import _pth_bootstrap
 
 
 class TestLooksLikeHermes:
@@ -116,7 +116,7 @@ class TestRun:
 
     def test_default_installer_is_install_config_decrypt(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """With no injected installer, an engaged run lazily calls keyvault.install_config_decrypt."""
-        from mordred_hermes.keyvault import _config_bootstrap as cb
+        from hermes_mordred.keyvault import _config_bootstrap as cb
 
         calls: list[str] = []
 
@@ -156,9 +156,9 @@ class TestRun:
 # IS the part that must match ``_looks_like_hermes``; the ``__import__(...)``
 # call after ``and`` is unconditionally the same import, not logic to verify.
 
-_PTH_PATH = Path(__file__).resolve().parent.parent / "packaging" / "pth" / "mordred_hermes_config_decrypt.pth"
+_PTH_PATH = Path(__file__).resolve().parent.parent / "packaging" / "pth" / "hermes_mordred_config_decrypt.pth"
 _PTH_PREFIX = "import os, sys; "
-_PTH_SUFFIX = " and __import__('mordred_hermes._pth_bootstrap', fromlist=['run']).run()"
+_PTH_SUFFIX = " and __import__('hermes_mordred._pth_bootstrap', fromlist=['run']).run()"
 
 
 def _pth_engage_expr() -> str:

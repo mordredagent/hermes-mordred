@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build, ad-hoc codesign, and install the mordred-hermes-sekey helper.
+# Build, ad-hoc codesign, and install the hermes-mordred-sekey helper.
 #
 # The CryptoKit file-store design (SecureEnclave.P256 + dataRepresentation)
 # does not touch the Keychain, so it needs NO keychain-access-groups
@@ -15,7 +15,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 INSTALL_DIR="${MORDRED_SEKEY_INSTALL_DIR:-$HOME/.local/bin}"
-BINARY_NAME="mordred-hermes-sekey"
+BINARY_NAME="hermes-mordred-sekey"
 INSTALL_TARGET="$INSTALL_DIR/$BINARY_NAME"
 INSTALL_TMP=""
 

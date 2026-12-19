@@ -24,7 +24,7 @@ from collections.abc import Callable, Iterable
 
 import pytest
 
-from mordred_hermes.activity import _redaction as redaction
+from hermes_mordred.activity import _redaction as redaction
 from tests import _activity_redaction_baseline as base
 from tests import _activity_timing as timing
 from tests._activity_redaction_baseline import BASE_SPANS, base_spans

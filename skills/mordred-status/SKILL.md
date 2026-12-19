@@ -58,16 +58,16 @@ the exact command and tell them to run it themselves in their shell:
 
 ## Why
 
-These rules preserve the domain separation in `docs/dev/SPEC.md` §Threat Model
-& Accepted Limitations: a recording agent may observe Mordred's state, but
-secrets (recovery passphrase, `.env` contents, decrypted audit) and control
-actions stay in the operator's shell, outside the transcript.
+These rules preserve Mordred's domain separation: a recording agent may
+observe Mordred's state, but secrets (recovery passphrase, `.env` contents,
+decrypted audit) and control actions stay in the operator's shell, outside the
+transcript.
 
 > **Residual risk**: the FORBIDDEN list above is a prompt-level instruction,
 > not an enforcement mechanism — it does not technically prevent this agent
 > from running a mutating command. Hard enforcement of what the agent may
 > execute belongs to the Hermes exec-tool approval settings, not to this
-> skill (see `README.md` § "Conversational read-only access").
+> skill (see `docs/USAGE.md` § "Conversational read-only access").
 
 ## If the CLI is missing
 

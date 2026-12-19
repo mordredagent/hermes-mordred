@@ -2,7 +2,7 @@
 
 Gated: Windows, an ordinary token, ``MORDRED_TEST_WINDOWS_PROOF_LIVE=1``, an
 existing retained ``MORDRED_WINDOWS_CUSTODY_TEST_ROOT``, the installed Hermes
-interpreter in ``MORDRED_HERMES_PYTHON`` (which must also run this test) and an
+interpreter in ``HERMES_MORDRED_PYTHON`` (which must also run this test) and an
 owned helper in ``MORDRED_WINKEY_HELPER``. Only a new UUID profile and its own
 fresh CNG key are created. Failures preserve the profile and its journals; the
 root is never recursively removed. Only paths and shapes are printed.
@@ -17,14 +17,14 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
 
 pytestmark = pytest.mark.integration
 
 READER = r"""
 import hashlib, json, os
 from pathlib import Path
-from mordred_hermes.keyvault._memory_storage import windows_memory_session
+from hermes_mordred.keyvault._memory_storage import windows_memory_session
 with windows_memory_session(Path(os.environ["HERMES_HOME"])) as session:
     rows = {
         row.name: hashlib.sha256(session.read_plaintext(row.name).encode()).hexdigest()
@@ -36,7 +36,7 @@ CONTENT = "synthetic proof smoke\n§\nsecond entry"
 
 
 def _fresh_read(python: str, home: Path) -> dict[str, str]:
-    from mordred_hermes._core._windows_runtime import scrubbed_environment
+    from hermes_mordred._core._windows_runtime import scrubbed_environment
 
     env = {k: v for k, v in scrubbed_environment(os.environ).items() if k.upper() != "HERMES_MEMORY_KEY"}
     env.update(HERMES_HOME=str(home), PYTHONUTF8="1", MORDRED_CONFIG_DECRYPT="0")
@@ -53,21 +53,21 @@ def _fresh_read(python: str, home: Path) -> dict[str, str]:
 def test_installed_runtime_proof_and_lifecycle_real_cng():
     import ctypes
 
-    from mordred_hermes._private_fs import open_confidential_directory
-    from mordred_hermes.keyvault._memory_storage import (
+    from hermes_mordred._private_fs import open_confidential_directory
+    from hermes_mordred.keyvault._memory_storage import (
         disable_memory_encryption,
         enable_memory_encryption,
         verify_memory_purge_candidates,
         windows_memory_runtime_admitted,
     )
-    from mordred_hermes.keyvault._runtime_probe import require_stopped_windows_gateways
-    from mordred_hermes.keyvault._windows_custody import windows_custody_session
-    from mordred_hermes.keyvault._windows_proof import prove_windows_memory_runtime
-    from mordred_hermes.keyvault.memory_crypto import is_sealed
+    from hermes_mordred.keyvault._runtime_probe import require_stopped_windows_gateways
+    from hermes_mordred.keyvault._windows_custody import windows_custody_session
+    from hermes_mordred.keyvault._windows_proof import prove_windows_memory_runtime
+    from hermes_mordred.keyvault.memory_crypto import is_sealed
 
     assert not ctypes.windll.shell32.IsUserAnAdmin(), "ordinary-user acceptance required"
     assert windows_memory_runtime_admitted(), "run pytest with the admitted installed Hermes interpreter"
-    python = os.environ.get("MORDRED_HERMES_PYTHON")
+    python = os.environ.get("HERMES_MORDRED_PYTHON")
     assert python, "explicit installed Hermes interpreter required"
     assert os.environ.get("MORDRED_WINKEY_HELPER"), "explicit owned helper required"
     root_value = os.environ.get("MORDRED_WINDOWS_CUSTODY_TEST_ROOT")

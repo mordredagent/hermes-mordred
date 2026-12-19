@@ -1,18 +1,29 @@
-"""Fresh checked Windows policy decisions, exercised above the real coordinator."""
+"""Fresh checked Windows policy decisions, exercised above the real coordinator.
+
+``native`` cases change real ACLs and identities and run only on Windows.
+"""
 
 from __future__ import annotations
 
 import json
 import os
+import subprocess
 from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes import llm_guard
-from mordred_hermes._core._config_io import CanonicalPaths, canonical_session
-from mordred_hermes.llm_guard import _windows_policy, auxiliary_guard, enforce, harness_detect, local_adapter
-from mordred_hermes.llm_guard._exceptions import MordredSessionRefused
+from hermes_mordred import llm_guard
+from hermes_mordred._core._config_io import CanonicalPaths, canonical_session
+from hermes_mordred.llm_guard import _windows_policy, auxiliary_guard, enforce, harness_detect, local_adapter
+from hermes_mordred.llm_guard._exceptions import MordredSessionRefused
 from tests._helpers import PlatformSys
+from tests.test_private_fs_confidential_windows import descriptor
+from tests.test_private_fs_confidential_windows import shared_home as shared_home
+
+native = pytest.mark.skipif(os.name != "nt", reason="actual Windows policy ACL and identity admission")
+
+PROMPT_ONCE = b'{"policy":"strict","cloud_attempt_action":"prompt-once"}'
+CLOUD = SimpleNamespace(base_url="https://api.openai.com/v1")
 
 
 class Audit:
@@ -28,22 +39,49 @@ def _set_platform(monkeypatch, platform):
     monkeypatch.setattr(_windows_policy, "sys", PlatformSys(platform))
 
 
+def policy_of(paths):
+    return paths.home / "mordred" / "policy.json"
+
+
+def mark_pending(policy):
+    policy.with_name(".policy-write.pending").write_bytes(b"pending")
+
+
+def publish(paths, policy, config=None, *, create=False):
+    with canonical_session(paths, scope="policy", create=create) as session, session.policy_update() as update:
+        if config is not None:
+            update.put_config(config)
+        update.put_policy(policy)
+        update.commit()
+
+
+def wrap(monkeypatch, module, policy, *names):
+    """Wrap ``names`` as pair resolvers with an in-memory audit writer."""
+    monkeypatch.setattr(auxiliary_guard, "build_audit_writer", lambda path: Audit())
+    for name in names:
+        auxiliary_guard._wrap_pair_resolver(
+            module, name, policy_json_path=policy, audit_path=policy.with_name("audit.log")
+        )
+
+
+def point_registration(monkeypatch, profile, writer):
+    monkeypatch.setattr(llm_guard._registration, "DEFAULT_POLICY_JSON_PATH", policy_of(profile))
+    monkeypatch.setattr(llm_guard._registration, "DEFAULT_CONFIG_PATH", profile.home / "config.yaml")
+    monkeypatch.setattr(llm_guard._registration, "_build_audit_writer", writer)
+
+
 @pytest.fixture
 def profile(tmp_path, monkeypatch):
     if os.name != "nt":
-        from mordred_hermes._core import _config_io as cio
-        from mordred_hermes._private_fs import open_private_directory
+        from hermes_mordred._core import _config_io as cio
+        from hermes_mordred._private_fs import open_private_directory
 
         monkeypatch.setattr(cio, "open_confidential_directory", open_private_directory)
         monkeypatch.setattr(cio, "open_optional_confidential_directory", open_private_directory)
         monkeypatch.setattr(cio, "open_optional_private_directory", open_private_directory)
     paths = CanonicalPaths(tmp_path / "home")
-    with canonical_session(paths, scope="policy", create=True) as session, session.policy_update() as update:
-        update.put_config(b"{}")
-        update.put_policy(
-            json.dumps({"policy": "strict", "allow_cloud_llm": True, "cloud_provider_allowlist": ["openai"]}).encode()
-        )
-        update.commit()
+    allow = {"policy": "strict", "allow_cloud_llm": True, "cloud_provider_allowlist": ["openai"]}
+    publish(paths, json.dumps(allow).encode(), b"{}", create=True)
     _set_platform(monkeypatch, "win32")
     enforce._reset_state()
     auxiliary_guard.reset_caches()
@@ -61,9 +99,7 @@ def run_provider(paths, **kwargs):
 
 
 def test_runtime_reads_actual_mode_before_early_allow(profile):
-    with canonical_session(profile, scope="policy") as session, session.policy_update() as update:
-        update.put_policy(b'{"policy":"strict"}')
-        update.commit()
+    publish(profile, b'{"policy":"strict"}')
     with pytest.raises(MordredSessionRefused):
         run_provider(profile)
 
@@ -71,19 +107,14 @@ def test_runtime_reads_actual_mode_before_early_allow(profile):
 @pytest.mark.parametrize("damage", ["pending", "bad-policy", "bad-config", "policy-shape", "config-shape"])
 def test_previously_allowed_request_refuses_damaged_pair(profile, damage):
     run_provider(profile)
-    target = profile.home / "mordred" / "policy.json"
-    data = b"not json"
-    if damage == "pending":
-        target = target.with_name(".policy-write.pending")
-        data = b"pending"
-    elif damage == "bad-config":
-        target = profile.home / "config.yaml"
-        data = b"["
-    elif damage == "policy-shape":
-        data = b"[]"
-    elif damage == "config-shape":
-        target = profile.home / "config.yaml"
-        data = b"[]"
+    policy, config = policy_of(profile), profile.home / "config.yaml"
+    target, data = {
+        "pending": (policy.with_name(".policy-write.pending"), b"pending"),
+        "bad-policy": (policy, b"not json"),
+        "bad-config": (config, b"["),
+        "policy-shape": (policy, b"[]"),
+        "config-shape": (config, b"[]"),
+    }[damage]
     target.write_bytes(data)
     with pytest.raises(MordredSessionRefused):
         run_provider(profile)
@@ -91,10 +122,10 @@ def test_previously_allowed_request_refuses_damaged_pair(profile, damage):
 
 @pytest.mark.parametrize("entrypoint", ["harness", "adapter", "session", "aux-cache"])
 def test_all_entrypoints_refuse_pending(profile, entrypoint):
-    policy = profile.home / "mordred" / "policy.json"
+    policy = policy_of(profile)
     if entrypoint == "aux-cache":
         auxiliary_guard._guard_inputs(policy)
-    policy.with_name(".policy-write.pending").write_bytes(b"pending")
+    mark_pending(policy)
     with pytest.raises(MordredSessionRefused):
         if entrypoint == "harness":
             harness_detect.check_harness_primary(
@@ -113,33 +144,28 @@ def test_all_entrypoints_refuse_pending(profile, entrypoint):
 def test_auxiliary_refuses_before_resolver_operation(profile):
     calls = []
     module = SimpleNamespace(resolve=lambda provider: calls.append(provider))
-    policy = profile.home / "mordred" / "policy.json"
+    policy = policy_of(profile)
     auxiliary_guard._wrap_pair_resolver(
         module, "resolve", policy_json_path=policy, audit_path=policy.with_name("audit.log")
     )
-    policy.with_name(".policy-write.pending").write_bytes(b"pending")
+    mark_pending(policy)
     with pytest.raises(MordredSessionRefused):
         module.resolve("openai")
     assert not calls
 
 
 def test_session_wrapper_does_not_swallow_unsafe_configuration(profile, monkeypatch):
-    monkeypatch.setattr(llm_guard._registration, "DEFAULT_POLICY_JSON_PATH", profile.home / "mordred" / "policy.json")
-    monkeypatch.setattr(llm_guard._registration, "DEFAULT_CONFIG_PATH", profile.home / "config.yaml")
-    monkeypatch.setattr(llm_guard._registration, "_build_audit_writer", lambda path: Audit())
+    point_registration(monkeypatch, profile, lambda path: Audit())
     (profile.home / "config.yaml").write_bytes(b"[]")
     with pytest.raises(MordredSessionRefused):
         llm_guard._registration._on_session_start_enforce()
 
 
 def test_hook_cannot_fail_open_when_audit_construction_fails(profile, monkeypatch):
-    monkeypatch.setattr(llm_guard._registration, "DEFAULT_POLICY_JSON_PATH", profile.home / "mordred" / "policy.json")
-    monkeypatch.setattr(llm_guard._registration, "DEFAULT_CONFIG_PATH", profile.home / "config.yaml")
-
     def broken(path):
         raise OSError("audit unavailable")
 
-    monkeypatch.setattr(llm_guard._registration, "_build_audit_writer", broken)
+    point_registration(monkeypatch, profile, broken)
     with pytest.raises(MordredSessionRefused):
         try:  # noqa: SIM105 -- reproduce Hermes hook swallowing boundary.
             llm_guard._registration._on_pre_api_request_enforce(provider="openai")
@@ -148,42 +174,28 @@ def test_hook_cannot_fail_open_when_audit_construction_fails(profile, monkeypatc
 
 
 def test_prompt_grant_expires_on_checked_generation_change(profile):
-    def publish(config=b"{}"):
-        with canonical_session(profile, scope="policy") as session, session.policy_update() as update:
-            update.put_config(config)
-            update.put_policy(b'{"policy":"strict","cloud_attempt_action":"prompt-once"}')
-            update.commit()
-
-    publish()
+    publish(profile, PROMPT_ONCE, b"{}")
     prompts = []
     run_provider(profile, prompt_fn=lambda provider: prompts.append(provider) or True)
     run_provider(profile, prompt_fn=lambda provider: pytest.fail("same generation prompted twice"))
-    publish(b"model: {provider: openai}")
+    publish(profile, PROMPT_ONCE, b"model: {provider: openai}")
     with pytest.raises(MordredSessionRefused):
         run_provider(profile, prompt_fn=lambda provider: False)
     assert prompts == ["openai"]
 
 
 def test_checked_snapshot_is_single_and_released_before_prompt(profile, monkeypatch):
-    from mordred_hermes._core import _config_io as cio
-
     calls = []
-    original = cio.read_canonical_snapshot
+    original = _windows_policy.read_canonical_snapshot
 
     def reader(paths):
         calls.append(paths)
         result = original(paths)
         # A concurrent writer changes the pair after this generation was read.
-        with canonical_session(paths, scope="policy") as session, session.policy_update() as update:
-            update.put_policy(b'{"policy":"strict"}')
-            update.commit()
+        publish(paths, b'{"policy":"strict"}')
         return result
 
-    with canonical_session(profile, scope="policy") as session, session.policy_update() as update:
-        update.put_policy(b'{"policy":"strict","cloud_attempt_action":"prompt-once"}')
-        update.commit()
-    from mordred_hermes.llm_guard import _windows_policy
-
+    publish(profile, PROMPT_ONCE)
     monkeypatch.setattr(_windows_policy, "read_canonical_snapshot", reader)
 
     def prompt(provider):
@@ -200,7 +212,7 @@ def test_checked_snapshot_is_single_and_released_before_prompt(profile, monkeypa
 
 @pytest.mark.parametrize("fault", ["home:open", "policy:open", "home:close", "policy:close"])
 def test_admission_and_cleanup_errors_never_authorize(monkeypatch, tmp_path, fault):
-    from mordred_hermes._core import _config_io as cio
+    from hermes_mordred._core import _config_io as cio
     from tests.test_config_io import Backend
 
     backend = Backend()
@@ -214,7 +226,7 @@ def test_admission_and_cleanup_errors_never_authorize(monkeypatch, tmp_path, fau
 
 
 def test_only_checked_absence_keeps_fresh_install_default(monkeypatch, tmp_path):
-    from mordred_hermes._core import _config_io as cio
+    from hermes_mordred._core import _config_io as cio
     from tests.test_config_io import Backend
 
     backend = Backend()
@@ -236,13 +248,13 @@ def test_only_checked_absence_keeps_fresh_install_default(monkeypatch, tmp_path)
     ids=["mode", "bool", "allowlist", "action", "endpoint"],
 )
 def test_malformed_fields_never_authorize_off_mode(profile, malformed):
-    (profile.home / "mordred" / "policy.json").write_bytes(malformed)
+    policy_of(profile).write_bytes(malformed)
     with pytest.raises(MordredSessionRefused):
         run_provider(profile)
 
 
 def test_oversize_policy_refuses_without_touching_bytes(profile):
-    target = profile.home / "mordred" / "policy.json"
+    target = policy_of(profile)
     content = b" " * (8 * 1024 * 1024 + 1)
     target.write_bytes(content)
     with pytest.raises(MordredSessionRefused):
@@ -250,36 +262,32 @@ def test_oversize_policy_refuses_without_touching_bytes(profile):
     assert target.read_bytes() == content
 
 
-def test_auxiliary_mode_endpoint_and_grant_share_one_generation(profile, monkeypatch):
-    from mordred_hermes.llm_guard import _windows_policy
-
-    original = _windows_policy.read_canonical_snapshot
-    reads = []
-
-    def once(paths):
-        reads.append(paths)
-        assert len(reads) == 1, "one auxiliary decision read competing generations"
-        return original(paths)
-
-    monkeypatch.setattr(_windows_policy, "read_canonical_snapshot", once)
-    monkeypatch.setattr(auxiliary_guard, "build_audit_writer", lambda path: Audit())
-    policy = profile.home / "mordred" / "policy.json"
-    client = SimpleNamespace(base_url="https://api.openai.com/v1")
-    module = SimpleNamespace(resolve=lambda provider: (client, "model"))
-    auxiliary_guard._wrap_pair_resolver(
-        module, "resolve", policy_json_path=policy, audit_path=policy.with_name("audit.log")
-    )
-    assert module.resolve("openai") == (client, "model")
-    assert len(reads) == 1
-
-
 @pytest.mark.parametrize(
     "bad_config",
-    [b"plugins: []", b"auxiliary: {vision: []}", b"fallback_providers: nope", b"model: {provider: false}"],
-    ids=["plugins", "auxiliary", "fallback", "provider"],
+    [
+        b"plugins: []",
+        b"auxiliary: {vision: []}",
+        b"fallback_providers: nope",
+        b"model: {provider: false}",
+        # Malformed route fields cannot bypass admission in off mode either.
+        b"auxiliary: {vision: {provider: true}}",
+        b'auxiliary: {vision: {enabled: "false"}}',
+        b"auxiliary: {vision: {fallback_chain: [{base_url: []}]}}",
+        b"fallback_providers: [{provider: openai, model: []}]",
+    ],
+    ids=[
+        "plugins",
+        "auxiliary",
+        "fallback",
+        "provider",
+        "route-provider",
+        "route-enabled",
+        "route-chain",
+        "fallback-model",
+    ],
 )
 def test_invalid_config_shape_cannot_opt_out(profile, bad_config):
-    (profile.home / "mordred" / "policy.json").write_bytes(b'{"policy":"off"}')
+    policy_of(profile).write_bytes(b'{"policy":"off"}')
     (profile.home / "config.yaml").write_bytes(bad_config)
     with pytest.raises(MordredSessionRefused):
         run_provider(profile)
@@ -292,7 +300,7 @@ def test_explicit_custom_config_leaf_is_part_of_runtime_decision(profile):
     with pytest.raises(MordredSessionRefused):
         enforce.check_runtime_provider(
             policy_mode="off",
-            policy_json_path=profile.home / "mordred" / "policy.json",
+            policy_json_path=policy_of(profile),
             config_path=custom,
             active_provider="openai",
             audit=Audit(),
@@ -300,8 +308,6 @@ def test_explicit_custom_config_leaf_is_part_of_runtime_decision(profile):
 
 
 def test_unexpected_checked_reader_failure_escapes_hermes_wrapper(profile, monkeypatch):
-    from mordred_hermes.llm_guard import _windows_policy
-
     def broken(paths):
         raise RuntimeError("cleanup could not be completed")
 
@@ -313,9 +319,9 @@ def test_unexpected_checked_reader_failure_escapes_hermes_wrapper(profile, monke
             pass
 
 
-def test_nested_auxiliary_resolvers_share_one_generation(profile, monkeypatch):
-    from mordred_hermes.llm_guard import _windows_policy
-
+@pytest.mark.parametrize("nested", [False, True], ids=["single", "nested"])
+def test_auxiliary_decision_reads_one_generation_per_call(profile, monkeypatch, nested):
+    """Mode, endpoint and grant of one decision (nested resolvers included) share one read."""
     original = _windows_policy.read_canonical_snapshot
     reads = []
 
@@ -324,18 +330,13 @@ def test_nested_auxiliary_resolvers_share_one_generation(profile, monkeypatch):
         return original(paths)
 
     monkeypatch.setattr(_windows_policy, "read_canonical_snapshot", reader)
-    monkeypatch.setattr(auxiliary_guard, "build_audit_writer", lambda path: Audit())
-    policy = profile.home / "mordred" / "policy.json"
-    client = SimpleNamespace(base_url="https://api.openai.com/v1")
-    module = SimpleNamespace(_get_cached_client=lambda provider: (client, "model"))
+    module = SimpleNamespace(_get_cached_client=lambda provider: (CLOUD, "model"))
     module.resolve_provider_client = lambda provider: module._get_cached_client(provider)
-    for name in ("_get_cached_client", "resolve_provider_client"):
-        auxiliary_guard._wrap_pair_resolver(
-            module, name, policy_json_path=policy, audit_path=policy.with_name("audit.log")
-        )
-    assert module.resolve_provider_client("openai") == (client, "model")
+    names = ("_get_cached_client", "resolve_provider_client") if nested else ("resolve_provider_client",)
+    wrap(monkeypatch, module, policy_of(profile), *names)
+    assert module.resolve_provider_client("openai") == (CLOUD, "model")
     assert len(reads) == 1
-    assert module.resolve_provider_client("openai") == (client, "model")
+    assert module.resolve_provider_client("openai") == (CLOUD, "model")
     assert len(reads) == 2
 
 
@@ -343,89 +344,86 @@ def test_copied_resolver_context_cannot_reuse_completed_admission(profile, monke
     from contextvars import copy_context
 
     contexts = []
-    policy = profile.home / "mordred" / "policy.json"
-    client = SimpleNamespace(base_url="https://api.openai.com/v1")
+    policy = policy_of(profile)
 
     def resolve(provider):
         contexts.append(copy_context())
-        return client, "model"
+        return CLOUD, "model"
 
     module = SimpleNamespace(resolve=resolve)
-    monkeypatch.setattr(auxiliary_guard, "build_audit_writer", lambda path: Audit())
-    auxiliary_guard._wrap_pair_resolver(
-        module, "resolve", policy_json_path=policy, audit_path=policy.with_name("audit.log")
-    )
+    wrap(monkeypatch, module, policy, "resolve")
     module.resolve("openai")
-    policy.with_name(".policy-write.pending").write_bytes(b"pending")
+    mark_pending(policy)
     with pytest.raises(MordredSessionRefused):
         contexts[0].run(module.resolve, "openai")
     assert len(contexts) == 1
 
 
 def test_reentrant_public_resolver_requires_fresh_admission(profile, monkeypatch):
-    policy = profile.home / "mordred" / "policy.json"
-    client = SimpleNamespace(base_url="https://api.openai.com/v1")
+    policy = policy_of(profile)
     calls = []
     module = SimpleNamespace()
 
     def resolve(provider):
         calls.append(provider)
         if len(calls) == 1:
-            policy.with_name(".policy-write.pending").write_bytes(b"pending")
+            mark_pending(policy)
             return module.resolve_provider_client(provider)
-        return client, "model"
+        return CLOUD, "model"
 
     module.resolve_provider_client = resolve
-    monkeypatch.setattr(auxiliary_guard, "build_audit_writer", lambda path: Audit())
-    auxiliary_guard._wrap_pair_resolver(
-        module, "resolve_provider_client", policy_json_path=policy, audit_path=policy.with_name("audit.log")
-    )
+    wrap(monkeypatch, module, policy, "resolve_provider_client")
     with pytest.raises(MordredSessionRefused):
         module.resolve_provider_client("openai")
     assert calls == ["openai"]
 
 
-def test_another_async_task_cannot_borrow_active_resolver_admission(profile, monkeypatch):
+def _from_async_task(module):
     import asyncio
-
-    policy = profile.home / "mordred" / "policy.json"
-    client = SimpleNamespace(base_url="https://api.openai.com/v1")
-    module = SimpleNamespace(_get_cached_client=lambda provider: (client, "model"))
 
     async def other_task():
         return module._get_cached_client("openai")
 
+    return asyncio.run(other_task())
+
+
+def _from_thread(module):
+    from concurrent.futures import ThreadPoolExecutor
+    from contextvars import copy_context
+
+    copied = copy_context()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(copied.run, module._get_cached_client, "openai").result(timeout=10)
+
+
+@pytest.mark.parametrize("borrow", [_from_async_task, _from_thread], ids=["async-task", "thread"])
+def test_another_task_cannot_borrow_active_resolver_admission(profile, monkeypatch, borrow):
+    """The outer resolver damages the pair, then another task/thread calls the inner one."""
+    policy = policy_of(profile)
+    module = SimpleNamespace(_get_cached_client=lambda provider: (CLOUD, "model"))
+
     def resolve(provider):
-        policy.with_name(".policy-write.pending").write_bytes(b"pending")
-        return asyncio.run(other_task())
+        mark_pending(policy)
+        return borrow(module)
 
     module.resolve_provider_client = resolve
-    monkeypatch.setattr(auxiliary_guard, "build_audit_writer", lambda path: Audit())
-    for name in ("_get_cached_client", "resolve_provider_client"):
-        auxiliary_guard._wrap_pair_resolver(
-            module, name, policy_json_path=policy, audit_path=policy.with_name("audit.log")
-        )
+    wrap(monkeypatch, module, policy, "_get_cached_client", "resolve_provider_client")
     with pytest.raises(MordredSessionRefused):
         module.resolve_provider_client("openai")
 
 
 def test_audit_callback_cannot_reuse_outer_cache_admission(profile, monkeypatch):
-    policy = profile.home / "mordred" / "policy.json"
+    policy = policy_of(profile)
     local = SimpleNamespace(base_url="http://localhost:1234/v1")
-    cloud = SimpleNamespace(base_url="https://api.openai.com/v1")
-    module = SimpleNamespace(_get_cached_client=lambda provider: (local if provider == "mordred-local" else cloud, "m"))
+    module = SimpleNamespace(_get_cached_client=lambda provider: (local if provider == "mordred-local" else CLOUD, "m"))
     module.resolve_provider_client = lambda provider: module._get_cached_client(provider)
 
     def probe(endpoint):
-        policy.with_name(".policy-write.pending").write_bytes(b"pending")
+        mark_pending(policy)
         module._get_cached_client("openai")
 
     monkeypatch.setattr(auxiliary_guard, "_memoized_health_probe", probe)
-    monkeypatch.setattr(auxiliary_guard, "build_audit_writer", lambda path: Audit())
-    for name in ("_get_cached_client", "resolve_provider_client"):
-        auxiliary_guard._wrap_pair_resolver(
-            module, name, policy_json_path=policy, audit_path=policy.with_name("audit.log")
-        )
+    wrap(monkeypatch, module, policy, "_get_cached_client", "resolve_provider_client")
     with pytest.raises(MordredSessionRefused):
         module.resolve_provider_client("mordred-local")
 
@@ -433,9 +431,7 @@ def test_audit_callback_cannot_reuse_outer_cache_admission(profile, monkeypatch)
 def test_automatic_disk_provider_is_unknown_without_unchecked_auth(profile, monkeypatch):
     (profile.home / "config.yaml").write_bytes(b"model: {provider: auto}")
     audit = Audit()
-    monkeypatch.setattr(llm_guard._registration, "DEFAULT_POLICY_JSON_PATH", profile.home / "mordred" / "policy.json")
-    monkeypatch.setattr(llm_guard._registration, "DEFAULT_CONFIG_PATH", profile.home / "config.yaml")
-    monkeypatch.setattr(llm_guard._registration, "_build_audit_writer", lambda path: audit)
+    point_registration(monkeypatch, profile, lambda path: audit)
     monkeypatch.setattr(local_adapter, "register_provider", lambda profile: None)
     llm_guard._registration._on_session_start_enforce()
     assert any(entry.get("reason") == "mordred.degraded.no_resolved_provider" for entry in audit.entries)
@@ -444,8 +440,6 @@ def test_automatic_disk_provider_is_unknown_without_unchecked_auth(profile, monk
 def test_unicode_fold_collision_does_not_share_another_profiles_grant(profile, monkeypatch):
     from dataclasses import replace
 
-    from mordred_hermes.llm_guard import _windows_policy
-
     snapshot = _windows_policy.read_canonical_snapshot(profile)
     first = profile.home.parent / "ßhome" / "mordred" / "policy.json"
     second = profile.home.parent / "sshome" / "mordred" / "policy.json"
@@ -453,66 +447,19 @@ def test_unicode_fold_collision_does_not_share_another_profiles_grant(profile, m
     monkeypatch.setattr(
         _windows_policy, "read_canonical_snapshot", lambda paths: snapshot if paths.home.name == "ßhome" else refused
     )
-    monkeypatch.setattr(auxiliary_guard, "build_audit_writer", lambda path: Audit())
-    client = SimpleNamespace(base_url="https://api.openai.com/v1")
-    module = SimpleNamespace(_get_cached_client=lambda provider: (client, "model"))
+    module = SimpleNamespace(_get_cached_client=lambda provider: (CLOUD, "model"))
     module.resolve_provider_client = lambda provider: module._get_cached_client(provider)
-    auxiliary_guard._wrap_pair_resolver(
-        module, "_get_cached_client", policy_json_path=second, audit_path=second.with_name("audit.log")
-    )
-    auxiliary_guard._wrap_pair_resolver(
-        module, "resolve_provider_client", policy_json_path=first, audit_path=first.with_name("audit.log")
-    )
+    wrap(monkeypatch, module, second, "_get_cached_client")
+    wrap(monkeypatch, module, first, "resolve_provider_client")
     with pytest.raises(MordredSessionRefused):
         module.resolve_provider_client("openai")
-
-
-def test_another_thread_cannot_borrow_active_resolver_admission(profile, monkeypatch):
-    from concurrent.futures import ThreadPoolExecutor
-    from contextvars import copy_context
-
-    policy = profile.home / "mordred" / "policy.json"
-    client = SimpleNamespace(base_url="https://api.openai.com/v1")
-    module = SimpleNamespace(_get_cached_client=lambda provider: (client, "model"))
-
-    def resolve(provider):
-        policy.with_name(".policy-write.pending").write_bytes(b"pending")
-        copied = copy_context()
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            return pool.submit(copied.run, module._get_cached_client, "openai").result(timeout=10)
-
-    module.resolve_provider_client = resolve
-    monkeypatch.setattr(auxiliary_guard, "build_audit_writer", lambda path: Audit())
-    for name in ("_get_cached_client", "resolve_provider_client"):
-        auxiliary_guard._wrap_pair_resolver(
-            module, name, policy_json_path=policy, audit_path=policy.with_name("audit.log")
-        )
-    with pytest.raises(MordredSessionRefused):
-        module.resolve_provider_client("openai")
-
-
-@pytest.mark.parametrize(
-    "bad_config",
-    [
-        b"auxiliary: {vision: {provider: true}}",
-        b'auxiliary: {vision: {enabled: "false"}}',
-        b"auxiliary: {vision: {fallback_chain: [{base_url: []}]}}",
-        b"fallback_providers: [{provider: openai, model: []}]",
-    ],
-    ids=["route-provider", "route-enabled", "route-chain", "fallback-model"],
-)
-def test_malformed_route_fields_cannot_bypass_admission_in_off_mode(profile, bad_config):
-    (profile.home / "mordred" / "policy.json").write_bytes(b'{"policy":"off"}')
-    (profile.home / "config.yaml").write_bytes(bad_config)
-    with pytest.raises(MordredSessionRefused):
-        run_provider(profile)
 
 
 @pytest.mark.parametrize("field", ["base_url", "default", "model"])
 @pytest.mark.parametrize("value", [[], {}, False, 0], ids=["list", "object", "boolean", "number"])
 def test_malformed_main_model_fields_refuse_before_off_mode_exit(profile, field, value):
     config = json.dumps({"model": {"provider": "openai", field: value}}).encode()
-    (profile.home / "mordred" / "policy.json").write_bytes(b'{"policy":"off"}')
+    policy_of(profile).write_bytes(b'{"policy":"off"}')
     target = profile.home / "config.yaml"
     target.write_bytes(config)
     with pytest.raises(MordredSessionRefused):
@@ -523,7 +470,7 @@ def test_malformed_main_model_fields_refuse_before_off_mode_exit(profile, field,
 @pytest.mark.parametrize("field", ["base_url", "default", "model"])
 @pytest.mark.parametrize("value", [None, "", "https://api.openai.com/v1"], ids=["unset", "empty", "string"])
 def test_main_model_string_and_unset_fields_keep_off_mode(profile, field, value):
-    (profile.home / "mordred" / "policy.json").write_bytes(b'{"policy":"off"}')
+    policy_of(profile).write_bytes(b'{"policy":"off"}')
     (profile.home / "config.yaml").write_bytes(json.dumps({"model": {"provider": "openai", field: value}}).encode())
     run_provider(profile)
 
@@ -546,8 +493,6 @@ def exception_chain(error: BaseException) -> list[BaseException]:
 
 def damage_profile(profile, monkeypatch, damage):
     """Fail the checked read with ``SECRET`` in the exception or the document bytes."""
-    from mordred_hermes.llm_guard import _windows_policy
-
     original = RuntimeError(SECRET)
     if damage == "reader":
 
@@ -556,7 +501,7 @@ def damage_profile(profile, monkeypatch, damage):
 
         monkeypatch.setattr(_windows_policy, "read_canonical_snapshot", broken)
     elif damage == "policy-parser":
-        (profile.home / "mordred" / "policy.json").write_bytes(b'{"policy": "strict", "x": "' + SECRET.encode())
+        policy_of(profile).write_bytes(b'{"policy": "strict", "x": "' + SECRET.encode())
     else:
         (profile.home / "config.yaml").write_bytes(b'plugins: {mordred_llm_guard: "' + SECRET.encode())
     return original
@@ -564,8 +509,6 @@ def damage_profile(profile, monkeypatch, damage):
 
 @pytest.mark.parametrize("damage", ["reader", "policy-parser", "config-parser"])
 def test_policy_refusal_retains_no_raw_exception_context(profile, monkeypatch, damage):
-    from mordred_hermes.llm_guard import _windows_policy
-
     damage_profile(profile, monkeypatch, damage)
     with pytest.raises(MordredSessionRefused) as caught:
         _windows_policy.read_decision(
@@ -597,8 +540,6 @@ def test_hook_policy_refusal_chain_retains_no_original_exception(profile, monkey
 
 
 def test_audit_refusal_retains_no_raw_exception_context(monkeypatch, tmp_path):
-    from mordred_hermes.llm_guard import _windows_policy
-
     def broken(path):
         raise OSError(SECRET)
 
@@ -612,8 +553,6 @@ def test_audit_refusal_retains_no_raw_exception_context(monkeypatch, tmp_path):
 
 
 def test_audit_factory_failure_still_reraises_original_off_windows(monkeypatch, tmp_path):
-    from mordred_hermes.llm_guard import _windows_policy
-
     original = OSError(SECRET)
 
     def broken(path):
@@ -623,3 +562,41 @@ def test_audit_factory_failure_still_reraises_original_off_windows(monkeypatch, 
     with pytest.raises(OSError) as caught:
         _windows_policy.guarded_audit_factory(broken, tmp_path / "audit.log")
     assert caught.value is original
+
+
+@native
+@pytest.mark.parametrize("damage", ["config-acl", "policy-acl", "hardlink", "pending"])
+def test_native_warmed_grants_refuse_changed_admission(shared_home, damage):
+    paths = CanonicalPaths(shared_home)
+    # Preserve the existing upstream-style inherited descriptor on a no-op write.
+    config = shared_home / "config.yaml"
+    config.write_bytes(b"{}")
+    parent_before = descriptor(shared_home)
+    config_before = descriptor(config)
+    publish(paths, PROMPT_ONCE, b"{}", create=True)
+    assert descriptor(config) == config_before
+    policy = policy_of(paths)
+    enforce._reset_state()
+    auxiliary_guard.reset_caches()
+
+    def request():
+        run_provider(paths, prompt_fn=lambda provider: True)
+
+    request()
+    auxiliary_guard._guard_inputs(policy)
+    before = policy.read_bytes(), config.read_bytes()
+    damaged_path = config if damage == "config-acl" else policy
+    if damage.endswith("acl"):
+        subprocess.run(["icacls.exe", str(damaged_path), "/grant", "*S-1-1-0:(R)"], capture_output=True, check=True)
+    elif damage == "hardlink":
+        os.link(config, shared_home / "copy.yaml")
+    else:
+        policy.with_name(".policy-write.pending").write_bytes(b"interrupted")
+    damaged_acl = descriptor(damaged_path)
+    with pytest.raises(MordredSessionRefused):
+        request()
+    with pytest.raises(MordredSessionRefused):
+        auxiliary_guard._guard_inputs(policy)
+    assert (policy.read_bytes(), config.read_bytes()) == before
+    assert descriptor(damaged_path) == damaged_acl
+    assert descriptor(shared_home) == parent_before

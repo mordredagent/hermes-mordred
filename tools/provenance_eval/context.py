@@ -2,7 +2,7 @@
 
 The mail side is ALWAYS the real collector's output for the generated mbox
 (:func:`mail_threads`), never the generator's prediction. Each part is
-rendered by :func:`mordred_hermes.imports.render.render_part` and every body
+rendered by :func:`hermes_mordred.imports.render.render_part` and every body
 is truncated to the truth's ``render_cap`` by ``render_selection``. The
 context also carries the evidence selection (for ``imports.evidence.validate``)
 and the map from every rendered speaker label to the person it denotes.
@@ -13,10 +13,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from mordred_hermes.imports.aliases import IdentityAliases
-from mordred_hermes.imports.mail import MboxBytes, plan_import
-from mordred_hermes.imports.records import ImportPart, OwnerClass, SenderKind
-from mordred_hermes.imports.render import (
+from hermes_mordred.imports.aliases import IdentityAliases
+from hermes_mordred.imports.mail import MboxBytes, plan_import
+from hermes_mordred.imports.records import ImportPart, OwnerClass, SenderKind
+from hermes_mordred.imports.render import (
     DEFAULT_HEAD_STYLE,
     HeadStyle,
     RenderedPartRef,

@@ -112,8 +112,8 @@ def _root() -> Path:
 
 
 def _interfaces() -> Any:
-    from mordred_hermes.dbcrypt import _migrate
-    from mordred_hermes.keyvault import _database_authority
+    from hermes_mordred.dbcrypt import _migrate
+    from hermes_mordred.keyvault import _database_authority
 
     required = getattr(_database_authority, "require_database_memory_enabled", None)
     annotation = inspect.signature(_migrate.migrate).parameters["key"].annotation
@@ -193,7 +193,7 @@ def _observe_packaged_dll() -> dict[str, Any]:
     import ctypes
     import importlib.metadata
 
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     path = _windows_vfs.packaged_library_path()
     if path is None or not _windows_vfs.driver_distribution_qualified():
@@ -242,10 +242,10 @@ def package_qualification_observation() -> dict[str, Any]:
 
     import sqlcipher3.dbapi2 as driver
 
-    import mordred_hermes
-    from mordred_hermes._core._database_locking_windows import identify_root
-    from mordred_hermes._private_fs import open_confidential_directory
-    from mordred_hermes.keyvault import kek
+    import hermes_mordred
+    from hermes_mordred._core._database_locking_windows import identify_root
+    from hermes_mordred._private_fs import open_confidential_directory
+    from hermes_mordred.keyvault import kek
 
     kek._noop_audit = lambda _entry: None
 
@@ -286,7 +286,7 @@ def package_qualification_observation() -> dict[str, Any]:
         }
     finally:
         connection.close()
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     declared = tool["windows_activation_declaration"](Path(_windows_vfs.__file__).read_text())
     assert _windows_vfs.NATIVE_QUALIFIED is True
@@ -300,7 +300,7 @@ def package_qualification_observation() -> dict[str, Any]:
         "role": "packaged_editable" if mode == "source" else "packaged_wheel",
         "commit": bundle["commit"],
         "bundle_manifest_sha256": _digest(bundle_path / "manifest.json"),
-        "product_module": str(Path(mordred_hermes.__file__).resolve()),
+        "product_module": str(Path(hermes_mordred.__file__).resolve()),
         "executable": str(Path(sys.executable).resolve()),
         "python_sha256": _digest(Path(sys.executable)),
         "dll": dll["path"],
@@ -356,7 +356,7 @@ def native_facts(root: Path) -> dict[str, Any]:
     if any(os.environ.get(name) for name in forbidden):
         raise RuntimeError("native_emulator_and_ambient_keys_forbidden")
     helper_name = "MORDRED_WINKEY_HELPER" if sys.platform == "win32" else "MORDRED_TPMKEY_HELPER"
-    from mordred_hermes.keyvault import _seckey_helper
+    from hermes_mordred.keyvault import _seckey_helper
 
     found = _seckey_helper.find_winkey_helper() if sys.platform == "win32" else _seckey_helper.find_tpmkey_helper()
     helper = Path(os.environ[helper_name])
@@ -374,8 +374,8 @@ def native_facts(root: Path) -> dict[str, Any]:
         facts = _windows_provider()
         facts["dll"] = _owned_windows_dll(qualification)
         facts["qualification_manifest_sha256"] = qualification["manifest_sha256"]
-        from mordred_hermes._core._database_locking_windows import identify_root
-        from mordred_hermes._private_fs import open_confidential_directory
+        from hermes_mordred._core._database_locking_windows import identify_root
+        from hermes_mordred._private_fs import open_confidential_directory
 
         observed_root = root if root.exists() else root.parent
         # Stat/mode cannot establish Windows privacy. Check the actual owned
@@ -386,8 +386,8 @@ def native_facts(root: Path) -> dict[str, Any]:
         facts["filesystem"] = {"method": "checked_confidential_fixed_local_ntfs", "identity": asdict(identity)}
     else:
         facts = _linux_provider()
-        from mordred_hermes._core._database_locking_posix import identify_root
-        from mordred_hermes._private_fs import open_private_directory
+        from hermes_mordred._core._database_locking_posix import identify_root
+        from hermes_mordred._private_fs import open_private_directory
 
         observed_root = root if root.exists() else root.parent
         with open_private_directory(observed_root):
@@ -414,8 +414,8 @@ def candidate_eligibility(root: Path) -> Iterator[None]:
     native_facts(root)  # Context itself refuses before touching eligibility.
     from unittest.mock import patch
 
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _capability
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt import _capability
 
     original = _capability.database_status
 
@@ -440,7 +440,7 @@ def candidate_eligibility(root: Path) -> Iterator[None]:
     with contextlib.ExitStack() as stack:
         if sys.platform == "win32":
             # native_facts revalidated all full-C/source/release-wheel receipts.
-            from mordred_hermes.dbcrypt import _windows_vfs
+            from hermes_mordred.dbcrypt import _windows_vfs
 
             if not _windows_vfs.driver_distribution_qualified() or _windows_vfs.packaged_library_path() is None:
                 raise RuntimeError("owned_checked_distribution_required")
@@ -456,17 +456,17 @@ def _homes(root: Path) -> list[tuple[str, Path]]:
 
 
 def _memory_probe(seed: bool) -> dict[str, Any]:
-    from mordred_hermes.keyvault import _memory_hook, kek
+    from hermes_mordred.keyvault import _memory_hook, kek
 
     kek._noop_audit = lambda _entry: None
-    import mordred_hermes
+    import hermes_mordred
     from tools import memory_tool
 
     home = Path(os.environ["HERMES_HOME"])
     assert Path(memory_tool.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
     tool = _tool()
     tool["validate_import_provenance"](
-        Path(mordred_hermes.__file__),
+        Path(hermes_mordred.__file__),
         checkout=Path(os.environ["DBCRYPT_CHECKOUT"]),
         environment=Path(os.environ["DBCRYPT_BUNDLE"]) / "wheel-env",
         mode=os.environ["MORDRED_DBCRYPT_ACCEPTANCE_MODE"],
@@ -538,7 +538,7 @@ def _maintenance(home: Path, arguments: list[str]) -> dict[str, Any]:
         entry = tuple(
             distribution("hermes-mordred").entry_points.select(group="console_scripts", name="hermes-mordred")
         )
-        assert len(entry) == 1 and entry[0].value == "mordred_hermes.wizard.cli:main"
+        assert len(entry) == 1 and entry[0].value == "hermes_mordred.wizard.cli:main"
         executable = Path(sys.prefix) / (
             "Scripts/hermes-mordred.exe" if sys.platform == "win32" else "bin/hermes-mordred"
         )
@@ -579,12 +579,12 @@ def _maintenance(home: Path, arguments: list[str]) -> dict[str, Any]:
 
 
 def provision(root: Path) -> dict[str, Any]:
-    from mordred_hermes import dbcrypt
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes._private_fs import open_confidential_directory, open_private_directory
-    from mordred_hermes.dbcrypt import _migrate
-    from mordred_hermes.keyvault._database_authority import enroll_database_source
-    from mordred_hermes.wizard import memory_cli
+    from hermes_mordred import dbcrypt
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred._private_fs import open_confidential_directory, open_private_directory
+    from hermes_mordred.dbcrypt import _migrate
+    from hermes_mordred.keyvault._database_authority import enroll_database_source
+    from hermes_mordred.wizard import memory_cli
 
     if root.exists():
         raise RuntimeError("native_provision_requires_new_root_no_repair")
@@ -619,7 +619,7 @@ def provision(root: Path) -> dict[str, Any]:
                 enroll_database_source(root=root, lease=lease)
             # Candidate entry point owns its EX; never upgrade a live SH.
             _migrate.migrate(root, None, arm=dbcrypt.arm)
-    from mordred_hermes.keyvault._database_authority import observe_database_source
+    from hermes_mordred.keyvault._database_authority import observe_database_source
 
     snapshot = observe_database_source(root=root)
     return {"fixture": {"root": asdict(snapshot.root), "source": asdict(snapshot)}, "ceremonies": ceremonies}
@@ -627,10 +627,10 @@ def provision(root: Path) -> dict[str, Any]:
 
 def _telegram_store(home: Path) -> Any:
     if sys.platform == "win32":
-        from mordred_hermes.extension.telegram.windows_secrets import WindowsCustodySecretStore
+        from hermes_mordred.extension.telegram.windows_secrets import WindowsCustodySecretStore
 
         return WindowsCustodySecretStore(home, audit_sink=lambda _entry: None)
-    from mordred_hermes.extension.telegram.tee import TeeSecretStore, hardware_backend
+    from hermes_mordred.extension.telegram.tee import TeeSecretStore, hardware_backend
 
     return TeeSecretStore(
         home / "mordred/telegram", backend_factory=lambda: hardware_backend(home), audit_sink=lambda _entry: None
@@ -640,8 +640,8 @@ def _telegram_store(home: Path) -> Any:
 def _seed_credentials(home: Path) -> tuple[Any, Any]:
     import secrets
 
-    from mordred_hermes.extension.telegram.secrets import TelegramSecrets
-    from mordred_hermes.imports.mail.secrets import MailCredentials, MailSecretStore
+    from hermes_mordred.extension.telegram.secrets import TelegramSecrets
+    from hermes_mordred.imports.mail.secrets import MailCredentials, MailSecretStore
 
     telegram = _telegram_store(home)
     telegram.ensure_key(require_presence=False)
@@ -655,7 +655,7 @@ def _seed_credentials(home: Path) -> tuple[Any, Any]:
     assert _telegram_store(home).load(fresh=True) == value
     mail = MailSecretStore(home / "mordred/mail", audit_sink=lambda _entry: None)
     # Explicit no-presence is never a policy patch or silent downgrade.
-    from mordred_hermes.imports.mail.secrets import MailSecretsError
+    from hermes_mordred.imports.mail.secrets import MailSecretsError
 
     try:
         mail.ensure_key(require_presence=True)
@@ -697,8 +697,8 @@ def _credential_reference(root: Path, home: Path, authority: Any, original: tupl
     # legitimately decrypt their databases before dependency refusal.
     if not root.name.endswith("-persistence") or home not in {path for _name, path in _homes(root)}:
         raise RuntimeError("credential_reference_requires_persistence_root")
-    from mordred_hermes.dbcrypt._connection import open_protected
-    from mordred_hermes.imports.mail.secrets import MailSecretStore
+    from hermes_mordred.dbcrypt._connection import open_protected
+    from hermes_mordred.imports.mail.secrets import MailSecretStore
 
     connection = open_protected(home / "state.db", authority=authority)
     try:
@@ -734,7 +734,7 @@ def _credential_replacement_probe(root: Path, home: Path, authority: Any, origin
         raise RuntimeError("credential_reference_requires_persistence_root")
     import secrets
 
-    from mordred_hermes.imports.mail.secrets import MailSecretStore
+    from hermes_mordred.imports.mail.secrets import MailSecretStore
 
     telegram, mail = original
     tg_store = _telegram_store(home)
@@ -768,16 +768,16 @@ def _credential_replacement_probe(root: Path, home: Path, authority: Any, origin
 
 
 def _role_isolation(home: Path) -> None:
-    from mordred_hermes.imports.mail.secrets import KEY_ID as mail_id
-    from mordred_hermes.imports.mail.secrets import MailSecretStore, _unpack
-    from mordred_hermes.keyvault import wrap
-    from mordred_hermes.keyvault._exceptions import WrapError
-    from mordred_hermes.keyvault._mail_key import mail_backend
+    from hermes_mordred.imports.mail.secrets import KEY_ID as mail_id
+    from hermes_mordred.imports.mail.secrets import MailSecretStore, _unpack
+    from hermes_mordred.keyvault import wrap
+    from hermes_mordred.keyvault._exceptions import WrapError
+    from hermes_mordred.keyvault._mail_key import mail_backend
 
     sealed = MailSecretStore(home / "mordred/mail", audit_sink=lambda _entry: None).sealed_path.read_bytes()
     wrapped, _nonce, _ciphertext = _unpack(sealed)
     if sys.platform == "win32":
-        from mordred_hermes.keyvault._windows_custody import windows_custody_session
+        from hermes_mordred.keyvault._windows_custody import windows_custody_session
 
         with windows_custody_session(home) as session:
             leases = [session.lease(role) for role in ("memory", "telegram", "mail")]
@@ -795,10 +795,10 @@ def _role_isolation(home: Path) -> None:
             else:
                 raise AssertionError("mail ciphertext crossed the Telegram role binding")
     else:
-        from mordred_hermes.extension.telegram.tee import KEY_ID as telegram_id
-        from mordred_hermes.extension.telegram.tee import hardware_backend
-        from mordred_hermes.imports.mail.secrets import KEY_ID as mail_id
-        from mordred_hermes.keyvault._memory_key import linux_memory_backend, memory_key_id
+        from hermes_mordred.extension.telegram.tee import KEY_ID as telegram_id
+        from hermes_mordred.extension.telegram.tee import hardware_backend
+        from hermes_mordred.imports.mail.secrets import KEY_ID as mail_id
+        from hermes_mordred.keyvault._memory_key import linux_memory_backend, memory_key_id
 
         keys = [
             wrap.get_wrapping_key_public(memory_key_id(home), backend=linux_memory_backend(home)),
@@ -841,9 +841,9 @@ def _session(home: Path, profile: str, seed: bool) -> str:
 
 
 def _activity(home: Path, seed: bool) -> str:
-    from mordred_hermes.activity import history
-    from mordred_hermes.activity._gate import open_store
-    from mordred_hermes.activity.contracts import normalize_event
+    from hermes_mordred.activity import history
+    from hermes_mordred.activity._gate import open_store
+    from hermes_mordred.activity.contracts import normalize_event
 
     store = open_store(home)
     raw = {
@@ -894,10 +894,10 @@ class SyntheticTelegramTransport:
 def _telegram(home: Path, seed: bool) -> str:
     import asyncio
 
-    from mordred_hermes.extension.telegram import service
-    from mordred_hermes.extension.telegram.migrate import migrate_telegram_store
-    from mordred_hermes.extension.telegram.store import ArchiveIndex, ArchiveStore, DialogInfo, StoredMessage
-    from mordred_hermes.imports.store import open_import_store
+    from hermes_mordred.extension.telegram import service
+    from hermes_mordred.extension.telegram.migrate import migrate_telegram_store
+    from hermes_mordred.extension.telegram.store import ArchiveIndex, ArchiveStore, DialogInfo, StoredMessage
+    from hermes_mordred.imports.store import open_import_store
 
     secret_store = _telegram_store(home)
     value = secret_store.load(fresh=True)
@@ -940,11 +940,11 @@ def _telegram(home: Path, seed: bool) -> str:
 
 
 def _mail(home: Path, seed: bool) -> str:
-    from mordred_hermes.imports.mail.imap_sync import FetchOptions, default_env, run_fetch
-    from mordred_hermes.imports.mail.secrets import MailSecretStore
-    from mordred_hermes.imports.mail.source import MboxBytes
-    from mordred_hermes.imports.store import open_import_store
-    from mordred_hermes.wizard import mail_cli
+    from hermes_mordred.imports.mail.imap_sync import FetchOptions, default_env, run_fetch
+    from hermes_mordred.imports.mail.secrets import MailSecretStore
+    from hermes_mordred.imports.mail.source import MboxBytes
+    from hermes_mordred.imports.store import open_import_store
+    from hermes_mordred.wizard import mail_cli
     from tests._fake_imap import FakeImapServer, FakeMailbox, FakeMessage
 
     credentials = MailSecretStore(home / "mordred/mail", audit_sink=lambda _entry: None).load()
@@ -993,9 +993,9 @@ def _mail(home: Path, seed: bool) -> str:
 
 
 def _scoped_siblings(home: Path, authority: Any, seed: bool) -> str:
-    from mordred_hermes._private_fs import open_private_directory
-    from mordred_hermes.dbcrypt._connection import open_protected
-    from mordred_hermes.dbcrypt._policy import DENY_DIRS, in_scope
+    from hermes_mordred._private_fs import open_private_directory
+    from hermes_mordred.dbcrypt._connection import open_protected
+    from hermes_mordred.dbcrypt._policy import DENY_DIRS, in_scope
 
     rows = []
     for relative in SIBLING_DATABASES:
@@ -1023,11 +1023,11 @@ def _scoped_siblings(home: Path, authority: Any, seed: bool) -> str:
 
 
 def collect(root: Path, *, seed: bool) -> dict[str, Any]:
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _shim
-    from mordred_hermes.keyvault._database_authority import observe_database_source
-    from mordred_hermes.keyvault._memory_key import resolve_memory_key
-    from mordred_hermes.keyvault.memory_crypto import seal, unseal
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt import _shim
+    from hermes_mordred.keyvault._database_authority import observe_database_source
+    from hermes_mordred.keyvault._memory_key import resolve_memory_key
+    from hermes_mordred.keyvault.memory_crypto import seal, unseal
 
     if os.environ["MORDRED_DBCRYPT_ACCEPTANCE_KIND"] == "candidate":
         assert dbcrypt._runtime._install_native(root, None)
@@ -1086,8 +1086,8 @@ def collect(root: Path, *, seed: bool) -> dict[str, Any]:
 
 
 def _runtime(root: Path) -> Any:
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _shim
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt import _shim
 
     if os.environ["MORDRED_DBCRYPT_ACCEPTANCE_KIND"] == "candidate":
         assert dbcrypt._runtime._install_native(root, None)
@@ -1097,20 +1097,20 @@ def _runtime(root: Path) -> Any:
 
 
 def backup_restore(root: Path, *, finalization_failure: bool = False) -> dict[str, Any]:
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.activity._gate import open_store
-    from mordred_hermes.activity.store import restore_activity_store
-    from mordred_hermes.dbcrypt import _migrate
-    from mordred_hermes.dbcrypt._authority import Authority
-    from mordred_hermes.dbcrypt._connection import open_protected
-    from mordred_hermes.dbcrypt._monitor import monitor_runtime
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.activity._gate import open_store
+    from hermes_mordred.activity.store import restore_activity_store
+    from hermes_mordred.dbcrypt import _migrate
+    from hermes_mordred.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._connection import open_protected
+    from hermes_mordred.dbcrypt._monitor import monitor_runtime
 
     provider = _runtime(root)
     home = root / "profiles/work"
     store = open_store(home)
     expected = store.events_for_episode("native-japanese")
     before = store.meta().store_generation
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     backup_directory = root.parent / (root.name + "-backups")
     with open_private_directory(backup_directory, create=True):
@@ -1141,9 +1141,9 @@ def backup_restore(root: Path, *, finalization_failure: bool = False) -> dict[st
     if finalization_failure:
         from unittest.mock import patch
 
-        from mordred_hermes.activity._gate import ActivityRefused
-        from mordred_hermes.activity.store import ActivityStore
-        from mordred_hermes.dbcrypt._authority import Authority
+        from hermes_mordred.activity._gate import ActivityRefused
+        from hermes_mordred.activity.store import ActivityStore
+        from hermes_mordred.dbcrypt._authority import Authority
 
         def fail_finalization(*_args: Any) -> Any:
             raise RuntimeError("owned component finalization fault")
@@ -1180,11 +1180,11 @@ def backup_restore(root: Path, *, finalization_failure: bool = False) -> dict[st
 def _forget_roles(root: Path) -> None:
     from unittest.mock import patch
 
-    from mordred_hermes.extension.telegram.store import forget_telegram_storage, wipe_archive
-    from mordred_hermes.imports.mail.forget import MailForgetError, forget
-    from mordred_hermes.imports.mail.secrets import MailSecretStore
-    from mordred_hermes.imports.store import open_import_store
-    from mordred_hermes.keyvault._database_authority import observe_database_source
+    from hermes_mordred.extension.telegram.store import forget_telegram_storage, wipe_archive
+    from hermes_mordred.imports.mail.forget import MailForgetError, forget
+    from hermes_mordred.imports.mail.secrets import MailSecretStore
+    from hermes_mordred.imports.store import open_import_store
+    from hermes_mordred.keyvault._database_authority import observe_database_source
 
     before = observe_database_source(root=root)
     home = root / "profiles/other"
@@ -1263,10 +1263,10 @@ def _multiprocess(root: Path, connection: Any) -> None:
 def _cached_and_boundaries(root: Path) -> list[str]:
     from unittest.mock import patch
 
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes.dbcrypt import _authority, _shim
-    from mordred_hermes.dbcrypt._authority import Authority
-    from mordred_hermes.dbcrypt._connection import open_protected
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred.dbcrypt import _authority, _shim
+    from hermes_mordred.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._connection import open_protected
 
     authority = Authority.acquire(root)
     connection = open_protected(root / "state.db", authority=authority)
@@ -1307,10 +1307,10 @@ def _cached_and_boundaries(root: Path) -> list[str]:
 
 
 def _missing_and_generation(root: Path) -> list[str]:
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes.dbcrypt._authority import Authority
-    from mordred_hermes.keyvault import wrap
-    from mordred_hermes.keyvault._exceptions import WrapKeyNotFound
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred.dbcrypt._authority import Authority
+    from hermes_mordred.keyvault import wrap
+    from hermes_mordred.keyvault._exceptions import WrapKeyNotFound
 
     marker = root / "mordred/db-encryption.marker"
     original = marker.read_bytes()
@@ -1354,15 +1354,15 @@ def _missing_and_generation(root: Path) -> list[str]:
     finally:
         retained.rename(source)
     if sys.platform == "win32":
-        from mordred_hermes.keyvault._windows_custody import windows_backend
+        from hermes_mordred.keyvault._windows_custody import windows_backend
 
         backend = windows_backend()
     else:
-        from mordred_hermes.keyvault._memory_key import linux_memory_backend
+        from hermes_mordred.keyvault._memory_key import linux_memory_backend
 
         backend = linux_memory_backend(root)
     try:
-        wrap.get_wrapping_key_public("mordred-hermes.task15.nonexistent.native.selector", backend=backend)
+        wrap.get_wrapping_key_public("hermes-mordred.task15.nonexistent.native.selector", backend=backend)
     except WrapKeyNotFound:
         pass
     else:
@@ -1373,7 +1373,7 @@ def _missing_and_generation(root: Path) -> list[str]:
 def _require_ciphertext_read_refused(connection: Any, message: str) -> None:
     import sqlcipher3.dbapi2 as driver
 
-    from mordred_hermes.dbcrypt._shim import wrong_key_errors
+    from hermes_mordred.dbcrypt._shim import wrong_key_errors
 
     try:
         connection.execute("SELECT count(*) FROM messages").fetchone()
@@ -1386,10 +1386,10 @@ def _require_ciphertext_read_refused(connection: Any, message: str) -> None:
 def _wrong_profile_key(root: Path) -> None:
     import sqlcipher3.dbapi2 as driver
 
-    from mordred_hermes._core._database_lifecycle import acquire_runtime
-    from mordred_hermes.dbcrypt._key import derive
-    from mordred_hermes.dbcrypt._shim import apply_key
-    from mordred_hermes.keyvault._memory_key import resolve_memory_key
+    from hermes_mordred._core._database_lifecycle import acquire_runtime
+    from hermes_mordred.dbcrypt._key import derive
+    from hermes_mordred.dbcrypt._shim import apply_key
+    from hermes_mordred.keyvault._memory_key import resolve_memory_key
 
     with acquire_runtime(root):
         child = resolve_memory_key(home=root / "profiles/work", platform=sys.platform, environ={})
@@ -1404,9 +1404,9 @@ def _wrong_profile_key(root: Path) -> None:
 
 
 def _holder_uncertainty(root: Path) -> None:
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _migrate
-    from mordred_hermes.keyvault._database_authority import observe_database_source
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt import _migrate
+    from hermes_mordred.keyvault._database_authority import observe_database_source
 
     before = observe_database_source(root=root)
     try:
@@ -1423,7 +1423,7 @@ def _move_owned_helper(source: Path, destination: Path, value: dict[str, Any]) -
     if {"device": info.st_dev, "inode": info.st_ino, "size": info.st_size} != value["identity"]:
         raise RuntimeError("owned_helper_identity_changed")
     if sys.platform == "win32":
-        from mordred_hermes._private_fs import open_confidential_directory, open_private_directory
+        from hermes_mordred._private_fs import open_confidential_directory, open_private_directory
 
         with (
             open_confidential_directory(source.parent),
@@ -1481,12 +1481,12 @@ def fresh_unpatched_authority_probe() -> int:
             root = _root()
             if sys.platform not in {"linux", "win32"}:
                 raise RuntimeError("native_platform_required")
-            from mordred_hermes.keyvault import _seckey_helper, kek
+            from hermes_mordred.keyvault import _seckey_helper, kek
 
             kek._noop_audit = lambda _entry: None
-            from mordred_hermes._core._database_contracts import DatabaseRefused
-            from mordred_hermes.dbcrypt._authority import Authority
-            from mordred_hermes.keyvault._database_authority import observe_database_source
+            from hermes_mordred._core._database_contracts import DatabaseRefused
+            from hermes_mordred.dbcrypt._authority import Authority
+            from hermes_mordred.keyvault._database_authority import observe_database_source
 
             before = asdict(observe_database_source(root=root))
             found = (
@@ -1583,9 +1583,9 @@ def real_helper_unavailability(root: Path) -> dict[str, Any]:
 def _public_lifecycle_guards(root: Path) -> list[str]:
     from unittest.mock import patch
 
-    from mordred_hermes.keyvault._database_authority import observe_database_source
-    from mordred_hermes.wizard import _uninstall_coordinator, uninstall_cli
-    from mordred_hermes.wizard.cli import main
+    from hermes_mordred.keyvault._database_authority import observe_database_source
+    from hermes_mordred.wizard import _uninstall_coordinator, uninstall_cli
+    from hermes_mordred.wizard.cli import main
 
     before = observe_database_source(root=root)
     commands = [
@@ -1624,12 +1624,12 @@ def negative(root: Path) -> dict[str, Any]:
 
     import sqlcipher3.dbapi2 as driver
 
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.dbcrypt import _authority, _migrate
-    from mordred_hermes.dbcrypt._authority import Authority
-    from mordred_hermes.dbcrypt._connection import open_protected
-    from mordred_hermes.keyvault._database_mutation import assert_database_helper_removal_safe, database_key_mutation
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.dbcrypt import _authority, _migrate
+    from hermes_mordred.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._connection import open_protected
+    from hermes_mordred.keyvault._database_mutation import assert_database_helper_removal_safe, database_key_mutation
 
     provider = _runtime(root)
     _forget_roles(root)
@@ -1649,7 +1649,7 @@ def negative(root: Path) -> dict[str, Any]:
                 connection.commit()
             assert len(unwraps) == 1
             before = list(unwraps)
-            from mordred_hermes.dbcrypt._capability import database_status
+            from hermes_mordred.dbcrypt._capability import database_status
 
             database_status(root)
             assert unwraps == before
@@ -1746,13 +1746,13 @@ def operation(name: str) -> dict[str, Any]:
         "writer_b",
     } and not root.name.endswith("-negative"):
         raise RuntimeError("damaging_operations_require_separate_negative_root")
-    from mordred_hermes.keyvault import kek
+    from hermes_mordred.keyvault import kek
 
     kek._noop_audit = lambda _entry: None
     with _failure_scope("native_facts", "root"):
         facts = native_facts(root)
-    from mordred_hermes.extension.telegram import migrate, service
-    from mordred_hermes.wizard import mail_cli
+    from hermes_mordred.extension.telegram import migrate, service
+    from hermes_mordred.wizard import mail_cli
 
     mail_cli._audit = lambda _entry: None
     service._audit = lambda *_args, **_kwargs: None
@@ -1882,7 +1882,7 @@ class NativeReport:
 def pytest_configure(config: Any) -> None:
     reporter = NativeReport()
     if os.environ.get("MORDRED_DBCRYPT_VFS_PACKAGE_QUALIFY") == "1":
-        from mordred_hermes.dbcrypt import _windows_vfs
+        from hermes_mordred.dbcrypt import _windows_vfs
 
         declared = _tool()["windows_activation_declaration"](Path(_windows_vfs.__file__).read_text())
         assert _windows_vfs.NATIVE_QUALIFIED is declared, "runtime eligibility differs from installed declaration"

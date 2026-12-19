@@ -24,8 +24,8 @@ import os
 
 import pytest
 
-from mordred_hermes.keyvault import anchor
-from mordred_hermes.keyvault._anchor_keychain import (
+from hermes_mordred.keyvault import anchor
+from hermes_mordred.keyvault._anchor_keychain import (
     KeychainAnchorError,
     KeychainAnchorStore,
     _OpsError,
@@ -87,7 +87,7 @@ def ops() -> _FakeOps:
 
 @pytest.fixture
 def store(ops: _FakeOps) -> KeychainAnchorStore:
-    return KeychainAnchorStore(service="mordred-hermes.test.anchor", ops=ops)
+    return KeychainAnchorStore(service="hermes-mordred.test.anchor", ops=ops)
 
 
 def test_write_overwrites_existing_via_update(store: KeychainAnchorStore, ops: _FakeOps) -> None:
@@ -150,7 +150,7 @@ def test_composes_with_vault_anchor_helpers(store: KeychainAnchorStore) -> None:
 )
 def test_live_keychain_round_trip() -> None:
     """Real generic-password round-trip through the pyobjc ops (macOS only)."""
-    live = KeychainAnchorStore(service="mordred-hermes.test.LIVE")
+    live = KeychainAnchorStore(service="hermes-mordred.test.LIVE")
     label = "mordred.vault.live.DELETE_ME"
     try:
         live.delete(label)  # clean any leftover

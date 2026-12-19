@@ -6,10 +6,10 @@ import os
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes.dbcrypt._authority import Authority
-from mordred_hermes.dbcrypt._connection import open_protected
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred.dbcrypt._authority import Authority
+from hermes_mordred.dbcrypt._connection import open_protected
 from tests.test_dbcrypt_authority import native_root as native_root
 
 
@@ -27,7 +27,7 @@ def seed(root):
 
 
 def test_scope_materializes_rows_and_one_auth_for_all_statements(native_root):
-    from mordred_hermes.dbcrypt._maintenance import maintenance_scope
+    from hermes_mordred.dbcrypt._maintenance import maintenance_scope
 
     root, backend, _, _ = native_root
     path = seed(root)
@@ -51,7 +51,7 @@ def test_scope_materializes_rows_and_one_auth_for_all_statements(native_root):
 
 
 def test_fake_or_released_ex_never_authenticates(native_root):
-    from mordred_hermes.dbcrypt._maintenance import maintenance_scope
+    from hermes_mordred.dbcrypt._maintenance import maintenance_scope
 
     root, backend, _, _ = native_root
 
@@ -72,7 +72,7 @@ def test_fake_or_released_ex_never_authenticates(native_root):
 
 @pytest.mark.parametrize("mutation", ["marker", "source", "path", "profile"])
 def test_scope_revocation_rolls_back_without_reauthentication(native_root, mutation):
-    from mordred_hermes.dbcrypt._maintenance import maintenance_scope
+    from hermes_mordred.dbcrypt._maintenance import maintenance_scope
 
     root, backend, _, _ = native_root
     home = root / "profiles/work" if mutation == "profile" else root
@@ -102,8 +102,8 @@ def test_scope_revocation_rolls_back_without_reauthentication(native_root, mutat
     # using the original fixture key rather than any reauthentication.
     import sqlcipher3.dbapi2 as sc
 
-    from mordred_hermes.dbcrypt._key import derive
-    from mordred_hermes.dbcrypt._shim import apply_key
+    from hermes_mordred.dbcrypt._key import derive
+    from hermes_mordred.dbcrypt._shim import apply_key
 
     original = (
         (root / "profiles/previous/component.db")
@@ -136,7 +136,7 @@ def test_scope_revocation_rolls_back_without_reauthentication(native_root, mutat
     ],
 )
 def test_scope_denies_escape_and_terminally_refuses(native_root, sql):
-    from mordred_hermes.dbcrypt._maintenance import maintenance_scope
+    from hermes_mordred.dbcrypt._maintenance import maintenance_scope
 
     root = native_root[0]
     path = seed(root)
@@ -152,8 +152,8 @@ def test_scope_denies_escape_and_terminally_refuses(native_root, sql):
 
 
 def test_registered_backup_readonly_and_unregistered_foreign_refused(native_root):
-    from mordred_hermes.dbcrypt._backup import backup_database
-    from mordred_hermes.dbcrypt._maintenance import maintenance_scope
+    from hermes_mordred.dbcrypt._backup import backup_database
+    from hermes_mordred.dbcrypt._maintenance import maintenance_scope
 
     root = native_root[0]
     path = seed(root)
@@ -183,7 +183,7 @@ def test_registered_backup_readonly_and_unregistered_foreign_refused(native_root
 def test_scope_fork_refuses_before_inherited_sql_or_lease_locks(native_root):
     if not hasattr(os, "fork"):
         pytest.skip("POSIX fork ownership")
-    from mordred_hermes.dbcrypt._maintenance import maintenance_scope
+    from hermes_mordred.dbcrypt._maintenance import maintenance_scope
 
     root = native_root[0]
     path = seed(root)
@@ -210,7 +210,7 @@ def test_scope_fork_refuses_before_inherited_sql_or_lease_locks(native_root):
 def test_scope_thread_refusal_terminally_closes_without_sql(native_root):
     import threading
 
-    from mordred_hermes.dbcrypt._maintenance import maintenance_scope
+    from hermes_mordred.dbcrypt._maintenance import maintenance_scope
 
     root = native_root[0]
     path = seed(root)
@@ -236,7 +236,7 @@ def test_scope_thread_refusal_terminally_closes_without_sql(native_root):
 
 
 def test_pending_state_refuses_scope_before_any_sql(native_root):
-    from mordred_hermes.dbcrypt._maintenance import maintenance_scope
+    from hermes_mordred.dbcrypt._maintenance import maintenance_scope
 
     root = native_root[0]
     path = seed(root)
@@ -251,7 +251,7 @@ def test_pending_state_refuses_scope_before_any_sql(native_root):
 
 
 def test_releasing_actual_lease_revokes_open_scope_before_sql(native_root):
-    from mordred_hermes.dbcrypt._maintenance import maintenance_scope
+    from hermes_mordred.dbcrypt._maintenance import maintenance_scope
 
     root, backend, _, _ = native_root
     path = seed(root)
@@ -279,10 +279,10 @@ def test_registered_identity_survives_registry_to_sql_handoff(native_root, monke
 
     import sqlcipher3.dbapi2 as sc
 
-    from mordred_hermes.dbcrypt import _backup
-    from mordred_hermes.dbcrypt._key import derive
-    from mordred_hermes.dbcrypt._maintenance import maintenance_scope
-    from mordred_hermes.dbcrypt._shim import apply_key
+    from hermes_mordred.dbcrypt import _backup
+    from hermes_mordred.dbcrypt._key import derive
+    from hermes_mordred.dbcrypt._maintenance import maintenance_scope
+    from hermes_mordred.dbcrypt._shim import apply_key
 
     root, _, material, _ = native_root
     path = seed(root)
@@ -324,8 +324,8 @@ def test_registered_identity_survives_registry_to_sql_handoff(native_root, monke
 
 
 def test_backup_journal_refusal_is_not_masked_by_scope(native_root):
-    from mordred_hermes._core._database_contracts import BackupRecoveryRequired
-    from mordred_hermes.dbcrypt._maintenance import maintenance_scope
+    from hermes_mordred._core._database_contracts import BackupRecoveryRequired
+    from hermes_mordred.dbcrypt._maintenance import maintenance_scope
 
     root, _, _, _ = native_root
     path = seed(root)

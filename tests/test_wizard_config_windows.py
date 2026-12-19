@@ -6,13 +6,13 @@ import json
 
 import pytest
 
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._core import _config_text_io, _dotenv_io
-from mordred_hermes.wizard import _uninstall_config as cleanup
-from mordred_hermes.wizard import configure, egress_cli
-from mordred_hermes.wizard import credentials_writer as credentials
-from mordred_hermes.wizard import env_file_writer as env
-from mordred_hermes.wizard import policy_writer as pw
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._core import _config_text_io, _dotenv_io
+from hermes_mordred.wizard import _uninstall_config as cleanup
+from hermes_mordred.wizard import configure, egress_cli
+from hermes_mordred.wizard import credentials_writer as credentials
+from hermes_mordred.wizard import env_file_writer as env
+from hermes_mordred.wizard import policy_writer as pw
 from tests.test_config_io import fs as fs
 from tests.test_openclaw_migration import windows_source as windows_source
 
@@ -24,6 +24,7 @@ def writer(fs, monkeypatch):
     monkeypatch.setattr(_config_text_io, "_windows", lambda: True)
     monkeypatch.setattr(env, "_windows", lambda: True, raising=False)
     monkeypatch.setattr(_dotenv_io, "_windows", lambda: True)
+    monkeypatch.setattr(cleanup, "_windows", lambda: True, raising=False)
     return backend, pw.PolicyWriter(
         paths.home / paths.config_name, paths.home / "mordred" / "policy.json", paths.home / "mordred"
     )
@@ -91,17 +92,25 @@ def test_dotenv_checked_rmw_preserves_export_style(writer):
     assert b.home.files[".env"][0] == b"# retained\nexport MORDRED_TOKEN=new\nOTHER=value\n"
 
 
-def test_dotenv_surrogate_rejected_before_any_filesystem_work(writer):
+@pytest.mark.parametrize(
+    ("leaf", "key", "value", "error", "match"),
+    [
+        (".env", "MORDRED_TOKEN", "\ud800", UnicodeError, None),
+        (".env", "KEY\n", "secret", ValueError, None),
+        (".env", "KEY", "x" * (cio.DOTENV_LIMIT + 1), ValueError, "configuration exceeds its byte limit"),
+        ("other.env", "KEY", "new", ValueError, r"canonical dotenv filename must be \.env"),
+    ],
+    ids=["surrogate", "newline-key", "oversize-value", "noncanonical-name"],
+)
+def test_dotenv_rejected_before_any_filesystem_work(writer, leaf, key, value, error, match):
     b, w = writer
-    with pytest.raises(UnicodeError):
-        env.DotEnvFileWriter().upsert(w.config_path.parent / ".env", key="MORDRED_TOKEN", value="\ud800")
+    with pytest.raises(error, match=match):
+        env.DotEnvFileWriter().upsert(w.config_path.parent / leaf, key=key, value=value)
     assert b.events == []
 
 
-def test_cleanup_rereads_and_backs_up_current_pair(writer, monkeypatch):
-
+def test_cleanup_rereads_and_backs_up_current_pair(writer):
     b, w = writer
-    monkeypatch.setattr(cleanup, "_windows", lambda: True, raising=False)
     put(b.home, "config.yaml", b"plugins:\n  enabled: [mordred, other]\n")
     plan = cleanup.plan_config_cleanup(w.config_path)
     assert plan.changed
@@ -113,9 +122,8 @@ def test_cleanup_rereads_and_backs_up_current_pair(writer, monkeypatch):
     assert b.home.files["config.yaml.mordred-uninstall-now.bak"][0].startswith(b"# new edit")
 
 
-def test_cleanup_plan_malformed_yaml_preserves_checked_pair(writer, monkeypatch):
+def test_cleanup_plan_malformed_yaml_preserves_checked_pair(writer):
     b, w = writer
-    monkeypatch.setattr(cleanup, "_windows", lambda: True)
     put(b.home, "config.yaml", b"plugins: [unclosed\n")
     put(b.policy, "policy.json", b'{"mode": "strict"}')
     before = b.home.files.copy(), b.policy.files.copy()
@@ -127,10 +135,8 @@ def test_cleanup_plan_malformed_yaml_preserves_checked_pair(writer, monkeypatch)
     assert (b.home.files, b.policy.files) == before
 
 
-def test_cleanup_env_preserves_published_backup_path_and_collision_source(writer, monkeypatch):
-
+def test_cleanup_env_preserves_published_backup_path_and_collision_source(writer):
     b, w = writer
-    monkeypatch.setattr(cleanup, "_windows", lambda: True, raising=False)
     put(b.home, ".env", b"OTHER=kept\nMORDRED_TOKEN=secret\n")
     result = cleanup.apply_env_cleanup(w.config_path.parent / ".env", save_dir=w.mordred_dir, stamp="now")
     assert result.saved_to == w.mordred_dir / "env-removed-now.env"
@@ -158,13 +164,12 @@ def child(writer, monkeypatch):
         yield d
 
     monkeypatch.setattr(credentials, "_windows", lambda: True, raising=False)
-    monkeypatch.setattr(cleanup, "_windows", lambda: True, raising=False)
     monkeypatch.setattr(pw, "open_private_directory", opener, raising=False)
     return b, w, d
 
 
 def test_credentials_checked_child_and_noop(child):
-    from mordred_hermes.wizard.credentials_writer import JSONCredentialsWriter
+    from hermes_mordred.wizard.credentials_writer import JSONCredentialsWriter
 
     _b, w, d = child
     target = w.mordred_dir / "credentials" / "network.json"
@@ -177,7 +182,6 @@ def test_credentials_checked_child_and_noop(child):
 
 
 def test_explicit_backup_directory_kept_and_outer_cleanup_uncertain(child):
-
     b, w, d = child
     put(b.home, ".env", b"MORDRED_TOKEN=secret\n")
     savedir = w.mordred_dir / "backups"
@@ -202,7 +206,6 @@ def test_configure_flags_resolve_from_locked_current_pair(writer, monkeypatch):
 
 
 def test_egress_edits_preserve_checked_unrelated_fields(writer, monkeypatch):
-
     b, w = writer
     put(
         b.home,
@@ -266,45 +269,25 @@ def test_custom_pair_names_and_split_roots(writer):
 
 
 @pytest.mark.parametrize("stamp", ["../escape", "x.y", "", "colon:stream"])
-def test_cleanup_stamp_rejected_before_reads(writer, monkeypatch, stamp):
-
+def test_cleanup_stamp_rejected_before_reads(writer, stamp):
     b, w = writer
-    monkeypatch.setattr(cleanup, "_windows", lambda: True)
     with pytest.raises(ValueError):
         cleanup.apply_env_cleanup(w.config_path.parent / ".env", save_dir=w.mordred_dir, stamp=stamp)
     assert not b.events
 
 
-def test_dotenv_newline_key_is_rejected_before_mutation(writer):
-    b, w = writer
-    with pytest.raises(ValueError):
-        env.DotEnvFileWriter().upsert(w.config_path.parent / ".env", key="KEY\n", value="secret")
-    assert not b.events
-
-
-def test_credentials_newline_reference_is_rejected_before_mutation(child):
+@pytest.mark.parametrize("reference", ["MORDRED_ACCOUNT\n", "1234-5678-private-account"])
+def test_credentials_invalid_reference_is_rejected_before_mutation_without_disclosure(child, reference):
     b, w, _d = child
-    with pytest.raises(ValueError):
-        credentials.JSONCredentialsWriter().write_network(
-            w.mordred_dir / "credentials" / "network.json",
-            mullvad_account_id_env="MORDRED_ACCOUNT\n",
-            mullvad_relay_country="auto",
-            mullvad_killswitch=True,
-        )
-    assert not b.events
-
-
-def test_credentials_rejection_does_not_disclose_secret_candidate(child):
-    _b, w, _d = child
-    secret = "1234-5678-private-account"
     with pytest.raises(ValueError) as error:
         credentials.JSONCredentialsWriter().write_network(
             w.mordred_dir / "credentials" / "network.json",
-            mullvad_account_id_env=secret,
+            mullvad_account_id_env=reference,
             mullvad_relay_country="auto",
             mullvad_killswitch=True,
         )
-    assert secret not in str(error.value)
+    assert reference.strip() not in str(error.value)
+    assert not b.events
 
 
 def test_busy_explicit_backup_destination_refuses_without_wait_or_source_change(child, monkeypatch):
@@ -376,7 +359,7 @@ def test_child_uncertainty_survives_canonical_cleanup_failure(child, monkeypatch
 def test_interactive_configure_preserves_overrides_at_owning_transaction(writer, monkeypatch):
     from contextlib import contextmanager
 
-    from mordred_hermes._core import _policy_io
+    from hermes_mordred._core import _policy_io
     from tests.test_configure import _core_answers, _ScriptedPromptIO, _SetupRunnerSpy
 
     b, w = writer
@@ -412,13 +395,6 @@ def test_interactive_configure_preserves_overrides_at_owning_transaction(writer,
     assert result.snapshot.provider_overrides == ["new-invalid-but-opaque"]
 
 
-def test_dotenv_oversize_value_rejected_before_any_filesystem_work(writer):
-    b, w = writer
-    with pytest.raises(ValueError, match="configuration exceeds its byte limit"):
-        env.DotEnvFileWriter().upsert(w.config_path.parent / ".env", key="KEY", value="x" * (cio.DOTENV_LIMIT + 1))
-    assert b.events == []
-
-
 def test_dotenv_cleanup_failure_keeps_publication_uncertain(writer):
     b, w = writer
     b.fault = "home:close"
@@ -428,17 +404,9 @@ def test_dotenv_cleanup_failure_keeps_publication_uncertain(writer):
     assert b.home.files[".env"][0] == b"KEY=new\n"
 
 
-def test_dotenv_noncanonical_name_rejected_before_session_open(writer):
-    b, w = writer
-    with pytest.raises(ValueError, match=r"canonical dotenv filename must be \.env"):
-        env.DotEnvFileWriter().upsert(w.config_path.parent / "other.env", key="KEY", value="new")
-    assert b.events == []
-
-
 @pytest.mark.parametrize("reason", ["unsafe", "access_denied", "busy", "io"])
 def test_cleanup_plan_preserves_checked_storage_refusal(writer, monkeypatch, reason):
     b, w = writer
-    monkeypatch.setattr(cleanup, "_windows", lambda: True)
     put(b.home, "config.yaml", b"plugins: [unclosed\n")
     before = b.home.files.copy(), b.policy.files.copy()
     failure = cio.PrivateFSError(reason, "read_checked_config", commit_state="uncertain")
@@ -453,24 +421,20 @@ def test_cleanup_plan_preserves_checked_storage_refusal(writer, monkeypatch, rea
     assert (b.home.files, b.policy.files) == before
 
 
-def test_cleanup_plan_preserves_pending_policy_error(writer, monkeypatch):
+@pytest.mark.parametrize(
+    ("name", "data", "error"),
+    [
+        (".policy-write.pending", b"retain pending evidence", cio.PolicyPendingError),
+        ("policy.json", b"{invalid policy", json.JSONDecodeError),
+    ],
+    ids=["pending", "malformed-policy"],
+)
+def test_cleanup_plan_preserves_policy_errors(writer, name, data, error):
     b, w = writer
-    monkeypatch.setattr(cleanup, "_windows", lambda: True)
     put(b.home, "config.yaml", b"plugins: [unclosed\n")
-    put(b.policy, ".policy-write.pending", b"retain pending evidence")
+    put(b.policy, name, data)
     before = b.home.files.copy(), b.policy.files.copy()
-    with pytest.raises(cio.PolicyPendingError):
-        cleanup.plan_config_cleanup(w.config_path)
-    assert (b.home.files, b.policy.files) == before
-
-
-def test_cleanup_plan_preserves_malformed_policy_error(writer, monkeypatch):
-    b, w = writer
-    monkeypatch.setattr(cleanup, "_windows", lambda: True)
-    put(b.home, "config.yaml", b"plugins: [unclosed\n")
-    put(b.policy, "policy.json", b"{invalid policy")
-    before = b.home.files.copy(), b.policy.files.copy()
-    with pytest.raises(json.JSONDecodeError):
+    with pytest.raises(error):
         cleanup.plan_config_cleanup(w.config_path)
     assert (b.home.files, b.policy.files) == before
 
@@ -480,15 +444,13 @@ def network_home(child, monkeypatch, tmp_path):
     """Keep real coordination, admitting only the explicitly selected home."""
     from contextlib import contextmanager
 
-    from mordred_hermes._core import _dotenv_io
-    from mordred_hermes.wizard import network_cli
+    from hermes_mordred.wizard import network_cli
 
     b, w, d = child
     home = tmp_path / "selected home 日本語"
     w.config_path = home / "config.yaml"
     w.mordred_dir = home / "mordred"
     w.policy_json_path = w.mordred_dir / "policy.json"
-    monkeypatch.setattr(_dotenv_io, "_windows", lambda: True)
     monkeypatch.setattr(network_cli, "_runtime_registered", lambda: False)
 
     @contextmanager
@@ -520,7 +482,7 @@ def network_home(child, monkeypatch, tmp_path):
 def test_network_use_merges_only_selected_checked_home(network_home):
     import argparse
 
-    from mordred_hermes.wizard import network_cli
+    from hermes_mordred.wizard import network_cli
 
     b, w, _d = network_home
     put(
@@ -539,7 +501,7 @@ def test_network_use_merges_only_selected_checked_home(network_home):
 def test_network_init_uses_selected_checked_home(network_home, monkeypatch, capsys, mode):
     import argparse
 
-    from mordred_hermes.wizard import network_cli
+    from hermes_mordred.wizard import network_cli
     from tests.test_wizard_network_init import _ScriptedPromptIO
 
     b, w, d = network_home
@@ -590,7 +552,7 @@ def test_network_init_uses_selected_checked_home(network_home, monkeypatch, caps
 def test_network_path_admission_precedes_every_writer(writer, monkeypatch, capsys, invalid):
     from pathlib import Path
 
-    from mordred_hermes.wizard import network_cli
+    from hermes_mordred.wizard import network_cli
 
     b, w = writer
     home = w.config_path.parent
@@ -643,11 +605,11 @@ def test_network_path_admission_precedes_every_writer(writer, monkeypatch, capsy
 
 @pytest.mark.parametrize("choice", ["keep-existing", "overwrite", "abort", "reset"])
 def test_windows_policy_only_migration_uses_checked_writer_and_conflicts(writer, windows_source, monkeypatch, choice):
-    from mordred_hermes._core import _yaml_io
+    from hermes_mordred._core import _yaml_io
 
     monkeypatch.setattr(_yaml_io, "_platform", "nt")
-    from mordred_hermes.wizard import openclaw_migration as migration
-    from mordred_hermes.wizard import upgrade
+    from hermes_mordred.wizard import openclaw_migration as migration
+    from hermes_mordred.wizard import upgrade
 
     b, w = writer
     base, events, _ = windows_source
@@ -704,8 +666,8 @@ def test_windows_policy_only_migration_uses_checked_writer_and_conflicts(writer,
 
 
 def test_windows_empty_recognized_policy_uses_legacy_defaults(writer, windows_source):
-    from mordred_hermes.wizard import openclaw_migration as migration
-    from mordred_hermes.wizard import upgrade
+    from hermes_mordred.wizard import openclaw_migration as migration
+    from hermes_mordred.wizard import upgrade
 
     b, w = writer
     base, _, _ = windows_source
@@ -720,9 +682,9 @@ def test_windows_empty_recognized_policy_uses_legacy_defaults(writer, windows_so
 
 @pytest.mark.parametrize("missing", ["mirror", "stale-mirror", "llm-plugin"])
 def test_matching_privacy_section_still_reconciles_checked_pair(writer, windows_source, monkeypatch, missing):
-    from mordred_hermes._core import _yaml_io
-    from mordred_hermes.wizard import openclaw_migration as migration
-    from mordred_hermes.wizard import upgrade
+    from hermes_mordred._core import _yaml_io
+    from hermes_mordred.wizard import openclaw_migration as migration
+    from hermes_mordred.wizard import upgrade
 
     monkeypatch.setattr(_yaml_io, "_platform", "nt")
     b, w = writer

@@ -13,8 +13,8 @@ from contextlib import contextmanager
 
 import pytest
 
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.extension.telegram import secrets, store
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred.extension.telegram import secrets, store
 from tests.test_windows_telegram_custody import (  # noqa: F401
     _value,
     code,
@@ -108,7 +108,7 @@ def test_raw_posix_archive_paths_are_unreachable_on_windows(archive, monkeypatch
     def forbidden(*args, **kwargs):
         raise AssertionError("raw POSIX archive I/O reached on Windows")
 
-    from mordred_hermes.keyvault import _storage
+    from hermes_mordred.keyvault import _storage
 
     monkeypatch.setattr(_storage, "atomic_write", forbidden)
     monkeypatch.setattr(store, "_nonblocking_flock", forbidden)
@@ -192,7 +192,7 @@ def test_unsafe_archive_state_refuses_without_acl_repair(archive, tmp_path):
 
 def test_oversized_archive_file_refuses(archive, monkeypatch):
     _c, _home, _backend, root = archive
-    from mordred_hermes.extension.telegram import _windows_archive
+    from hermes_mordred.extension.telegram import _windows_archive
 
     s = store.ArchiveStore(KEY, root)
     s.save_index(store.ArchiveIndex(account_label="me"))
@@ -244,7 +244,7 @@ def test_sync_lock_held_by_another_process_refuses_without_waiting(archive):
         pass  # create the dedicated sync-lock directory and its permanent lock
     holder = """
 import sys
-from mordred_hermes._private_fs import open_private_directory
+from hermes_mordred._private_fs import open_private_directory
 with open_private_directory(sys.argv[1]) as d, d.transaction():
     print("locked", flush=True)
     sys.stdin.readline()
@@ -276,14 +276,42 @@ with open_private_directory(sys.argv[1]) as d, d.transaction():
     assert not (root / "index.enc").exists()
 
 
-def test_service_start_sync_holds_the_checked_lock_until_the_task_ends(archive, monkeypatch):
+class _AuthorizedClient:
+    async def connect(self):
+        return None
+
+    async def is_user_authorized(self):
+        return True
+
+    async def disconnect(self):
+        return None
+
+
+def _sync_service(archive, monkeypatch, fake_sync):
+    """An enrolled Telegram service whose sync body is ``fake_sync``; no network."""
+    from hermes_mordred.extension.telegram import service
+
     c, home, backend, root = archive
-    import asyncio
-
-    from mordred_hermes.extension.telegram import service
-
     enroll(c, home, backend, "telegram")
     windows_store(home, backend).store(_value(store_key=KEY))
+    monkeypatch.setattr(service, "sync_archive", fake_sync)
+    monkeypatch.setattr(service, "_audit", lambda *args, **kwargs: None)
+    return service.TelegramService(
+        secret_store=windows_store(home, backend),
+        archive_root=root,
+        home=home,
+        client_factory=lambda *a, **k: _AuthorizedClient(),
+        installed=lambda: True,
+        memory_guard=lambda: None,
+    )
+
+
+def test_service_start_sync_holds_the_checked_lock_until_the_task_ends(archive, monkeypatch):
+    import asyncio
+
+    from hermes_mordred.extension.telegram import service
+
+    root = archive[3]
     gate = asyncio.Event()
     observed = []
 
@@ -292,26 +320,7 @@ def test_service_start_sync_holds_the_checked_lock_until_the_task_ends(archive, 
         await gate.wait()
         return service.SyncProgress()
 
-    class Client:
-        async def connect(self):
-            return None
-
-        async def is_user_authorized(self):
-            return True
-
-        async def disconnect(self):
-            return None
-
-    monkeypatch.setattr(service, "sync_archive", fake_sync)
-    monkeypatch.setattr(service, "_audit", lambda *args, **kwargs: None)
-    svc = service.TelegramService(
-        secret_store=windows_store(home, backend),
-        archive_root=root,
-        home=home,
-        client_factory=lambda *a, **k: Client(),
-        installed=lambda: True,
-        memory_guard=lambda: None,
-    )
+    svc = _sync_service(archive, monkeypatch, fake_sync)
 
     async def run():
         await svc.start_sync()
@@ -389,7 +398,7 @@ def test_forget_deletes_retained_generations_without_unsealing(archive, monkeypa
     seed(home, backend, root, c)
     with c.windows_custody_session(home, backend=backend) as session:
         session.enroll_role("telegram", retain_current=True)
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
 
     def tripwire(*args, **kwargs):
         raise AssertionError("forget must not unseal credentials")
@@ -478,7 +487,7 @@ def test_posix_forget_flag_is_refused_and_posix_wipe_is_unchanged(tmp_path, monk
 
 def test_hermes_tool_coverage_uses_checked_metadata(archive, monkeypatch):
     _c, _home, _backend, root = archive
-    from mordred_hermes.extension.telegram import hermes_tools
+    from hermes_mordred.extension.telegram import hermes_tools
 
     monkeypatch.setattr(store, "telegram_dir", lambda: root)
     assert hermes_tools._coverage()["archive_updated"] is None
@@ -501,7 +510,17 @@ def _intact(home, root):
     assert not (home / "mordred" / "windows-telegram.pending.json").exists()
 
 
-@pytest.mark.parametrize("failure", ["helper", "journal", "native", "epoch"])
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "helper",
+        "journal",
+        "native",
+        "epoch",
+        pytest.param("unsafe:credentials.sealed", marks=posix_only),
+        pytest.param("unsafe:credentials.meta.json", marks=posix_only),
+    ],
+)
 def test_forget_preflight_refuses_with_nothing_deleted(archive, monkeypatch, failure):
     c, home, backend, root = archive
     leases = seed(home, backend, root, c)
@@ -521,8 +540,12 @@ def test_forget_preflight_refuses_with_nothing_deleted(archive, monkeypatch, fai
         expected = "custody_broken"
     elif failure == "native":
         del backend._keys[leases["telegram"].native_key_id]
+    elif failure.startswith("unsafe:"):
+        # Unsafe credentials leave the archive untouched and are never repaired.
+        os.chmod(root / failure.partition(":")[2], 0o644)
+        expected = "custody_unsafe"
     else:
-        from mordred_hermes.keyvault import _windows_profile
+        from hermes_mordred.keyvault import _windows_profile
 
         with c.windows_custody_session(home, backend=backend) as session:
             epoch = session._manifest().epoch
@@ -534,20 +557,8 @@ def test_forget_preflight_refuses_with_nothing_deleted(archive, monkeypatch, fai
     assert code(excinfo) == expected
     _intact(home, root)
     assert ops(backend, "delete") == 0
-
-
-@posix_only
-@pytest.mark.parametrize("name", ["credentials.sealed", "credentials.meta.json"])
-def test_forget_with_unsafe_credentials_leaves_the_archive_untouched(archive, name):
-    c, home, backend, root = archive
-    seed(home, backend, root, c)
-    os.chmod(root / name, 0o644)
-    with pytest.raises(secrets.TelegramSecretsError) as excinfo:
-        store.wipe_archive(root, forget=True, backend=backend)
-    assert code(excinfo) == "custody_unsafe"
-    _intact(home, root)
-    assert stat_mode(root / name) == 0o644
-    assert ops(backend, "delete") == 0
+    if failure.startswith("unsafe:"):
+        assert stat_mode(root / failure.partition(":")[2]) == 0o644
 
 
 def test_forget_without_a_telegram_directory_creates_nothing_and_resets_the_role(tg):
@@ -566,7 +577,7 @@ def test_forget_without_a_telegram_directory_creates_nothing_and_resets_the_role
 
 @contextmanager
 def _release_fails():
-    from mordred_hermes._private_fs import PrivateFSError
+    from hermes_mordred._private_fs import PrivateFSError
 
     yield
     raise PrivateFSError("io", "telegram_sync_unlock")
@@ -574,7 +585,7 @@ def _release_fails():
 
 def test_sync_lock_release_failure_is_a_classified_store_error(archive, monkeypatch):
     _c, _home, _backend, root = archive
-    from mordred_hermes.extension.telegram import _windows_archive
+    from hermes_mordred.extension.telegram import _windows_archive
 
     monkeypatch.setattr(_windows_archive, "sync_lock", lambda path: _release_fails())
     with pytest.raises(store.StoreError, match="store_io"), store.ArchiveStore(KEY, root).locked():
@@ -585,38 +596,15 @@ def test_sync_lock_release_failure_is_a_classified_store_error(archive, monkeypa
 
 
 def test_service_sync_still_finishes_when_the_lock_release_fails(archive, monkeypatch):
-    c, home, backend, root = archive
     import asyncio
 
-    from mordred_hermes.extension.telegram import _windows_archive, service
-
-    enroll(c, home, backend, "telegram")
-    windows_store(home, backend).store(_value(store_key=KEY))
+    from hermes_mordred.extension.telegram import _windows_archive, service
 
     async def fake_sync(client, archive_store, *, options, progress):
         return service.SyncProgress()
 
-    class Client:
-        async def connect(self):
-            return None
-
-        async def is_user_authorized(self):
-            return True
-
-        async def disconnect(self):
-            return None
-
-    monkeypatch.setattr(service, "sync_archive", fake_sync)
-    monkeypatch.setattr(service, "_audit", lambda *args, **kwargs: None)
+    svc = _sync_service(archive, monkeypatch, fake_sync)
     monkeypatch.setattr(_windows_archive, "sync_lock", lambda path: _release_fails())
-    svc = service.TelegramService(
-        secret_store=windows_store(home, backend),
-        archive_root=root,
-        home=home,
-        client_factory=lambda *a, **k: Client(),
-        installed=lambda: True,
-        memory_guard=lambda: None,
-    )
 
     async def run():
         await svc.start_sync()
@@ -632,8 +620,8 @@ def test_service_sync_still_finishes_when_the_lock_release_fails(archive, monkey
 )
 def test_uncommitted_read_failures_keep_their_own_codes(archive, monkeypatch, reason, expected):
     c, home, backend, root = archive
-    from mordred_hermes._private_fs import PrivateFSError
-    from mordred_hermes.extension.telegram import _windows_archive
+    from hermes_mordred._private_fs import PrivateFSError
+    from hermes_mordred.extension.telegram import _windows_archive
 
     enroll(c, home, backend, "telegram")
     windows_store(home, backend).store(_value(store_key=KEY))
@@ -665,7 +653,7 @@ def test_session_identity_change_is_broken_custody_not_a_missing_helper(archive,
         raise c.CustodyError("Windows TPM helper unavailable; install the package-bound helper")
 
     monkeypatch.setattr(c, "windows_backend", identity_changes_during_discovery)
-    from mordred_hermes.extension.telegram.windows_secrets import WindowsCustodySecretStore
+    from hermes_mordred.extension.telegram.windows_secrets import WindowsCustodySecretStore
 
     with pytest.raises(secrets.TelegramSecretsError) as excinfo:
         WindowsCustodySecretStore(home, audit_sink=lambda entry: None).load()
@@ -678,8 +666,8 @@ def test_session_identity_change_is_broken_custody_not_a_missing_helper(archive,
 def test_archive_destination_escape_refuses(archive, relative):
     """Archive publication cannot address credentials, foreign leaves or parent paths."""
     _c, home, _backend, root = archive
-    from mordred_hermes._private_fs import PrivateFSError
-    from mordred_hermes.extension.telegram import _windows_archive
+    from hermes_mordred._private_fs import PrivateFSError
+    from hermes_mordred.extension.telegram import _windows_archive
 
     foreign_destination = home / "foreign.enc"
     with pytest.raises(PrivateFSError):
@@ -691,8 +679,8 @@ def test_archive_destination_escape_refuses(archive, relative):
 def test_checked_finalization_keeps_index_credentials_and_unknown_files(archive):
     import sqlite3
 
-    from mordred_hermes.extension.telegram import migrate
-    from mordred_hermes.imports.store import ImportStore
+    from hermes_mordred.extension.telegram import migrate
+    from hermes_mordred.imports.store import ImportStore
 
     _c, home, _backend, root = archive
     s = store.ArchiveStore(KEY, root)
@@ -703,7 +691,7 @@ def test_checked_finalization_keeps_index_credentials_and_unknown_files(archive)
     imports = ImportStore(home / "portable-test.db", sqlite3.connect)
     imports.initialize(home)
     migrate.run_migration(s, imports, commit=True)
-    from mordred_hermes.extension.telegram import _windows_archive
+    from hermes_mordred.extension.telegram import _windows_archive
 
     with _windows_archive.transaction(root, create=True) as tx:
         tx.create_bytes("credentials.sealed", b"retained sealed credentials")

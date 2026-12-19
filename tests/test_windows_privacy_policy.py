@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._core._config_io import POLICY_TRANSACTION_MARKER
-from mordred_hermes.privacy_check import _runtime, egress, hooks
-from mordred_hermes.privacy_check._exceptions import MordredIntegrityRefused
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._core._config_io import POLICY_TRANSACTION_MARKER
+from hermes_mordred.privacy_check import _runtime, egress, hooks
+from hermes_mordred.privacy_check._exceptions import MordredIntegrityRefused
 from tests.test_private_fs_confidential_windows import shared_home as shared_home
 
 
@@ -31,7 +31,7 @@ def profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.Fix
     monkeypatch.setattr(_runtime, "DEFAULT_HERMES_CONFIG_PATH", tmp_path / "config.yaml")
     monkeypatch.setattr(_runtime, "build_audit_writer", lambda *a, **kw: Audit())
     if os.name != "nt":
-        from mordred_hermes._private_fs import open_private_directory
+        from hermes_mordred._private_fs import open_private_directory
 
         @contextmanager
         def optional(path):
@@ -59,7 +59,7 @@ def write_pair(home: Path, *, mode: str = "off", level: str = "off") -> None:
     config = {"plugins": {"enabled": ["mordred"], "mordred_privacy_check": section}}
     for path, data in [(home / "config.yaml", config), (home / "mordred/policy.json", {"policy": mode})]:
         if os.name == "nt" and path.name == "policy.json":
-            from mordred_hermes._private_fs import open_private_directory
+            from hermes_mordred._private_fs import open_private_directory
 
             with open_private_directory(path.parent, create=True) as directory, directory.transaction() as tx:
                 if path.exists():
@@ -79,11 +79,14 @@ def test_cached_tool_allow_refuses_pending_generation(profile: Path) -> None:
     assert result is not None and result["action"] == "block"
 
 
-def test_egress_cached_off_refuses_marker(profile: Path) -> None:
-    config = profile / "config.yaml"
+@pytest.mark.parametrize("leaf", ["config.yaml", "custom.yaml"], ids=["default-leaf", "custom-leaf"])
+def test_egress_cached_off_refuses_marker(profile: Path, leaf: str) -> None:
+    config = profile / leaf
+    if leaf != "config.yaml":
+        (profile / "config.yaml").rename(config)
     assert egress.load_policy(config).level == "off"
     (profile / "mordred" / POLICY_TRANSACTION_MARKER).write_bytes(b"pending")
-    with pytest.raises((OSError, ValueError)):
+    with pytest.raises(OSError if leaf != "config.yaml" else (OSError, ValueError)):
         egress.load_policy(config)
 
 
@@ -123,7 +126,7 @@ def test_fresh_snapshot_refreshes_mode_and_egress_together(profile: Path) -> Non
 
 
 def test_one_generation_per_tool_decision(profile: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.privacy_check import _checked_policy
+    from hermes_mordred.privacy_check import _checked_policy
 
     original = _checked_policy.read_canonical_snapshot
     reads = []
@@ -141,11 +144,19 @@ def test_one_generation_per_tool_decision(profile: Path, monkeypatch: pytest.Mon
     assert hooks.pre_tool_call(tool_name="web_search")["action"] == "block"
 
 
-def test_install_cannot_authorize_with_caller_stale_off(profile: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.privacy_check import install_wrapper
-    from tests.test_install_wrapper import CLEARNET
+@pytest.mark.parametrize(
+    ("skill", "damage"), [("CLEARNET", "stale-off"), ("TOR", "pending")], ids=["caller-stale-off", "pending-local"]
+)
+def test_install_cannot_authorize_unsafe_generation(
+    profile: Path, monkeypatch: pytest.MonkeyPatch, skill: str, damage: str
+) -> None:
+    from hermes_mordred.privacy_check import install_wrapper
+    from tests import test_install_wrapper
 
-    write_pair(profile, mode="strict")
+    if damage == "stale-off":
+        write_pair(profile, mode="strict")
+    else:  # Even a local-only skill is blocked while a generation is pending.
+        (profile / "mordred" / POLICY_TRANSACTION_MARKER).write_bytes(b"pending")
     monkeypatch.setattr(install_wrapper, "_platform", "nt", raising=False)
 
     def forbidden(*args):
@@ -153,23 +164,11 @@ def test_install_cannot_authorize_with_caller_stale_off(profile: Path, monkeypat
 
     with pytest.raises(install_wrapper.InstallBlocked):
         install_wrapper.run(
-            skill_path=CLEARNET, policy_mode="off", audit=Audit(), runner=forbidden, keyvault_probe=forbidden
-        )
-
-
-def test_install_pending_blocks_even_local_only_skill(profile: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.privacy_check import install_wrapper
-    from tests.test_install_wrapper import TOR
-
-    (profile / "mordred" / POLICY_TRANSACTION_MARKER).write_bytes(b"pending")
-    monkeypatch.setattr(install_wrapper, "_platform", "nt", raising=False)
-
-    def forbidden(*args):
-        pytest.fail("unsafe install reached a provider or installer")
-
-    with pytest.raises(install_wrapper.InstallBlocked):
-        install_wrapper.run(
-            skill_path=TOR, policy_mode="off", audit=Audit(), runner=forbidden, keyvault_probe=forbidden
+            skill_path=getattr(test_install_wrapper, skill),
+            policy_mode="off",
+            audit=Audit(),
+            runner=forbidden,
+            keyvault_probe=forbidden,
         )
 
 
@@ -180,19 +179,10 @@ def test_checked_absence_preserves_fresh_install_defaults(profile: Path) -> None
     assert egress.load_policy(profile / "config.yaml").level == "ask"
 
 
-def test_custom_config_leaf_is_checked(profile: Path) -> None:
-    custom = profile / "custom.yaml"
-    (profile / "config.yaml").rename(custom)
-    assert egress.load_policy(custom).level == "off"
-    (profile / "mordred" / POLICY_TRANSACTION_MARKER).write_bytes(b"pending")
-    with pytest.raises(OSError):
-        egress.load_policy(custom)
-
-
 @pytest.mark.parametrize("fault", ["unsafe", "busy", "io"])
 def test_failure_after_snapshot_is_not_cached_allow(profile: Path, monkeypatch: pytest.MonkeyPatch, fault: str) -> None:
-    from mordred_hermes._private_fs import PrivateFSError
-    from mordred_hermes.privacy_check import _checked_policy
+    from hermes_mordred._private_fs import PrivateFSError
+    from hermes_mordred.privacy_check import _checked_policy
 
     assert hooks.pre_tool_call(tool_name="web_search") is None
 
@@ -251,7 +241,7 @@ def test_native_busy_generation_blocks_without_waiting(profile: Path) -> None:
     script = """
 import sys
 from pathlib import Path
-from mordred_hermes._core._config_io import CanonicalPaths, canonical_session
+from hermes_mordred._core._config_io import CanonicalPaths, canonical_session
 with canonical_session(CanonicalPaths(Path(sys.argv[1])), scope="policy"):
     print("locked", flush=True)
     sys.stdin.readline()
@@ -270,27 +260,26 @@ with canonical_session(CanonicalPaths(Path(sys.argv[1])), scope="policy"):
 
 
 @pytest.mark.parametrize(
-    "section",
-    [
-        {"policy": "off", "allow_cloud_llm": "false"},
-        {"policy": "off", "cloud_provider_allowlist": [42]},
-        {"policy": "off", "tool_egress": {"level": "off", "taint": "false"}},
-        {"policy": "off", "tool_egress": {"level": "off", "blocklist": [42]}},
-        {"policy": "off", "tool_egress": None},
-    ],
-    ids=["cloud-bool", "providers", "taint-bool", "domains", "null-egress"],
-)
-def test_malformed_permissions_do_not_authorize(profile: Path, section: dict[str, Any]) -> None:
-    (profile / "config.yaml").write_text(json.dumps({"plugins": {"mordred_privacy_check": section}}))
-    assert hooks.pre_tool_call(tool_name="read_file")["action"] == "block"
-
-
-@pytest.mark.parametrize(
     "document",
-    [b"", b"\xff", b"plugins: [", b"x" * (8 * 1024 * 1024 + 1)],
-    ids=["empty", "encoding", "syntax", "oversize"],
+    [
+        *(
+            json.dumps({"plugins": {"mordred_privacy_check": section}}).encode()
+            for section in (
+                {"policy": "off", "allow_cloud_llm": "false"},
+                {"policy": "off", "cloud_provider_allowlist": [42]},
+                {"policy": "off", "tool_egress": {"level": "off", "taint": "false"}},
+                {"policy": "off", "tool_egress": {"level": "off", "blocklist": [42]}},
+                {"policy": "off", "tool_egress": None},
+            )
+        ),
+        b"",
+        b"\xff",
+        b"plugins: [",
+        b"x" * (8 * 1024 * 1024 + 1),
+    ],
+    ids=["cloud-bool", "providers", "taint-bool", "domains", "null-egress", "empty", "encoding", "syntax", "oversize"],
 )
-def test_invalid_config_document_blocks(profile: Path, document: bytes) -> None:
+def test_malformed_config_does_not_authorize(profile: Path, document: bytes) -> None:
     (profile / "config.yaml").write_bytes(document)
     assert hooks.pre_tool_call(tool_name="read_file")["action"] == "block"
 
@@ -326,7 +315,7 @@ def test_native_cached_allow_rejects_policy_directory_junction(profile: Path) ->
 
 
 def test_integrity_mode_and_enabled_list_share_one_generation(profile: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.privacy_check import _checked_policy
+    from hermes_mordred.privacy_check import _checked_policy
 
     original = _checked_policy.read_canonical_snapshot
     write_pair(profile, mode="strict", level="off")
@@ -348,7 +337,7 @@ def test_integrity_mode_and_enabled_list_share_one_generation(profile: Path, mon
 def test_session_start_reuses_integrity_generation_before_audit_marker(
     profile: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.privacy_check import _checked_policy
+    from hermes_mordred.privacy_check import _checked_policy
 
     original = _checked_policy.read_canonical_snapshot
     entries = []

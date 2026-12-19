@@ -87,7 +87,7 @@ def verify_selected_source() -> None:
     # Establish known contracts before any canary body can produce follow-on
     # AttributeErrors/TypeErrors that would obscure already proven seam drift.
     # These validators inspect signatures only; they install no hooks or custody.
-    from mordred_hermes.keyvault import _memory_hook
+    from hermes_mordred.keyvault import _memory_hook
 
     shape, reason = _memory_hook.classify_seam(memory)
     if not shape:

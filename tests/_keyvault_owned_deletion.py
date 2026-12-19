@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes.keyvault import _native_key_id, _reset_journal, _storage
-from mordred_hermes.wizard import _keyvault_init, keyvault_cli
+from hermes_mordred.keyvault import _native_key_id, _reset_journal, _storage
+from hermes_mordred.wizard import _keyvault_init, keyvault_cli
 from tests._keyvault_fakes import FakeBackend
 
 

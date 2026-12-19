@@ -1,8 +1,7 @@
 """Phase 4 PR4 step-E — ``api.export_backup`` / ``api.import_backup``.
 
 The ciphertext-rewrap manifest
-contract is defined in SPEC.md §"export_backup / import_backup
-(ciphertext-rewrap manifest, codex BLOCKER #1)":
+contract (codex BLOCKER #1):
 
 - ``export_backup`` walks every ``.gcm`` envelope, unwraps each DEK,
   re-encrypts the plaintext under a *portable* manifest AAD (no per-device
@@ -35,10 +34,10 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _native_key_id, _secret_ops, _storage, api, backup
-from mordred_hermes.keyvault.backup import BackupCorrupt, BackupImportConflict
-from mordred_hermes.keyvault.digest import VerificationDigestMismatch
-from mordred_hermes.keyvault.recovery import RecoveryDigestMismatch
+from hermes_mordred.keyvault import _native_key_id, _secret_ops, _storage, api, backup
+from hermes_mordred.keyvault.backup import BackupCorrupt, BackupImportConflict
+from hermes_mordred.keyvault.digest import VerificationDigestMismatch
+from hermes_mordred.keyvault.recovery import RecoveryDigestMismatch
 
 # Software Enclave stand-in — see module docstring of test_keyvault_wrap.
 from tests._keyvault_fakes import FakeBackend
@@ -95,7 +94,7 @@ def _key_id_hash_hex(key_id: str) -> str:
 
 class TestExportBlob:
     def test_export_sink_failure_on_backup_exported_is_suppressed(self, tmp_path: Path) -> None:
-        """POLICY.md #24: success-path emit suppressed via
+        """Success-path emit suppressed via
         contextlib.suppress — the blob is already in hand."""
         backend = FakeBackend()
         home = tmp_path / "deviceA"
@@ -188,7 +187,7 @@ class TestExportBlob:
         unrelated_path = _secret_ops._envelope_path_for(root, key_id, "secret", unrelated_id)
         unrelated_path.write_bytes(b"corrupt envelope that must not be read")
 
-        from mordred_hermes.keyvault import pow as keyvault_pow
+        from hermes_mordred.keyvault import pow as keyvault_pow
 
         monkeypatch.setattr(keyvault_pow, "compute_pow", lambda *a, **k: POW)
         backend.calls.clear()
@@ -536,10 +535,10 @@ class TestCrossMachineRoundtrip:
         assert isinstance(encrypt_errors[0], _storage.KeyvaultCorruptError)
         assert not any(operation == "get_pub" for operation, _key in destination_backend.calls)
         destination_root = _storage.resolve_keyvault_dir(destination)
-        assert (
-            "delete",
-            _native_key_id.scoped_native_key_id(destination_root, key_id),
-        ) in destination_backend.calls
+        # The rolled-back import generated a provisional native key and destroyed it.
+        scoped = _native_key_id.scoped_native_key_id(destination_root, key_id)
+        assert ("generate", scoped) in destination_backend.calls
+        assert scoped not in destination_backend._keys
         cipher_root = _storage.resolve_keyvault_dir(destination) / "ciphertexts"
         assert not list(cipher_root.rglob("*.gcm"))
 
@@ -898,12 +897,12 @@ class TestImportRejection:
 def test_backup_exported_is_now_in_freeze() -> None:
     """Step-E lands the ``api.export_backup`` emit site, so #24
     ``keyvault.backup_exported`` graduates into the ``ReasonCode`` Literal
-    (POLICY.md freeze discipline: freeze a code only once it has an emit
+    (a code is frozen only once it has an emit
     site). This replaces the prior
     ``test_backup_exported_deliberately_not_frozen_yet``."""
     from typing import get_args
 
-    from mordred_hermes.privacy_check._audit_reasons import ReasonCode
+    from hermes_mordred.privacy_check._audit_reasons import ReasonCode
 
     assert "keyvault.backup_exported" in get_args(ReasonCode)
 

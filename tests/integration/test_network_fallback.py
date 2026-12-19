@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes.keyvault import network_fallback as nf
+from hermes_mordred.keyvault import network_fallback as nf
 
 
 def _raise_import_error() -> object:

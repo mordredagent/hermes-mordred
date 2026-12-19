@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.keyvault import _native_key_id, _storage, api, recovery
-from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.keyvault import _native_key_id, _storage, api, recovery
+from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
 from tests._keyvault_lifecycle_helpers import _SPEC_PASSPHRASE, _SPEC_POW, _SPEC_SEED
 from tests._platform_test_helpers import legacy_secret_store as legacy_secret_store
 from tests.test_keyvault_seckey_backend import _FakeOps
@@ -53,7 +53,7 @@ def test_failed_provisioning_deletes_only_its_created_key(monkeypatch, tmp_path,
 
 
 def test_durable_ownership_ends_provisioning_rollback(monkeypatch, tmp_path):
-    from mordred_hermes.keyvault import _secret_ops
+    from hermes_mordred.keyvault import _secret_ops
 
     ops = _FakeOps()
     backend = _SecKeyBackend(ops=ops, sw_ops=None, legacy_ops=None)
@@ -76,7 +76,7 @@ def test_durable_ownership_ends_provisioning_rollback(monkeypatch, tmp_path):
 
 
 def test_arbitrary_linux_receipt_refuses_before_native_generation(tmp_path):
-    from mordred_hermes.keyvault import _memory_key, wrap
+    from hermes_mordred.keyvault import _memory_key, wrap
 
     ops = _FakeOps()
     backend = _SecKeyBackend(ops=ops, sw_ops=None, legacy_ops=None)
@@ -90,7 +90,7 @@ def test_arbitrary_linux_receipt_refuses_before_native_generation(tmp_path):
 
 @pytest.mark.parametrize("invalid", ["forged", "wrong-selector", "wrong-backend", "committed", "pending-changed"])
 def test_receipt_requires_exact_live_pending_owner(tmp_path, invalid):
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
 
     ops = _FakeOps()
     backend = _SecKeyBackend(ops=ops, sw_ops=None, legacy_ops=None)
@@ -105,7 +105,7 @@ def test_receipt_requires_exact_live_pending_owner(tmp_path, invalid):
         if invalid == "forged":
             supplied = object.__new__(_storage.KeyvaultCustody)
         elif invalid == "wrong-selector":
-            selector = "mordred-hermes.memory.arbitrary"
+            selector = "hermes-mordred.memory.arbitrary"
         elif invalid == "wrong-backend":
             target = _SecKeyBackend(ops=ops, sw_ops=None, legacy_ops=None)
         elif invalid == "committed":
@@ -128,7 +128,7 @@ def test_receipt_requires_exact_live_pending_owner(tmp_path, invalid):
 def test_receipt_expired_by_real_custody_exit_and_reentry(tmp_path):
     from contextlib import ExitStack
 
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
 
     ops = _FakeOps()
     backend = _SecKeyBackend(ops=ops, sw_ops=None, legacy_ops=None)
@@ -152,7 +152,7 @@ def test_receipt_expired_by_real_custody_exit_and_reentry(tmp_path):
 def test_custody_exit_during_native_create_does_not_issue_receipt(tmp_path, monkeypatch):
     from contextlib import ExitStack
 
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
 
     ops = _FakeOps()
     backend = _SecKeyBackend(ops=ops, sw_ops=None, legacy_ops=None)
@@ -182,7 +182,7 @@ def test_custody_exit_during_native_create_does_not_issue_receipt(tmp_path, monk
 
 @pytest.mark.parametrize("lock_name", [".lock", "../.keyvault.lifecycle.lock"])
 def test_replaced_real_lock_refuses_receipt_rollback(tmp_path, lock_name):
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
     from tests._keyvault_creation_context import creation_scope
 
     ops = _FakeOps()
@@ -201,8 +201,8 @@ def test_replaced_real_lock_refuses_receipt_rollback(tmp_path, lock_name):
 
 
 def test_helper_store_materialization_is_bound_after_success(tmp_path, monkeypatch):
-    from mordred_hermes.keyvault import wrap
-    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+    from hermes_mordred.keyvault import wrap
+    from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
     from tests._keyvault_creation_context import creation_scope
     from tests.test_keyvault_native_deletion import _PUBLIC_KEY
 
@@ -225,8 +225,8 @@ def test_helper_store_materialization_is_bound_after_success(tmp_path, monkeypat
 def test_helper_foreign_store_refuses_before_native_io(tmp_path, monkeypatch):
     import sys
 
-    from mordred_hermes.keyvault import wrap
-    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+    from hermes_mordred.keyvault import wrap
+    from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
     root = _storage.resolve_keyvault_dir(tmp_path)
     _storage.ensure_layout(root)
@@ -251,7 +251,7 @@ def test_helper_foreign_store_refuses_before_native_io(tmp_path, monkeypatch):
 def test_closed_actual_custody_descriptor_refuses_before_native_io(tmp_path):
     import os
 
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
 
     backend = _SecKeyBackend(ops=_FakeOps(), sw_ops=None, legacy_ops=None)
     root = _storage.resolve_keyvault_dir(tmp_path)
@@ -276,7 +276,7 @@ def test_receipt_requires_creating_thread_and_process(tmp_path, origin):
     import os
     import threading
 
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
     from tests._keyvault_creation_context import creation_scope
 
     ops = _FakeOps()
@@ -312,7 +312,7 @@ def test_receipt_requires_creating_thread_and_process(tmp_path, origin):
 
 
 def test_receipt_admission_and_rollback_never_acquire_database_exclusion(tmp_path, monkeypatch):
-    from mordred_hermes.keyvault import _database_mutation, wrap
+    from hermes_mordred.keyvault import _database_mutation, wrap
     from tests._keyvault_creation_context import creation_scope
 
     backend = _SecKeyBackend(ops=_FakeOps(), sw_ops=None, legacy_ops=None)
@@ -331,7 +331,7 @@ def test_creation_receipt_cannot_be_copied_or_serialized(copying):
     import copy
     import pickle
 
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
     from tests._keyvault_creation_context import creation_scope
 
     backend = _SecKeyBackend(ops=_FakeOps(), sw_ops=None, legacy_ops=None)
@@ -346,7 +346,7 @@ def test_creation_receipt_cannot_be_copied_or_serialized(copying):
 
 
 def test_resumed_pending_transaction_cannot_mint_new_receipt(tmp_path):
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
 
     backend = _SecKeyBackend(ops=_FakeOps(), sw_ops=None, legacy_ops=None)
     root = _storage.resolve_keyvault_dir(tmp_path)
@@ -365,7 +365,7 @@ def test_resumed_pending_transaction_cannot_mint_new_receipt(tmp_path):
 
 
 def test_completed_owner_cannot_recreate_lost_key_inside_same_custody(tmp_path):
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
 
     ops = _FakeOps()
     backend = _SecKeyBackend(ops=ops, sw_ops=None, legacy_ops=None)

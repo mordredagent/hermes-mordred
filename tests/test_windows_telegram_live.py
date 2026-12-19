@@ -24,8 +24,8 @@ pytestmark = pytest.mark.integration
 _RELOAD = """
 import sys
 from pathlib import Path
-from mordred_hermes.extension.telegram import store
-from mordred_hermes.extension.telegram.windows_secrets import WindowsCustodySecretStore
+from hermes_mordred.extension.telegram import store
+from hermes_mordred.extension.telegram.windows_secrets import WindowsCustodySecretStore
 home = Path(sys.argv[1])
 value = WindowsCustodySecretStore(home, audit_sink=lambda entry: None).load()
 assert value is not None and value.session == "SYNTHETIC-SESSION-NOT-A-REAL-ACCOUNT"
@@ -40,10 +40,10 @@ print("reloaded", flush=True)
     reason="explicit ordinary-user Windows CNG Telegram custody validation only",
 )
 def test_real_cng_telegram_role_seals_reloads_and_forgets_synthetic_state():
-    from mordred_hermes._private_fs import open_confidential_directory
-    from mordred_hermes.extension.telegram import secrets, store
-    from mordred_hermes.extension.telegram.windows_secrets import WindowsCustodySecretStore
-    from mordred_hermes.keyvault._windows_custody import windows_custody_session
+    from hermes_mordred._private_fs import open_confidential_directory
+    from hermes_mordred.extension.telegram import secrets, store
+    from hermes_mordred.extension.telegram.windows_secrets import WindowsCustodySecretStore
+    from hermes_mordred.keyvault._windows_custody import windows_custody_session
 
     value = os.environ.get("MORDRED_WINDOWS_CUSTODY_TEST_ROOT")
     if not value:

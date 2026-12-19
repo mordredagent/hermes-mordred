@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.network.provider_transport_flagger``.
+"""Tests for ``hermes_mordred.network.provider_transport_flagger``.
 
 ``KNOWN_PROVIDERS`` records verified and conservative provider-transport
 facts. Integration checks clear `unverified_baseline` only where current
@@ -24,7 +24,7 @@ import pytest
 
 
 def test_known_providers_includes_v1_baseline() -> None:
-    from mordred_hermes.network.provider_transport_flagger import KNOWN_PROVIDERS
+    from hermes_mordred.network.provider_transport_flagger import KNOWN_PROVIDERS
 
     expected = {"anthropic", "openai", "gemini", "mordred-local", "bedrock", "vertex"}
     assert expected.issubset(set(KNOWN_PROVIDERS))
@@ -37,7 +37,7 @@ def test_baseline_verification_state() -> None:
     (``respects_socks5h=False`` confirmed; the ``dns_quirk`` / IPv6 facts
     have no AWS packet capture) and ``vertex`` is untested (heavy
     SDK + GCP-side behaviour) — both stay flagged."""
-    from mordred_hermes.network.provider_transport_flagger import KNOWN_PROVIDERS
+    from hermes_mordred.network.provider_transport_flagger import KNOWN_PROVIDERS
 
     verified = {"anthropic", "openai", "gemini", "mordred-local"}
     unverified = {"bedrock", "vertex"}
@@ -48,7 +48,7 @@ def test_baseline_verification_state() -> None:
 
 
 def test_anthropic_respects_socks5h() -> None:
-    from mordred_hermes.network.provider_transport_flagger import KNOWN_PROVIDERS
+    from hermes_mordred.network.provider_transport_flagger import KNOWN_PROVIDERS
 
     entry = KNOWN_PROVIDERS["anthropic"]
     assert entry.respects_proxy is True
@@ -56,7 +56,7 @@ def test_anthropic_respects_socks5h() -> None:
 
 
 def test_bedrock_socks5h_false() -> None:
-    from mordred_hermes.network.provider_transport_flagger import KNOWN_PROVIDERS
+    from hermes_mordred.network.provider_transport_flagger import KNOWN_PROVIDERS
 
     entry = KNOWN_PROVIDERS["bedrock"]
     assert entry.respects_socks5h is False
@@ -64,7 +64,7 @@ def test_bedrock_socks5h_false() -> None:
 
 
 def test_vertex_partial_proxy() -> None:
-    from mordred_hermes.network.provider_transport_flagger import KNOWN_PROVIDERS
+    from hermes_mordred.network.provider_transport_flagger import KNOWN_PROVIDERS
 
     entry = KNOWN_PROVIDERS["vertex"]
     assert entry.respects_proxy == "partial"
@@ -72,7 +72,7 @@ def test_vertex_partial_proxy() -> None:
 
 
 def test_mordred_local_is_localhost_only() -> None:
-    from mordred_hermes.network.provider_transport_flagger import KNOWN_PROVIDERS
+    from hermes_mordred.network.provider_transport_flagger import KNOWN_PROVIDERS
 
     entry = KNOWN_PROVIDERS["mordred-local"]
     assert entry.localhost_only is True
@@ -80,7 +80,7 @@ def test_mordred_local_is_localhost_only() -> None:
 
 class TestStrictTor:
     def test_socks5h_compatible_provider_no_flag(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(active_path="tor", providers=("anthropic",), policy_mode="strict")
         assert flags == []
@@ -90,7 +90,7 @@ class TestStrictTor:
         flags after Task #3 - assert at least one abort is present and that
         the socks5h reason is mentioned. The aggregated message to the user
         is composed downstream by the CLI / hooks layer."""
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(active_path="tor", providers=("bedrock",), policy_mode="strict")
         assert flags, "bedrock must produce at least one flag"
@@ -99,14 +99,14 @@ class TestStrictTor:
         assert any("socks5h" in f.reason.lower() for f in flags)
 
     def test_vertex_aborts(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(active_path="tor", providers=("vertex",), policy_mode="strict")
         assert flags
         assert any(f.severity == "abort" for f in flags)
 
     def test_localhost_only_provider_exempt(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(active_path="tor", providers=("mordred-local",), policy_mode="strict")
         assert flags == []
@@ -114,7 +114,7 @@ class TestStrictTor:
 
 class TestStrictClearnet:
     def test_no_flags_for_proxy_compatible(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(active_path="clearnet", providers=("anthropic",), policy_mode="strict")
         assert flags == []
@@ -122,7 +122,7 @@ class TestStrictClearnet:
 
 class TestLenientMode:
     def test_socks5h_incompatible_downgrades_to_warning(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(active_path="tor", providers=("bedrock",), policy_mode="lenient")
         assert flags[0].severity == "warning"
@@ -130,7 +130,7 @@ class TestLenientMode:
 
 class TestOffMode:
     def test_no_flags_regardless_of_path(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(
             active_path="tor",
@@ -142,7 +142,7 @@ class TestOffMode:
 
 class TestUnknown:
     def test_unknown_provider_aborts_under_strict_tor(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(active_path="tor", providers=("custom-llm",), policy_mode="strict")
         assert len(flags) == 1
@@ -150,14 +150,14 @@ class TestUnknown:
         assert flags[0].severity == "abort"
 
     def test_unknown_provider_warns_under_lenient_tor(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(active_path="tor", providers=("custom-llm",), policy_mode="lenient")
         assert len(flags) == 1
         assert flags[0].severity == "warning"
 
     def test_unknown_provider_warns_under_strict_clearnet(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(active_path="clearnet", providers=("custom-llm",), policy_mode="strict")
         assert len(flags) == 1
@@ -166,7 +166,7 @@ class TestUnknown:
     def test_alias_resolves_to_canonical_entry(self) -> None:
         """An aliased provider id resolves to its canonical registry entry
         instead of being flagged as 'unknown provider' (PR-A alias norm)."""
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         # aws → bedrock (socks5h-incompatible): real transport flag, not "unknown".
         aws_flags = ptf.evaluate(active_path="tor", providers=("aws",), policy_mode="strict")
@@ -187,7 +187,7 @@ class TestRegistrySync:
 
     @pytest.mark.parametrize("slug", _NEW)
     def test_entry_present_with_unverified_httpx_baseline(self, slug: str) -> None:
-        from mordred_hermes.network.provider_transport_flagger import KNOWN_PROVIDERS
+        from hermes_mordred.network.provider_transport_flagger import KNOWN_PROVIDERS
 
         entry = KNOWN_PROVIDERS[slug]
         assert entry.respects_proxy is True
@@ -203,7 +203,7 @@ class TestRegistrySync:
         hermes-agent 0.18.0 recognises both, so the registry is now checked
         without exceptions. Skips if the upstream registry can't be
         imported."""
-        from mordred_hermes.network.provider_transport_flagger import KNOWN_PROVIDERS
+        from hermes_mordred.network.provider_transport_flagger import KNOWN_PROVIDERS
 
         try:
             from hermes_cli.models import _PROVIDER_MODELS, CANONICAL_PROVIDERS
@@ -218,7 +218,7 @@ class TestRegistrySync:
 
 class TestOverrides:
     def test_override_can_add_new_provider(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         entry = ptf.ProviderEntry(
             name="my-internal",
@@ -239,7 +239,7 @@ class TestOverrides:
         assert flags == []
 
     def test_override_cannot_replace_baseline(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         entry = ptf.ProviderEntry(
             name="anthropic",
@@ -258,7 +258,7 @@ class TestOverrides:
 
 
 def test_multiple_providers_returns_one_flag_each() -> None:
-    from mordred_hermes.network import provider_transport_flagger as ptf
+    from hermes_mordred.network import provider_transport_flagger as ptf
 
     flags = ptf.evaluate(
         active_path="tor",
@@ -276,7 +276,7 @@ def test_provider_entry_is_immutable() -> None:
     """``ProviderEntry`` must be frozen so user code can't smuggle a mutation."""
     import dataclasses
 
-    from mordred_hermes.network import provider_transport_flagger as ptf
+    from hermes_mordred.network import provider_transport_flagger as ptf
 
     entry = ptf.KNOWN_PROVIDERS["anthropic"]
     with pytest.raises(dataclasses.FrozenInstanceError):
@@ -300,20 +300,20 @@ class TestProviderEntryExtensions:
     """
 
     def test_baseline_entries_default_to_http_transport_class(self) -> None:
-        from mordred_hermes.network.provider_transport_flagger import KNOWN_PROVIDERS
+        from hermes_mordred.network.provider_transport_flagger import KNOWN_PROVIDERS
 
         for name, entry in KNOWN_PROVIDERS.items():
             assert entry.transport_class == "http", f"{name} transport_class={entry.transport_class!r}"
 
     def test_bedrock_respects_ipv6_proxy_false(self) -> None:
         """boto3 historically routes IPv6 around HTTPS_PROXY; flag it."""
-        from mordred_hermes.network.provider_transport_flagger import KNOWN_PROVIDERS
+        from hermes_mordred.network.provider_transport_flagger import KNOWN_PROVIDERS
 
         assert KNOWN_PROVIDERS["bedrock"].respects_ipv6_proxy is False
 
     def test_anthropic_respects_ipv6_proxy_true(self) -> None:
         """httpx with ``http://`` env var honors IPv6 routing through the proxy."""
-        from mordred_hermes.network.provider_transport_flagger import KNOWN_PROVIDERS
+        from hermes_mordred.network.provider_transport_flagger import KNOWN_PROVIDERS
 
         assert KNOWN_PROVIDERS["anthropic"].respects_ipv6_proxy is True
 
@@ -327,7 +327,7 @@ class TestIPv6Flagging:
 
     def test_strict_tor_ipv6_enabled_provider_respects_ipv6_proxy_false_aborts(self) -> None:
         """strict + Tor + IPv6 allowed + provider doesn't proxy IPv6 → abort."""
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(
             active_path="tor",
@@ -343,7 +343,7 @@ class TestIPv6Flagging:
 
     def test_strict_tor_disable_ipv6_setting_does_not_suppress_flag(self) -> None:
         """Tor ``ClientUseIPv6 0`` is not host-level IPv6 enforcement."""
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(
             active_path="tor",
@@ -357,7 +357,7 @@ class TestIPv6Flagging:
         assert all("does not enforce host/sdk" in f.reason.lower() for f in ipv6_flags)
 
     def test_lenient_tor_ipv6_enabled_downgrades_to_warning(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(
             active_path="tor",
@@ -370,7 +370,7 @@ class TestIPv6Flagging:
 
     def test_strict_clearnet_no_ipv6_flag(self) -> None:
         """IPv6-leak flag only fires on Tor; clearnet has no anonymity model."""
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(
             active_path="clearnet",
@@ -384,7 +384,7 @@ class TestIPv6Flagging:
 
 class TestUnverifiedBaseline:
     def test_strict_tor_unverified_provider_aborts(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(
             active_path="tor",
@@ -397,7 +397,7 @@ class TestUnverifiedBaseline:
         assert all(f.severity == "abort" for f in verification)
 
     def test_lenient_tor_unverified_provider_warns(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(
             active_path="tor",
@@ -410,7 +410,7 @@ class TestUnverifiedBaseline:
         assert all(f.severity == "warning" for f in verification)
 
     def test_strict_clearnet_unverified_provider_not_transport_gated(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         flags = ptf.evaluate(
             active_path="clearnet",
@@ -428,7 +428,7 @@ class TestNonHTTPTransportFlagging:
     """
 
     def test_strict_tor_grpc_provider_aborts(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         grpc_provider = ptf.ProviderEntry(
             name="my-internal-grpc",
@@ -449,7 +449,7 @@ class TestNonHTTPTransportFlagging:
     def test_strict_clearnet_grpc_provider_emits_warning_not_abort(self) -> None:
         """Clearnet doesn't have a proxy contract for non-HTTP either, but
         the absence of a tunnel reduces severity to warning (informational)."""
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         grpc_provider = ptf.ProviderEntry(
             name="my-grpc",
@@ -470,7 +470,7 @@ class TestNonHTTPTransportFlagging:
         assert all(f.severity == "warning" for f in non_http_flags)
 
     def test_lenient_tor_grpc_provider_downgrades_to_warning(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         grpc_provider = ptf.ProviderEntry(
             name="my-grpc",
@@ -488,7 +488,7 @@ class TestNonHTTPTransportFlagging:
         assert all(f.severity == "warning" for f in flags)
 
     def test_off_emits_no_non_http_flags(self) -> None:
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         grpc_provider = ptf.ProviderEntry(
             name="my-grpc",
@@ -512,7 +512,7 @@ class TestEvaluateBackwardCompat:
 
     def test_evaluate_default_disable_ipv6_false(self) -> None:
         """Calling evaluate without disable_ipv6 behaves as if it were False."""
-        from mordred_hermes.network import provider_transport_flagger as ptf
+        from hermes_mordred.network import provider_transport_flagger as ptf
 
         # bedrock without disable_ipv6 in strict + tor — should emit IPv6 flag
         # because the default behavior is "IPv6 not disabled at OS level".

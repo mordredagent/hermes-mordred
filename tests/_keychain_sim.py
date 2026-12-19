@@ -13,7 +13,7 @@ keychain operations and the dialogs they would raise. Two front ends drive it:
 
 * :class:`SimPyobjcOps` -- the in-process ``Security.framework`` calls
   (``_PyobjcKeychainOps``) made by one Python interpreter;
-* :class:`SimHelperRunner` -- the ``mordred-hermes-sekey`` helper's JSON
+* :class:`SimHelperRunner` -- the ``hermes-mordred-sekey`` helper's JSON
   protocol (``anchor_get`` / ``anchor_add`` / ``anchor_set`` /
   ``anchor_delete``), i.e. the helper binary is the caller.
 """
@@ -23,15 +23,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from mordred_hermes.keyvault import _anchor_keychain
-from mordred_hermes.keyvault._seckey_errors import _OpsError as _SeOpsError
+from hermes_mordred.keyvault import _anchor_keychain
+from hermes_mordred.keyvault._seckey_errors import _OpsError as _SeOpsError
 
 errSecItemNotFound = -25300
 errSecDuplicateItem = -25299
 errSecInteractionNotAllowed = -25308
 
 #: The service the helper hard-codes for anchor items (mirrors main.swift).
-HELPER_SERVICE = "mordred-hermes.vault.anchor.sekey"
+HELPER_SERVICE = "hermes-mordred.vault.anchor.sekey"
 
 
 @dataclass
@@ -157,7 +157,7 @@ class SimHelperRunner:
     existed: it answers every anchor command with ``unknown cmd``.
     """
 
-    def __init__(self, keychain: SimKeychain, binary: str = "mordred-hermes-sekey", *, supports_anchor: bool = True):
+    def __init__(self, keychain: SimKeychain, binary: str = "hermes-mordred-sekey", *, supports_anchor: bool = True):
         self._kc = keychain
         self._binary = binary
         self.supports_anchor = supports_anchor

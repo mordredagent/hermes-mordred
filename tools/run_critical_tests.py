@@ -64,7 +64,7 @@ COMMON_CASES = (
         "tests/extension/test_extension_serve_shutdown.py::test_serve_stops_within_bound_with_clients_connected_and_restarts",
     ),
     ("installed package entry point", "tests/test_imports.py::test_entry_points_resolve"),
-    ("real component registration", "tests/test_imports.py::test_plugin_imports[mordred_hermes.plugin]"),
+    ("real component registration", "tests/test_imports.py::test_plugin_imports[hermes_mordred.plugin]"),
     ("plugin refusal propagation", "tests/test_mordred_plugin.py::test_fail_closed_refusal_propagates"),
     (
         "pending policy refusal",

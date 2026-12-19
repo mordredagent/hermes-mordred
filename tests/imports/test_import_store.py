@@ -9,12 +9,12 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes import dbcrypt
-from mordred_hermes.activity._gate import ActivityRefused, refusal
-from mordred_hermes.activity.store import ActivityStore
-from mordred_hermes.imports import _schema
-from mordred_hermes.imports import store as store_module
-from mordred_hermes.imports.records import (
+from hermes_mordred import dbcrypt
+from hermes_mordred.activity._gate import ActivityRefused, refusal
+from hermes_mordred.activity.store import ActivityStore
+from hermes_mordred.imports import _schema
+from hermes_mordred.imports import store as store_module
+from hermes_mordred.imports.records import (
     ImportConversation,
     ImportMessage,
     OwnerClass,
@@ -24,7 +24,7 @@ from mordred_hermes.imports.records import (
     Source,
     content_digest,
 )
-from mordred_hermes.imports.store import (
+from hermes_mordred.imports.store import (
     TELEGRAM_RETIRED_ACCOUNT,
     ImportRefused,
     ImportStore,
@@ -32,7 +32,7 @@ from mordred_hermes.imports.store import (
     open_import_store,
     open_import_store_readonly,
 )
-from mordred_hermes.keyvault import _storage as keyvault_storage
+from hermes_mordred.keyvault import _storage as keyvault_storage
 from tests._activity_protection import native_root as native_root
 from tests._activity_protection import protected_runtime as protected_runtime
 
@@ -946,7 +946,7 @@ def test_malformed_meta_is_refused(tmp_path: Path, key: str, value: Any) -> None
 
 def test_a_busy_store_is_refused_without_retrying(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     store = make_store(tmp_path)
-    monkeypatch.setattr(store_module, "BUSY_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(store_module, "WRITE_BUSY_TIMEOUT_S", 0.05)
     holder = sqlite3.connect(tmp_path / "mordred.db", isolation_level=None)
     holder.execute("BEGIN IMMEDIATE")
     try:
@@ -1050,7 +1050,7 @@ def test_readonly_never_raw_probes_database(protected_runtime, monkeypatch):
     home, _, _ = protected_runtime
     store = open_import_store(home)
     commit(store, tg_conv(), [authored(1)])
-    from mordred_hermes.dbcrypt import _monitor
+    from hermes_mordred.dbcrypt import _monitor
 
     def forbidden(*args, **kwargs):
         raise AssertionError("record reads cannot use raw DB probes")
@@ -1165,7 +1165,7 @@ def test_readonly_worker_threads_reuse_authority_and_revoke_on_metadata_change(p
 
 
 def test_existing_import_store_never_retargets_replaced_provider(protected_runtime, monkeypatch):
-    from mordred_hermes.dbcrypt._key import KeyProvider
+    from hermes_mordred.dbcrypt._key import KeyProvider
 
     home, provider, _ = protected_runtime
     store = open_import_store(home)
@@ -1181,7 +1181,7 @@ def test_existing_import_store_never_retargets_replaced_provider(protected_runti
 
 
 def test_cold_readonly_status_never_acquires_native_authority(protected_runtime, monkeypatch):
-    from mordred_hermes.dbcrypt._key import KeyProvider
+    from hermes_mordred.dbcrypt._key import KeyProvider
 
     home, provider, backend = protected_runtime
     open_import_store(home)
@@ -1321,7 +1321,7 @@ def test_delete_source_retirement_guard_cannot_target_another_source_or_account(
 
 
 def test_search_with_parts_protected_opens_each_run_full_integrity(protected_runtime, monkeypatch):
-    from mordred_hermes.dbcrypt import _connection
+    from hermes_mordred.dbcrypt import _connection
 
     home, provider, backend = protected_runtime
     store = open_import_store(home)

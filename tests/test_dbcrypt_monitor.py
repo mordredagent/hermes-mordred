@@ -13,8 +13,8 @@ import pytest
 
 pytest.importorskip("sqlcipher3")
 
-from mordred_hermes import dbcrypt
-from mordred_hermes.dbcrypt import _hooks, _key, _migrate, _monitor, _shim
+from hermes_mordred import dbcrypt
+from hermes_mordred.dbcrypt import _hooks, _key, _migrate, _monitor, _shim
 from tests._dbcrypt_platform_support import policy_sys
 
 KEY = _key.derive(bytes(range(32)))

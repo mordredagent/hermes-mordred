@@ -23,8 +23,8 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.wizard import configure
-from mordred_hermes.wizard.configure import (
+from hermes_mordred.wizard import configure
+from hermes_mordred.wizard.configure import (
     ConfigureResult,
     NonInteractiveAbort,
     PromptIO,
@@ -33,7 +33,7 @@ from mordred_hermes.wizard.configure import (
     collect_answers,
     run,
 )
-from mordred_hermes.wizard.policy_writer import PolicySnapshot, PolicyWriter
+from hermes_mordred.wizard.policy_writer import PolicySnapshot, PolicyWriter
 
 from ._helpers import _writer
 
@@ -608,7 +608,7 @@ class TestPromptIOAskPassword:
 
 class TestConfigureSummary:
     def test_render_summary_reflects_cloud_disallowed(self) -> None:
-        from mordred_hermes.wizard.configure import _render_configure_summary
+        from hermes_mordred.wizard.configure import _render_configure_summary
 
         out = _render_configure_summary(PolicySnapshot(policy="lenient", allow_cloud_llm=False))
         assert "no" in out.lower()
@@ -1205,7 +1205,7 @@ class TestSelectableCloudProviders:
     registry so the wizard never drifts from the transport-compat layer."""
 
     def test_matches_known_providers_minus_localhost(self) -> None:
-        from mordred_hermes.network.provider_transport_flagger import KNOWN_PROVIDERS
+        from hermes_mordred.network.provider_transport_flagger import KNOWN_PROVIDERS
 
         expected = tuple(name for name, e in KNOWN_PROVIDERS.items() if not e.localhost_only)
         assert expected == configure._SELECTABLE_CLOUD_PROVIDERS

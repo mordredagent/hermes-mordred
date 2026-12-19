@@ -12,12 +12,12 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.extension import health, pairing
-from mordred_hermes.extension.telegram import hermes_tools
+from hermes_mordred.extension import health, pairing
+from hermes_mordred.extension.telegram import hermes_tools
 
 # The search check reads the Desktop plugin's status sections, which need the
 # desktop extra (fastapi); the dependency-floor job installs without it.
-_status_v4 = pytest.importorskip("mordred_hermes.desktop._status_v4")
+_status_v4 = pytest.importorskip("hermes_mordred.desktop._status_v4")
 
 
 @pytest.fixture
@@ -161,7 +161,7 @@ def test_the_probe_asks_a_local_server_for_its_models() -> None:
 def test_an_approved_browser_gets_the_items_and_the_capability(settings: dict[str, Any], monkeypatch) -> None:
     import aiohttp
 
-    from mordred_hermes.extension import api as extension_api
+    from hermes_mordred.extension import api as extension_api
     from tests.extension._trust_helpers import Browser, receive, with_test_root
 
     with_test_root(monkeypatch)

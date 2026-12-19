@@ -27,7 +27,7 @@ import json
 
 import pytest
 
-from mordred_hermes.keyvault import anchor
+from hermes_mordred.keyvault import anchor
 
 from ._keyvault_fakes import FakeAnchorStore
 

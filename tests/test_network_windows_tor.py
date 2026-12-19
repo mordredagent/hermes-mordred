@@ -20,20 +20,18 @@ from typing import Any, TextIO
 
 import pytest
 
-from mordred_hermes._private_fs import FileIdentity, FileMetadata, PrivateFSError, open_private_directory
-from mordred_hermes.network import _windows_exec as wexec
-from mordred_hermes.network._exceptions import BringupFailed
-from mordred_hermes.network.paths import _tor_windows as wtor
-from mordred_hermes.network.paths import tor
+from hermes_mordred._private_fs import FileIdentity, FileMetadata, PrivateFSError, open_private_directory
+from hermes_mordred.network import _windows_exec as wexec
+from hermes_mordred.network._exceptions import BringupFailed
+from hermes_mordred.network.paths import _tor_windows as wtor
+from hermes_mordred.network.paths import tor
 
 MANAGED = r"C:\Program Files\Tor Browser\Tor\tor.exe"
 PRIVATE = r"C:\Users\Jane Doe\AppData\Local\Programs\トール 実行\tor.exe"
 UNTRUSTED = r"C:\Users\Public\Downloads\tor.exe"
 
 
-# --------------------------------------------------------------------------- #
-# Executable discovery and admission                                          #
-# --------------------------------------------------------------------------- #
+# --- Executable discovery and admission ---
 
 
 class Images:
@@ -115,35 +113,31 @@ def test_only_exe_images_are_accepted(command: str) -> None:
     assert images.lookups == []
 
 
-@pytest.mark.parametrize("command", [r"bin\tor.exe", "./tor.exe", "C:tor.exe", r"..\Tor\tor.exe", "/opt/tor.exe"])
-def test_relative_and_drive_relative_paths_refuse(command: str) -> None:
+REFUSED_COMMANDS = [
+    *(
+        (command, "executable-path-relative")
+        for command in (r"bin\tor.exe", "./tor.exe", "C:tor.exe", r"..\Tor\tor.exe", "/opt/tor.exe")
+    ),
+    *(
+        (command, "executable-path-unsupported")
+        for command in (r"\\server\share\tor.exe", r"\\?\C:\Tor\tor.exe", r"\\.\C:\tor.exe", "//srv/x/tor.exe")
+    ),
+    *((command, "executable-name-invalid") for command in ("", "tor\x00.exe", 'to"r.exe', "tor\n", "tor|x.exe")),
+]
+
+
+@pytest.mark.parametrize(("command", "reason"), REFUSED_COMMANDS)
+def test_unusable_commands_refuse_with_a_classified_reason(command: str, reason: str) -> None:
+    """Relative, drive-relative, device/network-namespace paths and invalid names."""
     with pytest.raises(wexec.ExecutableRefused) as caught:
         resolve(command, Images(files=(command,)))
-    assert caught.value.reason == "executable-path-relative"
+    assert caught.value.reason == reason
 
 
-@pytest.mark.parametrize(
-    "command", [r"\\server\share\tor.exe", r"\\?\C:\Tor\tor.exe", r"\\.\C:\tor.exe", "//srv/x/tor.exe"]
-)
-def test_device_and_network_namespaces_refuse(command: str) -> None:
-    with pytest.raises(wexec.ExecutableRefused) as caught:
-        resolve(command, Images(files=(command,)))
-    assert caught.value.reason == "executable-path-unsupported"
-
-
-@pytest.mark.parametrize("command", ["", "tor\x00.exe", 'to"r.exe', "tor\n", "tor|x.exe"])
-def test_invalid_names_refuse(command: str) -> None:
+@pytest.mark.parametrize("command", ["tor", MANAGED])
+def test_missing_image_refuses(command: str) -> None:
     with pytest.raises(wexec.ExecutableRefused) as caught:
         resolve(command, Images())
-    assert caught.value.reason == "executable-name-invalid"
-
-
-def test_missing_image_refuses() -> None:
-    with pytest.raises(wexec.ExecutableRefused) as caught:
-        resolve("tor", Images())
-    assert caught.value.reason == "executable-not-found"
-    with pytest.raises(wexec.ExecutableRefused) as caught:
-        resolve(MANAGED, Images())
     assert caught.value.reason == "executable-not-found"
 
 
@@ -237,9 +231,7 @@ def _optional_private(path: str | Path) -> Iterator[Any]:
         yield directory
 
 
-# --------------------------------------------------------------------------- #
-# torrc rendering                                                             #
-# --------------------------------------------------------------------------- #
+# --- torrc rendering ---
 
 
 def test_posix_torrc_rendering_is_unchanged(tmp_path: Path) -> None:
@@ -283,9 +275,7 @@ def test_windows_torrc_refuses_an_invalid_owner_pid(pid: Any, tmp_path: Path) ->
         tor.render_torrc(socks_port=9050, control_port=9051, data_dir=tmp_path, owning_controller_pid=pid)
 
 
-# --------------------------------------------------------------------------- #
-# Bounded bootstrap reader (shared by every platform)                         #
-# --------------------------------------------------------------------------- #
+# --- Bounded bootstrap reader (shared by every platform) ---
 
 
 @pytest.fixture
@@ -354,9 +344,7 @@ def test_bootstrap_still_succeeds_with_a_bounded_reader(pipe: tuple[TextIO, Text
     tor.wait_for_bootstrap(_Process(), timeout=5.0)  # type: ignore[arg-type]
 
 
-# --------------------------------------------------------------------------- #
-# Checked control-cookie reads                                                #
-# --------------------------------------------------------------------------- #
+# --- Checked control-cookie reads ---
 
 
 class _AliveProcess:
@@ -431,9 +419,7 @@ def test_windows_cookie_is_read_through_the_checked_bounded_reader(
     assert bool(controllers) is factory_used
 
 
-# --------------------------------------------------------------------------- #
-# Tor-reported cookie path pinned to the private tor-data directory           #
-# --------------------------------------------------------------------------- #
+# --- Tor-reported cookie path pinned to the private tor-data directory ---
 
 
 def _probe_with_reported_cookie(

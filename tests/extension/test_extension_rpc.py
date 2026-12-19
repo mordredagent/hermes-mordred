@@ -7,8 +7,8 @@ import types
 
 import pytest
 
-import mordred_hermes.extension.wallet as extension_wallet
-from mordred_hermes.extension import extension_rpc
+import hermes_mordred.extension.wallet as extension_wallet
+from hermes_mordred.extension import extension_rpc
 
 
 @pytest.fixture
@@ -800,7 +800,7 @@ def test_direct_route_rejects_multicast_dns_answers(monkeypatch, answer):
 
 
 def test_prepare_sign_rejects_transaction_from_other_wallet(monkeypatch):
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     signer = "0x" + "aa" * 20
     monkeypatch.setattr(extension_sign, "chain_id_int", lambda: 1)
@@ -821,7 +821,7 @@ def test_prepare_sign_rejects_transaction_from_other_wallet(monkeypatch):
 
 
 def test_prepare_send_transaction_requires_configured_rpc_before_wallet_lookup(monkeypatch):
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     monkeypatch.setattr(extension_sign, "chain_id_int", lambda: 137)
     monkeypatch.setattr(extension_sign, "rpc_url_for", lambda _chain_id: None)
@@ -894,7 +894,7 @@ def test_prepare_send_transaction_requires_configured_rpc_before_wallet_lookup(m
     ],
 )
 def test_prepare_sign_rejects_transactions_the_serializer_cannot_match(monkeypatch, transaction, error):
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     signer = "0x" + "aa" * 20
     monkeypatch.setattr(extension_sign, "chain_id_int", lambda: 1)
@@ -913,7 +913,7 @@ def test_prepare_sign_rejects_transactions_the_serializer_cannot_match(monkeypat
     ],
 )
 def test_prepare_sign_rejects_requested_account_for_message_methods(monkeypatch, method, params):
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     monkeypatch.setattr(extension_sign, "get_address", lambda: "0x" + "aa" * 20)
 
@@ -947,7 +947,7 @@ def test_prepare_sign_strictly_validates_message_param_shapes(method, params, er
     ],
 )
 def test_message_sign_rejects_signature_from_wallet_changed_after_precheck(monkeypatch, method, params):
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     expected_signer = "0x" + "aa" * 20
     actual_signer = "0x" + "bb" * 20
@@ -962,7 +962,7 @@ def test_message_sign_rejects_signature_from_wallet_changed_after_precheck(monke
 
 
 def test_send_prepared_transaction_never_refills_and_checks_broadcast_hash(monkeypatch):
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     signer = "0x" + "aa" * 20
     tx = {
@@ -1027,7 +1027,7 @@ def test_send_prepared_transaction_never_refills_and_checks_broadcast_hash(monke
 
 
 def test_send_prepared_transaction_never_returns_raw_without_rpc(monkeypatch):
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     monkeypatch.setattr(
         extension_sign,
@@ -1045,7 +1045,7 @@ def test_send_prepared_transaction_never_returns_raw_without_rpc(monkeypatch):
 
 
 def test_transaction_sign_rejects_raw_tx_from_wallet_changed_after_precheck(monkeypatch):
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     expected_signer = "0x" + "aa" * 20
     actual_signer = "0x" + "bb" * 20
@@ -1093,7 +1093,7 @@ def test_prepare_sign_rejects_transaction_chain_mismatch():
 
 
 def test_prepare_sign_rejects_request_rpc_not_selected_by_operator(monkeypatch):
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     monkeypatch.setattr(extension_sign, "chain_id_int", lambda: 1)
     monkeypatch.setattr(extension_sign, "rpc_url_for", lambda _chain_id: "https://trusted.example/rpc")
@@ -1113,7 +1113,7 @@ def test_prepare_sign_rejects_request_rpc_not_selected_by_operator(monkeypatch):
 
 
 def test_prepare_sign_rejects_chain_not_selected_by_operator(monkeypatch):
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     monkeypatch.setattr(extension_sign, "chain_id_int", lambda: 1)
 
@@ -1126,7 +1126,7 @@ def test_prepare_sign_rejects_chain_not_selected_by_operator(monkeypatch):
 
 
 def _rpc_network_state(monkeypatch, path, *, ready=True, dropped=False):
-    from mordred_hermes.network import api as network_api
+    from hermes_mordred.network import api as network_api
 
     monkeypatch.setattr(network_api, "status", lambda: types.SimpleNamespace(active_path=path, ready=ready))
     monkeypatch.setattr(network_api, "is_dropped", lambda: dropped)
@@ -1135,7 +1135,7 @@ def _rpc_network_state(monkeypatch, path, *, ready=True, dropped=False):
 @posix_config_reader
 @pytest.mark.parametrize("path", ["tor", "vpn"])
 def test_rpc_standalone_protected_selection_refuses_before_dns_or_http(monkeypatch, tmp_path, path):
-    from mordred_hermes.network import api as network_api
+    from hermes_mordred.network import api as network_api
 
     monkeypatch.setattr(network_api, "_RUNTIME", None)
     (tmp_path / "config.yaml").write_text(f"plugins:\n  mordred_network:\n    default_path: {path}\n")
@@ -1202,7 +1202,7 @@ def test_rpc_verified_direct_route_still_validates_dns_and_pins_ip(monkeypatch, 
 
 @pytest.mark.parametrize("standalone", [False, pytest.param(True, marks=posix_config_reader)])
 def test_rpc_socks_route_preserves_auth_and_forces_remote_dns(monkeypatch, standalone, tmp_path):
-    from mordred_hermes.network import api as network_api
+    from hermes_mordred.network import api as network_api
 
     if standalone:
         monkeypatch.setattr(network_api, "_RUNTIME", None)
@@ -1227,7 +1227,7 @@ def test_rpc_socks_route_preserves_auth_and_forces_remote_dns(monkeypatch, stand
     ids=["no_config", "clearnet"],
 )
 def test_rpc_standalone_unconfigured_uses_pinned_direct_route(monkeypatch, tmp_path, config):
-    from mordred_hermes.network import api as network_api
+    from hermes_mordred.network import api as network_api
 
     monkeypatch.setattr(network_api, "_RUNTIME", None)
     if config is not None:
@@ -1254,7 +1254,7 @@ def test_rpc_standalone_unconfigured_uses_pinned_direct_route(monkeypatch, tmp_p
 
 @posix_config_reader
 def test_rpc_standalone_malformed_config_refuses_before_dns(monkeypatch, tmp_path):
-    from mordred_hermes.network import api as network_api
+    from hermes_mordred.network import api as network_api
 
     monkeypatch.setattr(network_api, "_RUNTIME", None)
     (tmp_path / "config.yaml").write_text("plugins: [1]\n")

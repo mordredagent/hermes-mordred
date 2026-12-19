@@ -2,7 +2,7 @@
 
 Hermes loads entry-point plugins by importing the module and calling
 getattr(module, 'register'). The single entry point, ``mordred``, points at
-the module ``mordred_hermes.plugin`` (not module:attr), whose register() calls
+the module ``hermes_mordred.plugin`` (not module:attr), whose register() calls
 each component's register(). See hermes_cli/plugins.py:_load_entrypoint_module
 + _load_plugin.
 """
@@ -16,15 +16,15 @@ from types import ModuleType
 import pytest
 
 PLUGINS = [
-    "mordred_hermes.privacy_check",
-    "mordred_hermes.wizard",
-    "mordred_hermes.llm_guard",
-    "mordred_hermes.network",
-    "mordred_hermes.keyvault",
+    "hermes_mordred.privacy_check",
+    "hermes_mordred.wizard",
+    "hermes_mordred.llm_guard",
+    "hermes_mordred.network",
+    "hermes_mordred.keyvault",
 ]
 
 #: The Hermes entry point itself, which registers every component above.
-ENTRY_MODULE = "mordred_hermes.plugin"
+ENTRY_MODULE = "hermes_mordred.plugin"
 
 
 class _FakeContext:
@@ -45,7 +45,7 @@ class _FakeContext:
 
 def _drop_network_runtime() -> None:
     """Stop and unpublish the process-wide network runtime, if one was published."""
-    api = sys.modules.get("mordred_hermes.network.api")
+    api = sys.modules.get("hermes_mordred.network.api")
     if api is not None:
         try:
             api.stop()
@@ -69,7 +69,7 @@ def _network_runtime_isolation() -> Iterator[None]:
 def test_plugin_imports(module_path: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Isolate HERMES_HOME before calling the real register() below. On any machine
     # that has actually run `hermes-mordred keyvault init` (including this repo's
-    # own maintainer's), mordred_hermes.keyvault.register() -> install_vault_env_decrypt()
+    # own maintainer's), hermes_mordred.keyvault.register() -> install_vault_env_decrypt()
     # -> inject_vault_env(root=default_vault_root()) would otherwise open the
     # operator's REAL ~/.hermes/mordred/vault and block on a Secure Enclave (Touch
     # ID) authorization — which a headless pytest run cancels, raising
@@ -78,7 +78,7 @@ def test_plugin_imports(module_path: str, tmp_path: Path, monkeypatch: pytest.Mo
     # no manifest.*.mvmf artifacts on disk, so register() takes its documented
     # no-op path (see _runtime_env.py / _identity.py). This is a no-op for the
     # other 4 plugins: their default paths are derived from
-    # mordred_hermes._core._home.HERMES_BASE, a module-level constant frozen at first
+    # hermes_mordred._core._home.HERMES_BASE, a module-level constant frozen at first
     # import, so this env var can no longer influence them (see _home.py).
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     module = importlib.import_module(module_path)
@@ -95,8 +95,8 @@ def test_network_runtime_isolation_unpublishes_a_registered_runtime(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    network = importlib.import_module("mordred_hermes.network")
-    from mordred_hermes.network import api
+    network = importlib.import_module("hermes_mordred.network")
+    from hermes_mordred.network import api
 
     network.register(_FakeContext())
     runtime = api._RUNTIME
@@ -117,7 +117,7 @@ def test_entry_points_resolve() -> None:
     mordred_eps = {ep.name: ep for ep in eps if ep.name.startswith("mordred")}
     assert set(mordred_eps) == {"mordred"}, f"expected exactly one Mordred entry point, got {sorted(mordred_eps)}"
     ep = mordred_eps["mordred"]
-    assert ep.value == "mordred_hermes.plugin"
+    assert ep.value == "hermes_mordred.plugin"
     loaded = ep.load()
     assert isinstance(loaded, ModuleType), f"entry point must load to a module (got {type(loaded).__name__})"
     assert callable(getattr(loaded, "register", None)), "entry point module must expose callable register()"
@@ -125,10 +125,10 @@ def test_entry_points_resolve() -> None:
     assert sorted(components) == sorted(
         [
             *PLUGINS,
-            "mordred_hermes.dbcrypt",
-            "mordred_hermes.extension.gateway_plugin",
-            "mordred_hermes.activity",
-            "mordred_hermes.recall.plugin",
+            "hermes_mordred.dbcrypt",
+            "hermes_mordred.extension.gateway_plugin",
+            "hermes_mordred.activity",
+            "hermes_mordred.recall.plugin",
         ]
     )
 
@@ -147,7 +147,7 @@ def test_hermes_plugin_manager_discovery(tmp_path: Path, monkeypatch: pytest.Mon
 
     # Same HERMES_HOME isolation as test_plugin_imports above, and for the same
     # reason: discover_and_load() below calls the real register() for every
-    # discovered entry point, including mordred_hermes.keyvault's, which would
+    # discovered entry point, including hermes_mordred.keyvault's, which would
     # otherwise reach for the operator's real ~/.hermes vault and hang on a Touch
     # ID prompt on any machine with a live vault enrolled.
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))

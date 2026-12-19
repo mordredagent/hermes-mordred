@@ -1,5 +1,5 @@
-"""Tests for the ``python -m mordred_hermes.extension`` / ``hermes-mordred
-extension serve`` launcher (:mod:`mordred_hermes.extension.__main__`).
+"""Tests for the ``python -m hermes_mordred.extension`` / ``hermes-mordred
+extension serve`` launcher (:mod:`hermes_mordred.extension.__main__`).
 
 Kept deliberately light: the WebSocket protocol itself is already covered
 end-to-end by ``test_extension_api_server.py``. This file exercises the
@@ -22,18 +22,18 @@ import time
 
 import pytest
 
-from mordred_hermes.extension import __main__ as extension_main
-from mordred_hermes.extension.__main__ import serve
-from mordred_hermes.wizard.cli import _setup_subparser
+from hermes_mordred.extension import __main__ as extension_main
+from hermes_mordred.extension.__main__ import serve
+from hermes_mordred.wizard.cli import _setup_subparser
 
 _NO_AIOHTTP_IMPORT_PROBE = """\
 import sys
 
 sys.modules["aiohttp"] = None
 
-import mordred_hermes.extension
-from mordred_hermes.extension import pairing
-from mordred_hermes.extension.__main__ import main
+import hermes_mordred.extension
+from hermes_mordred.extension import pairing
+from hermes_mordred.extension.__main__ import main
 
 try:
     main(["--help"])
@@ -54,7 +54,7 @@ import sys
 
 class BrokenApiFinder:
     def find_spec(self, fullname, path=None, target=None):
-        if fullname == "mordred_hermes.extension.api":
+        if fullname == "hermes_mordred.extension.api":
             return importlib.util.spec_from_loader(fullname, self)
         return None
 
@@ -70,7 +70,7 @@ class BrokenApiFinder:
 
 sys.meta_path.insert(0, BrokenApiFinder())
 
-from mordred_hermes.extension.__main__ import serve
+from hermes_mordred.extension.__main__ import serve
 
 stderr = io.StringIO()
 try:
@@ -114,13 +114,13 @@ def test_package_pairing_and_help_import_without_aiohttp() -> None:
 
     assert completed.returncode == 0, completed.stderr
     assert "ws://127.0.0.1:47711/ext" in completed.stdout
-    assert "PAIRING=mordred_hermes.extension.pairing" in completed.stdout
+    assert "PAIRING=hermes_mordred.extension.pairing" in completed.stdout
 
 
 def test_wizard_extension_serve_missing_extra(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.wizard._cli_parsers import _handle_extension_serve
+    from hermes_mordred.wizard._cli_parsers import _handle_extension_serve
 
     real_import_module = importlib.import_module
 
@@ -140,9 +140,9 @@ def test_wizard_extension_serve_missing_extra(
 def test_wizard_extension_serve_does_not_misclassify_launcher_import_bug(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.wizard._cli_parsers import _handle_extension_serve
+    from hermes_mordred.wizard._cli_parsers import _handle_extension_serve
 
-    monkeypatch.setitem(sys.modules, "mordred_hermes.extension.__main__", None)
+    monkeypatch.setitem(sys.modules, "hermes_mordred.extension.__main__", None)
     with pytest.raises(ModuleNotFoundError):
         _handle_extension_serve(argparse.Namespace(host="127.0.0.1", port=7788))
     assert "extension` extra" not in capsys.readouterr().err
@@ -161,8 +161,8 @@ def test_serve_does_not_misclassify_api_internal_import_bug() -> None:
 
 
 def test_serve_opens_the_vault_through_the_gate_it_gives_the_server(tmp_path, monkeypatch) -> None:
-    from mordred_hermes.extension import api as extension_api
-    from mordred_hermes.keyvault import _runtime_env
+    from hermes_mordred.extension import api as extension_api
+    from hermes_mordred.keyvault import _runtime_env
 
     vault_root = tmp_path / "mordred" / "vault"
     vault_root.mkdir(parents=True)
@@ -201,7 +201,7 @@ def test_serve_opens_the_vault_through_the_gate_it_gives_the_server(tmp_path, mo
 
 
 def test_no_vault_launcher_evicts_ambient_memory_key(monkeypatch) -> None:
-    from mordred_hermes.keyvault import _memory_key_holder, _runtime_env
+    from hermes_mordred.keyvault import _memory_key_holder, _runtime_env
 
     def must_not_run() -> int:
         raise AssertionError("no vault exists, so the runtime shim must not run")
@@ -214,7 +214,7 @@ def test_no_vault_launcher_evicts_ambient_memory_key(monkeypatch) -> None:
 
 
 def test_serve_stops_when_the_vault_cannot_be_trusted(tmp_path, monkeypatch, capsys) -> None:
-    from mordred_hermes.keyvault import _runtime_env
+    from hermes_mordred.keyvault import _runtime_env
 
     vault_root = tmp_path / "mordred" / "vault"
     vault_root.mkdir(parents=True)
@@ -237,8 +237,8 @@ def test_serve_keeps_serving_when_the_prompt_is_not_answered(tmp_path) -> None:
     port = _free_port()
     probe = (
         "import sys\n"
-        "from mordred_hermes.extension import __main__ as m\n"
-        "from mordred_hermes.keyvault._exceptions import WrapAuthCancelled\n"
+        "from hermes_mordred.extension import __main__ as m\n"
+        "from hermes_mordred.keyvault._exceptions import WrapAuthCancelled\n"
         "def refused():\n"
         "    raise WrapAuthCancelled('prompt timed out')\n"
         "m._load_vault_managed_environment = refused\n"
@@ -321,7 +321,7 @@ def test_serve_sigterm_clean_shutdown(tmp_path) -> None:
     """
     port = _free_port()
     proc = subprocess.Popen(
-        [sys.executable, "-m", "mordred_hermes.extension", "--port", str(port)],
+        [sys.executable, "-m", "hermes_mordred.extension", "--port", str(port)],
         env={**os.environ, "HERMES_HOME": str(tmp_path)},
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -354,7 +354,7 @@ def test_resolve_chat_handler_uses_gateway_runtime_when_present() -> None:
     # hermes-agent is a base dependency, so the repo venv always has the
     # gateway/run_agent modules — serve must wire the REAL agent handler,
     # not the stub (the stub silently drops E2E chat on the floor).
-    from mordred_hermes.extension.__main__ import _resolve_chat_handler
+    from hermes_mordred.extension.__main__ import _resolve_chat_handler
 
     assert _resolve_chat_handler() is not None
 
@@ -372,7 +372,7 @@ def test_resolve_chat_handler_falls_back_to_stub_without_runtime(
         return real_find_spec(name, *args)  # type: ignore[arg-type]
 
     monkeypatch.setattr(importlib.util, "find_spec", fake_find_spec)
-    from mordred_hermes.extension.__main__ import _resolve_chat_handler
+    from hermes_mordred.extension.__main__ import _resolve_chat_handler
 
     assert _resolve_chat_handler() is None
 

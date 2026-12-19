@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.imports.store import ImportStore
-from mordred_hermes.recall import background
-from mordred_hermes.recall.background import WorkGate, decide_background_status
+from hermes_mordred.imports.store import ImportStore
+from hermes_mordred.recall import background
+from hermes_mordred.recall.background import WorkGate, decide_background_status
 
 
 @pytest.fixture

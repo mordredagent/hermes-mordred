@@ -340,7 +340,7 @@ class Capture:
     def pytest_collection_finish(self, session):
         nodes.extend(item.nodeid for item in session.items)
 result = pytest.main(['--collect-only', '-q', '-c', sys.argv[2], sys.argv[3]], plugins=[Capture()])
-assert not any(name == 'mordred_hermes' or name.startswith('mordred_hermes.') for name in sys.modules)
+assert not any(name == 'hermes_mordred' or name.startswith('hermes_mordred.') for name in sys.modules)
 pathlib.Path(sys.argv[4]).write_text(json.dumps(nodes))
 raise SystemExit(result)
 """

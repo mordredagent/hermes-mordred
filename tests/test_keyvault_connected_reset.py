@@ -2,8 +2,8 @@
 
 import pytest
 
-from mordred_hermes.keyvault import _storage
-from mordred_hermes.wizard import keyvault_cli
+from hermes_mordred.keyvault import _storage
+from hermes_mordred.wizard import keyvault_cli
 from tests._keyvault_fakes import FakeBackend
 from tests._keyvault_owned_deletion import install_fake_owned_deletion
 from tests._mail_sync_helpers import generic_creds
@@ -32,8 +32,8 @@ def test_reset_preserves_independent_helper_files(tmp_path):
 
 @pytest.mark.parametrize("mail,telegram", [(True, False), (False, True), (True, True)])
 def test_reset_removes_credentials_through_authenticated_custody(tmp_path, monkeypatch, mail, telegram):
-    from mordred_hermes.extension.telegram import tee
-    from mordred_hermes.keyvault import _mail_key
+    from hermes_mordred.extension.telegram import tee
+    from hermes_mordred.keyvault import _mail_key
     from tests.test_mail_cross_platform_storage import native_store
     from tests.test_posix_telegram_custody import value
 
@@ -58,10 +58,10 @@ def test_reset_removes_credentials_through_authenticated_custody(tmp_path, monke
 
 
 def test_reset_erases_all_accounts_in_profile_cipher_database(native_root):
-    from mordred_hermes.dbcrypt._authority import Authority
-    from mordred_hermes.dbcrypt._connection import open_protected
-    from mordred_hermes.imports import _schema, analysis
-    from mordred_hermes.imports.store import _index_parts
+    from hermes_mordred.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._connection import open_protected
+    from hermes_mordred.imports import _schema, analysis
+    from hermes_mordred.imports.store import _index_parts
 
     home, _, _, _ = native_root
     root = _build_keyvault(home, ["default"])
@@ -149,9 +149,9 @@ def test_reset_erases_all_accounts_in_profile_cipher_database(native_root):
 
 
 def test_pending_reset_blocks_import_writes(native_root):
-    from mordred_hermes.dbcrypt._authority import Authority
-    from mordred_hermes.dbcrypt._connection import open_protected
-    from mordred_hermes.imports.store import ImportRefused, ImportStore
+    from hermes_mordred.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._connection import open_protected
+    from hermes_mordred.imports.store import ImportRefused, ImportStore
 
     home = native_root[0]
     root = _build_keyvault(home, ["default"])
@@ -190,7 +190,7 @@ def test_v2_journal_never_authorizes_connected_data_erase(tmp_path):
 
 @pytest.mark.parametrize("stage", ["database", "mail", "telegram", "keys", "files", "complete"])
 def test_interrupt_between_stages_can_resume(tmp_path, monkeypatch, stage):
-    from mordred_hermes.wizard import _keyvault_reset as reset
+    from hermes_mordred.wizard import _keyvault_reset as reset
 
     root = _build_keyvault(tmp_path, ["default", "payments"])
     backend = FakeBackend()
@@ -214,8 +214,8 @@ def test_interrupt_between_stages_can_resume(tmp_path, monkeypatch, stage):
 
 
 def test_database_failure_keeps_credentials_and_native_keys(tmp_path, monkeypatch):
-    from mordred_hermes.extension.telegram import tee
-    from mordred_hermes.imports import _reset as history
+    from hermes_mordred.extension.telegram import tee
+    from hermes_mordred.imports import _reset as history
     from tests.test_posix_telegram_custody import native_store, value
 
     root = _build_keyvault(tmp_path, ["default"])
@@ -243,9 +243,9 @@ def test_database_failure_keeps_credentials_and_native_keys(tmp_path, monkeypatc
 
 @pytest.mark.parametrize("component", ["mail", "telegram"])
 def test_component_acknowledgement_survives_outer_journal_failure(tmp_path, monkeypatch, component):
-    from mordred_hermes.extension.telegram import tee
-    from mordred_hermes.keyvault import _mail_key
-    from mordred_hermes.wizard import _keyvault_reset as reset
+    from hermes_mordred.extension.telegram import tee
+    from hermes_mordred.keyvault import _mail_key
+    from hermes_mordred.wizard import _keyvault_reset as reset
     from tests.test_mail_cross_platform_storage import native_store
     from tests.test_posix_telegram_custody import value
 
@@ -299,12 +299,12 @@ def test_cancel_keeps_credentials_without_journaling(tmp_path):
 
 @pytest.mark.parametrize("component", ["mail", "telegram"])
 def test_orphan_native_blob_without_source_is_retained(tmp_path, component):
-    from mordred_hermes.keyvault._seckey_errors import _application_tag
+    from hermes_mordred.keyvault._seckey_errors import _application_tag
 
     root = _build_keyvault(tmp_path, ["default"])
     helper = root / "sekey"
     helper.mkdir(mode=0o700)
-    selector = f"mordred-hermes.{component}.credentials.v1"
+    selector = f"hermes-mordred.{component}.credentials.v1"
     blob = helper / (_application_tag(selector).hex() + ".bin")
     _storage.atomic_write(blob, b"ORPHAN NEEDS OWNERSHIP RECONCILIATION")
     assert keyvault_cli.reset_keyvault(home=tmp_path, backend=FakeBackend(), assume_yes=True) == 1
@@ -321,9 +321,9 @@ def test_unknown_empty_layout_directories_survive(tmp_path):
 
 
 def test_native_target_replaced_after_intent_refuses_deletion(tmp_path, monkeypatch):
-    from mordred_hermes.imports import _reset as history
-    from mordred_hermes.keyvault._native_key_id import scoped_native_key_id
-    from mordred_hermes.keyvault._seckey_errors import _application_tag
+    from hermes_mordred.imports import _reset as history
+    from hermes_mordred.keyvault._native_key_id import scoped_native_key_id
+    from hermes_mordred.keyvault._seckey_errors import _application_tag
 
     root = _build_keyvault(tmp_path, ["default"])
     helper = root / "sekey"
@@ -353,8 +353,8 @@ def test_reset_clears_legacy_staged_credentials(tmp_path):
 
 
 def test_child_reset_keeps_root_database_and_other_profile(native_root):
-    from mordred_hermes.dbcrypt._authority import Authority
-    from mordred_hermes.dbcrypt._connection import open_protected
+    from hermes_mordred.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._connection import open_protected
 
     home = native_root[0]
     child = home / "profiles/work"
@@ -380,14 +380,14 @@ def test_child_reset_keeps_root_database_and_other_profile(native_root):
 
 
 def test_reset_authority_cannot_be_forged_retargeted_or_reused(tmp_path):
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.keyvault._reset_authority import (
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.keyvault._reset_authority import (
         ResetAuthorization,
         check_reset_access,
         reset_authorization,
     )
-    from mordred_hermes.wizard._keyvault_reset import _prepare
+    from hermes_mordred.wizard._keyvault_reset import _prepare
 
     _build_keyvault(tmp_path, ["default"])
     with acquire_exclusive(tmp_path) as lease:
@@ -422,8 +422,8 @@ def test_backend_initialization_failure_is_retryable_before_native_deletion(tmp_
 
 
 def test_v2_resume_recognizes_its_authorized_main_native_blob(tmp_path):
-    from mordred_hermes.keyvault._native_key_id import scoped_native_key_id
-    from mordred_hermes.keyvault._seckey_errors import _application_tag
+    from hermes_mordred.keyvault._native_key_id import scoped_native_key_id
+    from hermes_mordred.keyvault._seckey_errors import _application_tag
     from tests.test_wizard_keyvault_reset import _write_current_reset_journal
 
     root = _build_keyvault(tmp_path, ["default"])
@@ -439,9 +439,9 @@ def test_v2_resume_recognizes_its_authorized_main_native_blob(tmp_path):
 
 
 def test_sql_failure_mid_erase_rolls_back_all_account_rows(native_root):
-    from mordred_hermes.dbcrypt._authority import Authority
-    from mordred_hermes.dbcrypt._connection import open_protected
-    from mordred_hermes.imports import _schema
+    from hermes_mordred.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._connection import open_protected
+    from hermes_mordred.imports import _schema
 
     home = native_root[0]
     root = _build_keyvault(home, ["default"])
@@ -482,7 +482,7 @@ def test_sql_failure_mid_erase_rolls_back_all_account_rows(native_root):
 
 
 def test_recover_after_reset_retains_shared_helpers_and_backup(tmp_path, fake_native_creation_receipts):
-    from mordred_hermes.keyvault import api
+    from hermes_mordred.keyvault import api
     from tests.test_keyvault_api_backup import _export_backup, _import_backup, _init_device
 
     backend = FakeBackend()
@@ -513,8 +513,8 @@ def test_recover_after_reset_retains_shared_helpers_and_backup(tmp_path, fake_na
 
 
 def _native_target(root):
-    from mordred_hermes.keyvault._native_key_id import scoped_native_key_id
-    from mordred_hermes.keyvault._seckey_errors import _application_tag
+    from hermes_mordred.keyvault._native_key_id import scoped_native_key_id
+    from hermes_mordred.keyvault._seckey_errors import _application_tag
 
     helper = root / "sekey"
     helper.mkdir(mode=0o700)
@@ -588,10 +588,10 @@ def test_native_deletion_retry_refuses_a_replaced_target(tmp_path, monkeypatch):
 
 
 def _restored_plaintext_store(home, monkeypatch):
-    from mordred_hermes.dbcrypt import _migrate
-    from mordred_hermes.dbcrypt._authority import Authority
-    from mordred_hermes.dbcrypt._connection import open_protected
-    from mordred_hermes.imports import _schema
+    from hermes_mordred.dbcrypt import _migrate
+    from hermes_mordred.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._connection import open_protected
+    from hermes_mordred.imports import _schema
 
     path = home / "plugin-data/mordred/mordred.db"
     path.parent.mkdir(parents=True, mode=0o700)
@@ -609,8 +609,8 @@ def _restored_plaintext_store(home, monkeypatch):
 
 
 def test_uninstall_reset_retains_the_restored_plaintext_database(native_root, monkeypatch, capsys):
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.dbcrypt import _migrate, _uninstall
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.dbcrypt import _migrate, _uninstall
 
     home, _, _, _ = native_root
     root = _build_keyvault(home, ["default"])
@@ -637,8 +637,8 @@ def test_uninstall_reset_retains_the_restored_plaintext_database(native_root, mo
 
 
 def test_plaintext_store_still_refuses_reset_without_uninstall_authority(native_root, monkeypatch):
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.dbcrypt import _migrate
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.dbcrypt import _migrate
 
     home, _, _, _ = native_root
     root = _build_keyvault(home, ["default"])
@@ -655,8 +655,8 @@ def test_plaintext_store_still_refuses_reset_without_uninstall_authority(native_
 
 
 def test_expired_uninstall_authority_cannot_skip_history_erasure(native_root, monkeypatch):
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.dbcrypt import _migrate, _uninstall
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.dbcrypt import _migrate, _uninstall
 
     home, _, _, _ = native_root
     root = _build_keyvault(home, ["default"])

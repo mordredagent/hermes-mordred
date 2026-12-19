@@ -14,10 +14,10 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.activity import _gate, _history_access, capture_hermes, history, hooks_history
-from mordred_hermes.activity._gate import ActivityRefused, refusal
-from mordred_hermes.activity.ingest import PeerPrincipal, StoreReceiver
-from mordred_hermes.activity.store import ActivityStore
+from hermes_mordred.activity import _gate, _history_access, capture_hermes, history, hooks_history
+from hermes_mordred.activity._gate import ActivityRefused, refusal
+from hermes_mordred.activity.ingest import PeerPrincipal, StoreReceiver
+from hermes_mordred.activity.store import ActivityStore
 from tests._activity_capture_helpers import (
     CAPTURING,
     LOGIN_URL,

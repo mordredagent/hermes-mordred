@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault import (
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.keyvault import (
     _anchor_keychain,
     _config_bootstrap,
     _env_reseal,
@@ -33,7 +33,7 @@ from tests.test_windows_custody import fs  # noqa: F401
 
 
 def capability_module():
-    from mordred_hermes.keyvault import _windows_capability
+    from hermes_mordred.keyvault import _windows_capability
 
     return _windows_capability
 
@@ -307,7 +307,7 @@ def test_startup_and_session_hooks_stay_inert_on_windows(monkeypatch, tripwires,
 
 
 def test_low_level_crypto_and_injected_backends_remain_usable(windows):
-    from mordred_hermes.keyvault.memory_crypto import seal, unseal
+    from hermes_mordred.keyvault.memory_crypto import seal, unseal
 
     backend = FakeBackend()
     backend.generate_enclave_key("k")
@@ -341,7 +341,7 @@ def test_excluded_artifacts_absent_profile_reports_nothing_without_creating(fs, 
 
 
 def test_excluded_artifact_inspection_failure_is_not_empty(fs, windows, retained, monkeypatch):  # noqa: F811
-    from mordred_hermes._core import _config_io as cio
+    from hermes_mordred._core import _config_io as cio
 
     def unsafe(path):
         raise PrivateFSError("unsafe", "ancestor_identity")
@@ -382,8 +382,8 @@ def test_secret_store_reset_refuses_before_lock_journal_or_native_deletion(
 ):
     import shutil
 
-    from mordred_hermes.keyvault import _memory_key
-    from mordred_hermes.wizard.keyvault_cli import reset_keyvault
+    from hermes_mordred.keyvault import _memory_key
+    from hermes_mordred.wizard.keyvault_cli import reset_keyvault
 
     def tripwire(*args, **kwargs):
         raise Reached("reset mutation")
@@ -421,7 +421,7 @@ def test_guards_stay_importable_without_the_keyvault_crypto_stack(tmp_path):
         "for name in ('argon2', 'blake3', 'cryptography'):\n"
         "    sys.modules[name] = None\n"
         "from pathlib import Path\n"
-        "from mordred_hermes.keyvault import _env_reseal, _storage, _windows_capability\n"
+        "from hermes_mordred.keyvault import _env_reseal, _storage, _windows_capability\n"
         "home = Path(sys.argv[1])\n"
         "if sys.platform != 'win32':\n"
         "    (home / '.env').write_text('A=1\\n')\n"

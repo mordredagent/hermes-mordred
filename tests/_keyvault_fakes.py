@@ -16,8 +16,8 @@ from __future__ import annotations
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from mordred_hermes.keyvault._exceptions import WrapKeyAlreadyExists, WrapKeyNotFound
-from mordred_hermes.keyvault.wrap import NativeBackendError, NativeErrorCode
+from hermes_mordred.keyvault._exceptions import WrapKeyAlreadyExists, WrapKeyNotFound
+from hermes_mordred.keyvault.wrap import NativeBackendError, NativeErrorCode
 
 
 class FakeBackend:
@@ -88,7 +88,7 @@ class FakeAnchorStore:
 
 
 class FixedPassphrasePromptIO:
-    """Minimal :class:`~mordred_hermes.wizard.configure.PromptIO` for vault-create
+    """Minimal :class:`~hermes_mordred.wizard.configure.PromptIO` for vault-create
     tests — returns the same passphrase for every ``ask_password`` (benign
     defaults for text / choice prompts), so no TTY is touched.
 

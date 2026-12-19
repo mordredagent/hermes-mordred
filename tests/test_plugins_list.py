@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.wizard import plugins_list
+from hermes_mordred.wizard import plugins_list
 
 
 class _FakeManager:
@@ -76,7 +76,7 @@ class TestRunFromManager:
     ) -> None:
         # Hermes' entry-point discovery returns an empty (or absent) version;
         # the wizard must backfill the hermes-mordred package version, not "?".
-        from mordred_hermes.__about__ import __version__
+        from hermes_mordred.__about__ import __version__
 
         mgr = _FakeManager(
             [
@@ -101,7 +101,7 @@ class TestYAMLFallback:
         capsys: pytest.CaptureFixture[str],
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        from mordred_hermes.__about__ import __version__
+        from hermes_mordred.__about__ import __version__
 
         config = tmp_path / "config.yaml"
         config.write_text(
@@ -223,7 +223,7 @@ class TestSinglePlugin:
         capsys: pytest.CaptureFixture[str],
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        from mordred_hermes import plugin
+        from hermes_mordred import plugin
 
         mgr = _FakeManager([{"key": "mordred", "enabled": True, "version": "0.2.0a0"}])
         monkeypatch.setattr(plugins_list, "_get_manager", lambda: mgr)
@@ -284,7 +284,7 @@ class TestMigrate:
         assert not config.exists()
 
     def test_cli_parses_migrate(self) -> None:
-        from mordred_hermes.wizard import cli
+        from hermes_mordred.wizard import cli
 
         parser = argparse.ArgumentParser()
         cli._setup_subparser(parser)

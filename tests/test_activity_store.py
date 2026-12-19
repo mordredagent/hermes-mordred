@@ -10,13 +10,13 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.activity._gate import ActivityRefused
-from mordred_hermes.activity.contracts import (
+from hermes_mordred.activity._gate import ActivityRefused
+from hermes_mordred.activity.contracts import (
     NormalizedEvent,
     canonical_digest,
 )
-from mordred_hermes.activity.corrections import CORRECTION_PEER
-from mordred_hermes.activity.store import SUPPORTED_SCHEMA_VERSION, ActivityStore, BatchConflict
+from hermes_mordred.activity.corrections import CORRECTION_PEER
+from hermes_mordred.activity.store import SUPPORTED_SCHEMA_VERSION, ActivityStore, BatchConflict
 from tests._activity_episode_helpers import event, make_store, plain_opener, rows
 from tests._activity_protection import native_root as native_root
 from tests._activity_protection import protected_runtime as protected_runtime
@@ -538,10 +538,10 @@ def test_query_and_page_fields_round_trip(tmp_path: Path) -> None:
 
 def test_activity_roundtrip_dedup_search_restart(protected_runtime, monkeypatch):
     """Portable adapter proof: fake native custody and the real guarded SQLCipher driver."""
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.activity import history
-    from mordred_hermes.activity._gate import open_store
-    from mordred_hermes.dbcrypt._key import KeyProvider
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.activity import history
+    from hermes_mordred.activity._gate import open_store
+    from hermes_mordred.dbcrypt._key import KeyProvider
 
     home, provider, _ = protected_runtime
     store = open_store(home)
@@ -574,13 +574,13 @@ def test_activity_roundtrip_dedup_search_restart(protected_runtime, monkeypatch)
 
 @pytest.mark.parametrize("profile", ["", "profiles/work"])
 def test_activity_roundtrip_dedup_search_restart_backup(protected_runtime, monkeypatch, profile):
-    from mordred_hermes import dbcrypt
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.activity import history
-    from mordred_hermes.activity._gate import open_store
-    from mordred_hermes.activity.store import restore_activity_store
-    from mordred_hermes.dbcrypt import _migrate
-    from mordred_hermes.dbcrypt._key import KeyProvider
+    from hermes_mordred import dbcrypt
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.activity import history
+    from hermes_mordred.activity._gate import open_store
+    from hermes_mordred.activity.store import restore_activity_store
+    from hermes_mordred.dbcrypt import _migrate
+    from hermes_mordred.dbcrypt._key import KeyProvider
 
     root, provider, backend = protected_runtime
     home = root / profile
@@ -625,10 +625,10 @@ def test_activity_roundtrip_dedup_search_restart_backup(protected_runtime, monke
 
 
 def test_offline_restore_preflight_rejects_newer_schema_without_replacement(protected_runtime, monkeypatch):
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.activity._gate import open_store
-    from mordred_hermes.activity.store import restore_activity_store
-    from mordred_hermes.dbcrypt import _migrate
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.activity._gate import open_store
+    from hermes_mordred.activity.store import restore_activity_store
+    from hermes_mordred.dbcrypt import _migrate
 
     home, provider, _ = protected_runtime
     store = open_store(home)
@@ -650,10 +650,10 @@ def test_offline_restore_preflight_rejects_newer_schema_without_replacement(prot
 
 
 def test_offline_postfinalization_failure_reports_incomplete_and_retains_backup(protected_runtime, monkeypatch):
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.activity._gate import open_store
-    from mordred_hermes.activity.store import restore_activity_store
-    from mordred_hermes.dbcrypt import _migrate
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.activity._gate import open_store
+    from hermes_mordred.activity.store import restore_activity_store
+    from hermes_mordred.dbcrypt import _migrate
 
     home, provider, _ = protected_runtime
     store = open_store(home)
@@ -675,9 +675,9 @@ def test_offline_postfinalization_failure_reports_incomplete_and_retains_backup(
 
 
 def test_restore_authentication_denial_precedes_database_mutation(protected_runtime):
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.activity._gate import open_store
-    from mordred_hermes.activity.store import restore_activity_store
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.activity._gate import open_store
+    from hermes_mordred.activity.store import restore_activity_store
 
     home, provider, backend = protected_runtime
     store = open_store(home)
@@ -694,12 +694,12 @@ def test_restore_authentication_denial_precedes_database_mutation(protected_runt
 
 
 def test_offline_restore_upgrades_older_activity_schema_under_ex(protected_runtime, monkeypatch):
-    from mordred_hermes import dbcrypt
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.activity._gate import open_store
-    from mordred_hermes.activity.store import restore_activity_store
-    from mordred_hermes.dbcrypt import _migrate
-    from mordred_hermes.dbcrypt._key import KeyProvider
+    from hermes_mordred import dbcrypt
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.activity._gate import open_store
+    from hermes_mordred.activity.store import restore_activity_store
+    from hermes_mordred.dbcrypt import _migrate
+    from hermes_mordred.dbcrypt._key import KeyProvider
 
     home, provider, _ = protected_runtime
     store = open_store(home)

@@ -1,6 +1,6 @@
 """Tests for the config.yaml at-rest transparent-decrypt bootstrap (design §8.2).
 
-Unlike the ``.env`` shim (:mod:`mordred_hermes.keyvault._runtime_env`), which
+Unlike the ``.env`` shim (:mod:`hermes_mordred.keyvault._runtime_env`), which
 injects secrets into ``os.environ`` lazily, ``config.yaml`` is read *eagerly at
 import time* by Hermes (``cli.py`` ``CLI_CONFIG = load_cli_config()`` and the
 direct ``yaml.safe_load`` readers in ``hermes_time`` / ``rl_cli`` /
@@ -23,20 +23,12 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import _config_bootstrap, _identity, anchor, manifest, vault
-from mordred_hermes.keyvault._anchor_keychain import KeychainAnchorError
+from hermes_mordred.keyvault import _config_bootstrap, _identity, vault
 
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend
 
 _PASSPHRASE = "correct horse battery staple"
 _CONFIG = b"model: gpt-x\napi_key: should-stay-encrypted\n"
-
-
-class _ReadRaisesStore(FakeAnchorStore):
-    """AnchorStore whose ``read`` raises a Keychain I/O error (not item-not-found)."""
-
-    def read(self, label: str) -> bytes | None:
-        raise KeychainAnchorError(-25308, "keychain locked")
 
 
 def _init_vault_with_config(
@@ -86,6 +78,10 @@ def _configured_vault(
 
 
 class TestMaterializeConfig:
+    # Keychain read errors, tampered manifests and a deleted anchor are covered for both
+    # this bootstrap and the ``.env`` shim by one parametrized set in
+    # ``tests/test_keyvault_runtime_env.py`` (test_runtime_decrypt_fails_closed_on_vault_faults).
+
     def test_no_marker_is_noop(self, tmp_path: Path) -> None:
         """Without the opt-in marker, the bootstrap never touches disk (Hermes unchanged)."""
         root, home, backend, store = _configured_vault(tmp_path, marker=False)
@@ -219,34 +215,6 @@ class TestMaterializeConfig:
         assert "hermes mordred " not in str(refusal.value)
         assert not (home / "config.yaml").exists()
 
-    def test_keychain_read_error_fails_closed(self, tmp_path: Path) -> None:
-        root, home = tmp_path / "v", tmp_path / "home"
-        home.mkdir()
-        _write_marker(home)
-        with pytest.raises(anchor.AnchorError):
-            _config_bootstrap.materialize_config(root=root, home=home, backend=FakeBackend(), store=_ReadRaisesStore())
-        assert not (home / "config.yaml").exists()
-
-    def test_tampered_manifest_fails_closed(self, tmp_path: Path) -> None:
-        root, home, backend, store = _configured_vault(tmp_path)
-        mpath = root / "manifest.1.mvmf"
-        raw = bytearray(mpath.read_bytes())
-        raw[-1] ^= 0x01
-        mpath.write_bytes(bytes(raw))
-
-        with pytest.raises((manifest.ManifestError, vault.VaultError, anchor.AnchorError)):
-            _config_bootstrap.materialize_config(root=root, home=home, backend=backend, store=store)
-        assert not (home / "config.yaml").exists()
-
-    def test_anchor_absent_with_disk_artifacts_fails_closed(self, tmp_path: Path) -> None:
-        """Manifests on disk but the device anchor gone → fail closed (anchor-delete downgrade)."""
-        root, home, backend, store = _configured_vault(tmp_path)
-        store.delete(_identity.vault_identity(root))  # drop anchor, keep manifests
-        assert list(root.glob("manifest.*.mvmf"))
-
-        with pytest.raises(vault.VaultError):
-            _config_bootstrap.materialize_config(root=root, home=home, backend=backend, store=store)
-
 
 class TestResealConfig:
     def test_no_marker_is_noop(self, tmp_path: Path) -> None:
@@ -334,19 +302,6 @@ class TestResealConfig:
 
 
 class TestInstallConfigDecrypt:
-    def test_noop_off_darwin(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(_config_bootstrap.sys, "platform", "linux")
-        called = False
-
-        def _spy(**_: object) -> int:
-            nonlocal called
-            called = True
-            return 0
-
-        monkeypatch.setattr(_config_bootstrap, "materialize_config", _spy)
-        assert _config_bootstrap.install_config_decrypt(home=Path("/nope")) == 0
-        assert called is False  # the device-key path is never touched off macOS
-
     def test_delegates_and_registers_reseal_on_darwin(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(_config_bootstrap.sys, "platform", "darwin")
         monkeypatch.setattr(_config_bootstrap, "default_vault_root", lambda: tmp_path / "v")
@@ -387,7 +342,7 @@ class TestConfigHookInstalled:
     the operator whether their runtime will actually seal config.yaml (rather than
     only whether the opt-in marker is set)."""
 
-    _PTH = "mordred_hermes_config_decrypt.pth"
+    _PTH = "hermes_mordred_config_decrypt.pth"
 
     def test_absent_pth_is_not_detected(self, tmp_path: Path) -> None:
         assert _config_bootstrap.config_hook_installed(site_dirs=[str(tmp_path)]) is False
@@ -401,6 +356,6 @@ class TestConfigHookInstalled:
         empty.mkdir()
         has.mkdir()
         (has / self._PTH).write_text(
-            "__import__('mordred_hermes._pth_bootstrap', fromlist=['run']).run()\n", encoding="utf-8"
+            "__import__('hermes_mordred._pth_bootstrap', fromlist=['run']).run()\n", encoding="utf-8"
         )
         assert _config_bootstrap.config_hook_installed(site_dirs=[str(empty), str(has)]) is True

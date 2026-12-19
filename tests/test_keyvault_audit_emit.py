@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.keyvault._audit_emit``.
+"""Tests for ``hermes_mordred.keyvault._audit_emit``.
 
 The shared best-effort audit-emit + ``__context__``-chaining helpers that
 back ``recovery._emit_mismatch``, ``wrap._emit_unwrap_denied``,
@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault._audit_emit import emit_capture
+from hermes_mordred.keyvault._audit_emit import emit_capture
 
 _ENTRY: dict[str, Any] = {"event": "keyvault.test", "decision": "block", "reason": "keyvault.test_reason"}
 

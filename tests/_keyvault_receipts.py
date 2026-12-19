@@ -8,10 +8,10 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.keyvault import _storage, wrap
-from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
-from mordred_hermes.keyvault._seckey_errors import _OpsError, errSecItemNotFound
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.keyvault import _storage, wrap
+from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
+from hermes_mordred.keyvault._seckey_errors import _OpsError, errSecItemNotFound
 from tests._keyvault_fakes import FakeBackend
 
 RegisterFakeBackend = Callable[[type[object], Callable[[Any], FakeBackend]], None]
@@ -72,7 +72,7 @@ def install_fake_creation_receipts(monkeypatch: pytest.MonkeyPatch) -> RegisterF
                 return backend.enclave_ecdh(selectors[tag], peer_pub)
 
             def delete_key(self, tag):
-                from mordred_hermes.keyvault._native_deletion import _assert_native_tag_delete
+                from hermes_mordred.keyvault._native_deletion import _assert_native_tag_delete
 
                 _assert_native_tag_delete(ops=self, tag=tag)
                 checked().delete_enclave_key(selectors[tag])
@@ -89,7 +89,7 @@ def install_fake_creation_receipts(monkeypatch: pytest.MonkeyPatch) -> RegisterF
 
     @contextmanager
     def create(key_id, *, backend, custody, unattended=None, native_key_id=None):
-        from mordred_hermes.keyvault._seckey_errors import _application_tag
+        from hermes_mordred.keyvault._seckey_errors import _application_tag
 
         proxy = adapter(backend)
         if proxy is not backend:

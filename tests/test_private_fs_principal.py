@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes import _private_fs as fs
-from mordred_hermes._private_fs import _windows_api as api
+from hermes_mordred import _private_fs as fs
+from hermes_mordred._private_fs import _windows_api as api
 
 
 @pytest.mark.parametrize("platform", ["posix", "unknown"])

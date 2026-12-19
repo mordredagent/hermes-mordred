@@ -11,11 +11,11 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.imports.mail import EmlBytes, TrustedBytes, TrustedMeta, plan_import
-from mordred_hermes.imports.mail._imap_codec import system_label
-from mordred_hermes.imports.mail.owner import SENT_EVIDENCE
-from mordred_hermes.imports.records import ImportMessage, ProvenanceQuality, RecordError
-from mordred_hermes.imports.store import SENT_EVIDENCE_RANK, BatchResult, ImportRefused, ImportStore, IncomingCopy
+from hermes_mordred.imports.mail import EmlBytes, TrustedBytes, TrustedMeta, plan_import
+from hermes_mordred.imports.mail._imap_codec import system_label
+from hermes_mordred.imports.mail.owner import SENT_EVIDENCE
+from hermes_mordred.imports.records import ImportMessage, ProvenanceQuality, RecordError
+from hermes_mordred.imports.store import SENT_EVIDENCE_RANK, BatchResult, ImportRefused, ImportStore, IncomingCopy
 from tests._fake_imap import mail
 from tests._mail_sync_helpers import rows
 

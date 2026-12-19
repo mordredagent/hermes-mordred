@@ -13,10 +13,10 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.imports.mail.imap_sync import RESULT_FIELDS
-from mordred_hermes.imports.mail.secrets import MailSecretsError
-from mordred_hermes.imports.store import ImportRefused, ImportStore
-from mordred_hermes.wizard import cli, mail_cli, mail_sync_cli
+from hermes_mordred.imports.mail.imap_sync import RESULT_FIELDS
+from hermes_mordred.imports.mail.secrets import MailSecretsError
+from hermes_mordred.imports.store import ImportRefused, ImportStore
+from hermes_mordred.wizard import cli, mail_cli, mail_sync_cli
 from tests._fake_imap import FakeImapServer, FakeMailbox
 from tests._mail_sync_helpers import (
     CANARIES,
@@ -253,7 +253,7 @@ def _interrupt(*_args: Any, **_kwargs: Any) -> Any:
 def test_an_interrupted_seal_that_was_cleaned_up_stored_nothing(
     setup_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.imports.mail import setup_flow
+    from hermes_mordred.imports.mail import setup_flow
 
     use_server(monkeypatch, gmail_server())
     monkeypatch.setattr(setup_flow, "new_setup_generation", _interrupt)  # Ctrl-C after the credentials were written
@@ -266,7 +266,7 @@ def test_an_interrupted_seal_that_was_cleaned_up_stored_nothing(
 def test_an_interrupted_seal_whose_cleanup_failed_says_so(
     setup_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.imports.mail import setup_flow
+    from hermes_mordred.imports.mail import setup_flow
 
     use_server(monkeypatch, gmail_server())
     monkeypatch.setattr(setup_flow, "new_setup_generation", _interrupt)
@@ -280,7 +280,7 @@ def test_an_interrupted_seal_whose_cleanup_failed_says_so(
 def test_an_interruption_after_the_seal_says_the_credentials_were_stored(
     setup_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.imports.mail.setup_flow import MailSetupFlows
+    from hermes_mordred.imports.mail.setup_flow import MailSetupFlows
 
     use_server(monkeypatch, gmail_server())
     monkeypatch.setattr(MailSetupFlows, "_release", _interrupt)  # Ctrl-C right after a successful seal
@@ -293,7 +293,7 @@ def test_an_interruption_after_the_seal_says_the_credentials_were_stored(
 def test_a_refused_seal_whose_cleanup_failed_says_so(
     setup_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.imports.mail import setup_flow
+    from hermes_mordred.imports.mail import setup_flow
 
     def unwritable(_home: Path) -> str:
         raise OSError("read-only file system")
@@ -309,7 +309,7 @@ def test_a_refused_seal_whose_cleanup_failed_says_so(
 
 def _spy_flows(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     """Record the CLI's calls into the shared setup flow (the library the Desktop page drives too)."""
-    from mordred_hermes.imports.mail.setup_flow import MailSetupFlows
+    from hermes_mordred.imports.mail.setup_flow import MailSetupFlows
 
     calls: list[Any] = []
     real_start, real_finish, real_cancel = MailSetupFlows.start, MailSetupFlows.finish, MailSetupFlows.cancel
@@ -418,7 +418,7 @@ def test_fetch_text_prints_counts_and_cursors(fetch_env: dict[str, Any], capsys:
 def test_fetch_installs_the_diagnostic_sink_for_text_mode_only_and_restores_it(
     fetch_env: dict[str, Any], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.imports.mail import imap
+    from hermes_mordred.imports.mail import imap
 
     assert imap._DIAGNOSTIC_SINK is None
     code, _out, _err = run(["mail", "fetch"], capsys)
@@ -479,7 +479,7 @@ def test_fetch_bad_arguments_exit_2(
 def test_fetch_passes_max_mailbox_and_since(
     monkeypatch: pytest.MonkeyPatch, home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.imports.mail import imap_sync
+    from hermes_mordred.imports.mail import imap_sync
 
     seen: list[Any] = []
 
@@ -554,7 +554,7 @@ def test_status_projects_only_checked_fields(
 def test_status_reports_credentials_left_by_a_crash(
     store: ImportStore, home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.imports.mail import secrets
+    from hermes_mordred.imports.mail import secrets
 
     monkeypatch.setattr(secrets, "_platform", lambda: "darwin")
     folder = home / "mordred" / "mail"
@@ -581,7 +581,7 @@ def forget_env(
     home: Path, store: ImportStore, fetch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> dict[str, Any]:
     assert fetch_env["env"] is not None
-    from mordred_hermes.imports.mail.imap_sync import FetchOptions, run_fetch
+    from hermes_mordred.imports.mail.imap_sync import FetchOptions, run_fetch
 
     assert run_fetch(FetchOptions(), fetch_env["env"]).inserted == 3
 
@@ -600,7 +600,7 @@ def forget_env(
 def test_forget_runs_the_shared_library(
     forget_env: dict[str, Any], home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.imports.mail import forget as forget_module
+    from hermes_mordred.imports.mail import forget as forget_module
 
     seen: list[Any] = []
     real = forget_module.forget
@@ -670,7 +670,7 @@ def test_mail_import_shares_the_writer_lock(store: ImportStore, home: Path, caps
 
     if sys.platform == "win32":
         pytest.skip("POSIX flock")
-    from mordred_hermes.imports.mail.imap_sync import fetch_lock
+    from hermes_mordred.imports.mail.imap_sync import fetch_lock
 
     mbox = str(Path(__file__).parent / "fixtures" / "mail" / "takeout_small.mbox")
     argv = ["mail", "import", "--mbox", mbox, "--own-address", "owner@example.com", "--account", "work"]
@@ -687,7 +687,7 @@ def test_mail_import_shares_the_writer_lock(store: ImportStore, home: Path, caps
 def test_setup_takes_the_writer_lock(
     setup_env: dict[str, Any], home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.imports.mail.imap_sync import fetch_lock
+    from hermes_mordred.imports.mail.imap_sync import fetch_lock
 
     server = gmail_server()
     use_server(monkeypatch, server)
@@ -779,7 +779,7 @@ def test_a_setup_that_ran_before_the_lock_is_never_undone_by_forget(
 def test_forget_waits_for_no_one_while_a_fetch_runs(
     forget_env: dict[str, Any], store: ImportStore, home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.imports.mail.imap_sync import fetch_lock
+    from hermes_mordred.imports.mail.imap_sync import fetch_lock
 
     with fetch_lock(home):
         code, _out, err = run(["mail", "forget", "--rows", "--yes"], capsys)
@@ -796,8 +796,8 @@ def sealed_forget_env(
     tmp_path: Path, home: Path, store: ImportStore, fetch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> dict[str, Any]:
     """Rows and cursors of account ``mail`` and REAL sealed credentials (fake Enclave) for that label."""
-    from mordred_hermes.imports.mail.imap_sync import FetchOptions, run_fetch
-    from mordred_hermes.imports.mail.secrets import KEY_ID
+    from hermes_mordred.imports.mail.imap_sync import FetchOptions, run_fetch
+    from hermes_mordred.imports.mail.secrets import KEY_ID
     from tests._platform_test_helpers import require_posix_tee
 
     require_posix_tee()
@@ -812,7 +812,7 @@ def sealed_forget_env(
 
 
 def _gone(env: dict[str, Any]) -> bool:
-    from mordred_hermes.imports.mail.secrets import KEY_ID
+    from hermes_mordred.imports.mail.secrets import KEY_ID
 
     secret_store = env["store"]
     return not secret_store.sealed_path.exists() and not secret_store.residue() and KEY_ID not in env["enclave"].keys
@@ -883,7 +883,7 @@ def test_forget_never_reports_success_while_a_sealed_file_remains(
 def test_forget_reports_an_enclave_key_it_could_not_delete(
     sealed_forget_env: dict[str, Any], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.imports.mail.secrets import KEY_ID
+    from hermes_mordred.imports.mail.secrets import KEY_ID
 
     enclave = sealed_forget_env["enclave"]
     real_delete = enclave.delete_enclave_key
@@ -913,7 +913,7 @@ def test_forget_reports_an_enclave_key_it_could_not_delete(
 def test_force_orphan_needs_yes_and_never_combines_with_row_erasure(
     forget_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], argv: list[str]
 ) -> None:
-    from mordred_hermes.imports.mail import forget as forget_module
+    from hermes_mordred.imports.mail import forget as forget_module
 
     monkeypatch.setattr(forget_module, "forget", lambda *args, **kwargs: pytest.fail("forget ran"))
     code, _out, err = run(["mail", "forget", *argv], capsys)
@@ -924,7 +924,7 @@ def test_force_orphan_needs_yes_and_never_combines_with_row_erasure(
 def test_force_orphan_reaches_the_shared_library(
     forget_env: dict[str, Any], home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.imports.mail import forget as forget_module
+    from hermes_mordred.imports.mail import forget as forget_module
 
     seen: list[Any] = []
     real = forget_module.forget
@@ -958,7 +958,7 @@ def test_forget_refusals_point_at_the_orphan_repair(
     code: str,
     hint: str,
 ) -> None:
-    from mordred_hermes.imports.mail import forget as forget_module
+    from hermes_mordred.imports.mail import forget as forget_module
 
     def refused(*args: Any, **kwargs: Any) -> Any:
         raise forget_module.MailForgetError(code)
@@ -1005,7 +1005,7 @@ def test_native_orphan_key_cli_repair_end_to_end(
 def test_forget_library_reports_what_is_left_as_codes(
     sealed_forget_env: dict[str, Any], store: ImportStore, home: Path
 ) -> None:
-    from mordred_hermes.imports.mail.forget import audit_entry, forget
+    from hermes_mordred.imports.mail.forget import audit_entry, forget
 
     sealed_forget_env["store"].meta_path.write_text("{corrupt")
     done = forget(sealed_forget_env["store"], home, open_store=lambda _home: store)
@@ -1024,7 +1024,7 @@ def test_forget_library_reports_what_is_left_as_codes(
 def test_forget_library_keeps_the_cursors_a_refusing_store_holds(
     sealed_forget_env: dict[str, Any], store: ImportStore, home: Path
 ) -> None:
-    from mordred_hermes.imports.mail.forget import forget
+    from hermes_mordred.imports.mail.forget import forget
 
     def refuse(_home: Path) -> ImportStore:
         raise ImportRefused("not_armed")
@@ -1038,7 +1038,7 @@ def test_forget_library_keeps_the_cursors_a_refusing_store_holds(
 def test_forget_library_deletes_rows_and_cursors_of_the_sealed_label(
     sealed_forget_env: dict[str, Any], store: ImportStore, home: Path
 ) -> None:
-    from mordred_hermes.imports.mail.forget import forget
+    from hermes_mordred.imports.mail.forget import forget
 
     done = forget(sealed_forget_env["store"], home, rows=True, open_store=lambda _home: store)
     assert (done.account, done.deleted_messages, done.cursors_deleted, done.warnings) == ("mail", 3, 2, ())
@@ -1059,7 +1059,7 @@ def test_forget_library_deletes_rows_and_cursors_of_the_sealed_label(
 def test_forget_library_refusals_are_codes_and_touch_nothing(
     change: dict[str, Any], code: str, sealed_forget_env: dict[str, Any], store: ImportStore, home: Path
 ) -> None:
-    from mordred_hermes.imports.mail.forget import MailForgetError, forget
+    from hermes_mordred.imports.mail.forget import MailForgetError, forget
 
     def open_store(_home: Path) -> ImportStore:
         if "store" in change:
@@ -1083,8 +1083,8 @@ def test_forget_library_refusals_are_codes_and_touch_nothing(
 def test_forget_library_defaults_to_the_real_store_and_lock(
     sealed_forget_env: dict[str, Any], store: ImportStore, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.imports import store as store_module
-    from mordred_hermes.imports.mail.forget import forget
+    from hermes_mordred.imports import store as store_module
+    from hermes_mordred.imports.mail.forget import forget
 
     monkeypatch.setattr(store_module, "open_import_store", lambda _home: store)
     done = forget(sealed_forget_env["store"], home)
@@ -1095,7 +1095,7 @@ def test_forget_library_defaults_to_the_real_store_and_lock(
 def test_forget_rewrites_the_setup_generation(
     forget_env: dict[str, Any], home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.imports.mail.secrets import GENERATION_ABSENT, setup_generation
+    from hermes_mordred.imports.mail.secrets import GENERATION_ABSENT, setup_generation
 
     assert setup_generation(home) == GENERATION_ABSENT
     assert run(["mail", "forget", "--yes"], capsys)[0] == 0
@@ -1108,7 +1108,7 @@ def test_forget_rewrites_the_setup_generation(
 def test_status_and_forget_handle_staged_leftovers(
     store: ImportStore, home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.imports.mail import secrets
+    from hermes_mordred.imports.mail import secrets
 
     monkeypatch.setattr(secrets, "_platform", lambda: "darwin")
     folder = home / "mordred" / "mail"
@@ -1152,8 +1152,8 @@ def test_windows_setup_presence_refuses_before_prompt_or_discovery(setup_env, mo
 
 @pytest.mark.usefixtures("fs")
 def test_windows_setup_checks_actual_mail_backend_before_prompts(fs, monkeypatch, capsys):
-    from mordred_hermes.imports.mail.secrets import MailSecretStore
-    from mordred_hermes.keyvault._windows_profile import CustodyError
+    from hermes_mordred.imports.mail.secrets import MailSecretStore
+    from hermes_mordred.keyvault._windows_profile import CustodyError
 
     custody, _, home, _ = fs
 

@@ -12,9 +12,9 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from mordred_hermes.activity import _redaction, contracts
-from mordred_hermes.activity.config import ActivityConfig
-from mordred_hermes.activity.contracts import (
+from hermes_mordred.activity import _redaction, contracts
+from hermes_mordred.activity.config import ActivityConfig
+from hermes_mordred.activity.contracts import (
     DEFAULT_EXCLUDED_SITES,
     MAX_EVENT_BYTES,
     BatchRejected,
@@ -907,21 +907,27 @@ def test_kept_typed_text_is_never_rewritten() -> None:
     assert "text_secrets_redacted" not in event.exclusions
 
 
+#: Each shape is written at a reference size (``shape(1)``); it is measured at a quarter of that (``shape(4)``)
+#: and a sixteenth (``shape(16)``). 50-130k characters are enough for quadratic work to dominate every shape.
+_LINEAR_SHRINK = 4
+
+
 def _assert_linear(shapes: list[Callable[[int], str]]) -> None:
-    """Each hostile shape redacted at a quarter of its size (``shape(4)``) and at its full size (``shape(1)``):
-    linear work costs 4 times as much, quadratic work 16 times, so the full size must cost under 8 times the
-    quarter (a floor absorbs timer noise on tiny times). The ratio, not an absolute time, is the check: coverage
-    tracing on Python 3.11 CI runners made these linear shapes take 5.9 s; the ceiling only catches a hang.
-    Both costs are CPU time, the least of several readings (``tests/_activity_timing.py``): one wall-clock reading
-    of each made linear work look quadratic whenever the machine was busy."""
+    """Each hostile shape redacted at a quarter of its measured size and at its measured size (see
+    ``_LINEAR_SHRINK``): linear work costs 4 times as much, quadratic work 16 times, so the measured size must cost
+    under 8 times the quarter (a floor absorbs timer noise on tiny times; the same shapes keep the ratio check
+    active as at the reference size with its 0.02 s floor). The ratio, not an absolute time, is the check: coverage
+    tracing on Python 3.11 CI runners made these linear shapes take 5.9 s at the reference size; the ceiling only
+    catches a hang. Both costs are CPU time, the least of several readings (``tests/_activity_timing.py``): one
+    wall-clock reading of each made linear work look quadratic whenever the machine was busy."""
 
     def linear(quarter: float, full: float) -> bool:
-        return full < 8 * max(quarter, 0.02)
+        return full < 8 * max(quarter, 0.005)
 
     slow = []
     total = 0.0
     for shape in shapes:
-        quarter_text, full_text = shape(4), shape(1)
+        quarter_text, full_text = shape(4 * _LINEAR_SHRINK), shape(_LINEAR_SHRINK)
         quarter, full = timing.least_pair(
             lambda quarter_text=quarter_text: contracts.redact_text_secrets(quarter_text),
             lambda full_text=full_text: contracts.redact_text_secrets(full_text),

@@ -11,11 +11,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseBusy, DatabaseRefused
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes.dbcrypt._key import KeyProvider, derive
-from mordred_hermes.keyvault import _database_authority as custody
-from mordred_hermes.keyvault import _memory_key as memory
+from hermes_mordred._core._database_contracts import DatabaseBusy, DatabaseRefused
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred.dbcrypt._key import KeyProvider, derive
+from hermes_mordred.keyvault import _database_authority as custody
+from hermes_mordred.keyvault import _memory_key as memory
 from tests._dbcrypt_platform_support import policy_sys
 from tests._keyvault_fakes import FakeBackend
 from tests.test_dbcrypt_marker import encoded, put
@@ -26,7 +26,7 @@ def native_root(tmp_path, monkeypatch):
     # No Secure Enclave, TPM, production home, or ambient audit sink is used.
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr(custody, "sys", SimpleNamespace(platform="linux"))
-    from mordred_hermes._core import _database_locking_posix as locking
+    from hermes_mordred._core import _database_locking_posix as locking
 
     monkeypatch.setattr(locking, "sys", SimpleNamespace(platform="linux"))
     backend = FakeBackend()
@@ -74,7 +74,7 @@ class HeldConnection:
 
 @pytest.mark.parametrize("admission", ["operation", "registration"])
 def test_admission_observes_metadata_once_under_lock(native_root, monkeypatch, admission):
-    from mordred_hermes.dbcrypt import _authority
+    from hermes_mordred.dbcrypt import _authority
 
     authority = _authority.Authority.acquire(native_root[0])
     observations = []
@@ -117,7 +117,7 @@ def test_admission_observes_metadata_once_under_lock(native_root, monkeypatch, a
 
 @pytest.mark.parametrize("terminal", [False, True])
 def test_unchecked_operation_is_cleanup_admission_without_metadata(native_root, monkeypatch, terminal):
-    from mordred_hermes.dbcrypt import _authority
+    from hermes_mordred.dbcrypt import _authority
 
     root = native_root[0]
     authority = _authority.Authority.acquire(root)
@@ -146,7 +146,7 @@ def test_unchecked_operation_is_cleanup_admission_without_metadata(native_root, 
 def test_admission_refuses_fork_before_held_inherited_lock(native_root, admission):
     import signal
 
-    from mordred_hermes.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._authority import Authority
 
     if not hasattr(os, "fork"):
         pytest.skip("POSIX fork lifetime")
@@ -192,7 +192,7 @@ def test_admission_refuses_fork_before_held_inherited_lock(native_root, admissio
 
 
 def test_child_profile_uses_root_key_not_memory_key(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._authority import Authority
 
     root, _, root_key, _ = native_root
     child = root / "profiles/work"
@@ -212,7 +212,7 @@ def test_child_profile_uses_root_key_not_memory_key(native_root, monkeypatch):
 
 
 def test_hundred_operations_one_unwrap(native_root):
-    from mordred_hermes.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._authority import Authority
 
     root, backend, key, snapshot = native_root
     authority = Authority.acquire(root)
@@ -249,7 +249,7 @@ def test_hundred_operations_one_unwrap(native_root):
     ],
 )
 def test_replaced_root_invalidates_held_cursor(native_root, damage):
-    from mordred_hermes.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._authority import Authority
 
     root, backend, _, _ = native_root
     child = root / "profiles/work"
@@ -308,7 +308,7 @@ def test_replaced_root_invalidates_held_cursor(native_root, damage):
 
 
 def test_cached_hardware_loss_differs_from_record_loss(native_root):
-    from mordred_hermes.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._authority import Authority
 
     root, backend, key, _ = native_root
     authority = Authority.acquire(root)
@@ -331,7 +331,7 @@ def test_cached_hardware_loss_differs_from_record_loss(native_root):
 
 
 def test_acquisition_is_load_only_and_legacy_is_not_native_authority(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._authority import Authority
 
     root, backend, key, _ = native_root
     monkeypatch.setenv("HERMES_MEMORY_KEY", "hex:" + key.hex())
@@ -364,7 +364,7 @@ def test_provider_retains_scoped_authority_and_checks_every_call(native_root):
 
 
 def test_fork_invalidates_without_releasing_parent_lease(native_root):
-    from mordred_hermes.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._authority import Authority
 
     if not hasattr(os, "fork"):
         pytest.skip("POSIX fork lifetime")
@@ -394,7 +394,7 @@ def test_fork_invalidates_without_releasing_parent_lease(native_root):
 
 
 def test_derivation_and_plaintext_header_golden_compatibility():
-    from mordred_hermes.dbcrypt import _shim
+    from hermes_mordred.dbcrypt import _shim
 
     key = derive(bytes(range(32)))
     assert key.key.hex() == "a1b72bf5b252df9d872abe5e919af37b55a1899e75bfb38816fe867f75768b37"
@@ -411,8 +411,8 @@ def test_derivation_and_plaintext_header_golden_compatibility():
 
 
 def test_default_install_refuses_legacy_without_adoption(native_root, monkeypatch):
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _shim
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt import _shim
 
     root, backend, key, _ = native_root
     marker = put(root, b"1\n")
@@ -428,7 +428,7 @@ def test_default_install_refuses_legacy_without_adoption(native_root, monkeypatc
 
 
 def test_changed_marker_during_native_load_releases_failed_acquisition(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _authority
+    from hermes_mordred.dbcrypt import _authority
 
     root, _, _, _ = native_root
     load = _authority.load_database_source
@@ -448,7 +448,7 @@ def test_changed_marker_during_native_load_releases_failed_acquisition(native_ro
 
 
 def test_closed_authority_never_reacquires_or_registers(native_root):
-    from mordred_hermes.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._authority import Authority
 
     root, backend, _, _ = native_root
     authority = Authority.acquire(root)
@@ -467,7 +467,7 @@ def test_closed_authority_never_reacquires_or_registers(native_root):
 
 
 def test_owner_sid_change_invalidates_without_native_load(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _authority
+    from hermes_mordred.dbcrypt import _authority
 
     root, backend, _, _ = native_root
     authority = _authority.Authority.acquire(root)
@@ -488,7 +488,7 @@ def test_owner_sid_change_invalidates_without_native_load(native_root, monkeypat
 
 
 def test_default_provider_never_injects_ambient_key(tmp_path, monkeypatch):
-    from mordred_hermes.dbcrypt import _key
+    from hermes_mordred.dbcrypt import _key
 
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setenv("HERMES_MEMORY_KEY", "hex:" + "aa" * 32)
@@ -505,9 +505,9 @@ def test_default_provider_never_injects_ambient_key(tmp_path, monkeypatch):
 
 
 def test_default_startup_cannot_return_unregistered_live_sql_connection(native_root, monkeypatch):
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _shim
-    from mordred_hermes.dbcrypt._connection import ProtectedConnection
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt import _shim
+    from hermes_mordred.dbcrypt._connection import ProtectedConnection
 
     root, backend, _, _ = native_root
     monkeypatch.setattr(dbcrypt._runtime, "sys", policy_sys("darwin"))
@@ -539,9 +539,9 @@ def test_default_profile_startup_refuses_before_sql_or_native(native_root, monke
     """An installed shim cannot bypass admission or rebind a held profile runtime."""
     import sqlite3
 
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _shim
-    from mordred_hermes.dbcrypt._connection import ProtectedConnection
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt import _shim
+    from hermes_mordred.dbcrypt._connection import ProtectedConnection
 
     root, backend, _, _ = native_root
     profile = root / "profiles/work"
@@ -589,8 +589,8 @@ def test_default_profile_startup_refuses_before_sql_or_native(native_root, monke
 
 
 def test_status_never_acquires_runtime_authority(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt._authority import Authority
-    from mordred_hermes.wizard.databases_cli import databases_status
+    from hermes_mordred.dbcrypt._authority import Authority
+    from hermes_mordred.wizard.databases_cli import databases_status
 
     root, backend, _, _ = native_root
 
@@ -605,8 +605,8 @@ def test_status_never_acquires_runtime_authority(native_root, monkeypatch):
 
 @pytest.mark.parametrize("damage", ["broken-symlink", "directory"])
 def test_default_install_refuses_unsafe_marker_entry(native_root, monkeypatch, damage):
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _shim
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt import _shim
 
     root, backend, _, _ = native_root
     marker = root / "mordred/db-encryption.marker"
@@ -630,7 +630,7 @@ def test_fork_refuses_before_entering_inherited_thread_lock(native_root, operati
     import signal
     import threading
 
-    from mordred_hermes.dbcrypt._authority import Authority
+    from hermes_mordred.dbcrypt._authority import Authority
 
     if not hasattr(os, "fork"):
         pytest.skip("POSIX fork lifetime")
@@ -680,8 +680,8 @@ def test_fork_refuses_before_entering_inherited_thread_lock(native_root, operati
 
 @pytest.mark.parametrize("kind", ["journal", "decrypt-pending"])
 def test_default_startup_without_marker_preserves_recovery_state(tmp_path, monkeypatch, kind):
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _migrate, _shim
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt import _migrate, _shim
 
     root = tmp_path
     directory = root / "mordred"
@@ -722,8 +722,8 @@ def test_default_startup_without_marker_preserves_recovery_state(tmp_path, monke
 @pytest.mark.skipif(os.name != "posix", reason="POSIX directory modes; Windows native proof is explicit")
 def test_default_startup_without_marker_retains_a_scheduled_conversion_it_cannot_run(tmp_path, monkeypatch):
     """Encrypt-pending now reaches the startup seam, whose refusal keeps the files untouched."""
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _locking, _migrate, _shim, _startup
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt import _locking, _migrate, _shim, _startup
 
     root = tmp_path
     (root / "mordred").mkdir(mode=0o700)
@@ -756,8 +756,8 @@ def test_default_startup_without_marker_retains_a_scheduled_conversion_it_cannot
 
 
 def test_explicit_native_provider_cannot_enter_legacy_install(native_root, monkeypatch):
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _migrate, _shim
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt import _migrate, _shim
 
     root, backend, _, _ = native_root
     monkeypatch.setattr(dbcrypt._runtime, "sys", policy_sys("darwin"))

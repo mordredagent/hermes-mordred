@@ -1,14 +1,28 @@
-"""Windows memory contracts through real checked storage and real MRKW crypto."""
+"""Windows memory contracts through real checked storage and real MRKW crypto.
 
+The ``native`` tests at the end run on real NTFS with only the CNG boundary
+injected; they skip off Windows.
+"""
+
+import os
+import subprocess
+import sys
 from dataclasses import replace
 
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault import _memory_storage as storage
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from mordred_hermes.keyvault.memory_crypto import is_sealed, seal, unseal
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.keyvault import _memory_storage as storage
+from hermes_mordred.keyvault import _windows_custody as custody
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault.memory_crypto import is_sealed, seal, unseal
+from tests._child_env import with_package_under_test
+from tests._keyvault_fakes import FakeBackend
+from tests.test_private_fs_confidential_windows import descriptor, powershell
+from tests.test_private_fs_confidential_windows import shared_home as shared_home
 from tests.test_windows_custody import fs as fs
+
+native = pytest.mark.skipif(os.name != "nt", reason="actual NTFS memory storage")
 
 
 @pytest.fixture
@@ -73,22 +87,21 @@ def test_managed_sticky_write_and_bounded_state(memory):
         assert len(state.wrapped_sha256) == 64
 
 
-@pytest.mark.parametrize("payload", [b"HERMES-MEMORY-ENC-v1\nbroken", b"invalid\xff"], ids=["seal", "utf8"])
-def test_invalid_file_never_rewritten(memory, payload):
+@pytest.mark.parametrize(
+    "payload, error",
+    [
+        (b"HERMES-MEMORY-ENC-v1\nbroken", (ValueError, RuntimeError, UnicodeError)),
+        (b"invalid\xff", (ValueError, RuntimeError, UnicodeError)),
+        # A seal under another key refuses even while disarmed.
+        (seal(b"preserve", key=b"x" * 32, name="MEMORY.md"), RuntimeError),
+    ],
+    ids=["seal", "utf8", "wrong-key"],
+)
+def test_invalid_file_never_rewritten(memory, payload, error):
     _, home, _ = memory
     enroll(memory)
     put(home, "MEMORY.md", payload)
-    with pytest.raises((ValueError, RuntimeError, UnicodeError)), storage.windows_memory_session(home) as session:
-        session.write_entries("MEMORY.md", ["replacement"], delimiter="\n§\n")
-    assert (home / "memories" / "MEMORY.md").read_bytes() == payload
-
-
-def test_wrong_key_seal_refuses_even_disarmed(memory):
-    _, home, _ = memory
-    enroll(memory)
-    payload = seal(b"preserve", key=b"x" * 32, name="MEMORY.md")
-    put(home, "MEMORY.md", payload)
-    with pytest.raises(RuntimeError), storage.windows_memory_session(home) as session:
+    with pytest.raises(error), storage.windows_memory_session(home) as session:
         session.write_entries("MEMORY.md", ["replacement"], delimiter="\n§\n")
     assert (home / "memories" / "MEMORY.md").read_bytes() == payload
 
@@ -182,6 +195,26 @@ def test_structural_admission_pythonw_and_renamed(tmp_path):
     assert not storage.windows_memory_runtime_admitted(scripts / "pythonw.exe")
 
 
+def fail_read_back_after_publish(monkeypatch, session, exc):
+    """Raise ``exc`` from the session's first read-back after it publishes."""
+    transaction = session._tx
+    write, read = transaction.replace_bytes, transaction.read_bytes
+    published = False
+
+    def publish(name, data):
+        nonlocal published
+        write(name, data)
+        published = True
+
+    def read_back(name, **kwargs):
+        if published:
+            raise exc
+        return read(name, **kwargs)
+
+    monkeypatch.setattr(transaction, "replace_bytes", publish)
+    monkeypatch.setattr(transaction, "read_bytes", read_back)
+
+
 def test_caught_postpublication_read_failure_poison_owner(memory, monkeypatch):
     c, home, _ = memory
     put(home, "MEMORY.md", b"old")
@@ -191,23 +224,7 @@ def test_caught_postpublication_read_failure_poison_owner(memory, monkeypatch):
         c.windows_custody_session(home, create=True) as owner,
         storage.windows_memory_session(home, custody=owner) as session,
     ):
-        transaction = session._tx
-        write = transaction.replace_bytes
-        read = transaction.read_bytes
-        published = False
-
-        def publish(name, data):
-            nonlocal published
-            write(name, data)
-            published = True
-
-        def fail_after_publish(name, **kwargs):
-            if published:
-                raise injected
-            return read(name, **kwargs)
-
-        monkeypatch.setattr(transaction, "replace_bytes", publish)
-        monkeypatch.setattr(transaction, "read_bytes", fail_after_publish)
+        fail_read_back_after_publish(monkeypatch, session, injected)
         with pytest.raises(PrivateFSError) as inner:
             session.write_entries("MEMORY.md", ["new"], delimiter="\n§\n")
         assert inner.value is injected
@@ -373,23 +390,7 @@ def test_postpublication_base_exception_stays_unchanged_and_uncertain(memory, mo
     with pytest.raises(PrivateFSError) as outer, c.windows_custody_session(home, create=True) as owner:
         try:
             with storage.windows_memory_session(home, custody=owner) as session:
-                transaction = session._tx
-                write = transaction.replace_bytes
-                read = transaction.read_bytes
-                published = False
-
-                def publish(name, data):
-                    nonlocal published
-                    write(name, data)
-                    published = True
-
-                def interrupt_after_publish(name, **kwargs):
-                    if published:
-                        raise injected
-                    return read(name, **kwargs)
-
-                monkeypatch.setattr(transaction, "replace_bytes", publish)
-                monkeypatch.setattr(transaction, "read_bytes", interrupt_after_publish)
+                fail_read_back_after_publish(monkeypatch, session, injected)
                 session.write_entries("MEMORY.md", ["new"], delimiter="\n§\n")
         except Abort as exc:
             caught.append(exc)
@@ -432,3 +433,145 @@ def test_case_alias_keeps_stored_basename_aad(memory):
         assert [row.name for row in session.inventory()] == ["MEMORY.md"]
     opened = unseal((home / "memories" / "MEMORY.md").read_bytes(), key=key, name="MEMORY.md") == b"beta"
     assert opened, "case alias did not keep the stored basename as AAD"
+
+
+# ---------------------------------------------------------------------------
+# Native NTFS: real inherited ACLs, links and process locks; only CNG is injected
+# ---------------------------------------------------------------------------
+
+
+def set_fixture_owner(path):
+    powershell(
+        path,
+        """
+        $a=Get-Acl -LiteralPath $env:MORDRED_ACL_FIXTURE;
+        $a.SetOwner([Security.Principal.WindowsIdentity]::GetCurrent().User);
+        Set-Acl -LiteralPath $env:MORDRED_ACL_FIXTURE -AclObject $a
+        """,
+    )
+
+
+@pytest.fixture
+def native_memory(shared_home, monkeypatch):
+    home = shared_home
+    memories = home / "memories"
+    memories.mkdir()
+    set_fixture_owner(memories)
+    path = memories / "MEMORY.md"
+    path.write_bytes(b"synthetic memory")
+    set_fixture_owner(path)
+    backend = FakeBackend()
+    monkeypatch.setattr(custody, "windows_backend", lambda: backend)
+    return home, backend
+
+
+@native
+def test_native_inherited_memory_seal_keeps_parents_and_casing_aad(native_memory):
+    home, backend = native_memory
+    parent = descriptor(home)
+    directory = descriptor(home / "memories")
+    original_file = descriptor(home / "memories" / "MEMORY.md")
+    assert "ID;" in original_file
+    with (
+        database_key_mutation(root=home, generation=None) as database_lease,
+        custody.windows_custody_session(home, create=True, backend=backend) as owner,
+    ):
+        key = owner.enroll_memory(database_lease=database_lease)
+    # Fixture publication creates an existing seal, without an arming ceremony.
+    from hermes_mordred._private_fs import open_confidential_directory
+
+    with open_confidential_directory(home / "memories") as d, d.transaction() as tx:
+        tx.replace_bytes("MEMORY.md", seal(b"synthetic memory", key=key, name="MEMORY.md"))
+    alias = home.with_name(home.name.upper())
+    path = alias / "memories" / "memory.MD"
+    with storage.windows_memory_session(alias, path=path) as session:
+        assert session.read_plaintext(path.name) == "synthetic memory"
+        session.write_entries(path.name, ["updated"], delimiter="\n§\n")
+        session.create_backup("MEMORY.md.bak.42", "synthetic memory")
+        assert len(session.inventory()) == 2
+    data = (home / "memories" / "MEMORY.md").read_bytes()
+    assert is_sealed(data)
+    matches = unseal(data, key=key, name="MEMORY.md") == b"updated"
+    assert matches, "native checked memory roundtrip failed"
+    assert descriptor(home) == parent
+    assert descriptor(home / "memories") == directory
+    assert "ID;" not in descriptor(home / "memories" / "MEMORY.md")
+
+
+@native
+@pytest.mark.parametrize("kind", ["acl", "hardlink", "junction"])
+def test_native_unsafe_memory_refuses_unchanged(native_memory, tmp_path, kind):
+    home, _ = native_memory
+    path = home / "memories" / "MEMORY.md"
+    if kind == "acl":
+        powershell(
+            path,
+            """
+            $u=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;
+            $a=Get-Acl -LiteralPath $env:MORDRED_ACL_FIXTURE;
+            $a.SetSecurityDescriptorSddlForm("O:${u}D:P(A;;FA;;;${u})(A;;FR;;;WD)");
+            Set-Acl -LiteralPath $env:MORDRED_ACL_FIXTURE -AclObject $a
+            """,
+        )
+    elif kind == "hardlink":
+        os.link(path, home / "memories" / "alias.md")
+    else:
+        alias = tmp_path / "memory-junction"
+        subprocess.run(
+            ["cmd.exe", "/c", "mklink", "/J", str(alias), str(home / "memories")],
+            check=True,
+            capture_output=True,
+        )
+        path = alias / "MEMORY.md"
+    before = descriptor(home / "memories")
+    with (
+        pytest.raises((PrivateFSError, RuntimeError)) as refused,
+        storage.windows_memory_session(home, path=path, create=True),
+    ):
+        pass
+    if kind == "junction":
+        # Opened as the reparse point itself, never followed into memories.
+        assert isinstance(refused.value, PrivateFSError)
+        assert (refused.value.reason, refused.value.operation) == ("unsafe", "ancestor_identity")
+    assert (home / "memories" / "MEMORY.md").read_bytes() == b"synthetic memory"
+    assert descriptor(home / "memories") == before
+
+
+@native
+def test_native_memory_process_lock_serializes_unmanaged_write(native_memory):
+    home, _ = native_memory
+    script = """
+import sys
+from pathlib import Path
+from hermes_mordred.keyvault._memory_storage import windows_memory_session
+print('ready', flush=True)
+with windows_memory_session(Path(sys.argv[1]), create=True) as session:
+    session.write_entries('MEMORY.md', ['child'], delimiter='\\n§\\n')
+print('done', flush=True)
+"""
+    from hermes_mordred._core._windows_runtime import scrubbed_environment
+
+    env = with_package_under_test(scrubbed_environment(os.environ))
+    env.update(HERMES_HOME=str(home), HERMES_SAFE_MODE="1", PYTHONUTF8="1")
+    child = None
+    try:
+        with storage.windows_memory_session(home, create=True) as session:
+            child = subprocess.Popen(
+                [sys.executable, "-c", script, str(home)],
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            assert child.stdout.readline().strip() == "ready"
+            assert session.read_plaintext("MEMORY.md") == "synthetic memory"
+            assert child.poll() is None
+        stdout, stderr = child.communicate(timeout=15)
+        assert child.returncode == 0, "native memory child failed"
+        assert stdout.strip() == "done"
+        assert not stderr
+        assert (home / "memories" / "MEMORY.md").read_bytes() == b"child"
+    finally:
+        if child is not None and child.poll() is None:
+            child.terminate()
+            child.communicate(timeout=5)

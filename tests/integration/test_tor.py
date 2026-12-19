@@ -7,10 +7,10 @@ expose 9050 (SOCKS) on ``127.0.0.1``, and verify three contracts:
 2. ``socks5h://`` URLs route DNS through Tor (no leak to the host
    resolver) — exercised by routing a real HTTPS request through the
    container and checking the response.
-3. :func:`mordred_hermes.network.proxy_env.desired_env` produces a
+3. :func:`hermes_mordred.network.proxy_env.desired_env` produces a
    config string that an :mod:`httpx` client picks up via the
-   ``HTTPS_PROXY`` env var when constructed AFTER the switch — the
-   contract Phase 0.8 §8.1 documents (Regime A / B).
+   ``HTTPS_PROXY`` env var when constructed AFTER the switch (clients
+   capture proxy configuration at construction).
 
 These tests run by default on Linux when ``docker`` (and the compose
 plugin) is on ``$PATH``. macOS, Windows, and CI runners without Docker
@@ -34,7 +34,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.network import proxy_env
+from hermes_mordred.network import proxy_env
 
 from . import _docker
 
@@ -63,7 +63,7 @@ def _load_tor_skill_probe() -> Any:
 
 
 # Codex P2-1 (2026-05-14): tag the suite ``integration`` so the default
-# ``-m "not integration"`` filter in mordred-hermes/pyproject.toml
+# ``-m "not integration"`` filter in pyproject.toml
 # excludes it. The dedicated ``integration-tor`` CI job opts back in
 # with ``-m integration`` (see .github/workflows/ci.yml).
 # Codex P2-1 also: cache the skip-reason so the docker probe doesn't
@@ -142,8 +142,7 @@ class TestProxyEnvRoundTrip:
     HTTPS_PROXY value that an httpx client constructed AFTER applying
     the env vars actually uses to route through the container.
 
-    Documents the Regime A pattern from Phase 0.8 §8.1 — child
-    processes spawned after ``Runtime.use("tor")`` inherit the proxy.
+    Child processes spawned after ``Runtime.use("tor")`` inherit the proxy.
     """
 
     def test_httpx_constructed_after_env_apply_routes_through_tor(
@@ -212,8 +211,8 @@ class TestTorSkillEndToEnd:
         probe = _load_tor_skill_probe()
 
         # Apply the proxy env `hermes mordred network use tor` installs;
-        # the probe builds its httpx client afterwards (Phase 0.8 §8.1
-        # Regime A — a child process spawned after Runtime.use("tor")).
+        # the probe builds its httpx client afterwards (like a child process
+        # spawned after Runtime.use("tor")).
         env = proxy_env.desired_env(path="tor", tor_socks_port=_SOCKS_PORT)
         for key, value in env.items():
             monkeypatch.setenv(key, value)

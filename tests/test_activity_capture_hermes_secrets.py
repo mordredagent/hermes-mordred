@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.activity import (
+from hermes_mordred.activity import (
     _browser_results,
     _history_access,
     _redaction,
@@ -32,8 +32,8 @@ from mordred_hermes.activity import (
     hooks_history,
     tools,
 )
-from mordred_hermes.activity.ingest import StoreReceiver
-from mordred_hermes.activity.store import ActivityStore
+from hermes_mordred.activity.ingest import StoreReceiver
+from hermes_mordred.activity.store import ActivityStore
 from tests._activity_capture_helpers import (
     CAPTURING,
     audit_entries,

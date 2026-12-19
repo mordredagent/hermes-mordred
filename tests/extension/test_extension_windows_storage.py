@@ -3,7 +3,8 @@
 Hermes' master key, history and the wallet
 snapshot fingerprint run their Windows branch here. On POSIX the descriptor-relative private backend
 stands in for NTFS admission (mode/owner/link checks instead of DACLs); the
-real Windows backend runs the same module in the scoped Windows CI job.
+real Windows backend runs the same module in the scoped Windows CI job, where
+``TestNativeNtfs`` adds the NTFS-only cases (inherited DACLs, junctions).
 """
 
 from __future__ import annotations
@@ -26,13 +27,13 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.extension import _windows_storage as storage
-from mordred_hermes.extension import api as extension_api
-from mordred_hermes.extension import crypto as xc
-from mordred_hermes.extension import errors as extension_errors
-from mordred_hermes.extension import history, pairing
-from mordred_hermes.extension import wallet as extension_wallet
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.extension import _windows_storage as storage
+from hermes_mordred.extension import api as extension_api
+from hermes_mordred.extension import crypto as xc
+from hermes_mordred.extension import errors as extension_errors
+from hermes_mordred.extension import history, pairing
+from hermes_mordred.extension import wallet as extension_wallet
 from tests._child_env import with_package_under_test
 from tests.extension._trust_helpers import authenticate
 from tests.extension._windows_storage_support import REPO_ROOT, enable_checked_storage
@@ -46,11 +47,15 @@ REPLACEMENT = pairing.Pairing(
 
 @pytest.fixture
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    root = tmp_path / "ホーム with spaces"
+    root.mkdir()
+    if os.name == "nt":
+        assert storage.enabled()  # the real Windows default, before any test substitution
     enable_checked_storage(monkeypatch)
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("HERMES_HOME", str(root))
     monkeypatch.setattr(pairing, "se_available", lambda: False)
     pairing._invalidate_state_cache()
-    yield tmp_path
+    yield root
     pairing._invalidate_state_cache()
 
 
@@ -132,8 +137,12 @@ def operations() -> dict[str, Callable[[], object]]:
 def test_master_state_and_history_use_the_checked_directory(paired: pairing.Pairing, home: Path) -> None:
     assert pairing.load_pairing() == paired
     assert history.load_history().status == history.STATUS_OK
+    assert history.projected_history().turns == [{"role": "user", "content": "hello"}]
     names = sorted(entry.name for entry in ext(home).iterdir())
     assert names == [".mordred-fs.lock", "history.enc", "state.json"]
+    # The foundation's exact-private admission re-checks every stored file.
+    with open_private_directory(ext(home)) as checked:
+        assert all(checked.stat(name).size > 0 for name in names[1:])
     if os.name != "nt":
         assert stat.S_IMODE(os.lstat(ext(home)).st_mode) == 0o700
         assert {stat.S_IMODE(os.lstat(ext(home) / name).st_mode) for name in names} == {0o600}
@@ -283,12 +292,12 @@ def test_hardlinked_file_refuses_its_operations_unchanged(
     assert snapshot(ext(home)) == before
 
 
-@pytest.mark.parametrize("name", ["state.json", "history.enc"])
+@pytest.mark.parametrize("name", ["state.json", "history.enc", ".mordred-fs.lock"])
 def test_broadened_file_refuses_without_repair(paired: pairing.Pairing, home: Path, name: str) -> None:
     broaden(ext(home) / name)
     before, file_posture = snapshot(ext(home)), posture(ext(home) / name)
     selected = operations()
-    relevant = {"state.json": "load_pairing", "history.enc": "history_load"}[name]
+    relevant = {"state.json": "load_pairing", "history.enc": "history_load", ".mordred-fs.lock": "load_pairing"}[name]
     with pytest.raises(storage.ExtensionStorageError):
         selected[relevant]()
     assert posture(ext(home) / name) == file_posture
@@ -579,7 +588,7 @@ def test_chat_and_wallet_wire_codes_classify_storage_refusals() -> None:
 
 
 def test_wallet_snapshot_cache_revalidates_checked_wallet_storage(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     monkeypatch.setattr(extension_sign, "_WINDOWS_WALLET_STORAGE", True, raising=False)
     extension_sign.set_wallet({"kind": "raw", "key_id": "synthetic", "envelope_id": "test-envelope", "chain_id": 1})
@@ -620,7 +629,7 @@ _PRELUDE = """
 import json, sys
 from tests.extension._windows_storage_support import enable_checked_storage
 enable_checked_storage()
-from mordred_hermes.extension import pairing
+from hermes_mordred.extension import pairing
 pairing.se_available = lambda: False
 print("ready", flush=True)
 """
@@ -698,3 +707,42 @@ def test_commit_and_reader_race_never_observes_partial_state(home: Path) -> None
     master_digest = loaded_master_sha()
     assert master_digest is not None
     assert len(reader) == 25 and set(reader) <= {"none", master_digest}
+
+
+# --------------------------------------------------------------------------- #
+# NTFS-only admission (Windows hosts only)                                    #
+# --------------------------------------------------------------------------- #
+
+
+class TestNativeNtfs:
+    pytestmark = pytest.mark.skipif(os.name != "nt", reason="actual Windows extension storage admission")
+
+    REFUSED = ("ensure_master", "load_pairing", "save_pairing", "history_load", "history_clear", "clear_pairing")
+
+    def test_inherited_extension_directory_is_refused_without_repair(self, home: Path) -> None:
+        directory = ext(home)
+        directory.mkdir()  # inherits the profile-style temporary directory ACL
+        before = posture(directory)
+        selected = operations()
+        for name in self.REFUSED:
+            with pytest.raises(storage.ExtensionStorageError):
+                selected[name]()
+        assert posture(directory) == before
+        assert list(directory.iterdir()) == []
+
+    def test_extension_junction_is_refused_without_touching_target(self, paired: pairing.Pairing, home: Path) -> None:
+        directory = ext(home)
+        target = home / "junction target"
+        directory.rename(target)
+        subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(directory), str(target)], check=True, capture_output=True)
+        try:
+            before = snapshot(target)
+            selected = operations()
+            for name in self.REFUSED:
+                with pytest.raises(storage.ExtensionStorageError):
+                    selected[name]()
+            assert snapshot(target) == before
+        finally:
+            directory.rmdir()
+            target.rename(directory)
+        assert pairing.load_pairing() == paired

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes import _private_fs as fs
+from hermes_mordred import _private_fs as fs
 
 
 def test_lifecycle_roundtrip(tmp_path: Path) -> None:

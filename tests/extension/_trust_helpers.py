@@ -11,7 +11,7 @@ from typing import Any
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils, x25519
 
-from mordred_hermes.extension import trust
+from hermes_mordred.extension import trust
 
 DEVICE_ID = "test-device"
 GENERATION = b"g" * 32
@@ -62,7 +62,7 @@ class MemoryVault:
 
     def open(self) -> tuple[MemoryVault, str]:
         self.opens += 1
-        return self, "mordred-hermes.vault.test"
+        return self, "hermes-mordred.vault.test"
 
     def store(self, **kwargs: Any) -> trust.TrustStore:
         return trust.TrustStore(opener=self.open, probe=lambda: self.generation, **kwargs)

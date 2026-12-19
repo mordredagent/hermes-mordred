@@ -9,7 +9,7 @@ managed Python, a Python upgrade), so an anchor written by one interpreter made
 every later vault open in another interpreter ask again, several times per flow.
 
 The anchor now lives in an item created and read by the Secure Enclave helper
-(``mordred-hermes-sekey``) -- one stable binary for every Python process -- and
+(``hermes-mordred-sekey``) -- one stable binary for every Python process -- and
 each flow touches it fewer times. These tests replay the flows against
 :class:`tests._keychain_sim.SimKeychain` and pin both numbers.
 
@@ -29,10 +29,10 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _anchor_keychain, _identity, _runtime_env
-from mordred_hermes.keyvault import _config_bootstrap as config_bootstrap
-from mordred_hermes.wizard import config_decrypt_cli, env_decrypt_cli, memory_cli, vault_cli
-from mordred_hermes.wizard._flow_session import FlowSession
+from hermes_mordred.keyvault import _anchor_keychain, _identity, _runtime_env
+from hermes_mordred.keyvault import _config_bootstrap as config_bootstrap
+from hermes_mordred.wizard import config_decrypt_cli, env_decrypt_cli, memory_cli, vault_cli
+from hermes_mordred.wizard._flow_session import FlowSession
 
 from ._keychain_sim import SimHelperRunner, SimKeychain, SimPyobjcOps
 from ._keyvault_fakes import FakeBackend
@@ -61,7 +61,7 @@ def _legacy_store(kc: SimKeychain, binary: str) -> Any:
 def _helper_store(kc: SimKeychain, binary: str) -> Any:
     """The production store when the SE helper is installed."""
     return _anchor_keychain.HelperAnchorStore(
-        _anchor_keychain._HelperAnchorOps("mordred-hermes-sekey", runner=SimHelperRunner(kc)),
+        _anchor_keychain._HelperAnchorOps("hermes-mordred-sekey", runner=SimHelperRunner(kc)),
         legacy=_anchor_keychain.KeychainAnchorStore(ops=SimPyobjcOps(kc, binary)),
     )
 
@@ -106,7 +106,7 @@ def _flow_desktop_memory_enable(world: _World, monkeypatch: pytest.MonkeyPatch) 
     """Desktop with the vault already present: ``/vault/{flow}/commit`` (enrolls ``.env``, no new
     phrase), then ``/memory/enable`` -- two ceremonies, each in its own flow."""
     pytest.importorskip("fastapi")
-    from mordred_hermes.desktop import _vault
+    from hermes_mordred.desktop import _vault
 
     monkeypatch.setattr(sys, "platform", "darwin")  # memory sealing is macOS-only; backends are fakes
     for module in (env_decrypt_cli, memory_cli):
@@ -121,7 +121,7 @@ def _flow_desktop_memory_enable(world: _World, monkeypatch: pytest.MonkeyPatch) 
         home=world.home, root=world.root, platform="darwin", flow=flow, flows=flows, unattended=None
     )
     assert committed == {"ok": True, "passphrase_reused": True}
-    from mordred_hermes.keyvault._memory_hook import memory_marker_path
+    from hermes_mordred.keyvault._memory_hook import memory_marker_path
 
     armed = memory_marker_path(world.home).is_file  # memory_cli.enable writes the marker
     memory = _vault.enable_memory(home=world.home, root=world.root, platform="darwin", active=armed)
@@ -152,7 +152,7 @@ def _flow_hermes_start(world: _World) -> None:
 
 
 def _flow_extension_serve_start(world: _World) -> None:
-    """``python -m mordred_hermes.extension`` start: the .env inject only."""
+    """``python -m hermes_mordred.extension`` start: the .env inject only."""
     environ: dict[str, str] = {}
     assert (
         _runtime_env.inject_vault_env(root=world.root, environ=environ, backend=world.backend, store=world.store()) > 0
@@ -167,7 +167,7 @@ def _flow_extension_serve_start(world: _World) -> None:
 def _measure_setup_existing(
     host: dict[str, Any], monkeypatch: pytest.MonkeyPatch, factory: StoreFactory
 ) -> tuple[int, int]:
-    monkeypatch.setattr("mordred_hermes.wizard.setup_cli._probe_keyvault", lambda **_kw: ("initialised", "1 key"))
+    monkeypatch.setattr("hermes_mordred.wizard.setup_cli._probe_keyvault", lambda **_kw: ("initialised", "1 key"))
     kc = SimKeychain()
     backend = host["backend"]
     assert (

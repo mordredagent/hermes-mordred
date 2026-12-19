@@ -36,13 +36,6 @@ if [ "$1" = pip ] && [ "$2" = show ]; then
       printf 'Name: hermes-agent\\nVersion: %s\\n' "$HERMES_VERSION"
       exit 0
       ;;
-    *' mordred-hermes '*)
-      if [ -n "${UV_LEGACY_VERSION:-}" ] && [ ! -f "$UV_STATE/legacy-removed" ]; then
-        printf 'Name: mordred-hermes\\nVersion: %s\\n' "$UV_LEGACY_VERSION"
-        exit 0
-      fi
-      exit 1
-      ;;
   esac
   exit 64
 fi
@@ -51,13 +44,6 @@ if [ "$1" = pip ] && [ "$2" = check ]; then
     exit "${UV_CHECK_AFTER:-0}"
   fi
   exit "${UV_CHECK_BEFORE:-0}"
-fi
-if [ "$1" = pip ] && [ "$2" = uninstall ]; then
-  if [ "${UV_UNINSTALL_FAIL:-0}" = 1 ]; then
-    exit 1
-  fi
-  : > "$UV_STATE/legacy-removed"
-  exit 0
 fi
 if [ "$1" = pip ] && [ "$2" = freeze ]; then
   printf '%s\n' ${UV_FREEZE:-}
@@ -70,19 +56,7 @@ if [ "$1" = pip ] && [ "$2" = install ]; then
     prev="$arg"
   done
   case " $* " in
-    *' --dry-run '*) exit "${UV_DRY_RUN_FAIL:-0}" ;;
-  esac
-  case " $* " in
-    *' hermes-mordred'*)
-      if [ "${UV_CANONICAL_INSTALL_FAIL:-0}" = 1 ]; then
-        exit 1
-      fi
-      ;;
-    *' mordred-hermes'*)
-      if [ "${UV_RESTORE_FAIL:-0}" = 1 ]; then
-        exit 1
-      fi
-      ;;
+    *' --dry-run '*) exit 0 ;;
   esac
   shift 2
   python_path=''
@@ -298,64 +272,54 @@ def test_user_optional_extras_do_not_drift_from_pyproject_or_docs(tmp_path: Path
     assert feature_line is not None, "--help output lost its 'Feature extras:' line"
     assert feature_line == "Feature extras: " + ", ".join(extras_in_order)
 
-    # Scope the Quickstart check to the extras table block; the same names
-    # appear in prose elsewhere and must not satisfy a stale-table assertion.
-    quickstart = (ROOT / "docs" / "user" / "QUICKSTART.md").read_text(encoding="utf-8")
-    assert "| Extra | Use it for |" in quickstart, "QUICKSTART.md extras table header changed"
-    table = quickstart.split("| Extra | Use it for |", 1)[1].split("\n\n", 1)[0]
+    # Scope the docs check to the extras table block; the same names appear
+    # in prose elsewhere and must not satisfy a stale-table assertion.
+    usage = (ROOT / "docs" / "USAGE.md").read_text(encoding="utf-8")
+    assert "| Extra | Use it for |" in usage, "docs/USAGE.md extras table header changed"
+    table = usage.split("| Extra | Use it for |", 1)[1].split("\n\n", 1)[0]
     for extra in user_extras:
-        assert f"| `{extra}` |" in table, f"QUICKSTART.md extras table omits {extra!r}"
+        assert f"| `{extra}` |" in table, f"docs/USAGE.md extras table omits {extra!r}"
 
 
 def test_user_docs_lead_with_the_installer_and_path_command() -> None:
-    quickstart = (ROOT / "docs" / "user" / "QUICKSTART.md").read_text(encoding="utf-8")
+    usage = (ROOT / "docs" / "USAGE.md").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     install_command = (
         "curl -fsSL https://raw.githubusercontent.com/mordredagent/hermes-mordred/main/scripts/install.sh | bash"
     )
 
-    assert install_command in quickstart
-    assert "hermes-mordred configure" in quickstart
+    assert install_command in usage
+    assert "hermes-mordred configure" in usage
     assert install_command in readme
     assert "hermes-mordred setup" in readme
 
 
 def test_user_docs_describe_installer_options() -> None:
-    paths = (
-        ROOT / "docs" / "user" / "QUICKSTART.md",
-        ROOT / "docs" / "user" / "EXTENSION.md",
-    )
+    usage = (ROOT / "docs" / "USAGE.md").read_text(encoding="utf-8")
 
-    for path in paths:
-        document = path.read_text(encoding="utf-8")
-        assert "bash -s -- --with-extension" in document, f"{path.relative_to(ROOT)} omits --with-extension"
-        assert "--version VERSION" in document, f"{path.relative_to(ROOT)} omits --version"
-        assert "`messaging`" not in document, f"{path.relative_to(ROOT)} still mentions the removed messaging extra"
-
-    # Keep the common path focused on --with-extension. Quickstart owns the
-    # advanced installer options.
-    quickstart = paths[0].read_text(encoding="utf-8")
-    assert "--extras LIST" in quickstart
-    assert "--all-extras" in quickstart
+    assert "bash -s -- --with-extension" in usage, "docs/USAGE.md omits --with-extension"
+    assert "--version VERSION" in usage, "docs/USAGE.md omits --version"
+    assert "`messaging`" not in usage, "docs/USAGE.md still mentions the removed messaging extra"
+    assert "--extras LIST" in usage, "docs/USAGE.md omits --extras LIST"
+    assert "--all-extras" in usage, "docs/USAGE.md omits --all-extras"
 
     # A `hermes` self-update recreates ~/.hermes/hermes-agent/venv, so a bare
     # re-run of the installer only gets what that re-run itself asks for; the
-    # package-upgrade section must tell the reader to repeat the same --extras /
+    # upgrade section must tell the reader to repeat the same --extras /
     # --all-extras / --with-extension flags, not just "re-run the installer".
-    usage = (ROOT / "docs" / "user" / "USAGE.md").read_text(encoding="utf-8")
-    upgrading_section = usage.split("## 9. Package upgrades and removal", 1)[1]
-    assert "--extras" in upgrading_section, "USAGE.md package-upgrade section omits --extras"
+    upgrading_section = usage.split("## Upgrade and uninstall", 1)[1]
+    assert "--extras" in upgrading_section, "docs/USAGE.md upgrade section omits --extras"
     assert "recreate" in upgrading_section, (
-        "USAGE.md package-upgrade section does not explain that a recreated venv only gets what the re-run asks for"
+        "docs/USAGE.md upgrade section does not explain that a recreated venv only gets what the re-run asks for"
     )
 
 
 @pytest.mark.parametrize(
     "relative_path",
-    ["README.md", "docs/user/QUICKSTART.md", "docs/user/USAGE.md", "docs/user/EXTENSION.md"],
+    ["README.md", "docs/USAGE.md"],
 )
 def test_user_docs_do_not_reintroduce_the_cli_path_variable(relative_path: str) -> None:
-    """The `$M` idiom outlived its first removal in the docs README/QUICKSTART link to."""
+    """The user docs must not bring back the `$M` CLI-path idiom."""
     document = (ROOT / relative_path).read_text(encoding="utf-8")
 
     assert not re.search(r"^M=", document, re.MULTILINE), f"{relative_path} reintroduces the `M=...` assignment"
@@ -729,80 +693,6 @@ def test_rerun_refreshes_a_launcher_this_installer_wrote(tmp_path: Path) -> None
     assert result.returncode == 0, result.stderr
     assert fixture.launcher.read_text(encoding="utf-8") == first
     assert f"{fixture.launcher} configure" in result.stdout
-
-
-def test_rerun_refreshes_a_legacy_installer_launcher(tmp_path: Path) -> None:
-    fixture = _fixture(tmp_path)
-    _write_executable(
-        fixture.launcher,
-        "#!/usr/bin/env bash\n# Generated by the mordred-hermes installer. Safe to delete.\nexit 9\n",
-    )
-
-    result = _run(fixture)
-
-    assert result.returncode == 0, result.stderr
-    launcher = fixture.launcher.read_text(encoding="utf-8")
-    assert "# Generated by the hermes-mordred installer." in launcher
-    assert "exit 9" not in launcher
-
-
-def test_legacy_distribution_is_removed_only_after_canonical_preflight(tmp_path: Path) -> None:
-    fixture = _fixture(tmp_path)
-
-    result = _run(fixture, UV_LEGACY_VERSION="0.1.0a15")
-
-    assert result.returncode == 0, result.stderr
-    calls = fixture.uv_calls().splitlines()
-    preflight = next(i for i, call in enumerate(calls) if "pip install" in call and "--dry-run" in call)
-    uninstall = next(i for i, call in enumerate(calls) if "pip uninstall" in call)
-    install = next(
-        i
-        for i, call in enumerate(calls)
-        if "pip install" in call and "hermes-mordred" in call and "--dry-run" not in call
-    )
-    assert preflight < uninstall < install
-    assert "removing legacy mordred-hermes 0.1.0a15" in result.stdout
-
-
-def test_failed_canonical_preflight_keeps_legacy_distribution(tmp_path: Path) -> None:
-    fixture = _fixture(tmp_path)
-
-    result = _run(fixture, UV_LEGACY_VERSION="0.1.0a15", UV_DRY_RUN_FAIL="1")
-
-    assert result.returncode != 0
-    calls = fixture.uv_calls()
-    assert "--dry-run" in calls
-    assert "pip uninstall" not in calls
-
-
-def test_failed_canonical_install_attempts_exact_legacy_restore(tmp_path: Path) -> None:
-    fixture = _fixture(tmp_path)
-
-    result = _run(
-        fixture,
-        UV_LEGACY_VERSION="0.1.0a15",
-        UV_CANONICAL_INSTALL_FAIL="1",
-    )
-
-    assert result.returncode == 1
-    calls = fixture.uv_calls()
-    assert "pip uninstall" in calls
-    assert "mordred-hermes[macos]==0.1.0a15" in calls
-    assert "attempting to restore mordred-hermes 0.1.0a15" in result.stderr
-
-
-def test_failed_extension_install_restores_the_same_legacy_extras(tmp_path: Path) -> None:
-    fixture = _fixture(tmp_path)
-
-    result = _run(
-        fixture,
-        "--with-extension",
-        UV_LEGACY_VERSION="0.1.0a15",
-        UV_CANONICAL_INSTALL_FAIL="1",
-    )
-
-    assert result.returncode == 1
-    assert "mordred-hermes[macos,extension,ethereum]==0.1.0a15" in fixture.uv_calls()
 
 
 def test_foreign_symlink_is_not_replaced(tmp_path: Path) -> None:

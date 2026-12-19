@@ -6,11 +6,11 @@ import sys
 
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.dbcrypt import _migrate
-from mordred_hermes.wizard import _uninstall_coordinator, databases_cli, memory_cli, uninstall_cli
-from mordred_hermes.wizard._uninstall_config import ConfigCleanup
-from mordred_hermes.wizard.uninstall_cli import UninstallOptions, run_uninstall
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.dbcrypt import _migrate
+from hermes_mordred.wizard import _uninstall_coordinator, databases_cli, memory_cli, uninstall_cli
+from hermes_mordred.wizard._uninstall_config import ConfigCleanup
+from hermes_mordred.wizard.uninstall_cli import UninstallOptions, run_uninstall
 from tests.test_windows_custody import fs as fs
 from tests.test_windows_memory_proof import installed_runtime as installed_runtime
 from tests.test_windows_memory_proof import proof_env as proof_env
@@ -31,6 +31,19 @@ def put_state(home, name):
         tx.create_bytes(name, b"retained state\n")
 
 
+def files(home):
+    return {path.relative_to(home): path.read_bytes() for path in home.rglob("*") if path.is_file()}
+
+
+def stub_cleanup_plan_and_forbid_package_removal(monkeypatch):
+    monkeypatch.setattr(
+        uninstall_cli, "plan_config_cleanup", lambda path: ConfigCleanup(path, removed=["plugins.enabled: mordred"])
+    )
+    monkeypatch.setattr(
+        _uninstall_coordinator, "uninstall_packages", lambda *args, **kwargs: pytest.fail("package removed")
+    )
+
+
 @pytest.mark.parametrize("name", STATES)
 @pytest.mark.parametrize("profile", [False, True])
 def test_uninstall_refuses_retained_database_state_before_any_cleanup(
@@ -48,12 +61,7 @@ def test_uninstall_refuses_retained_database_state_before_any_cleanup(
             pass
     database = home / "state.db"
     database.write_bytes(b"retained encrypted database content")
-    monkeypatch.setattr(
-        uninstall_cli, "plan_config_cleanup", lambda path: ConfigCleanup(path, removed=["plugins.enabled: mordred"])
-    )
-    monkeypatch.setattr(
-        _uninstall_coordinator, "uninstall_packages", lambda *args, **kwargs: pytest.fail("package removed")
-    )
+    stub_cleanup_plan_and_forbid_package_removal(monkeypatch)
     monkeypatch.setattr(memory_cli, "disable", lambda **kwargs: pytest.fail("memory modified before database refusal"))
     calls = list(env.backend.calls)
     assert run_uninstall(context(env, home=home), UninstallOptions(yes=True)) == 1
@@ -72,9 +80,7 @@ def test_uninstall_rechecks_database_state_after_confirmation(win, monkeypatch, 
     env.runner = Runner()
     with open_private_directory(env.home / "mordred", create=True):
         pass
-    monkeypatch.setattr(
-        uninstall_cli, "plan_config_cleanup", lambda path: ConfigCleanup(path, removed=["plugins.enabled: mordred"])
-    )
+    stub_cleanup_plan_and_forbid_package_removal(monkeypatch)
 
     def confirm(_ctx, _opts, plan):
         assert not any(item.target == "databases" for item in plan.restores)
@@ -82,9 +88,6 @@ def test_uninstall_rechecks_database_state_after_confirmation(win, monkeypatch, 
         return True
 
     monkeypatch.setattr(uninstall_cli, "_confirm", confirm)
-    monkeypatch.setattr(
-        _uninstall_coordinator, "uninstall_packages", lambda *args, **kwargs: pytest.fail("package removed")
-    )
     monkeypatch.setattr(memory_cli, "purge", lambda **kwargs: pytest.fail("custody purged"))
     calls = list(env.backend.calls)
     assert run_uninstall(context(env), UninstallOptions(yes=True, purge_data=True)) == 1
@@ -98,7 +101,7 @@ def test_uninstall_rechecks_database_state_after_confirmation(win, monkeypatch, 
 def test_windows_database_status_does_not_discover_or_promise_conversion(fs, monkeypatch, capsys, name, eligible):
     import sqlcipher3.dbapi2 as driver
 
-    from mordred_hermes.dbcrypt import _capability, _key, _windows_vfs
+    from hermes_mordred.dbcrypt import _capability, _key, _windows_vfs
 
     _, _, home, backend = fs
     if name:
@@ -119,7 +122,7 @@ def test_windows_database_status_does_not_discover_or_promise_conversion(fs, mon
     monkeypatch.setattr(_key, "KeyProvider", forbidden)
     monkeypatch.setattr(_windows_vfs, "_load_native", forbidden)
     monkeypatch.setattr(driver, "connect", forbidden)
-    before = {p.relative_to(home): p.read_bytes() for p in home.rglob("*") if p.is_file()}
+    before = files(home)
     assert databases_cli.databases_status(home=home) == 0
     captured = capsys.readouterr()
     assert "authenticated: not checked" in captured.out
@@ -130,7 +133,7 @@ def test_windows_database_status_does_not_discover_or_promise_conversion(fs, mon
     assert "Database encryption: on" not in captured.out
     assert captured.err == ""
     assert database.read_bytes() == b"do not inspect this database" and backend.calls == []
-    assert before == {p.relative_to(home): p.read_bytes() for p in home.rglob("*") if p.is_file()}
+    assert before == files(home)
 
 
 @pytest.mark.parametrize("failure", ["unsafe_lexical", "checked_inventory"])
@@ -142,7 +145,7 @@ def test_windows_database_status_refuses_unknown_checked_home(fs, monkeypatch, c
     # refusal/no-private-error-disclosure intent as well as unsafe lexical paths.
     selected = home
     if failure == "checked_inventory":
-        from mordred_hermes._core import _database_inventory
+        from hermes_mordred._core import _database_inventory
 
         def unsafe(_home):
             raise PrivateFSError("unsafe", "test-DO-NOT-ECHO")
@@ -150,7 +153,7 @@ def test_windows_database_status_refuses_unknown_checked_home(fs, monkeypatch, c
         monkeypatch.setattr(_database_inventory, "scan_dependencies", unsafe)
     else:
         selected = home / ".." / home.name
-    before = {path.relative_to(home): path.read_bytes() for path in home.rglob("*") if path.is_file()}
+    before = files(home)
     assert databases_cli.databases_status(home=selected) == 0
     captured = capsys.readouterr()
     assert "capability: unknown" in captured.out
@@ -160,5 +163,5 @@ def test_windows_database_status_refuses_unknown_checked_home(fs, monkeypatch, c
     ) in captured.out
     assert "authenticated: not checked" in captured.out
     assert "DO-NOT-ECHO" not in captured.out + captured.err
-    assert before == {path.relative_to(home): path.read_bytes() for path in home.rglob("*") if path.is_file()}
+    assert before == files(home)
     assert captured.err == "" and backend.calls == []

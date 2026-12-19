@@ -1,9 +1,9 @@
-"""Tests for ``mordred_hermes.keyvault.api`` MREN envelope + encrypt/decrypt.
+"""Tests for ``hermes_mordred.keyvault.api`` MREN envelope + encrypt/decrypt.
 
 Phase 4 PR4 step-C (2026-05-15).
 
-The MREN envelope wire format is frozen in SPEC.md §"PR4 API contract /
-MREN envelope (managed storage, decrypt requires purpose)":
+The MREN envelope wire format is frozen (managed storage, decrypt requires
+purpose):
 
     offset  bytes  field
     0       4      magic = b"MREN"
@@ -37,8 +37,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _storage, api, wrap
-from mordred_hermes.keyvault._exceptions import (
+from hermes_mordred.keyvault import _storage, api, wrap
+from hermes_mordred.keyvault._exceptions import (
     WrapAuthCancelled,
     WrapIntegrityError,
     WrapKeyNotFound,

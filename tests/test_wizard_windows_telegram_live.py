@@ -31,7 +31,7 @@ SESSION = "SYNTHETIC-SESSION-NOT-A-REAL-ACCOUNT"
 _RELOAD = """
 import sys
 from pathlib import Path
-from mordred_hermes.extension.telegram.windows_secrets import WindowsCustodySecretStore
+from hermes_mordred.extension.telegram.windows_secrets import WindowsCustodySecretStore
 value = WindowsCustodySecretStore(Path(sys.argv[1]), audit_sink=lambda entry: None).load()
 assert value is not None and value.session == "SYNTHETIC-SESSION-NOT-A-REAL-ACCOUNT"
 assert value.venice_api_key == "SYNTHETIC-VENICE-KEY" and value.venice_model == "synthetic-venice-model"
@@ -81,11 +81,11 @@ def _answers(mapping):
 def test_wizard_telegram_ceremony_login_logout_forget_real_cng(monkeypatch, capsys):
     import ctypes
 
-    from mordred_hermes._private_fs import open_confidential_directory
-    from mordred_hermes.extension.telegram import store
-    from mordred_hermes.extension.telegram.windows_secrets import WindowsCustodySecretStore
-    from mordred_hermes.keyvault._windows_custody import windows_custody_session
-    from mordred_hermes.wizard import cli, telegram_cli
+    from hermes_mordred._private_fs import open_confidential_directory
+    from hermes_mordred.extension.telegram import store
+    from hermes_mordred.extension.telegram.windows_secrets import WindowsCustodySecretStore
+    from hermes_mordred.keyvault._windows_custody import windows_custody_session
+    from hermes_mordred.wizard import cli, telegram_cli
 
     assert not ctypes.windll.shell32.IsUserAnAdmin(), "ordinary-user acceptance required"
     assert os.environ.get("MORDRED_WINKEY_HELPER"), "explicit owned helper required"
@@ -98,7 +98,7 @@ def test_wizard_telegram_ceremony_login_logout_forget_real_cng(monkeypatch, caps
     monkeypatch.setenv("HERMES_HOME", str(home))
     monkeypatch.delenv(telegram_cli.API_ID_ENV, raising=False)
     monkeypatch.delenv(telegram_cli.API_HASH_ENV, raising=False)
-    monkeypatch.setattr("mordred_hermes.extension.telegram.client.save_session", lambda client: client.session)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.client.save_session", lambda client: client.session)
     client = _SyntheticClient()
     try:
         with open_confidential_directory(home, create=True):

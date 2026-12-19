@@ -13,12 +13,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._private_fs import PrivateFSError
-from mordred_hermes.extension.telegram import hermes_tools, memory_guard, service
-from mordred_hermes.extension.telegram.ask import AskRequest
-from mordred_hermes.keyvault import _seckey_helper, _windows_proof, wrap
-from mordred_hermes.wizard import _windows_memory, keyvault_windows_cli, memory_cli
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._private_fs import PrivateFSError
+from hermes_mordred.extension.telegram import hermes_tools, memory_guard, service
+from hermes_mordred.extension.telegram.ask import AskRequest
+from hermes_mordred.keyvault import _seckey_helper, _windows_proof, wrap
+from hermes_mordred.wizard import _windows_memory, keyvault_windows_cli, memory_cli
 from tests.test_windows_custody import fs as fs
 from tests.test_windows_memory_lifecycle import ORIGINALS, put
 from tests.test_windows_memory_proof import INJECTION
@@ -59,16 +59,26 @@ def arm(env, populated):
 
 
 @pytest.mark.parametrize("populated", [False, True])
-@pytest.mark.parametrize("explicit_home", [False, True])
-def test_armed_checked_memory_permits_telegram_without_native_operations(
-    windows_guard, monkeypatch, populated, explicit_home
-):
+def test_armed_checked_memory_permits_telegram_without_native_operations(windows_guard, monkeypatch, populated):
     env = windows_guard
     arm(env, populated)
     forbid_native(monkeypatch, env)
-    home = env.home if explicit_home else None
-    assert memory_guard.memory_encryption_active(home)
-    memory_guard.require_memory_encryption(home)
+    real = _windows_memory.observe
+    calls = []
+
+    def observed(home, *, blocking):
+        calls.append((home, blocking))
+        return real(home, blocking=blocking)
+
+    monkeypatch.setattr(_windows_memory, "observe", observed)
+    for home in (env.home, None):  # explicit home and the HERMES_HOME default
+        # Each public guard scans memory exactly once, non-blocking.
+        calls.clear()
+        assert memory_guard.memory_encryption_active(home)
+        assert calls == [(env.home, False)]
+        calls.clear()
+        memory_guard.require_memory_encryption(home)
+        assert calls == [(env.home, False)]
 
 
 @pytest.mark.parametrize(
@@ -124,7 +134,7 @@ spec = importlib.util.spec_from_file_location('_inject', sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 module.install()
-from mordred_hermes._core._config_io import CanonicalPaths, canonical_session
+from hermes_mordred._core._config_io import CanonicalPaths, canonical_session
 with canonical_session(CanonicalPaths(Path(os.environ['HERMES_HOME'])), scope='policy'):
     Path(sys.argv[2]).touch()
     until = time.monotonic() + 30
@@ -207,21 +217,3 @@ def test_canonical_release_failure_cannot_permit_telegram(windows_guard, monkeyp
     with pytest.raises(memory_guard.MemoryEncryptionRequired) as exc:
         memory_guard.require_memory_encryption(windows_guard.home)
     assert exc.value.code == "memory_encryption_required"
-
-
-def test_each_public_guard_scans_memory_once(windows_guard, monkeypatch):
-    env = windows_guard
-    arm(env, True)
-    real = _windows_memory.observe
-    calls = []
-
-    def observed(home, *, blocking):
-        calls.append((home, blocking))
-        return real(home, blocking=blocking)
-
-    monkeypatch.setattr(_windows_memory, "observe", observed)
-    assert memory_guard.memory_encryption_active(env.home)
-    assert calls == [(env.home, False)]
-    calls.clear()
-    memory_guard.require_memory_encryption(env.home)
-    assert calls == [(env.home, False)]

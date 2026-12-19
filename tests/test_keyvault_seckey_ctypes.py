@@ -1,6 +1,6 @@
 """Unit tests for the ctypes Secure-Enclave bypass.
 
-The ``mordred_hermes.keyvault._seckey_ctypes`` module replaces
+The ``hermes_mordred.keyvault._seckey_ctypes`` module replaces
 ``sec.SecKeyCreateRandomKey(attrs, None)`` with a pure-ctypes call so
 the pyobjc-framework-Security bridge bug (bare ``KeyError`` from the C
 extension for CFString constants ``'public'`` / ``'private'`` /
@@ -38,7 +38,7 @@ pytestmark = pytest.mark.skipif(
 def _import_helper():
     """Lazy import so the module-level ``skipif`` fires before the import
     is attempted on a non-Darwin host (where the helper does not exist)."""
-    from mordred_hermes.keyvault._seckey_ctypes import create_random_key_via_ctypes
+    from hermes_mordred.keyvault._seckey_ctypes import create_random_key_via_ctypes
 
     return create_random_key_via_ctypes
 
@@ -126,7 +126,7 @@ def test_pyobjc_ops_create_routes_through_ctypes_not_sec_module(
 
     import Security as sec
 
-    from mordred_hermes.keyvault._seckey_backend import _OpsError, _PyobjcSecKeyOps
+    from hermes_mordred.keyvault._seckey_backend import _OpsError, _PyobjcSecKeyOps
 
     bridge_calls: list[tuple] = []
 

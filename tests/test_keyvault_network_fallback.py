@@ -1,12 +1,12 @@
 """RED tests for Phase 4 PR5: ``keyvault.network_fallback``.
 
-SPEC.md §Seed phrase display security:
+Seed phrase display security:
 
 - The primary blackout mechanism is ``mordred_network.api.blackout_assert``.
 - **Fallback**: when ``mordred_network`` is not importable, ``keyvault``
   calls the OS reachability API directly (macOS ``SCNetworkReachability``
   via pyobjc) through a thin wrapper.
-- ``import mordred_hermes.keyvault.network_fallback`` MUST succeed on any
+- ``import hermes_mordred.keyvault.network_fallback`` MUST succeed on any
   platform; the pyobjc bridge is deferred to call time (same contract as
   ``keyvault.native``).
 
@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import network_fallback as nf
+from hermes_mordred.keyvault import network_fallback as nf
 
 # SCNetworkReachabilityFlags bit values (mirror of the module constants;
 # kept literal here so parametrize decorators do not import module attrs
@@ -318,7 +318,7 @@ def test_resolve_delegation_translates_exception() -> None:
     """The delegating wrapper translates ``mordred_network``'s
     ``BlackoutNotAsserted`` into the keyvault-local one, so a caller only
     ever needs to catch ``network_fallback.BlackoutNotAsserted``."""
-    from mordred_hermes.network._exceptions import (
+    from hermes_mordred.network._exceptions import (
         BlackoutNotAsserted as NetworkBlackoutNotAsserted,
     )
 

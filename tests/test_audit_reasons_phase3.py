@@ -17,7 +17,7 @@ source of truth used by every plugin's audit emit sites. Network reasons cover:
   ``path`` / ``consecutive_failures`` / ``last_health_at``.
 
 Names use dotted form (``network.use``, not ``network_use``), consistently with
-the ``policy.*`` and ``mordred.*`` families documented in POLICY.md.
+the ``policy.*`` and ``mordred.*`` families.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from typing import get_args
 
 def test_phase1_freeze_preserved() -> None:
     """Adding Phase 3 codes must not remove or rename Phase 1 codes."""
-    from mordred_hermes.privacy_check._audit_reasons import ReasonCode
+    from hermes_mordred.privacy_check._audit_reasons import ReasonCode
 
     phase1_codes = {
         "policy.strict.clearnet",
@@ -70,18 +70,15 @@ def test_total_freeze_size_after_transport_gate_followup() -> None:
     ``audit.make_audit_writer``'s encrypted→plaintext fallback branch. The
     prompt-once codes have their emit site in
     ``llm_guard.enforce._resolve_cloud_attempt``.
-
-    If a future PR bumps this, update POLICY.md's "Total freeze becomes N"
-    statement in the same commit so the doc and the type stay in lockstep.
     """
-    from mordred_hermes.privacy_check._audit_reasons import ReasonCode
+    from hermes_mordred.privacy_check._audit_reasons import ReasonCode
 
     assert len(get_args(ReasonCode)) == 37
 
 
 def test_no_underscore_typo_legacy_name() -> None:
     """Reject the old underscore spelling; dotted names are canonical."""
-    from mordred_hermes.privacy_check._audit_reasons import ReasonCode
+    from hermes_mordred.privacy_check._audit_reasons import ReasonCode
 
     members = set(get_args(ReasonCode))
     assert "network_use" not in members
@@ -89,7 +86,7 @@ def test_no_underscore_typo_legacy_name() -> None:
 
 
 def test_network_audit_reason_contract() -> None:
-    from mordred_hermes.privacy_check._audit_reasons import ReasonCode
+    from hermes_mordred.privacy_check._audit_reasons import ReasonCode
 
     expected = {
         "network.use_failed",

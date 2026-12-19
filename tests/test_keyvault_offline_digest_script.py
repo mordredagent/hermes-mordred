@@ -1,22 +1,22 @@
 """Tests for ``scripts/keyvault_offline_digest.py`` — operator-facing tool.
 
 The standalone script is what an operator runs on an air-gapped second
-device during ``keyvault init`` step 4 (SPEC §"keyvault init flow"). It
+device during ``keyvault init`` step 4. It
 must reproduce the canonical ``digest.compute_digest`` output without
-importing any ``mordred_hermes`` code, so it can be carried to an
+importing any ``hermes_mordred`` code, so it can be carried to an
 isolated machine that only has ``python3`` + ``blake3`` installed.
 
 These tests pin three properties:
 
 1. ``--self-test`` exits 0 and validates the SPEC fixed vector.
 2. Interactive (stdin) mode produces the same digest as
-   :func:`mordred_hermes.keyvault.digest.compute_digest`.
-3. The script source contains no ``mordred_hermes`` imports — a static
+   :func:`hermes_mordred.keyvault.digest.compute_digest`.
+3. The script source contains no ``hermes_mordred`` imports — a static
    check that the offline-portable invariant is not silently broken by
    a future refactor.
 
 The third check is intentionally a grep, not a runtime test: the script
-might never import mordred_hermes at runtime even if it referenced it,
+might never import hermes_mordred at runtime even if it referenced it,
 but the *file* dependency would still break the air-gap workflow.
 """
 
@@ -71,10 +71,10 @@ class TestInteractiveDigest:
 
     def test_matches_in_repo_compute_digest(self) -> None:
         """End-to-end equivalence: the script's digest output must
-        match :func:`mordred_hermes.keyvault.digest.compute_digest` for
+        match :func:`hermes_mordred.keyvault.digest.compute_digest` for
         a non-SPEC input (proves the algorithm copy is faithful, not
         just memorised for the SPEC vector)."""
-        from mordred_hermes.keyvault import digest
+        from hermes_mordred.keyvault import digest
 
         seed = "round-trip seed"
         passphrase = "round-trip pass"
@@ -91,7 +91,7 @@ class TestInteractiveDigest:
         whitespace-collapse (api._normalize_seed_phrase). Feeding a
         mixed-case seed with a zero-width joiner and double spaces must
         produce the same digest as the clean SPEC vector."""
-        from mordred_hermes.keyvault import digest
+        from hermes_mordred.keyvault import digest
 
         # The canonical seed "test seed" with mixed case, ZWJ injected,
         # and double-space — all of which must be normalised away.
@@ -154,7 +154,7 @@ class TestOfflinePortability:
     def test_script_imports_no_other_third_party_beyond_blake3(self) -> None:
         """Allow-list: stdlib + ``blake3`` only. If a future change
         pulls in ``cryptography``, ``argon2``, …, the operator-prep
-        instructions in setup.md break silently."""
+        instructions in the script docstring break silently."""
         imports = self._import_statements()
         allowed = {*sys.stdlib_module_names, "blake3"}
         offenders = [m for m in imports if m.split(".", 1)[0] not in allowed]

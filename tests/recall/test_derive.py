@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from mordred_hermes.recall.derive import MAX_SELECTION, derive, keywords_of, selection_words
+from hermes_mordred.recall.derive import MAX_SELECTION, derive, keywords_of, selection_words
 
 PARAGRAPH = (
     "経費精算の締め切りについて確認したい。先月の分がまだ未提出で、領収書の添付も忘れていた。"

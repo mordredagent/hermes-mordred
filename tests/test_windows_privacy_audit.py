@@ -12,21 +12,24 @@ import json
 import logging
 import os
 import stat
+import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
-from mordred_hermes._core import _audit_support
-from mordred_hermes._core._audit_session import AuditSession
-from mordred_hermes._core._config_io import POLICY_TRANSACTION_MARKER
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault._exceptions import WrapNativeUnavailable
-from mordred_hermes.privacy_check import _runtime, audit, egress, hooks, install_wrapper
-from mordred_hermes.privacy_check._exceptions import AuditWriterRefused, MordredIntegrityRefused
-from mordred_hermes.privacy_check._windows_audit import WindowsPlaintextAuditWriter
+from hermes_mordred._core import _audit_support
+from hermes_mordred._core._audit_session import AuditSession
+from hermes_mordred._core._config_io import POLICY_TRANSACTION_MARKER
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.keyvault._exceptions import WrapNativeUnavailable
+from hermes_mordred.privacy_check import _runtime, audit, egress, hooks, install_wrapper
+from hermes_mordred.privacy_check._exceptions import AuditWriterRefused, MordredIntegrityRefused
+from hermes_mordred.privacy_check._windows_audit import WindowsPlaintextAuditWriter
 from tests import test_windows_custody
+from tests._keyvault_fakes import FakeBackend
 from tests._private_files import write_private
+from tests.test_private_fs_confidential_windows import shared_home as shared_home
 
 custody_fixture = test_windows_custody.fs
 
@@ -35,14 +38,14 @@ MRAL_LINE = b'{"fmt":"MRAL","v":1}\n'
 
 @pytest.fixture(name="fs")
 def windows_fs(custody_fixture, monkeypatch):
-    from mordred_hermes._core import _audit_session, _config_io
-    from mordred_hermes.keyvault import windows_audit
+    from hermes_mordred._core import _audit_session, _config_io
+    from hermes_mordred.keyvault import windows_audit
 
     monkeypatch.setattr(windows_audit, "open_optional_private_directory", _config_io.open_optional_private_directory)
     monkeypatch.setattr(
         _audit_session.fs, "open_optional_private_directory", _config_io.open_optional_private_directory
     )
-    from mordred_hermes.privacy_check import _windows_audit
+    from hermes_mordred.privacy_check import _windows_audit
 
     for name in ("open_optional_private_directory", "open_optional_confidential_directory"):
         monkeypatch.setattr(_windows_audit, name, getattr(_config_io, name))
@@ -53,7 +56,7 @@ def windows_fs(custody_fixture, monkeypatch):
 
 
 def forget_construction_refusals() -> None:
-    from mordred_hermes.privacy_check import _windows_audit
+    from hermes_mordred.privacy_check import _windows_audit
 
     _windows_audit._forget_construction_refusals_for_tests()
 
@@ -73,7 +76,7 @@ def make(path: Path, home: Path, backend):
 
 
 def forbid_file_vault_probe(monkeypatch) -> None:
-    from mordred_hermes.privacy_check import _keyvault_probe
+    from hermes_mordred.privacy_check import _keyvault_probe
 
     def forbidden(*_args, **_kwargs):
         raise AssertionError("the Windows factory consulted the file-vault probe")
@@ -81,8 +84,9 @@ def forbid_file_vault_probe(monkeypatch) -> None:
     monkeypatch.setattr(_keyvault_probe, "keyvault_initialized", forbidden)
 
 
-def private_write(path: Path, data: bytes) -> None:
-    write_private(path, data)
+def private_dir(path: Path) -> None:
+    with open_private_directory(path, create=True):
+        pass
 
 
 def audit_files(directory: Path) -> dict[str, bytes]:
@@ -92,7 +96,7 @@ def audit_files(directory: Path) -> dict[str, bytes]:
 
 
 def decrypt(path: Path, home: Path, backend) -> list[dict[str, object]]:
-    from mordred_hermes.keyvault.windows_audit import decrypt_windows_log_file
+    from hermes_mordred.keyvault.windows_audit import decrypt_windows_log_file
 
     return decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda _event: None)
 
@@ -124,9 +128,7 @@ def test_managed_custom_directory_follows_c5d_child_rules(fs, exists):
     enroll(fs)
     custom = home.parent / "custom-audit"
     if exists:
-        with open_private_directory(custom, create=True):
-            pass
-    if exists:
+        private_dir(custom)
         writer = make(custom / "audit.log", home, backend)
         assert writer.mode == "encrypted"
         writer.append({"event": "custom"})
@@ -138,8 +140,7 @@ def test_managed_custom_directory_follows_c5d_child_rules(fs, exists):
             make(custom / "audit.log", home, backend)
         assert error.value.reason == "audit-unavailable"
         assert not custom.exists()
-        with open_private_directory(custom, create=True):
-            pass
+        private_dir(custom)
         assert make(custom / "audit.log", home, backend).mode == "encrypted"
     assert generated(backend) == 1
 
@@ -167,10 +168,9 @@ def test_fresh_unmanaged_profile_gets_checked_plaintext_and_surfaces_downgrade(f
 def test_plaintext_writer_rotates_compresses_and_sweeps_through_checked_session(fs):
     _, _, home, backend = fs
     mordred = home / "mordred"
-    with open_private_directory(mordred, create=True):
-        pass
+    private_dir(mordred)
     expired = mordred / "audit.log.2000-01-01.gz"
-    private_write(expired, gzip.compress(b'{"event":"old"}\n'))
+    write_private(expired, gzip.compress(b'{"event":"old"}\n'))
     os.utime(expired, (946684800, 946684800))
     writer = WindowsPlaintextAuditWriter(mordred / "audit.log", home=home, rotate_bytes=220, retention_days=1)
     for n in range(3):
@@ -190,7 +190,7 @@ def test_plaintext_writer_refuses_mral_active_file_without_rotation(fs):
     path = home / "mordred" / "audit.log"
     writer = make(path, home, backend)
     writer.append({"event": "plain"})
-    private_write(path, MRAL_LINE + b"opaque\n")
+    write_private(path, MRAL_LINE + b"opaque\n")
     before = audit_files(path.parent)
     for _ in range(2):
         with pytest.raises(AuditWriterRefused) as error:
@@ -326,7 +326,7 @@ def test_concurrent_plaintext_writers_preserve_every_entry(fs):
 @pytest.mark.parametrize("where", ["active", "history"])
 @pytest.mark.parametrize("custody_state", ["lost", "corrupt"])
 def test_retained_mral_with_lost_or_unsafe_custody_refuses_untouched(fs, where, custody_state):
-    from mordred_hermes.keyvault.windows_audit import WindowsAuditProvider
+    from hermes_mordred.keyvault.windows_audit import WindowsAuditProvider
 
     _, _, home, backend = fs
     enroll(fs)
@@ -335,7 +335,7 @@ def test_retained_mral_with_lost_or_unsafe_custody_refuses_untouched(fs, where, 
     if where == "history":
         data = path.read_bytes()
         path.unlink()
-        private_write(path.with_name("audit.log.2026-10-01.gz"), gzip.compress(data))
+        write_private(path.with_name("audit.log.2026-10-01.gz"), gzip.compress(data))
     manifest = home / "mordred" / "windows-custody.json"
     if custody_state == "lost":
         manifest.unlink()
@@ -350,32 +350,26 @@ def test_retained_mral_with_lost_or_unsafe_custody_refuses_untouched(fs, where, 
     assert backend.calls[calls:] == []
 
 
-def test_retained_mral_in_custom_directory_without_mordred_refuses(fs):
+@pytest.mark.parametrize(
+    ("directory", "name", "data", "reason"),
+    [
+        ("custom-history", "audit.log", MRAL_LINE + b"opaque\n", "retained-ciphertext"),
+        ("mordred", "audit.log.2026-10-01.gz", b"not gzip at all", "history-unrecognized"),
+    ],
+    ids=["custom-mral-without-mordred", "unrecognized-history"],
+)
+def test_retained_or_unrecognized_files_without_custody_refuse(fs, directory, name, data, reason):
     _, _, home, backend = fs
-    custom = home.parent / "custom-history"
-    with open_private_directory(custom, create=True):
-        pass
-    private_write(custom / "audit.log", MRAL_LINE + b"opaque\n")
-    before = audit_files(custom)
-    assert not (home / "mordred").exists()
+    target = home.parent / directory if directory != "mordred" else home / "mordred"
+    private_dir(target)
+    write_private(target / name, data)
+    before = audit_files(target)
     with pytest.raises(AuditWriterRefused) as error:
-        make(custom / "audit.log", home, backend)
-    assert error.value.reason == "retained-ciphertext"
-    assert audit_files(custom) == before
-    assert not (home / "mordred").exists()
-
-
-def test_unrecognized_history_without_custody_refuses(fs):
-    _, _, home, backend = fs
-    mordred = home / "mordred"
-    with open_private_directory(mordred, create=True):
-        pass
-    private_write(mordred / "audit.log.2026-10-01.gz", b"not gzip at all")
-    before = audit_files(mordred)
-    with pytest.raises(AuditWriterRefused) as error:
-        make(mordred / "audit.log", home, backend)
-    assert error.value.reason == "history-unrecognized"
-    assert audit_files(mordred) == before
+        make(target / "audit.log", home, backend)
+    assert error.value.reason == reason
+    assert audit_files(target) == before
+    assert (home / "mordred").exists() is (directory == "mordred")
+    assert backend.calls == []
 
 
 @pytest.mark.parametrize("orphan", [False, True])
@@ -407,9 +401,9 @@ def test_copied_profile_manifest_refuses_without_native_use(fs, tmp_path):
     _, _, home, backend = fs
     enroll(fs)
     copied = tmp_path / "copied-home"
-    with open_private_directory(copied, create=True), open_private_directory(copied / "mordred", create=True):
-        pass
-    private_write(copied / "mordred" / "windows-custody.json", (home / "mordred" / "windows-custody.json").read_bytes())
+    private_dir(copied)
+    private_dir(copied / "mordred")
+    write_private(copied / "mordred" / "windows-custody.json", (home / "mordred" / "windows-custody.json").read_bytes())
     calls = len(backend.calls)
     with pytest.raises(AuditWriterRefused) as error:
         make(copied / "mordred" / "audit.log", copied, backend)
@@ -468,9 +462,8 @@ def test_uncertain_or_unsafe_custody_storage_refuses(fs, monkeypatch, error, rea
 
 def test_pending_policy_marker_refuses_construction(fs):
     _, _, home, backend = fs
-    with open_private_directory(home / "mordred", create=True):
-        pass
-    private_write(home / "mordred" / POLICY_TRANSACTION_MARKER, b"pending")
+    private_dir(home / "mordred")
+    write_private(home / "mordred" / POLICY_TRANSACTION_MARKER, b"pending")
     with pytest.raises(AuditWriterRefused) as error:
         make(home / "mordred" / "audit.log", home, backend)
     assert error.value.reason == "policy-pending"
@@ -480,8 +473,7 @@ def test_pending_policy_marker_refuses_construction(fs):
 @pytest.mark.skipif(os.name == "nt", reason="POSIX symlink fixture; the native junction case is separate")
 def test_unsafe_active_audit_object_refuses_without_following(fs, tmp_path):
     _, _, home, backend = fs
-    with open_private_directory(home / "mordred", create=True):
-        pass
+    private_dir(home / "mordred")
     victim = tmp_path / "victim"
     victim.write_bytes(b"victim")
     (home / "mordred" / "audit.log").symlink_to(victim)
@@ -513,8 +505,7 @@ def test_role_observation_uses_c5e_role_status(fs, monkeypatch):
 def test_unmanaged_directory_rules_refuse_at_construction_consistently(fs, mordred, target):
     _, _, home, backend = fs
     if mordred:
-        with open_private_directory(home / "mordred", create=True):
-            pass
+        private_dir(home / "mordred")
     path = home.parent / "missing-audit" / "audit.log" if target == "missing-custom" else home / "audit.log"
     with pytest.raises(AuditWriterRefused) as error:
         make(path, home, backend)
@@ -565,12 +556,11 @@ def test_invalid_canonical_home_is_a_sticky_invalid_refusal(fs, home):
 
 @pytest.mark.parametrize("reset", ["runtime", "registry"])
 def test_test_resets_forget_remembered_construction_refusals(fs, reset):
-    from mordred_hermes.privacy_check import _windows_audit
+    from hermes_mordred.privacy_check import _windows_audit
 
     _, _, home, backend = fs
-    with open_private_directory(home / "mordred", create=True):
-        pass
-    private_write(home / "mordred" / "audit.log", MRAL_LINE)
+    private_dir(home / "mordred")
+    write_private(home / "mordred" / "audit.log", MRAL_LINE)
     with pytest.raises(AuditWriterRefused):
         make(home / "mordred" / "audit.log", home, backend)
     assert _windows_audit._REFUSED_CONSTRUCTIONS
@@ -584,9 +574,8 @@ def test_test_resets_forget_remembered_construction_refusals(fs, reset):
 def test_sticky_construction_refusal_is_remembered_without_rescanning(fs, monkeypatch):
     c, _, home, backend = fs
     path = home / "mordred" / "audit.log"
-    with open_private_directory(home / "mordred", create=True):
-        pass
-    private_write(path, MRAL_LINE)
+    private_dir(home / "mordred")
+    write_private(path, MRAL_LINE)
     with pytest.raises(AuditWriterRefused) as first:
         make(path, home, backend)
     assert first.value.reason == "retained-ciphertext"
@@ -606,20 +595,18 @@ def test_recoverable_construction_refusal_is_retried(fs):
     with pytest.raises(AuditWriterRefused) as error:
         make(custom / "audit.log", home, backend)
     assert error.value.reason == "audit-unavailable"
-    with open_private_directory(custom, create=True):
-        pass
+    private_dir(custom)
     assert make(custom / "audit.log", home, backend).mode == "plaintext-degraded"
 
 
 def test_nested_canonical_misuse_is_labelled_and_recoverable(fs, tmp_path):
-    from mordred_hermes._core._config_io import CanonicalPaths, canonical_session
+    from hermes_mordred._core._config_io import CanonicalPaths, canonical_session
 
     _, _, home, backend = fs
     path = home / "mordred" / "audit.log"
     writer = make(path, home, backend)
     other = tmp_path / "other-home"
-    with open_private_directory(other, create=True):
-        pass
+    private_dir(other)
     with canonical_session(CanonicalPaths(other), scope="home"):
         with pytest.raises(AuditWriterRefused) as appended:
             writer.append({"event": "nested"})
@@ -669,8 +656,8 @@ def test_managed_backend_and_identity_failures_have_precise_labels(fs, monkeypat
 
 
 def test_keyvault_probe_is_unsupported_without_file_vault_reads_on_windows(monkeypatch, tmp_path):
-    from mordred_hermes.keyvault import _storage
-    from mordred_hermes.privacy_check import _keyvault_probe
+    from hermes_mordred.keyvault import _storage
+    from hermes_mordred.privacy_check import _keyvault_probe
 
     def forbidden(*_args, **_kwargs):
         raise AssertionError("file-vault storage touched on Windows")
@@ -686,8 +673,7 @@ def test_keyvault_probe_is_unsupported_without_file_vault_reads_on_windows(monke
 def test_private_policy_pair_is_checked_on_creation_and_update(fs, monkeypatch):
     _, _, home, _ = fs
     config = home / "config.yaml"
-    with open_private_directory(home / "mordred", create=True):
-        pass
+    private_dir(home / "mordred")
     raw_write = Path.write_text
 
     def refuse_raw_config(path, *args, **kwargs):
@@ -736,8 +722,7 @@ def hooked(fs, monkeypatch):
     monkeypatch.setattr(hooks, "_resolve_active_network_path", lambda: None)
     _runtime.reset_state_for_tests()
     _audit_support._reset_audit_writer_registry_for_tests()
-    with open_private_directory(home / "mordred", create=True):
-        pass
+    private_dir(home / "mordred")
     write_private_pair(home)
     yield home
     _runtime.reset_state_for_tests()
@@ -779,7 +764,7 @@ def test_poisoned_writer_refuses_every_hooked_operation(hooked, fs, monkeypatch,
 
 def test_construction_refusal_blocks_tools_and_refuses_sessions(hooked):
     path = hooked / "mordred" / "audit.log"
-    private_write(path, MRAL_LINE)
+    write_private(path, MRAL_LINE)
     before = audit_files(path.parent)
     result = hooks.pre_tool_call(tool_name="read_file")
     assert result is not None and result["action"] == "block"
@@ -830,8 +815,7 @@ def test_recoverable_construction_refusal_at_session_start_does_not_poison(hooke
     assert not _runtime.is_poisoned()
     blocked = hooks.pre_tool_call(tool_name="read_file")
     assert blocked is not None and blocked["action"] == "block"
-    with open_private_directory(custom, create=True):
-        pass
+    private_dir(custom)
     hooks.on_session_start()
     entries = [json.loads(line) for line in (custom / "audit.log").read_bytes().splitlines()]
     assert [entry["reason"] for entry in entries] == ["mordred.degraded.no_origin_skill"]
@@ -851,8 +835,8 @@ def test_unrecorded_egress_approval_becomes_a_block(hooked, monkeypatch):
 
 
 def test_hooked_appends_never_nest_custody_inside_a_held_canonical_session(hooked, monkeypatch):
-    from mordred_hermes._core import _config_io as cio
-    from mordred_hermes.keyvault import _windows_custody as custody
+    from hermes_mordred._core import _config_io as cio
+    from hermes_mordred.keyvault import _windows_custody as custody
 
     original = custody.windows_custody_session
     seen: list[tuple[object, object]] = []
@@ -883,3 +867,88 @@ def test_windows_install_refuses_when_its_audit_record_cannot_be_written(hooked)
         )
     assert error.value.reason == "audit-unavailable"
     assert calls == []
+
+
+# --- native inherited ACLs and junctions -------------------------------------------
+
+VICTIM = b'{"event":"victim"}\n'
+
+
+def acl(path: Path) -> bytes:
+    return subprocess.run(["icacls.exe", str(path)], check=True, capture_output=True).stdout
+
+
+@pytest.mark.skipif(os.name != "nt", reason="actual Windows ACLs and junctions")
+class TestNativeAdmission:
+    """No opener substitution: actual NTFS admission, the real token SID and the
+    Windows backends. The injected backend is never called: no path is managed."""
+
+    @pytest.fixture(autouse=True)
+    def _forget_refusals(self):
+        forget_construction_refusals()
+        yield
+        forget_construction_refusals()
+
+    def test_inherited_safe_home_gets_private_plaintext_audit_without_acl_repair(self, shared_home):
+        backend = FakeBackend()
+        home_acl = acl(shared_home)
+        path = shared_home / "mordred" / "audit.log"
+        writer = make(path, shared_home, backend)
+        assert writer.mode == "plaintext-degraded"
+        writer.append({"event": "native"})
+        assert path.read_bytes().count(b"\n") == 1
+        assert acl(shared_home) == home_acl
+        assert backend.calls == []
+
+    def test_broadened_active_acl_refuses_without_repair(self, shared_home):
+        backend = FakeBackend()
+        path = shared_home / "mordred" / "audit.log"
+        writer = make(path, shared_home, backend)
+        writer.append({"event": "preserve"})
+        subprocess.run(["icacls.exe", str(path), "/grant", "*S-1-1-0:(R)"], check=True, capture_output=True)
+        before, descriptor = path.read_bytes(), acl(path)
+        with pytest.raises(PrivateFSError) as append_error:
+            writer.append({"event": "refuse"})
+        assert append_error.value.reason == "unsafe"
+        assert writer.refusal == "audit-unsafe"
+        with pytest.raises(AuditWriterRefused) as construction:
+            make(path, shared_home, backend)
+        assert construction.value.reason == "audit-unsafe"
+        assert path.read_bytes() == before
+        assert acl(path) == descriptor
+        assert not list(path.parent.glob("audit.log.*"))
+        assert backend.calls == []
+
+    def test_inherited_custom_directory_is_not_private_audit_storage(self, shared_home):
+        backend = FakeBackend()
+        custom = shared_home / "inherited-audit"
+        custom.mkdir()
+        (custom / "audit.log").write_bytes(VICTIM)
+        descriptor = acl(custom)
+        with pytest.raises(AuditWriterRefused) as error:
+            make(custom / "audit.log", shared_home, backend)
+        assert error.value.reason == "audit-unsafe"
+        assert acl(custom) == descriptor
+        assert (custom / "audit.log").read_bytes() == VICTIM
+        assert backend.calls == []
+
+    @pytest.mark.parametrize("where", ["active-file", "custom-directory"])
+    def test_junction_refuses_without_traversal(self, shared_home, tmp_path, where):
+        backend = FakeBackend()
+        target = tmp_path / "junction-target"
+        private_dir(target)
+        (target / "audit.log").write_bytes(VICTIM)
+        if where == "active-file":
+            private_dir(shared_home / "mordred")
+            link = path = shared_home / "mordred" / "audit.log"
+        else:
+            link = shared_home / "custom-audit"
+            path = link / "audit.log"
+        subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+        with pytest.raises(AuditWriterRefused) as error:
+            make(path, shared_home, backend)
+        assert error.value.reason == "audit-unsafe"
+        assert (target / "audit.log").read_bytes() == VICTIM
+        assert not list(target.glob("audit.log.*"))
+        assert os.path.isjunction(link) if hasattr(os.path, "isjunction") else link.exists()
+        assert backend.calls == []

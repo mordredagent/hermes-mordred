@@ -2,7 +2,7 @@
 
 Gated by ``MORDRED_KEYVAULT_LIVE=1``. Skipped by default so CI and a
 plain ``pytest -q`` stay hermetic — CI cannot satisfy the Touch ID /
-passcode prompt that ``unwrap_dek`` triggers (SPEC.md review HIGH-4), so
+passcode prompt that ``unwrap_dek`` triggers, so
 this exercises the real ``Security.framework`` path only on a developer
 Mac with a Secure Enclave (Apple Silicon or T2 Intel).
 
@@ -14,7 +14,7 @@ Run manually:
 
 Approve the biometric prompt when it appears during ``unwrap_dek``.
 
-SPEC.md review HIGH-5: when the gate is ON we do NOT silently skip on a
+When the gate is ON we do NOT silently skip on a
 missing Enclave — that would let a regression that breaks capability
 detection pass unnoticed. We ``pytest.fail`` instead.
 """
@@ -29,9 +29,9 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import native, wrap
-from mordred_hermes.keyvault._exceptions import WrapKeyNotFound
-from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
+from hermes_mordred.keyvault import native, wrap
+from hermes_mordred.keyvault._exceptions import WrapKeyNotFound
+from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
 
 pytestmark = pytest.mark.integration
 
@@ -85,14 +85,14 @@ def test_capability_probe_reports_true_on_enclave_hardware() -> None:
 
 
 def test_signed_helper_is_selected_when_present() -> None:
-    """When the signed ``mordred-hermes-sekey`` helper is installed, the
+    """When the signed ``hermes-mordred-sekey`` helper is installed, the
     default backend ops must route through it (not the in-process pyobjc
     path). This guards the discovery + wiring so the round-trip tests below
     are actually exercising the helper. Skipped when the helper is absent.
     """
     _require_live_enclave()
 
-    from mordred_hermes.keyvault import _seckey_backend, _seckey_helper
+    from hermes_mordred.keyvault import _seckey_backend, _seckey_helper
 
     if _seckey_helper._find_helper() is None:
         pytest.skip(
@@ -148,7 +148,7 @@ def test_encrypt_decrypt_roundtrip_through_real_enclave(live_key_id: str, tmp_pa
     prompt — approve it.
     """
     _require_live_enclave()
-    from mordred_hermes.keyvault import api
+    from hermes_mordred.keyvault import api
 
     backend = _SecKeyBackend()
     audit: list[dict[str, object]] = []
@@ -190,17 +190,17 @@ def test_enable_se_builds_installs_and_verifies_helper(tmp_path: Path, monkeypat
     ``MORDRED_SEKEY_HELPER``) so the operator's ``~/.local/bin`` is untouched.
     """
     _require_live_enclave()
-    from mordred_hermes.wizard import keyvault_native_cli
+    from hermes_mordred.wizard import keyvault_native_cli
 
     missing = keyvault_native_cli._missing_build_tools()
     if missing:
         pytest.skip(f"missing build tool(s) {missing}; install the Xcode command-line tools")
 
     install_dir = tmp_path / "bin"
-    monkeypatch.setenv("MORDRED_SEKEY_HELPER", str(install_dir / "mordred-hermes-sekey"))
+    monkeypatch.setenv("MORDRED_SEKEY_HELPER", str(install_dir / "hermes-mordred-sekey"))
     rc = keyvault_native_cli.enable_se(install_dir=install_dir, home=tmp_path)
     assert rc == 0
-    assert (install_dir / "mordred-hermes-sekey").is_file()
+    assert (install_dir / "hermes-mordred-sekey").is_file()
 
 
 def test_config_decrypt_lifecycle_through_real_enclave(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -222,11 +222,11 @@ def test_config_decrypt_lifecycle_through_real_enclave(tmp_path: Path, monkeypat
     removed in ``finally``.
     """
     _require_live_enclave()
-    from mordred_hermes.keyvault import _seckey_backend, _seckey_helper
-    from mordred_hermes.keyvault._anchor_keychain import default_anchor_store
-    from mordred_hermes.keyvault._config_bootstrap import _marker_path, materialize_config, reseal_config
-    from mordred_hermes.keyvault._identity import vault_identity
-    from mordred_hermes.wizard import config_decrypt_cli, vault_cli
+    from hermes_mordred.keyvault import _seckey_backend, _seckey_helper
+    from hermes_mordred.keyvault._anchor_keychain import default_anchor_store
+    from hermes_mordred.keyvault._config_bootstrap import _marker_path, materialize_config, reseal_config
+    from hermes_mordred.keyvault._identity import vault_identity
+    from hermes_mordred.wizard import config_decrypt_cli, vault_cli
 
     if _seckey_helper._find_helper() is None:
         pytest.skip("signed helper not installed; build it via native/sekey-helper/build.sh")
@@ -304,11 +304,11 @@ def test_config_decrypt_fail_closed_on_missing_anchor_through_real_enclave(
     default / stale config.
     """
     _require_live_enclave()
-    from mordred_hermes.keyvault import _seckey_helper, vault
-    from mordred_hermes.keyvault._anchor_keychain import default_anchor_store
-    from mordred_hermes.keyvault._config_bootstrap import materialize_config, reseal_config
-    from mordred_hermes.keyvault._identity import vault_identity
-    from mordred_hermes.wizard import config_decrypt_cli, vault_cli
+    from hermes_mordred.keyvault import _seckey_helper, vault
+    from hermes_mordred.keyvault._anchor_keychain import default_anchor_store
+    from hermes_mordred.keyvault._config_bootstrap import materialize_config, reseal_config
+    from hermes_mordred.keyvault._identity import vault_identity
+    from hermes_mordred.wizard import config_decrypt_cli, vault_cli
 
     if _seckey_helper._find_helper() is None:
         pytest.skip("signed helper not installed; build it via native/sekey-helper/build.sh")

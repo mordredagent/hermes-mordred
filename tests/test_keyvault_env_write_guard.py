@@ -1,4 +1,4 @@
-"""Tests for the ``.env`` write-side guard (:mod:`mordred_hermes.keyvault._env_write_guard`).
+"""Tests for the ``.env`` write-side guard (:mod:`hermes_mordred.keyvault._env_write_guard`).
 
 The guard wraps the host ``.env`` writer (``hermes_cli.config.save_env_value``) so
 a write made while the env target is *sealed* is resealed back into the vault
@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes.keyvault import _env_write_guard
+from hermes_mordred.keyvault import _env_write_guard
 
 
 def _fake_config(calls: list[str]) -> SimpleNamespace:

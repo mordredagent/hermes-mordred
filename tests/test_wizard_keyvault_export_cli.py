@@ -10,7 +10,9 @@ import argparse
 import errno
 import os
 import signal
+import stat
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -18,12 +20,12 @@ from typing import Any
 import pytest
 from cryptography.exceptions import InvalidTag
 
-from mordred_hermes.keyvault import _bip39, _native_key_id, _storage, api, backup, ethereum
-from mordred_hermes.keyvault import pow as keyvault_pow
-from mordred_hermes.keyvault._exceptions import WrapError
-from mordred_hermes.wizard import configure, keyvault_cli, keyvault_export_cli
-from mordred_hermes.wizard._prompt_io import NonInteractiveAbort, _RefusingPromptIO
-from mordred_hermes.wizard.cli import _setup_subparser, dispatch, main
+from hermes_mordred.keyvault import _bip39, _native_key_id, _storage, api, backup, ethereum
+from hermes_mordred.keyvault import pow as keyvault_pow
+from hermes_mordred.keyvault._exceptions import WrapError
+from hermes_mordred.wizard import configure, keyvault_cli, keyvault_export_cli
+from hermes_mordred.wizard._prompt_io import NonInteractiveAbort, _RefusingPromptIO
+from hermes_mordred.wizard.cli import _setup_subparser, dispatch, main
 from tests._keyvault_fakes import FakeBackend
 
 pytestmark = pytest.mark.usefixtures("fake_native_creation_receipts")
@@ -32,6 +34,8 @@ SEED = _bip39.entropy_to_mnemonic(bytes(range(32)))
 OTHER_VALID_SEED = _bip39.entropy_to_mnemonic(bytes(reversed(range(32))))
 PASSPHRASE = "correct horse battery staple"
 RANDOM_ETHEREUM_KEY = bytes(range(1, 33))
+PASSPHRASE_PROMPT = ("password", "Keyvault init passphrase")
+PAPER_SEED_PROMPT = ("password", "24-word Seed Phrase (paper-only Keyvault)")
 
 
 class RecordingPromptIO:
@@ -54,22 +58,26 @@ class RecordingPromptIO:
         return default
 
     def ask_password(self, label: str, default: str = "") -> str:
-        del default
         self.calls.append(("password", label))
         return self._passwords.pop(0)
+
+
+class _MissingPromptToolkitIO(RecordingPromptIO):
+    """Reproduce ``PromptToolkitIO.ask_password`` without ``prompt_toolkit`` installed."""
+
+    def ask_password(self, label: str, default: str = "") -> str:
+        raise RuntimeError(configure._PROMPT_TOOLKIT_REQUIRED)
 
 
 @pytest.fixture(autouse=True)
 def _fast_pow(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep real deterministic PoW coverage while making CLI tests fast."""
-
     monkeypatch.setattr(keyvault_pow, "POW_DIFFICULTY_BITS", 4)
 
 
 @pytest.fixture
 def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Make accidental default-home resolution harmless as well as explicit calls."""
-
     home = tmp_path / "hermes-home"
     monkeypatch.setenv("HERMES_HOME", str(home))
     return home
@@ -82,137 +90,151 @@ def _sink(entries: list[dict[str, Any]]) -> Any:
     return append
 
 
-def _initialize_source(
-    home: Path,
-    backend: FakeBackend,
-    *,
-    store_seed: bool,
-    add_ethereum_key: bool = False,
-) -> tuple[str, str | None, list[dict[str, Any]]]:
-    """Create the API-equivalent of a completed normal or paper-only init."""
+@dataclass
+class _Source:
+    """A source Keyvault home plus a one-call export driver."""
 
-    entries: list[dict[str, Any]] = []
-    sink = _sink(entries)
-    normalized_seed = api._normalize_seed_phrase(SEED)
+    home: Path
+    backend: FakeBackend = field(default_factory=FakeBackend)
+    key_id: str = ""
+    ethereum_envelope: str | None = None
+    entries: list[dict[str, Any]] = field(default_factory=list)
+
+    def export(self, output: Path, prompts: RecordingPromptIO | list[str]) -> int:
+        prompt_io = RecordingPromptIO(prompts) if isinstance(prompts, list) else prompts
+        rc: int = keyvault_export_cli.export_keyvault_backup(
+            output_path=output,
+            home=self.home,
+            backend=self.backend,
+            prompt_io=prompt_io,
+            audit_sink=_sink(self.entries),
+        )
+        return rc
+
+
+def _initialize_source(home: Path, *, store_seed: bool = True, add_ethereum_key: bool = False) -> _Source:
+    """Create the API-equivalent of a completed normal or paper-only init."""
+    backend = FakeBackend()
+    sink = _sink([])
     pow_bytes = keyvault_pow.compute_pow(
-        normalized_seed,
-        difficulty_bits=keyvault_pow.POW_DIFFICULTY_BITS,
+        api._normalize_seed_phrase(SEED), difficulty_bits=keyvault_pow.POW_DIFFICULTY_BITS
     )
     _handle, digest = api.prepare_generate(SEED, PASSPHRASE, pow_bytes)
-    generated = api.generate(
-        SEED,
-        PASSPHRASE,
-        pow_bytes,
-        digest,
-        backend=backend,
-        audit_sink=sink,
-        home=home,
-    )
+    generated = api.generate(SEED, PASSPHRASE, pow_bytes, digest, backend=backend, audit_sink=sink, home=home)
     if store_seed:
-        ethereum.store_seed_phrase(
-            generated.key_id,
-            SEED,
-            backend=backend,
-            audit_sink=sink,
-            home=home,
-        )
-    ethereum_envelope: str | None = None
+        ethereum.store_seed_phrase(generated.key_id, SEED, backend=backend, audit_sink=sink, home=home)
+    envelope: str | None = None
     if add_ethereum_key:
-        ethereum_envelope = api.encrypt(
-            generated.key_id,
-            RANDOM_ETHEREUM_KEY,
-            "ethereum.key.v1",
-            backend=backend,
-            audit_sink=sink,
-            home=home,
+        envelope = api.encrypt(
+            generated.key_id, RANDOM_ETHEREUM_KEY, "ethereum.key.v1", backend=backend, audit_sink=sink, home=home
         )
-    entries.clear()
-    return generated.key_id, ethereum_envelope, entries
+    return _Source(home, backend, generated.key_id, envelope)
 
 
-def _export(
-    *,
-    home: Path,
-    backend: FakeBackend,
-    output: Path,
-    prompts: RecordingPromptIO,
-    entries: list[dict[str, Any]] | None = None,
-) -> int:
-    audit_entries = entries if entries is not None else []
-    return keyvault_export_cli.export_keyvault_backup(
-        output_path=output,
+@pytest.fixture
+def source(isolated_home: Path) -> _Source:
+    return _initialize_source(isolated_home)
+
+
+def _recover(blob: Path, home: Path, backend: FakeBackend, passwords: list[str]) -> int:
+    rc: int = keyvault_cli.recover(
+        blob_path=blob,
         home=home,
         backend=backend,
-        prompt_io=prompts,
-        audit_sink=_sink(audit_entries),
+        prompt_io=RecordingPromptIO(passwords),
+        audit_sink=_sink([]),
     )
-
-
-def _assert_fresh_destination(home: Path, backend: FakeBackend) -> None:
-    root = _storage.resolve_keyvault_dir(home)
-    if root.exists():
-        assert _storage.load_meta(root)["keys"] == {}
-    assert backend._keys == {}
+    return rc
 
 
 def _file_snapshot(root: Path) -> dict[Path, bytes]:
     """Return managed file contents so export's read-only source contract is testable."""
-
     return {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
 
 
-class _MissingPromptToolkitIO(RecordingPromptIO):
-    """Reproduce ``PromptToolkitIO.ask_password`` without ``prompt_toolkit`` installed."""
+def _assert_private_mrkv(output: Path) -> None:
+    blob = output.read_bytes()
+    assert blob.startswith(b"MRKV")
+    assert backup.parse_header(blob).version == backup.VERSION
+    assert os.stat(output, follow_symlinks=False).st_mode & 0o777 == 0o600
 
-    def ask_password(self, label: str, default: str = "") -> str:
-        del label, default
-        raise RuntimeError(configure._PROMPT_TOOLKIT_REQUIRED)
+
+def _absent(path: Path) -> bool:
+    return not (path.exists() or path.is_symlink())
 
 
 def _patch_meta(monkeypatch: pytest.MonkeyPatch, meta: dict[str, Any]) -> None:
     """Make the export command observe a crafted ``meta.json`` layout."""
-
-    def load_meta(root: Path) -> dict[str, Any]:
-        del root
-        return dict(meta)
-
-    monkeypatch.setattr(keyvault_export_cli._storage, "load_meta", load_meta)
+    monkeypatch.setattr(keyvault_export_cli._storage, "load_meta", lambda root: dict(meta))
 
 
 def _staging_leftovers(output: Path) -> list[Path]:
     """Return the private staging hard links publication may have left behind."""
-
     return sorted(output.parent.glob(f".{output.name}.mordred-materialize-*"))
+
+
+# Unsafe output paths: each returns (output, check-that-nothing-was-touched).
+def _existing_file(tmp: Path) -> tuple[Path, Callable[[], bool]]:
+    output = tmp / "existing.mrkv"
+    output.write_bytes(b"keep-me")
+    return output, lambda: output.read_bytes() == b"keep-me"
+
+
+def _existing_directory(tmp: Path) -> tuple[Path, Callable[[], bool]]:
+    output = tmp / "backup.mrkv"
+    output.mkdir()
+    return output, output.is_dir
+
+
+def _existing_fifo(tmp: Path) -> tuple[Path, Callable[[], bool]]:
+    output = tmp / "fifo.mrkv"
+    os.mkfifo(output)
+    return output, lambda: stat.S_ISFIFO(os.lstat(output).st_mode)
+
+
+def _missing_parent(tmp: Path) -> tuple[Path, Callable[[], bool]]:
+    output = tmp / "missing-parent" / "backup.mrkv"
+    return output, lambda: not output.exists()
+
+
+def _symlink_parent(tmp: Path) -> tuple[Path, Callable[[], bool]]:
+    real_parent = tmp / "real-parent"
+    real_parent.mkdir()
+    linked_parent = tmp / "linked-parent"
+    linked_parent.symlink_to(real_parent, target_is_directory=True)
+    return linked_parent / "backup.mrkv", lambda: not (real_parent / "backup.mrkv").exists()
+
+
+def _symlink_output(tmp: Path) -> tuple[Path, Callable[[], bool]]:
+    target = tmp / "target"
+    target.write_bytes(b"target-stays")
+    output = tmp / "backup.mrkv"
+    output.symlink_to(target)
+    return output, lambda: output.is_symlink() and target.read_bytes() == b"target-stays"
 
 
 class TestPortableExport:
     def test_initialized_keyvault_exports_parseable_mode_0600_blob(
         self,
-        isolated_home: Path,
+        source: _Source,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        backend = FakeBackend()
-        _key_id, _ethereum_envelope, entries = _initialize_source(
-            isolated_home,
-            backend,
-            store_seed=True,
-        )
         output = tmp_path / "keyvault-backup.mrkv"
         prompts = RecordingPromptIO([PASSPHRASE])
-        source_before = _file_snapshot(isolated_home)
-        native_keys_before = dict(backend._keys)
+        source_before = _file_snapshot(source.home)
+        native_keys_before = dict(source.backend._keys)
 
         monkeypatch.setattr(
             keyvault_export_cli,
             "export_keyvault_backup",
             partial(
                 keyvault_export_cli.export_keyvault_backup,
-                home=isolated_home,
-                backend=backend,
+                home=source.home,
+                backend=source.backend,
                 prompt_io=prompts,
-                audit_sink=_sink(entries),
+                audit_sink=_sink(source.entries),
             ),
         )
         parser = argparse.ArgumentParser(prog="hermes-mordred")
@@ -220,364 +242,158 @@ class TestPortableExport:
         args = parser.parse_args(["keyvault", "export", "--output", str(output)])
         assert args.func(args) == 0
 
-        blob = output.read_bytes()
-        assert backup.parse_header(blob).version == backup.VERSION
-        assert blob.startswith(b"MRKV")
-        assert os.stat(output, follow_symlinks=False).st_mode & 0o777 == 0o600
-        assert prompts.calls == [("password", "Keyvault init passphrase")]
-        assert any(entry.get("reason") == "keyvault.backup_exported" for entry in entries)
-        assert _file_snapshot(isolated_home) == source_before
-        assert backend._keys == native_keys_before
+        _assert_private_mrkv(output)
+        assert prompts.calls == [PASSPHRASE_PROMPT]
+        assert any(entry.get("reason") == "keyvault.backup_exported" for entry in source.entries)
+        assert _file_snapshot(source.home) == source_before
+        assert source.backend._keys == native_keys_before
         out = capsys.readouterr().out
         assert "snapshot" in out.lower()
         assert "keyvault eth new" in out
 
-    def test_stored_seed_rejects_wrong_init_passphrase_without_output(
+    @pytest.mark.parametrize(
+        ("make_output", "expected"),
+        [
+            pytest.param(_existing_file, ("overwrite",), id="existing-file"),
+            pytest.param(_existing_directory, ("directory",), id="existing-directory"),
+            pytest.param(_existing_fifo, ("filesystem object", "refusing to overwrite"), id="special-file"),
+            pytest.param(_missing_parent, ("does not exist",), id="missing-parent"),
+            # The refusal is only actionable with the remedy attached.
+            pytest.param(
+                _symlink_parent, ("real directory", "resolved directory path", "/private/tmp"), id="symlink-parent"
+            ),
+            pytest.param(_symlink_output, ("symbolic link",), id="symlink-output"),
+        ],
+    )
+    def test_unsafe_output_path_is_refused_before_prompt(
+        self,
+        source: _Source,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        make_output: Callable[[Path], tuple[Path, Callable[[], bool]]],
+        expected: tuple[str, ...],
+    ) -> None:
+        output, untouched = make_output(tmp_path)
+        prompts = RecordingPromptIO([])
+
+        assert source.export(output, prompts) == 1
+
+        assert prompts.calls == []
+        assert untouched()
+        err = capsys.readouterr().err.lower()
+        for text in expected:
+            assert text in err
+
+    @pytest.mark.parametrize(
+        ("store_seed", "passwords", "expected"),
+        [
+            pytest.param(True, ["a secret but incorrect passphrase"], "does not match", id="wrong-passphrase"),
+            pytest.param(False, [PASSPHRASE, "not a valid seed phrase"], "valid 24-word bip39", id="invalid-seed"),
+            pytest.param(True, [""], "must not be empty", id="empty-passphrase"),
+        ],
+    )
+    def test_rejected_recovery_material_leaves_no_output_and_is_not_echoed(
         self,
         isolated_home: Path,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
+        store_seed: bool,
+        passwords: list[str],
+        expected: str,
     ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        output = tmp_path / "wrong-passphrase.mrkv"
-        wrong_passphrase = "a secret but incorrect passphrase"
+        source = _initialize_source(isolated_home, store_seed=store_seed)
+        output = tmp_path / "rejected.mrkv"
 
-        assert (
-            _export(
-                home=isolated_home,
-                backend=backend,
-                output=output,
-                prompts=RecordingPromptIO([wrong_passphrase]),
-            )
-            == 1
-        )
+        assert source.export(output, passwords) == 1
 
         captured = capsys.readouterr()
         rendered = captured.out + captured.err
-        assert "does not match" in rendered
-        assert wrong_passphrase not in rendered
-        assert PASSPHRASE not in rendered
-        assert not (output.exists() or output.is_symlink())
-
-    def test_existing_file_is_never_overwritten_or_prompted_for(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        output = tmp_path / "existing.mrkv"
-        output.write_bytes(b"keep-me")
-        prompts = RecordingPromptIO([])
-
-        assert _export(home=isolated_home, backend=backend, output=output, prompts=prompts) == 1
-
-        assert output.read_bytes() == b"keep-me"
-        assert prompts.calls == []
-        assert "overwrite" in capsys.readouterr().err.lower()
-
-    def test_existing_directory_is_never_replaced(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        output = tmp_path / "backup.mrkv"
-        output.mkdir()
-
-        assert (
-            _export(
-                home=isolated_home,
-                backend=backend,
-                output=output,
-                prompts=RecordingPromptIO([]),
-            )
-            == 1
-        )
-
-        assert output.is_dir()
-        assert "directory" in capsys.readouterr().err.lower()
-
-    def test_existing_special_file_is_never_replaced(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        output = tmp_path / "fifo.mrkv"
-        os.mkfifo(output)
-        prompts = RecordingPromptIO([])
-
-        assert _export(home=isolated_home, backend=backend, output=output, prompts=prompts) == 1
-
-        assert prompts.calls == []
-        err = capsys.readouterr().err
-        assert "filesystem object" in err
-        assert "refusing to overwrite" in err
-
-    def test_missing_output_parent_fails_before_prompt(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        prompts = RecordingPromptIO([])
-        output = tmp_path / "missing-parent" / "backup.mrkv"
-
-        assert _export(home=isolated_home, backend=backend, output=output, prompts=prompts) == 1
-
-        assert prompts.calls == []
-        assert "does not exist" in capsys.readouterr().err.lower()
-        assert not output.exists()
-
-    def test_symlink_output_parent_is_rejected_before_prompt(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        real_parent = tmp_path / "real-parent"
-        real_parent.mkdir()
-        linked_parent = tmp_path / "linked-parent"
-        linked_parent.symlink_to(real_parent, target_is_directory=True)
-        prompts = RecordingPromptIO([])
-        output = linked_parent / "backup.mrkv"
-
-        assert _export(home=isolated_home, backend=backend, output=output, prompts=prompts) == 1
-
-        assert prompts.calls == []
-        err = capsys.readouterr().err
-        assert "real directory" in err.lower()
-        # The refusal is only actionable with the remedy attached.
-        assert "resolved directory path" in err
-        assert "/private/tmp" in err
-        assert not (real_parent / "backup.mrkv").exists()
-
-    def test_symlink_is_rejected_without_touching_its_target(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        target = tmp_path / "target"
-        target.write_bytes(b"target-stays")
-        output = tmp_path / "backup.mrkv"
-        output.symlink_to(target)
-        prompts = RecordingPromptIO([])
-
-        assert _export(home=isolated_home, backend=backend, output=output, prompts=prompts) == 1
-
-        assert output.is_symlink()
-        assert target.read_bytes() == b"target-stays"
-        assert prompts.calls == []
-        assert "symbolic link" in capsys.readouterr().err.lower()
-
-    def test_paper_only_export_masks_seed_and_recomputes_pow(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-    ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=False)
-        output = tmp_path / "paper-only.mrkv"
-        prompts = RecordingPromptIO([PASSPHRASE, SEED])
-
-        assert _export(home=isolated_home, backend=backend, output=output, prompts=prompts) == 0
-
-        assert output.read_bytes().startswith(b"MRKV")
-        assert prompts.calls == [
-            ("password", "Keyvault init passphrase"),
-            ("password", "24-word Seed Phrase (paper-only Keyvault)"),
-        ]
-        assert not any(kind == "text" for kind, _label in prompts.calls)
-
-    def test_paper_only_invalid_seed_is_rejected_without_output(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=False)
-        output = tmp_path / "invalid-paper.mrkv"
-        invalid_seed = "not a valid seed phrase"
-
-        assert (
-            _export(
-                home=isolated_home,
-                backend=backend,
-                output=output,
-                prompts=RecordingPromptIO([PASSPHRASE, invalid_seed]),
-            )
-            == 1
-        )
-
-        captured = capsys.readouterr()
-        rendered = captured.out + captured.err
-        assert "valid 24-word BIP39" in rendered
-        assert invalid_seed not in rendered
-        assert PASSPHRASE not in rendered
-        assert not output.exists()
-
-    def test_empty_passphrase_is_rejected_without_output(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        output = tmp_path / "empty-passphrase.mrkv"
-
-        assert (
-            _export(
-                home=isolated_home,
-                backend=backend,
-                output=output,
-                prompts=RecordingPromptIO([""]),
-            )
-            == 1
-        )
-
-        assert "must not be empty" in capsys.readouterr().err.lower()
-        assert not output.exists()
+        assert expected in rendered.lower()
+        for secret in {*passwords, PASSPHRASE} - {""}:
+            assert secret not in rendered
+        assert _absent(output)
 
     def test_uninitialized_keyvault_is_actionable_and_does_not_prompt(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
+        self, isolated_home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         prompts = RecordingPromptIO([])
         output = tmp_path / "uninitialized.mrkv"
 
-        assert _export(home=isolated_home, backend=FakeBackend(), output=output, prompts=prompts) == 1
+        assert _Source(isolated_home).export(output, prompts) == 1
 
         assert prompts.calls == []
         assert "keyvault init" in capsys.readouterr().err.lower()
         assert not output.exists()
 
-    def test_output_write_failure_leaves_no_final_file(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
+    def test_missing_prompt_toolkit_keeps_its_install_hint(
+        self, source: _Source, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        output = tmp_path / "unwritten.mrkv"
+        output = tmp_path / "no-prompt-toolkit.mrkv"
 
-        def fail_write(path: Path, data: bytes) -> bool:
-            del path, data
-            raise OSError("simulated full disk")
+        assert source.export(output, _MissingPromptToolkitIO([])) != 0
 
-        monkeypatch.setattr(keyvault_export_cli._plaintext_capture, "publish_plaintext_no_replace", fail_write)
+        err = capsys.readouterr().err
+        assert "pip install prompt_toolkit" in err
+        assert configure._PROMPT_TOOLKIT_REQUIRED in err
+        assert "failed safely" not in err
+        assert not output.exists()
 
-        assert (
-            _export(
-                home=isolated_home,
-                backend=backend,
-                output=output,
-                prompts=RecordingPromptIO([PASSPHRASE]),
-            )
-            == 1
-        )
-
-        assert not (output.exists() or output.is_symlink())
-        assert "written safely" in capsys.readouterr().err.lower()
-
-    def test_output_that_appears_during_export_wins_without_replacement(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
+    def test_non_interactive_abort_is_not_redacted_and_dispatches_as_usage_error(
+        self, source: _Source, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        output = tmp_path / "raced.mrkv"
+        output = tmp_path / "non-interactive.mrkv"
 
-        def lose_publication_race(path: Path, data: bytes) -> bool:
-            del path, data
-            output.write_bytes(b"other-writer")
-            return False
-
-        monkeypatch.setattr(
-            keyvault_export_cli._plaintext_capture,
-            "publish_plaintext_no_replace",
-            lose_publication_race,
-        )
-
-        assert (
-            _export(
-                home=isolated_home,
-                backend=backend,
-                output=output,
-                prompts=RecordingPromptIO([PASSPHRASE]),
+        with pytest.raises(NonInteractiveAbort):
+            keyvault_export_cli.export_keyvault_backup(
+                output_path=output,
+                home=source.home,
+                backend=source.backend,
+                prompt_io=_RefusingPromptIO(),
+                audit_sink=_sink([]),
             )
-            == 1
-        )
+        assert not output.exists()
 
-        assert output.read_bytes() == b"other-writer"
-        assert "appeared during export" in capsys.readouterr().err.lower()
+        def refuse(*, output_path: Path) -> int:
+            raise NonInteractiveAbort("--non-interactive set but prompt required: 'Keyvault init passphrase'")
+
+        monkeypatch.setattr(keyvault_export_cli, "export_keyvault_backup", refuse)
+        namespace = argparse.Namespace(func=keyvault_export_cli.cli_export, output=str(output))
+        assert dispatch(namespace) == 2
 
 
 class TestExportRecovery:
-    def test_export_then_recover_restores_hd_seed_and_random_ethereum_key(
+    @pytest.mark.parametrize(
+        ("store_seed", "export_prompts"),
+        [
+            pytest.param(True, [PASSPHRASE_PROMPT], id="stored-seed"),
+            # Paper-only export masks the seed prompt and recomputes the PoW.
+            pytest.param(False, [PASSPHRASE_PROMPT, PAPER_SEED_PROMPT], id="paper-only"),
+        ],
+    )
+    def test_export_then_recover_restores_seed_and_random_ethereum_key(
         self,
         isolated_home: Path,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
+        store_seed: bool,
+        export_prompts: list[tuple[str, str]],
     ) -> None:
-        source_backend = FakeBackend()
-        key_id, ethereum_envelope, _entries = _initialize_source(
-            isolated_home,
-            source_backend,
-            store_seed=True,
-            add_ethereum_key=True,
-        )
-        assert ethereum_envelope is not None
+        source = _initialize_source(isolated_home, store_seed=store_seed, add_ethereum_key=True)
+        assert source.ethereum_envelope is not None
         output = tmp_path / "portable.mrkv"
-        assert (
-            _export(
-                home=isolated_home,
-                backend=source_backend,
-                output=output,
-                prompts=RecordingPromptIO([PASSPHRASE]),
-            )
-            == 0
-        )
+        prompts = RecordingPromptIO([PASSPHRASE] if store_seed else [PASSPHRASE, SEED])
+        assert source.export(output, prompts) == 0
+        assert prompts.calls == export_prompts
 
         destination = tmp_path / "fresh-hermes-home"
         destination_backend = FakeBackend()
-        assert (
-            keyvault_cli.recover(
-                blob_path=output,
-                home=destination,
-                backend=destination_backend,
-                prompt_io=RecordingPromptIO([SEED, PASSPHRASE]),
-                audit_sink=_sink([]),
-            )
-            == 0
-        )
+        assert _recover(output, destination, destination_backend, [SEED, PASSPHRASE]) == 0
 
-        assert ethereum.list_seed_envelope_ids(key_id, home=destination)
+        if store_seed:
+            assert ethereum.list_seed_envelope_ids(source.key_id, home=destination)
         restored = api.decrypt(
-            key_id,
-            ethereum_envelope,
+            source.key_id,
+            source.ethereum_envelope,
             "ethereum.key.v1",
             backend=destination_backend,
             audit_sink=_sink([]),
@@ -586,153 +402,34 @@ class TestExportRecovery:
         assert restored == RANDOM_ETHEREUM_KEY
         assert "recovered" in capsys.readouterr().out.lower()
 
-    def test_paper_only_export_recovers_into_fresh_keyvault(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
+    @pytest.mark.parametrize(
+        ("passwords", "tamper"),
+        [
+            pytest.param([SEED, "wrong passphrase"], False, id="wrong-passphrase"),
+            pytest.param([OTHER_VALID_SEED, PASSPHRASE], False, id="wrong-valid-seed"),
+            pytest.param([SEED, PASSPHRASE, ""], True, id="tampered-blob"),
+        ],
+    )
+    def test_bad_recovery_is_fail_closed_without_partial_destination(
+        self, isolated_home: Path, tmp_path: Path, passwords: list[str], tamper: bool
     ) -> None:
-        source_backend = FakeBackend()
-        key_id, ethereum_envelope, _entries = _initialize_source(
-            isolated_home,
-            source_backend,
-            store_seed=False,
-            add_ethereum_key=True,
-        )
-        assert ethereum_envelope is not None
-        output = tmp_path / "paper.mrkv"
-        assert (
-            _export(
-                home=isolated_home,
-                backend=source_backend,
-                output=output,
-                prompts=RecordingPromptIO([PASSPHRASE, SEED]),
-            )
-            == 0
-        )
-
-        destination = tmp_path / "paper-destination"
-        destination_backend = FakeBackend()
-        assert (
-            keyvault_cli.recover(
-                blob_path=output,
-                home=destination,
-                backend=destination_backend,
-                prompt_io=RecordingPromptIO([SEED, PASSPHRASE]),
-                audit_sink=_sink([]),
-            )
-            == 0
-        )
-        assert (
-            api.decrypt(
-                key_id,
-                ethereum_envelope,
-                "ethereum.key.v1",
-                backend=destination_backend,
-                audit_sink=_sink([]),
-                home=destination,
-            )
-            == RANDOM_ETHEREUM_KEY
-        )
-
-    def test_wrong_passphrase_is_fail_closed_without_partial_destination(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-    ) -> None:
-        source_backend = FakeBackend()
-        _initialize_source(isolated_home, source_backend, store_seed=True, add_ethereum_key=True)
+        source = _initialize_source(isolated_home, add_ethereum_key=True)
         output = tmp_path / "portable.mrkv"
-        assert (
-            _export(
-                home=isolated_home,
-                backend=source_backend,
-                output=output,
-                prompts=RecordingPromptIO([PASSPHRASE]),
-            )
-            == 0
-        )
+        assert source.export(output, [PASSPHRASE]) == 0
+        if tamper:
+            tampered = bytearray(output.read_bytes())
+            tampered[-1] ^= 1
+            output.write_bytes(tampered)
+            output.chmod(0o600)
 
-        destination = tmp_path / "wrong-passphrase-destination"
+        destination = tmp_path / "destination"
         destination_backend = FakeBackend()
-        assert (
-            keyvault_cli.recover(
-                blob_path=output,
-                home=destination,
-                backend=destination_backend,
-                prompt_io=RecordingPromptIO([SEED, "wrong passphrase"]),
-                audit_sink=_sink([]),
-            )
-            == 1
-        )
-        _assert_fresh_destination(destination, destination_backend)
+        assert _recover(output, destination, destination_backend, passwords) == 1
 
-    def test_wrong_valid_seed_is_fail_closed_without_partial_destination(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-    ) -> None:
-        source_backend = FakeBackend()
-        _initialize_source(isolated_home, source_backend, store_seed=True, add_ethereum_key=True)
-        output = tmp_path / "portable.mrkv"
-        assert (
-            _export(
-                home=isolated_home,
-                backend=source_backend,
-                output=output,
-                prompts=RecordingPromptIO([PASSPHRASE]),
-            )
-            == 0
-        )
-
-        destination = tmp_path / "wrong-seed-destination"
-        destination_backend = FakeBackend()
-        assert (
-            keyvault_cli.recover(
-                blob_path=output,
-                home=destination,
-                backend=destination_backend,
-                prompt_io=RecordingPromptIO([OTHER_VALID_SEED, PASSPHRASE]),
-                audit_sink=_sink([]),
-            )
-            == 1
-        )
-        _assert_fresh_destination(destination, destination_backend)
-
-    def test_tampered_blob_is_fail_closed_without_partial_destination(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-    ) -> None:
-        source_backend = FakeBackend()
-        _initialize_source(isolated_home, source_backend, store_seed=True, add_ethereum_key=True)
-        output = tmp_path / "portable.mrkv"
-        assert (
-            _export(
-                home=isolated_home,
-                backend=source_backend,
-                output=output,
-                prompts=RecordingPromptIO([PASSPHRASE]),
-            )
-            == 0
-        )
-        tampered = bytearray(output.read_bytes())
-        tampered[-1] ^= 1
-        output.write_bytes(tampered)
-        output.chmod(0o600)
-
-        destination = tmp_path / "tampered-destination"
-        destination_backend = FakeBackend()
-        assert (
-            keyvault_cli.recover(
-                blob_path=output,
-                home=destination,
-                backend=destination_backend,
-                prompt_io=RecordingPromptIO([SEED, PASSPHRASE, ""]),
-                audit_sink=_sink([]),
-            )
-            == 1
-        )
-        _assert_fresh_destination(destination, destination_backend)
+        root = _storage.resolve_keyvault_dir(destination)
+        if root.exists():
+            assert _storage.load_meta(root)["keys"] == {}
+        assert destination_backend._keys == {}
 
 
 class TestExportParserAndSecrecy:
@@ -758,8 +455,7 @@ class TestExportParserAndSecrecy:
 
         host = argparse.ArgumentParser(prog="hermes")
         host_sub = host.add_subparsers(dest="command", required=True)
-        mordred = host_sub.add_parser("mordred")
-        _setup_subparser(mordred)
+        _setup_subparser(host_sub.add_parser("mordred"))
         host_ns = host.parse_args(["mordred", "keyvault", "export", "--output", str(tmp_path / "a.mrkv")])
 
         assert standalone_ns.keyvault_command == host_ns.keyvault_command == "export"
@@ -767,332 +463,178 @@ class TestExportParserAndSecrecy:
         assert standalone_ns.func is host_ns.func
 
     def test_secrets_and_blob_never_reach_output_or_audit(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
+        self, isolated_home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True, add_ethereum_key=True)
-        entries: list[dict[str, Any]] = []
+        source = _initialize_source(isolated_home, add_ethereum_key=True)
         output = tmp_path / "redacted.mrkv"
 
-        assert (
-            _export(
-                home=isolated_home,
-                backend=backend,
-                output=output,
-                prompts=RecordingPromptIO([PASSPHRASE]),
-                entries=entries,
-            )
-            == 0
-        )
+        assert source.export(output, [PASSPHRASE]) == 0
 
         blob = output.read_bytes()
         captured = capsys.readouterr()
-        rendered = captured.out + captured.err + repr(entries)
+        rendered = captured.out + captured.err + repr(source.entries)
+        assert source.entries
         assert PASSPHRASE not in rendered
         assert SEED not in rendered
         assert blob.hex() not in rendered
         assert repr(blob) not in rendered
-        assert all("passphrase" not in repr(entry).lower() for entry in entries)
-        assert all("seed" not in repr(entry).lower() for entry in entries)
+        assert all("passphrase" not in repr(entry).lower() for entry in source.entries)
+        assert all("seed" not in repr(entry).lower() for entry in source.entries)
 
-    def test_unexpected_secret_bearing_exception_is_redacted(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        output = tmp_path / "never-created.mrkv"
-        blob_marker = "MRKV-secret-body-marker"
 
-        def explode(*args: object, **kwargs: object) -> bytes:
-            del args, kwargs
-            raise RuntimeError(f"{PASSPHRASE} {SEED} {blob_marker}")
+def _fail_publish(exc: OSError) -> Callable[[pytest.MonkeyPatch, Path], None]:
+    def install(monkeypatch: pytest.MonkeyPatch, output: Path) -> None:
+        def publish(path: Path, data: bytes) -> bool:
+            raise exc
 
-        monkeypatch.setattr(api, "export_backup", explode)
+        monkeypatch.setattr(keyvault_export_cli._plaintext_capture, "publish_plaintext_no_replace", publish)
 
-        assert (
-            _export(
-                home=isolated_home,
-                backend=backend,
-                output=output,
-                prompts=RecordingPromptIO([PASSPHRASE]),
-            )
-            == 1
-        )
+    return install
 
-        captured = capsys.readouterr()
-        rendered = captured.out + captured.err
-        assert PASSPHRASE not in rendered
-        assert SEED not in rendered
-        assert blob_marker not in rendered
-        assert "failed safely" in rendered.lower()
-        assert not (output.exists() or output.is_symlink())
+
+def _lose_publication_race(monkeypatch: pytest.MonkeyPatch, output: Path) -> None:
+    def publish(path: Path, data: bytes) -> bool:
+        output.write_bytes(b"other-writer")
+        return False
+
+    monkeypatch.setattr(keyvault_export_cli._plaintext_capture, "publish_plaintext_no_replace", publish)
+
+
+def _refuse_hard_link(monkeypatch: pytest.MonkeyPatch, output: Path) -> None:
+    real_link = os.link
+
+    def refuse_link(src: Any, dst: Any, **kwargs: Any) -> None:
+        if Path(dst) != output:
+            real_link(src, dst, **kwargs)
+            return
+        # Mirror CPython: two-path syscalls populate both filename attributes.
+        raise OSError(errno.EPERM, "hard links are not supported on this filesystem", str(src), None, str(dst))
+
+    monkeypatch.setattr(os, "link", refuse_link)
+
+
+def _refuse_staging_creation(monkeypatch: pytest.MonkeyPatch, output: Path) -> None:
+    # EPERM raised before ``os.link`` (immutable/TCC-protected dir) is not a hard-link limit.
+    def refuse_mkstemp(*args: Any, **kwargs: Any) -> tuple[int, str]:
+        raise OSError(errno.EPERM, "Operation not permitted", str(output.parent))
+
+    monkeypatch.setattr(keyvault_export_cli._plaintext_capture.tempfile, "mkstemp", refuse_mkstemp)
 
 
 class TestPublicationFailureModes:
     """Publication errnos must be reported for what they actually did to disk."""
 
-    def test_directory_sync_failure_reports_the_complete_published_file(
+    @pytest.mark.parametrize(
+        ("install_fault", "expected", "forbidden", "left_behind"),
+        [
+            pytest.param(
+                _fail_publish(OSError("simulated full disk")), ("written safely",), (), None, id="write-failure"
+            ),
+            pytest.param(
+                _fail_publish(OSError(errno.ENOENT, "no such file or directory")),
+                ("directory disappeared",),
+                (),
+                None,
+                id="vanished-directory",
+            ),
+            pytest.param(
+                _lose_publication_race, ("appeared during export",), (), b"other-writer", id="raced-output-wins"
+            ),
+            pytest.param(
+                _refuse_hard_link,
+                ("does not support", "hard links"),
+                ("written safely",),
+                None,
+                id="hard-link-unsupported",
+            ),
+            pytest.param(
+                _refuse_staging_creation,
+                ("check directory permissions and free space",),
+                ("hard links",),
+                None,
+                id="eperm-staging-creation",
+            ),
+        ],
+    )
+    def test_failed_publication_leaves_no_export_of_ours(
         self,
-        isolated_home: Path,
+        source: _Source,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
+        install_fault: Callable[[pytest.MonkeyPatch, Path], None],
+        expected: tuple[str, ...],
+        forbidden: tuple[str, ...],
+        left_behind: bytes | None,
     ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
+        output = tmp_path / "unpublished.mrkv"
+        install_fault(monkeypatch, output)
+
+        assert source.export(output, [PASSPHRASE]) == 1
+
+        if left_behind is None:
+            assert _absent(output)
+        else:
+            assert output.read_bytes() == left_behind
+        assert _staging_leftovers(output) == []
+        err = capsys.readouterr().err.lower()
+        for text in expected:
+            assert text in err
+        for text in forbidden:
+            assert text not in err
+
+    @pytest.mark.parametrize(
+        ("failing_call", "staging_left"),
+        [
+            # publish_plaintext_no_replace syncs the parent AFTER os.link commits,
+            # so this raises with a complete final file already on disk.
+            pytest.param(None, True, id="directory-sync-fails"),
+            # The directory sync succeeded; only the staging cleanup's sync
+            # failed, after the staging name was already unlinked.
+            pytest.param(2, False, id="staging-cleanup-sync-fails"),
+        ],
+    )
+    def test_post_link_sync_failure_reports_the_complete_published_file(
+        self,
+        source: _Source,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        failing_call: int | None,
+        staging_left: bool,
+    ) -> None:
         output = tmp_path / "sync-fail.mrkv"
-
-        def unsyncable(directory: Path) -> None:
-            del directory
-            raise OSError(errno.EIO, "simulated directory-sync failure")
-
-        # publish_plaintext_no_replace syncs the parent AFTER os.link commits,
-        # so this raises with a complete final file already on disk.
-        monkeypatch.setattr(keyvault_export_cli._plaintext_capture, "_sync_directory", unsyncable)
-
-        assert (
-            _export(
-                home=isolated_home,
-                backend=backend,
-                output=output,
-                prompts=RecordingPromptIO([PASSPHRASE]),
-            )
-            == 1
-        )
-
-        blob = output.read_bytes()
-        assert blob.startswith(b"MRKV")
-        assert backup.parse_header(blob).version == backup.VERSION
-        assert os.stat(output, follow_symlinks=False).st_mode & 0o777 == 0o600
-        assert _staging_leftovers(output)
-        err = capsys.readouterr().err
-        assert str(output) in err
-        assert "durability or cleanup step after publication failed" in err
-        assert "mordred-materialize" in err
-        assert "written safely" not in err
-
-    def test_staging_cleanup_failure_after_successful_sync_is_still_reported_as_published(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        """The other post-link sub-case: the directory sync succeeded, only the staging cleanup's sync failed."""
-
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        output = tmp_path / "cleanup-fail.mrkv"
         real_sync = keyvault_export_cli._plaintext_capture._sync_directory
         calls = {"n": 0}
 
-        def second_sync_fails(directory: Path) -> None:
+        def flaky_sync(directory: Path) -> None:
             calls["n"] += 1
-            if calls["n"] == 2:
-                raise OSError(errno.EIO, "simulated staging-cleanup sync failure")
+            if failing_call is None or calls["n"] == failing_call:
+                raise OSError(errno.EIO, "simulated directory-sync failure")
             real_sync(directory)
 
-        monkeypatch.setattr(keyvault_export_cli._plaintext_capture, "_sync_directory", second_sync_fails)
+        monkeypatch.setattr(keyvault_export_cli._plaintext_capture, "_sync_directory", flaky_sync)
 
-        assert (
-            _export(
-                home=isolated_home,
-                backend=backend,
-                output=output,
-                prompts=RecordingPromptIO([PASSPHRASE]),
-            )
-            == 1
-        )
+        assert source.export(output, [PASSPHRASE]) == 1
 
-        assert calls["n"] == 2
-        blob = output.read_bytes()
-        assert blob.startswith(b"MRKV")
-        assert os.stat(output, follow_symlinks=False).st_mode & 0o777 == 0o600
-        # The staging name was unlinked before its directory sync raised.
-        assert _staging_leftovers(output) == []
+        if failing_call is not None:
+            assert calls["n"] == failing_call
+        _assert_private_mrkv(output)
+        assert bool(_staging_leftovers(output)) is staging_left
         err = capsys.readouterr().err
         assert "durability or cleanup step after publication failed" in err
         assert "written safely" not in err
-
-    def test_hard_link_unsupported_destination_names_the_filesystem_limit(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        output = tmp_path / "no-hardlinks.mrkv"
-        real_link = os.link
-
-        def refuse_link(src: Any, dst: Any, **kwargs: Any) -> None:
-            if Path(dst) != output:
-                real_link(src, dst, **kwargs)
-                return
-            # Mirror CPython: two-path syscalls populate both filename attributes.
-            raise OSError(errno.EPERM, "hard links are not supported on this filesystem", str(src), None, str(dst))
-
-        monkeypatch.setattr(os, "link", refuse_link)
-        assert os.link is not real_link
-
-        assert (
-            _export(
-                home=isolated_home,
-                backend=backend,
-                output=output,
-                prompts=RecordingPromptIO([PASSPHRASE]),
-            )
-            == 1
-        )
-
-        assert not (output.exists() or output.is_symlink())
-        assert _staging_leftovers(output) == []
-        err = capsys.readouterr().err
-        assert "does not support" in err
-        assert "hard links" in err
-        assert "written safely" not in err
-
-    def test_eperm_from_staging_creation_keeps_the_generic_guidance(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        """EPERM raised before ``os.link`` (immutable/TCC-protected dir) is not a hard-link limit."""
-
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        output = tmp_path / "locked-dir.mrkv"
-
-        def refuse_mkstemp(*args: Any, **kwargs: Any) -> tuple[int, str]:
-            del args, kwargs
-            raise OSError(errno.EPERM, "Operation not permitted", str(output.parent))
-
-        monkeypatch.setattr(keyvault_export_cli._plaintext_capture.tempfile, "mkstemp", refuse_mkstemp)
-
-        assert (
-            _export(
-                home=isolated_home,
-                backend=backend,
-                output=output,
-                prompts=RecordingPromptIO([PASSPHRASE]),
-            )
-            == 1
-        )
-
-        assert not (output.exists() or output.is_symlink())
-        assert _staging_leftovers(output) == []
-        err = capsys.readouterr().err
-        assert "check directory permissions and free space" in err
-        assert "hard links" not in err
-
-    def test_vanished_output_directory_keeps_its_own_guidance(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        output = tmp_path / "vanished.mrkv"
-
-        def vanished(path: Path, data: bytes) -> bool:
-            del path, data
-            raise OSError(errno.ENOENT, "no such file or directory")
-
-        monkeypatch.setattr(keyvault_export_cli._plaintext_capture, "publish_plaintext_no_replace", vanished)
-
-        assert (
-            _export(
-                home=isolated_home,
-                backend=backend,
-                output=output,
-                prompts=RecordingPromptIO([PASSPHRASE]),
-            )
-            == 1
-        )
-
-        assert not output.exists()
-        assert "directory disappeared" in capsys.readouterr().err
-
-
-class TestPromptDependencyAndNonInteractive:
-    def test_missing_prompt_toolkit_keeps_its_install_hint(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        output = tmp_path / "no-prompt-toolkit.mrkv"
-
-        rc = _export(
-            home=isolated_home,
-            backend=backend,
-            output=output,
-            prompts=_MissingPromptToolkitIO([]),
-        )
-
-        assert rc != 0
-        err = capsys.readouterr().err
-        assert "pip install prompt_toolkit" in err
-        assert configure._PROMPT_TOOLKIT_REQUIRED in err
-        assert "failed safely" not in err
-        assert not output.exists()
-
-    def test_non_interactive_abort_is_not_redacted_and_dispatches_as_usage_error(
-        self,
-        isolated_home: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
-        output = tmp_path / "non-interactive.mrkv"
-
-        with pytest.raises(NonInteractiveAbort):
-            keyvault_export_cli.export_keyvault_backup(
-                output_path=output,
-                home=isolated_home,
-                backend=backend,
-                prompt_io=_RefusingPromptIO(),
-                audit_sink=_sink([]),
-            )
-        assert not output.exists()
-
-        def refuse(*, output_path: Path) -> int:
-            del output_path
-            raise NonInteractiveAbort("--non-interactive set but prompt required: 'Keyvault init passphrase'")
-
-        monkeypatch.setattr(keyvault_export_cli, "export_keyvault_backup", refuse)
-        namespace = argparse.Namespace(func=keyvault_export_cli.cli_export, output=str(output))
-        assert dispatch(namespace) == 2
+        assert str(output) in err
+        assert "mordred-materialize" in err
 
 
 class TestKeyvaultStateGuards:
     """Every `_single_key_id` refusal must be actionable and output-free."""
 
-    def _refuse(
-        self,
-        home: Path,
-        tmp_path: Path,
-        name: str,
-    ) -> tuple[int, Path, RecordingPromptIO]:
-        output = tmp_path / f"{name}.mrkv"
+    def _refuse(self, home: Path, tmp_path: Path) -> tuple[int, Path, RecordingPromptIO]:
+        output = tmp_path / "refused.mrkv"
         prompts = RecordingPromptIO([])
-        rc = _export(home=home, backend=FakeBackend(), output=output, prompts=prompts)
-        return rc, output, prompts
+        return _Source(home).export(output, prompts), output, prompts
 
     @pytest.mark.parametrize(
         ("operation", "error", "guidance"),
@@ -1127,14 +669,13 @@ class TestKeyvaultStateGuards:
         error: Exception,
         guidance: str,
     ) -> None:
-        _initialize_source(isolated_home, FakeBackend(), store_seed=True)
+        _initialize_source(isolated_home)
 
         def fail(root: Path) -> Any:
-            del root
             raise error
 
         monkeypatch.setattr(keyvault_export_cli._storage, operation, fail)
-        rc, output, prompts = self._refuse(isolated_home, tmp_path, "state-error")
+        rc, output, prompts = self._refuse(isolated_home, tmp_path)
 
         assert (rc, prompts.calls, output.exists()) == (1, [], False)
         assert guidance in capsys.readouterr().err
@@ -1203,10 +744,9 @@ class TestKeyvaultStateGuards:
         guidance: tuple[str, ...],
         forbidden: tuple[str, ...],
     ) -> None:
-        key_id, _envelope, _entries = _initialize_source(isolated_home, FakeBackend(), store_seed=True)
-        _patch_meta(monkeypatch, meta_factory(key_id))
+        _patch_meta(monkeypatch, meta_factory(_initialize_source(isolated_home).key_id))
 
-        rc, output, prompts = self._refuse(isolated_home, tmp_path, "metadata-rejection")
+        rc, output, prompts = self._refuse(isolated_home, tmp_path)
 
         assert (rc, prompts.calls, output.exists()) == (1, [], False)
         err = capsys.readouterr().err
@@ -1217,29 +757,35 @@ class TestKeyvaultStateGuards:
 
 
 class TestBackupBlobErrorMap:
-    """Known `api.export_backup` failures keep their specific, redacted guidance."""
+    """`api.export_backup` failures keep their specific guidance and never echo secrets."""
 
     @pytest.mark.parametrize(
         ("error", "guidance", "redacted"),
         [
-            pytest.param(InvalidTag(), "failed authentication", None, id="invalid-tag"),
+            pytest.param(InvalidTag(), "failed authentication", (), id="invalid-tag"),
             pytest.param(
                 backup.BackupCorrupt("truncated envelope"),
                 "verify-digest",
-                "truncated envelope",
+                ("truncated envelope",),
                 id="backup-corrupt",
             ),
             pytest.param(
                 WrapError("enclave declined"),
                 "authorize the device key",
-                "enclave declined",
+                ("enclave declined",),
                 id="wrap-error",
             ),
             pytest.param(
                 ValueError(PASSPHRASE),
                 "could not verify the Keyvault recovery material",
-                PASSPHRASE,
+                (PASSPHRASE,),
                 id="value-error",
+            ),
+            pytest.param(
+                RuntimeError(f"{PASSPHRASE} {SEED} MRKV-secret-body-marker"),
+                "failed safely",
+                (PASSPHRASE, SEED, "MRKV-secret-body-marker"),
+                id="unexpected-secret-bearing-exception",
             ),
         ],
     )
@@ -1251,24 +797,22 @@ class TestBackupBlobErrorMap:
         capsys: pytest.CaptureFixture[str],
         error: Exception,
         guidance: str,
-        redacted: str | None,
+        redacted: tuple[str, ...],
     ) -> None:
-        backend = FakeBackend()
-        _initialize_source(isolated_home, backend, store_seed=True)
+        source = _initialize_source(isolated_home)
         output = tmp_path / "backup-error.mrkv"
 
         def explode(*args: object, **kwargs: object) -> bytes:
-            del args, kwargs
             raise error
 
         monkeypatch.setattr(api, "export_backup", explode)
-        rc = _export(home=isolated_home, backend=backend, output=output, prompts=RecordingPromptIO([PASSPHRASE]))
 
-        assert (rc, output.exists()) == (1, False)
-        err = capsys.readouterr().err
-        assert guidance in err
-        if redacted is not None:
-            assert redacted not in err
+        assert source.export(output, [PASSPHRASE]) == 1
+        assert _absent(output)
+        captured = capsys.readouterr()
+        assert guidance in captured.err
+        for secret in redacted:
+            assert secret not in captured.out + captured.err
 
 
 class TestPublishedOutputProbe:
@@ -1313,7 +857,6 @@ class TestPublishedOutputProbe:
         os.mkfifo(fifo, 0o600)
 
         def _wedged(signum: int, frame: object) -> None:
-            del signum, frame
             raise TimeoutError("probe blocked on a FIFO: O_NONBLOCK regressed")
 
         previous = signal.signal(signal.SIGALRM, _wedged)
@@ -1329,7 +872,6 @@ class TestPublishedOutputProbe:
         private.chmod(0o600)
 
         def unreadable(fd: int, size: int) -> bytes:
-            del fd, size
             raise OSError(errno.EIO, "simulated read failure")
 
         with monkeypatch.context() as scoped:

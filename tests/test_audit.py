@@ -1,4 +1,4 @@
-"""Tests for the NDJSON audit writer (SPEC.md §Audit log policy)."""
+"""Tests for the NDJSON audit writer."""
 
 from __future__ import annotations
 
@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.privacy_check import audit as audit_mod
-from mordred_hermes.privacy_check.audit import (
+from hermes_mordred.privacy_check import audit as audit_mod
+from hermes_mordred.privacy_check.audit import (
     DEFAULT_RETENTION_DAYS,
     MAX_ENTRY_BYTES,
     NDJSONWriter,
@@ -30,8 +30,8 @@ import sys
 import time
 from pathlib import Path
 
-from mordred_hermes.privacy_check import audit as audit_mod
-from mordred_hermes.privacy_check.audit import NDJSONWriter
+from hermes_mordred.privacy_check import audit as audit_mod
+from hermes_mordred.privacy_check.audit import NDJSONWriter
 
 log_path = Path(sys.argv[1])
 ready_path = Path(sys.argv[2])
@@ -67,7 +67,7 @@ _SECOND_APPEND_PROBE = r"""
 import sys
 from pathlib import Path
 
-from mordred_hermes.privacy_check.audit import NDJSONWriter
+from hermes_mordred.privacy_check.audit import NDJSONWriter
 
 log_path = Path(sys.argv[1])
 started_path = Path(sys.argv[2])

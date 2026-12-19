@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.activity import contracts, history
-from mordred_hermes.activity.matching import terms
+from hermes_mordred.activity import contracts, history
+from hermes_mordred.activity.matching import terms
 from tests._activity_episode_helpers import make_store
 from tests._activity_history_helpers import (
     CORRECTION,

@@ -1,10 +1,9 @@
-"""Audit-reason-code emission tests for ``mordred_hermes.llm_guard.enforce``.
+"""Audit-reason-code emission tests for ``hermes_mordred.llm_guard.enforce``.
 
 Where ``test_enforce.py`` covers the decision matrix at a behavioural
 level (raises / does-not-raise / probe routed), this file pins down the
 exact ``reason`` and ``decision`` values written to the audit log on each
-strict-mode path. Reasons must match the POLICY.md §Audit log reason enum
-(frozen 12 codes).
+strict-mode path. Reasons must be members of ``_audit_reasons.ReasonCode``.
 
 This file deliberately has no overlap with ``test_enforce.py`` aside from
 shared fixtures — it focuses solely on the audit-shape contract.
@@ -19,8 +18,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.llm_guard import enforce
-from mordred_hermes.llm_guard._exceptions import MordredSessionRefused
+from hermes_mordred.llm_guard import enforce
+from hermes_mordred.llm_guard._exceptions import MordredSessionRefused
 
 
 class _FakeAuditWriter:
@@ -59,7 +58,7 @@ def _reset_enforce_state() -> Any:
 
 
 # --------------------------------------------------------------------------- #
-# POLICY.md row 7 — policy.strict.cloud_allowlisted (allow + cloud)           #
+# policy.strict.cloud_allowlisted (allow + cloud)                             #
 # --------------------------------------------------------------------------- #
 
 
@@ -89,7 +88,7 @@ class TestCloudAllowlistedReason:
 
 
 # --------------------------------------------------------------------------- #
-# POLICY.md row 7 — same reason used for the local passthrough audit          #
+# policy.strict.cloud_allowlisted — also used for the local passthrough audit #
 # --------------------------------------------------------------------------- #
 
 
@@ -118,13 +117,13 @@ class TestLocalPassthroughAuditReason:
 
 
 # --------------------------------------------------------------------------- #
-# POLICY.md rows 8 + 10 — classification + action on refused cloud            #
+# cloud_not_allowlisted + session_refused — classification + action           #
 # --------------------------------------------------------------------------- #
 
 
 class TestCloudRefusedReasons:
     def test_classification_before_action(self, tmp_path: Path) -> None:
-        """Codex N1 (POLICY.md row 8 note): the classification reason
+        """The classification reason
         ``policy.strict.cloud_not_allowlisted`` is recorded **before**
         the action ``policy.strict.session_refused`` so a chronological
         replay sees classification → action → raise.
@@ -179,7 +178,7 @@ class TestCloudRefusedReasons:
 
 
 # --------------------------------------------------------------------------- #
-# POLICY.md rows 6 + 9 — degraded path                                        #
+# no_resolved_provider + unconditional_override — degraded path               #
 # --------------------------------------------------------------------------- #
 
 
@@ -242,7 +241,7 @@ class TestDegradedReasons:
 
 
 # --------------------------------------------------------------------------- #
-# Frozen enum membership — POLICY.md must agree with emitted reasons          #
+# Frozen enum membership — ReasonCode must agree with emitted reasons         #
 # --------------------------------------------------------------------------- #
 
 
@@ -255,12 +254,12 @@ class TestPromptedReasonsFrozen:
     def test_prompted_reasons_are_in_reasoncode_literal(self) -> None:
         """The two prompt-once decision reasons emitted by
         :func:`enforce._resolve_cloud_attempt` must be frozen in
-        ``_audit_reasons.ReasonCode`` (POLICY.md scope rule: codes with a
-        same-PR emit site).
+        ``_audit_reasons.ReasonCode`` (codes are frozen together with their
+        emit site).
         """
         from typing import get_args
 
-        from mordred_hermes.privacy_check import _audit_reasons
+        from hermes_mordred.privacy_check import _audit_reasons
 
         frozen = set(get_args(_audit_reasons.ReasonCode))
         assert "policy.strict.cloud_prompted_allow" in frozen

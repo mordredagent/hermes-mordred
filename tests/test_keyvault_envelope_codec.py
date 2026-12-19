@@ -6,7 +6,7 @@ round-trip in isolation from the api.py orchestration layer
 byte-layout half of the keyvault API; api.py keeps the storage / id /
 validation orchestration and re-imports these symbols.
 
-Wire format is frozen in SPEC.md §"PR4 API contract / MREN envelope".
+The MREN wire format is frozen.
 """
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ import hashlib
 import pytest
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from mordred_hermes.keyvault import _envelope_codec as codec
-from mordred_hermes.keyvault._exceptions import WrapParseError
+from hermes_mordred.keyvault import _envelope_codec as codec
+from hermes_mordred.keyvault._exceptions import WrapParseError
 
 
 def _opaque_wrapped_dek() -> bytes:

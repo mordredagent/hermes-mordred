@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import aiohttp
 import pytest
 
-from mordred_hermes.extension.telegram import hermes_tools, secrets, service, store
+from hermes_mordred.extension.telegram import hermes_tools, secrets, service, store
 from tests.extension.local_llm_server import LocalLlmServer
 
 
@@ -79,7 +79,7 @@ def ask_local(tmp_path, monkeypatch):
 
 
 def test_failed_audit_does_not_log_transport_exception_secrets(ask_local, monkeypatch, caplog):
-    from mordred_hermes._core import _audit_support
+    from hermes_mordred._core import _audit_support
 
     def broken_writer(_path):
         raise OSError("AUDIT-SECRET")
@@ -221,7 +221,7 @@ def test_local_answer_returns_validated_evidence(ask_local):
 def test_authenticated_server_answers_after_cli_key_configuration(ask_local, monkeypatch, capsys, windows_custody):
     import argparse
 
-    from mordred_hermes.wizard import _cli_parsers, telegram_cli
+    from hermes_mordred.wizard import _cli_parsers, telegram_cli
 
     with LocalLlmServer(api_key="LOCAL-SECRET") as peer:
         vault = MemorySecrets(peer.endpoint)
@@ -260,7 +260,7 @@ def test_authenticated_server_answers_after_cli_key_configuration(ask_local, mon
     ("reason", "diagnostic"), [("helper-missing", "tee_unavailable"), ("custody-unsafe", "custody-unsafe")]
 )
 def test_cli_custody_denial_does_not_update_synthetic_store(monkeypatch, capsys, reason, diagnostic):
-    from mordred_hermes.wizard import telegram_cli
+    from hermes_mordred.wizard import telegram_cli
 
     vault = MemorySecrets("http://127.0.0.1:1/v1")
     before = vault.value

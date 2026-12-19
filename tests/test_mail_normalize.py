@@ -10,14 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.imports.mail.normalize import NormalizeContext, NormalizedMessage, Skipped, normalize
-from mordred_hermes.imports.mail.owner import OwnAddresses
-from mordred_hermes.imports.mail.source import EmlSource, MboxSource, RawMessage, iter_raw
-from mordred_hermes.imports.records import OwnerClass, PartKind, SenderKind, validate_message
+from hermes_mordred.imports.mail.normalize import NormalizeContext, NormalizedMessage, Skipped, normalize
+from hermes_mordred.imports.mail.owner import OwnAddresses
+from hermes_mordred.imports.mail.source import EmlSource, MboxSource, RawMessage, iter_raw
+from hermes_mordred.imports.records import OwnerClass, PartKind, SenderKind, validate_message
 
 FIXTURES = Path(__file__).parent / "fixtures" / "mail"
 # The package re-exports the function ``normalize``; fetch the module itself.
-normalize_mod = importlib.import_module("mordred_hermes.imports.mail.normalize")
+normalize_mod = importlib.import_module("hermes_mordred.imports.mail.normalize")
 OWN = OwnAddresses.of(["owner@example.com", "owner.alias@example.org"])
 IMPORTED_AT = 1_800_000_000
 
@@ -211,7 +211,7 @@ def test_owner_names_downgrade_name_only_claims() -> None:
 
 
 def test_linker_answer_decides_the_quote_author() -> None:
-    from mordred_hermes.imports.mail.link import LinkedAuthor, QuoteClaim
+    from hermes_mordred.imports.mail.link import LinkedAuthor, QuoteClaim
 
     seen: list[QuoteClaim] = []
 

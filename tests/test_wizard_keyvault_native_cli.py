@@ -1,75 +1,191 @@
-"""Native-helper build, install, platform guards, and CLI behavior."""
+"""Native-helper build, install, platform guards, and CLI behavior.
+
+``enable-se`` (macOS Swift helper) and ``enable-tpm`` (Linux Rust helper) share
+one orchestration: platform/toolchain guards -> locate source -> build -> verify.
+Each step is a module-level seam, so these tests run with no toolchain and no
+hardware.
+"""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from mordred_hermes.wizard import keyvault_native_cli
+from hermes_mordred.wizard import keyvault_native_cli
+
+
+@dataclass(frozen=True)
+class _Kind:
+    helper: str  # "sekey" / "tpmkey"
+    command: str  # keyvault_native_cli entry point
+    system: str
+    foreign_system: str
+    platform_hint: str  # named in the unsupported-platform error
+    swap_tools: frozenset[str]  # build tools reported missing in the toolchain test
+    missing_tool_text: str
+    build_extra: dict[str, Any]  # extra kwargs the command passes to the build seam
+    success_text: str
+
+    def enable(self, **kwargs: Any) -> int:
+        result: int = getattr(keyvault_native_cli, self.command)(**kwargs)
+        return result
+
+
+SE = _Kind(
+    "sekey",
+    "enable_se",
+    "Darwin",
+    "Linux",
+    "macOS",
+    frozenset({"swift"}),
+    "missing build tool(s): swift.",
+    {"unattended": None},
+    "later fresh key creation",
+)
+TPM = _Kind(
+    "tpmkey",
+    "enable_tpm",
+    "Linux",
+    "Darwin",
+    "Linux",
+    frozenset({"cargo"}),
+    "missing build tool(s): cargo.",
+    {},
+    "hardware probe succeeded",
+)
+KINDS = pytest.mark.parametrize("kind", [SE, TPM], ids=["se", "tpm"])
+
+
+def _patch_all_ok(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kind: _Kind) -> dict[str, Any]:
+    calls: dict[str, Any] = {"build": 0, "verify": 0}
+    monkeypatch.setattr("platform.system", lambda: kind.system)
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(keyvault_native_cli, f"_locate_{kind.helper}_source", lambda: tmp_path / kind.helper)
+
+    def _build(src: Path, *, install_dir: Path | None, **extra: Any) -> tuple[int, str]:
+        calls["build"] += 1
+        calls["build_install_dir"] = install_dir
+        calls["build_extra"] = extra
+        return 0, f"Installed: ~/.local/bin/hermes-mordred-{kind.helper}"
+
+    def _verify(*, install_dir: Path | None = None) -> bool:
+        calls["verify"] += 1
+        calls["verify_install_dir"] = install_dir
+        return True
+
+    monkeypatch.setattr(keyvault_native_cli, f"_run_{kind.helper}_build", _build)
+    monkeypatch.setattr(keyvault_native_cli, f"_verify_{kind.helper}_helper", _verify)
+    return calls
+
+
+def _forbid_build(monkeypatch: pytest.MonkeyPatch, kind: _Kind) -> None:
+    monkeypatch.setattr(
+        keyvault_native_cli,
+        f"_run_{kind.helper}_build",
+        lambda *a, **k: pytest.fail("build must not run"),
+    )
+
+
+class TestEnableNativeHelper:
+    @KINDS
+    def test_happy_path_builds_verifies_returns_0(
+        self, kind: _Kind, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        calls = _patch_all_ok(monkeypatch, tmp_path, kind)
+        assert kind.enable(home=tmp_path) == 0
+        assert calls["build"] == 1 and calls["verify"] == 1
+        assert calls["build_extra"] == kind.build_extra
+        # No --install-dir given -> verify must be probed with install_dir=None.
+        assert calls["verify_install_dir"] is None
+        out = capsys.readouterr().out
+        for text in (f"hermes-mordred-{kind.helper}", "Building", "minutes", kind.success_text):
+            assert text in out
+        assert "now active for the keyvault" not in out
+
+    @KINDS
+    def test_install_dir_threaded_to_build_and_verify(
+        self, kind: _Kind, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # codex MEDIUM-1: --install-dir must reach BOTH the build (env) and the
+        # verify (where to look for the installed binary), so a custom
+        # not-on-PATH install dir does not yield a false verify failure.
+        calls = _patch_all_ok(monkeypatch, tmp_path, kind)
+        install_dir = tmp_path / "bin"
+        assert kind.enable(install_dir=install_dir, home=tmp_path) == 0
+        assert calls["build_install_dir"] == install_dir
+        assert calls["verify_install_dir"] == install_dir
+
+    @KINDS
+    @pytest.mark.parametrize("failure", ["platform", "toolchain", "source"])
+    def test_guard_failure_returns_1_without_building(
+        self,
+        kind: _Kind,
+        failure: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        _patch_all_ok(monkeypatch, tmp_path, kind)
+        _forbid_build(monkeypatch, kind)
+        if failure == "platform":
+            monkeypatch.setattr("platform.system", lambda: kind.foreign_system)
+        elif failure == "toolchain":
+            monkeypatch.setattr("shutil.which", lambda name: None if name in kind.swap_tools else "/usr/bin/" + name)
+        else:
+            monkeypatch.setattr(keyvault_native_cli, f"_locate_{kind.helper}_source", lambda: None)
+
+        assert kind.enable(home=tmp_path) == 1
+        captured = capsys.readouterr()
+        assert "Building" not in captured.out
+        if failure == "platform":
+            assert kind.platform_hint in captured.err
+        elif failure == "toolchain":
+            assert kind.missing_tool_text in captured.err
+            assert "codesign" not in captured.err
+        else:
+            assert f"could not locate the {kind.helper}-helper sources" in captured.err
+
+    @KINDS
+    def test_build_failure_returns_1_and_surfaces_output(
+        self, kind: _Kind, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _patch_all_ok(monkeypatch, tmp_path, kind)
+        monkeypatch.setattr(keyvault_native_cli, f"_run_{kind.helper}_build", lambda *a, **k: (1, "build error: boom"))
+        assert kind.enable(home=tmp_path) == 1
+        assert "boom" in capsys.readouterr().err
+
+    @KINDS
+    def test_verify_failure_returns_1(
+        self, kind: _Kind, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _patch_all_ok(monkeypatch, tmp_path, kind)
+        monkeypatch.setattr(keyvault_native_cli, f"_verify_{kind.helper}_helper", lambda **_k: False)
+        assert kind.enable(home=tmp_path) == 1
+        err = capsys.readouterr().err
+        if kind is TPM:
+            # codex HIGH + MEDIUM-2: Linux has no software fallback, so the
+            # message must be honest; the Phase 2b TPM backend has landed (#114),
+            # so it points at real TPM troubleshooting.
+            assert "keep using the software fallback" not in err
+            assert "fails closed" in err
+            assert "Phase 2b" not in err
+            assert "/dev/tpmrm0" in err
+            assert "hermes-mordred keyvault enable-tpm" in err
+        else:
+            assert "Secure Enclave probe failed" in err
 
 
 class TestEnableSE:
-    """``hermes mordred keyvault enable-se`` — build + install the SE helper.
-
-    The command orchestrates platform/toolchain guards → locate source →
-    build+sign+install → verify. Each step is a module-level seam so these
-    behavioural tests run with no Swift toolchain and no Secure Enclave.
-    """
-
-    def _patch_all_ok(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
-        calls: dict[str, Any] = {"build": 0, "verify": 0}
-        monkeypatch.setattr("platform.system", lambda: "Darwin")
-        monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/" + name)
-        monkeypatch.setattr(
-            keyvault_native_cli, "_locate_sekey_source", lambda: tmp_path / "sekey-helper", raising=False
-        )
-
-        def _build(src: Path, *, install_dir: Path | None, unattended: bool | None) -> tuple[int, str]:
-            calls["build"] += 1
-            calls["build_args"] = (src, install_dir, unattended)
-            return 0, "Installed: ~/.local/bin/mordred-hermes-sekey"
-
-        def _verify(*, install_dir: Path | None = None) -> bool:
-            calls["verify"] += 1
-            calls["verify_install_dir"] = install_dir
-            return True
-
-        monkeypatch.setattr(keyvault_native_cli, "_run_sekey_build", _build, raising=False)
-        monkeypatch.setattr(keyvault_native_cli, "_verify_sekey_helper", _verify, raising=False)
-        return calls
-
-    def test_happy_path_builds_verifies_returns_0(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        calls = self._patch_all_ok(monkeypatch, tmp_path)
-        rc = keyvault_native_cli.enable_se(home=tmp_path)
-        assert rc == 0
-        assert calls["build"] == 1 and calls["verify"] == 1
-        # No --install-dir given → verify must be probed with install_dir=None.
-        assert calls["verify_install_dir"] is None
-        out = capsys.readouterr().out
-        assert "mordred-hermes-sekey" in out
-        assert "Building" in out
-        assert "Secure Enclave" in out
-        assert "minutes" in out
-        assert "later fresh key creation" in out
-        assert "now active for the keyvault" not in out
-
     def test_unattended_is_rejected_as_an_installer_noop(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        self._patch_all_ok(monkeypatch, tmp_path)
-        monkeypatch.setattr(
-            keyvault_native_cli,
-            "_run_sekey_build",
-            lambda *a, **k: pytest.fail("build must not run for a rejected --unattended flag"),
-        )
+        _patch_all_ok(monkeypatch, tmp_path, SE)
+        _forbid_build(monkeypatch, SE)
 
-        rc = keyvault_native_cli.enable_se(home=tmp_path, unattended=True)
-
-        assert rc == 1
+        assert keyvault_native_cli.enable_se(home=tmp_path, unattended=True) == 1
         err = capsys.readouterr().err
         assert "cannot be applied while installing" in err
         assert "MORDRED_SEKEY_UNATTENDED=1" in err
@@ -77,19 +193,18 @@ class TestEnableSE:
     def test_existing_key_allows_install_without_claiming_hardware_promotion(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        from mordred_hermes.keyvault import _storage
+        from hermes_mordred.keyvault import _storage
 
-        calls = self._patch_all_ok(monkeypatch, tmp_path)
+        calls = _patch_all_ok(monkeypatch, tmp_path, SE)
         root = _storage.resolve_keyvault_dir(tmp_path)
         _storage.ensure_layout(root)
         meta = _storage.load_meta(root)
         meta["keys"]["0" * 32] = {"key_id": "default", "created_at": "2026-01-01T00:00:00Z"}
         _storage.save_meta(root, meta)
 
-        rc = keyvault_native_cli.enable_se(home=tmp_path)
+        assert keyvault_native_cli.enable_se(home=tmp_path) == 0
 
         captured = capsys.readouterr()
-        assert rc == 0
         assert calls["build"] == 1 and calls["verify"] == 1
         assert captured.err == ""
         assert "remain in their current backend namespace" in captured.out
@@ -104,259 +219,60 @@ class TestEnableSE:
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        from mordred_hermes.keyvault import _storage
+        from hermes_mordred.keyvault import _storage
 
-        calls = self._patch_all_ok(monkeypatch, tmp_path)
+        calls = _patch_all_ok(monkeypatch, tmp_path, SE)
         root = _storage.resolve_keyvault_dir(tmp_path)
         _storage.ensure_layout(root)
-        if residue_kind == "commit":
-            artifact = root / "digests" / "orphan.commit"
-            expected = b"x" * 32
-            _storage.atomic_write(artifact, expected)
-        elif residue_kind == "ciphertext":
-            purpose_dir = root / "ciphertexts" / ("a" * 32) / ("b" * 32)
-            purpose_dir.mkdir(parents=True)
-            artifact = purpose_dir / "orphan.gcm"
-            expected = b"orphan"
-            artifact.write_bytes(expected)
-        else:
-            store_dir = root / "sekey"
-            store_dir.mkdir()
-            artifact = store_dir / "orphan.bin"
-            expected = b"opaque-key-blob"
-            artifact.write_bytes(expected)
+        artifact, expected = {
+            "commit": (root / "digests" / "orphan.commit", b"x" * 32),
+            "ciphertext": (root / "ciphertexts" / ("a" * 32) / ("b" * 32) / "orphan.gcm", b"orphan"),
+            "backend_store": (root / "sekey" / "orphan.bin", b"opaque-key-blob"),
+        }[residue_kind]
+        artifact.parent.mkdir(parents=True, exist_ok=True)
+        artifact.write_bytes(expected)
 
-        rc = keyvault_native_cli.enable_se(home=tmp_path)
-
-        assert rc == 0
+        assert keyvault_native_cli.enable_se(home=tmp_path) == 0
         assert calls["build"] == 1 and calls["verify"] == 1
         assert artifact.read_bytes() == expected
         assert capsys.readouterr().err == ""
 
-    def test_unsupported_platform_returns_1_without_building(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        self._patch_all_ok(monkeypatch, tmp_path)
-        monkeypatch.setattr("platform.system", lambda: "Linux")
-        monkeypatch.setattr(
-            keyvault_native_cli,
-            "_run_sekey_build",
-            lambda *a, **k: pytest.fail("build ran on unsupported platform"),
-            raising=False,
-        )
-        rc = keyvault_native_cli.enable_se(home=tmp_path)
-        assert rc == 1
-        captured = capsys.readouterr()
-        assert "macOS" in captured.err
-        assert "Building" not in captured.out
-
-    def test_missing_toolchain_returns_1_with_actionable_message(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        self._patch_all_ok(monkeypatch, tmp_path)
-        monkeypatch.setattr("shutil.which", lambda name: None if name == "swift" else "/usr/bin/" + name)
-        monkeypatch.setattr(
-            keyvault_native_cli,
-            "_run_sekey_build",
-            lambda *a, **k: pytest.fail("build ran without toolchain"),
-            raising=False,
-        )
-        rc = keyvault_native_cli.enable_se(home=tmp_path)
-        assert rc == 1
-        err = capsys.readouterr().err
-        assert "missing build tool(s): swift." in err
-        assert "codesign" not in err
-
-    def test_missing_source_returns_1(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        self._patch_all_ok(monkeypatch, tmp_path)
-        monkeypatch.setattr(keyvault_native_cli, "_locate_sekey_source", lambda: None, raising=False)
-        monkeypatch.setattr(
-            keyvault_native_cli,
-            "_run_sekey_build",
-            lambda *a, **k: pytest.fail("build ran without source"),
-            raising=False,
-        )
-        rc = keyvault_native_cli.enable_se(home=tmp_path)
-        assert rc == 1
-
-    def test_build_failure_returns_1_and_surfaces_output(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        self._patch_all_ok(monkeypatch, tmp_path)
-        monkeypatch.setattr(
-            keyvault_native_cli, "_run_sekey_build", lambda *a, **k: (1, "swift build error: boom"), raising=False
-        )
-        rc = keyvault_native_cli.enable_se(home=tmp_path)
-        assert rc == 1
-        assert "boom" in capsys.readouterr().err
-
-    def test_verify_failure_returns_1(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        self._patch_all_ok(monkeypatch, tmp_path)
-        monkeypatch.setattr(keyvault_native_cli, "_verify_sekey_helper", lambda **_k: False, raising=False)
-        rc = keyvault_native_cli.enable_se(home=tmp_path)
-        assert rc == 1
-
-    def test_install_dir_threaded_to_build_and_verify(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        # enable-se parity with codex MEDIUM-1: --install-dir must reach BOTH the
-        # build (env) and the verify (where to look for the installed binary), so
-        # a custom not-on-PATH install dir does not yield a false verify failure.
-        calls = self._patch_all_ok(monkeypatch, tmp_path)
-        install_dir = tmp_path / "bin"
-        rc = keyvault_native_cli.enable_se(install_dir=install_dir, home=tmp_path)
-        assert rc == 0
-        assert calls["build_args"][1] == install_dir
-        assert calls["verify_install_dir"] == install_dir
-
-
-class TestEnableSESeams:
     def test_verify_sekey_helper_falls_back_when_install_dir_binary_absent(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # install_dir given but the binary is not there yet (e.g. a silent build
-        # failure) → fall back to _find_helper, which here finds nothing.
+        # failure) -> fall back to _find_helper, which here finds nothing.
         empty_dir = tmp_path / "empty"
         empty_dir.mkdir()
-        monkeypatch.setattr("mordred_hermes.keyvault._seckey_helper._find_helper", lambda: None)
+        monkeypatch.setattr("hermes_mordred.keyvault._seckey_helper._find_helper", lambda: None)
         assert keyvault_native_cli._verify_sekey_helper(install_dir=empty_dir) is False
 
-
-class TestEnableTPM:
-    """``hermes mordred keyvault enable-tpm`` — build + install the TPM helper.
-
-    The Linux counterpart to ``enable-se``: it builds the
-    ``mordred-hermes-tpmkey`` Rust helper (``native/tpmkey-helper``) and verifies
-    it. Same orchestration shape (platform/toolchain guards → locate source →
-    build → verify) with each step a module-level seam, so these behavioural
-    tests run with no Rust toolchain and no TPM. The TPM is Tier 2
-    (machine-bound), so there is **no** ``--unattended`` per-use gate.
-    """
-
-    def _patch_all_ok(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
-        calls: dict[str, Any] = {"build": 0, "verify": 0}
-        monkeypatch.setattr("platform.system", lambda: "Linux")
-        monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/" + name)
+    @pytest.mark.parametrize("force_color", [True, False], ids=["tty", "plain"])
+    def test_error_routes_through_emit_error(
+        self,
+        force_color: bool,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        # PR #159 / #164 / #165: red `error:` label on a tty; off it, plain output
+        # with the shared prefix that replaced the old hand-written one.
+        monkeypatch.delenv("NO_COLOR", raising=False)
+        if force_color:
+            monkeypatch.setenv("FORCE_COLOR", "1")
+        else:
+            monkeypatch.delenv("FORCE_COLOR", raising=False)
         monkeypatch.setattr(
-            keyvault_native_cli, "_locate_tpmkey_source", lambda: tmp_path / "tpmkey-helper", raising=False
+            keyvault_native_cli, "_se_platform_reason", lambda: "Secure Enclave requires macOS on Apple Silicon"
         )
-
-        def _build(src: Path, *, install_dir: Path | None) -> tuple[int, str]:
-            calls["build"] += 1
-            calls["build_args"] = (src, install_dir)
-            return 0, "Installed: ~/.local/bin/mordred-hermes-tpmkey"
-
-        def _verify(*, install_dir: Path | None = None) -> bool:
-            calls["verify"] += 1
-            calls["verify_install_dir"] = install_dir
-            return True
-
-        monkeypatch.setattr(keyvault_native_cli, "_run_tpmkey_build", _build, raising=False)
-        monkeypatch.setattr(keyvault_native_cli, "_verify_tpmkey_helper", _verify, raising=False)
-        return calls
-
-    def test_happy_path_builds_verifies_returns_0(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        calls = self._patch_all_ok(monkeypatch, tmp_path)
-        rc = keyvault_native_cli.enable_tpm(home=tmp_path)
-        assert rc == 0
-        assert calls["build"] == 1 and calls["verify"] == 1
-        out = capsys.readouterr().out
-        assert "mordred-hermes-tpmkey" in out
-        assert "Building" in out
-        assert "TPM" in out
-        assert "minutes" in out
-        assert "hardware probe succeeded" in out
-        assert "now active for the keyvault" not in out
-
-    def test_unsupported_platform_returns_1_without_building(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        self._patch_all_ok(monkeypatch, tmp_path)
-        monkeypatch.setattr("platform.system", lambda: "Darwin")
-        monkeypatch.setattr(
-            keyvault_native_cli,
-            "_run_tpmkey_build",
-            lambda *a, **k: pytest.fail("build ran on unsupported platform"),
-            raising=False,
-        )
-        rc = keyvault_native_cli.enable_tpm(home=tmp_path)
-        assert rc == 1
-        captured = capsys.readouterr()
-        assert "Linux" in captured.err
-        assert "Building" not in captured.out
-
-    def test_missing_toolchain_returns_1_with_actionable_message(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        self._patch_all_ok(monkeypatch, tmp_path)
-        monkeypatch.setattr("shutil.which", lambda name: None)
-        monkeypatch.setattr(
-            keyvault_native_cli,
-            "_run_tpmkey_build",
-            lambda *a, **k: pytest.fail("build ran without toolchain"),
-            raising=False,
-        )
-        rc = keyvault_native_cli.enable_tpm(home=tmp_path)
-        assert rc == 1
-        assert "cargo" in capsys.readouterr().err
-
-    def test_missing_source_returns_1(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        self._patch_all_ok(monkeypatch, tmp_path)
-        monkeypatch.setattr(keyvault_native_cli, "_locate_tpmkey_source", lambda: None, raising=False)
-        monkeypatch.setattr(
-            keyvault_native_cli,
-            "_run_tpmkey_build",
-            lambda *a, **k: pytest.fail("build ran without source"),
-            raising=False,
-        )
-        rc = keyvault_native_cli.enable_tpm(home=tmp_path)
-        assert rc == 1
-
-    def test_build_failure_returns_1_and_surfaces_output(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        self._patch_all_ok(monkeypatch, tmp_path)
-        monkeypatch.setattr(
-            keyvault_native_cli, "_run_tpmkey_build", lambda *a, **k: (1, "cargo build error: boom"), raising=False
-        )
-        rc = keyvault_native_cli.enable_tpm(home=tmp_path)
-        assert rc == 1
-        assert "boom" in capsys.readouterr().err
-
-    def test_verify_failure_message_is_honest(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        # codex HIGH + MEDIUM-2: on Linux there is no software fallback (Phase 1
-        # fail-closed), so the failure message must be honest — not the
-        # copied-from-enable-se "keeps using the software fallback" claim.
-        # UX review 2026-06-11: the Phase 2b TPM backend has LANDED (#114), so
-        # the message must no longer call the failure "expected" pending Phase
-        # 2b — it must point at real TPM troubleshooting instead.
-        self._patch_all_ok(monkeypatch, tmp_path)
-        monkeypatch.setattr(keyvault_native_cli, "_verify_tpmkey_helper", lambda **_k: False, raising=False)
-        assert keyvault_native_cli.enable_tpm(home=tmp_path) == 1
+        assert keyvault_native_cli.enable_se(home=tmp_path) == 1
         err = capsys.readouterr().err
-        assert "keep using the software fallback" not in err
-        assert "fails closed" in err
-        assert "Phase 2b" not in err
-        assert "/dev/tpmrm0" in err
-        assert "hermes-mordred keyvault enable-tpm" in err
-
-    def test_install_dir_threaded_to_build_and_verify(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        # codex MEDIUM-1: --install-dir must reach BOTH the build (env) and the
-        # verify (where to look for the installed binary).
-        calls = self._patch_all_ok(monkeypatch, tmp_path)
-        install_dir = tmp_path / "bin"
-        rc = keyvault_native_cli.enable_tpm(install_dir=install_dir, home=tmp_path)
-        assert rc == 0
-        assert calls["build_args"][1] == install_dir
-        assert calls["verify_install_dir"] == install_dir
+        if force_color:
+            assert "\033[31m" in err
+            assert "Secure Enclave requires macOS" in err
+        else:
+            assert err.startswith("error: Secure Enclave requires macOS")
+            assert "\033" not in err
 
 
 @pytest.mark.parametrize("helper,finder", [("sekey", "_find_helper"), ("tpmkey", "find_tpmkey_helper")])
@@ -406,14 +322,14 @@ class TestNativeHelperSeams:
         assert rc == 1 and "no bash" in out
 
     def test_verify_false_when_no_binary(self, monkeypatch: pytest.MonkeyPatch, helper: str, finder: str) -> None:
-        monkeypatch.setattr(f"mordred_hermes.keyvault._seckey_helper.{finder}", lambda: None)
+        monkeypatch.setattr(f"hermes_mordred.keyvault._seckey_helper.{finder}", lambda: None)
         assert getattr(keyvault_native_cli, f"_verify_{helper}_helper")() is False
 
     @pytest.mark.parametrize("probe_ok", [True, False], ids=["probe-ok", "probe-error"])
     def test_verify_reflects_probe_result(
         self, monkeypatch: pytest.MonkeyPatch, helper: str, finder: str, probe_ok: bool
     ) -> None:
-        monkeypatch.setattr(f"mordred_hermes.keyvault._seckey_helper.{finder}", lambda: "/fake/helper")
+        monkeypatch.setattr(f"hermes_mordred.keyvault._seckey_helper.{finder}", lambda: "/fake/helper")
 
         class _Ops:
             def __init__(self, binary: str) -> None:
@@ -423,16 +339,16 @@ class TestNativeHelperSeams:
                 if not probe_ok:
                     raise RuntimeError("boom")
 
-        monkeypatch.setattr("mordred_hermes.keyvault._seckey_helper._HelperSecKeyOps", _Ops)
+        monkeypatch.setattr("hermes_mordred.keyvault._seckey_helper._HelperSecKeyOps", _Ops)
         assert getattr(keyvault_native_cli, f"_verify_{helper}_helper")() is probe_ok
 
     def test_verify_prefers_install_dir(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, helper: str, finder: str
     ) -> None:
-        binary = tmp_path / f"mordred-hermes-{helper}"
+        binary = tmp_path / f"hermes-mordred-{helper}"
         binary.write_text("#!/bin/sh\n")
         monkeypatch.setattr(
-            f"mordred_hermes.keyvault._seckey_helper.{finder}",
+            f"hermes_mordred.keyvault._seckey_helper.{finder}",
             lambda: pytest.fail("must not fall back when install_dir has the binary"),
         )
         seen: dict[str, str] = {}
@@ -444,45 +360,6 @@ class TestNativeHelperSeams:
             def probe(self) -> None:
                 return None
 
-        monkeypatch.setattr("mordred_hermes.keyvault._seckey_helper._HelperSecKeyOps", _Ops)
+        monkeypatch.setattr("hermes_mordred.keyvault._seckey_helper._HelperSecKeyOps", _Ops)
         assert getattr(keyvault_native_cli, f"_verify_{helper}_helper")(install_dir=tmp_path) is True
         assert seen["binary"] == str(binary)
-
-
-class TestErrorColour:
-    """enable-se errors route through ``_term.emit_error``: red ``error:`` on a tty, plain off it.
-
-    Mirrors the network / vault / keyvault reproducers (PR #159 / #164 / #165).
-    These commands used to write a manual ``error:`` prefix; emit_error re-adds
-    it, so plain output stays byte-identical while a tty now gets colour.
-    """
-
-    def test_enable_se_error_is_red_when_forced(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        monkeypatch.delenv("NO_COLOR", raising=False)
-        monkeypatch.setenv("FORCE_COLOR", "1")
-        monkeypatch.setattr(
-            keyvault_native_cli, "_se_platform_reason", lambda: "Secure Enclave requires macOS on Apple Silicon"
-        )
-        rc = keyvault_native_cli.enable_se(home=tmp_path)
-        assert rc == 1
-        err = capsys.readouterr().err
-        assert "\033[31m" in err  # red `error:` label
-        assert "Secure Enclave requires macOS" in err
-
-    def test_enable_se_error_plain_and_prefixed_off_tty(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        # Off a tty the output is plain, carrying the shared `error:` prefix that
-        # emit_error supplies in place of the old hand-written one.
-        monkeypatch.delenv("FORCE_COLOR", raising=False)
-        monkeypatch.delenv("NO_COLOR", raising=False)
-        monkeypatch.setattr(
-            keyvault_native_cli, "_se_platform_reason", lambda: "Secure Enclave requires macOS on Apple Silicon"
-        )
-        rc = keyvault_native_cli.enable_se(home=tmp_path)
-        assert rc == 1
-        err = capsys.readouterr().err
-        assert err.startswith("error: Secure Enclave requires macOS")
-        assert "\033" not in err

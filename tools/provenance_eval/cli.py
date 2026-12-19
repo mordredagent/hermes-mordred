@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
-from mordred_hermes.imports.render import HeadStyle
+from hermes_mordred.imports.render import HeadStyle
 
 from .conformance import run_conformance
 from .generate import DEFAULT_THREADS, generate

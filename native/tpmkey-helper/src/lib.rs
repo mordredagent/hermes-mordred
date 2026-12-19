@@ -1,11 +1,11 @@
-//! `mordred-hermes-tpmkey` — TPM 2.0 hardware-key helper for the Mordred keyvault.
+//! `hermes-mordred-tpmkey` — TPM 2.0 hardware-key helper for the Mordred keyvault.
 //!
 //! One process invocation == one operation: read a single JSON request object
 //! from stdin, perform the operation, write a single JSON response object to
 //! stdout, exit (0 success / 1 error). This is byte-for-byte the same
 //! JSON-over-stdio protocol the macOS Secure-Enclave helper
-//! (`mordred-hermes-sekey`) speaks, so the Python driver
-//! (`mordred_hermes.keyvault._seckey_helper._HelperSecKeyOps`) drives either
+//! (`hermes-mordred-sekey`) speaks, so the Python driver
+//! (`hermes_mordred.keyvault._seckey_helper._HelperSecKeyOps`) drives either
 //! one unchanged.
 //!
 //! ## Module map (Phase 2a — pure, host-agnostic, `cargo test`-covered)

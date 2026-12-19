@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, TextIO
 
-from mordred_hermes.imports.render import HeadStyle
+from hermes_mordred.imports.render import HeadStyle
 
 from .answers import Answer, StructuredAnswer
 from .context import mail_threads

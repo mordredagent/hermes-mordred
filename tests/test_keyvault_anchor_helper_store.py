@@ -1,6 +1,6 @@
 """The helper-owned anchor store (``HelperAnchorStore`` / ``_HelperAnchorOps``).
 
-The vault anchor lives in a login-keychain item that ``mordred-hermes-sekey``
+The vault anchor lives in a login-keychain item that ``hermes-mordred-sekey``
 creates and reads, so its ACL trusts one stable binary instead of whichever
 Python interpreter wrote it (see ``_anchor_keychain``'s module docstring).
 These tests drive the Python half against :class:`tests._keychain_sim.SimHelperRunner`
@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _anchor_keychain, _seckey_helper, anchor
-from mordred_hermes.keyvault._anchor_keychain import (
+from hermes_mordred.keyvault import _anchor_keychain, _seckey_helper, anchor
+from hermes_mordred.keyvault._anchor_keychain import (
     DEFAULT_SERVICE,
     HELPER_SERVICE,
     HelperAnchorStore,
@@ -25,11 +25,11 @@ from mordred_hermes.keyvault._anchor_keychain import (
     _HelperAnchorOps,
     default_anchor_store,
 )
-from mordred_hermes.keyvault._seckey_errors import _OpsError as _SeOpsError
+from hermes_mordred.keyvault._seckey_errors import _OpsError as _SeOpsError
 
 from ._keychain_sim import SimHelperRunner, SimKeychain, SimPyobjcOps
 
-_LABEL = "mordred-hermes.vault.0123456789abcdef"
+_LABEL = "hermes-mordred.vault.0123456789abcdef"
 
 
 def _store(kc: SimKeychain, *, runner: Any = None, legacy_binary: str | None = "python") -> HelperAnchorStore:
@@ -39,7 +39,7 @@ def _store(kc: SimKeychain, *, runner: Any = None, legacy_binary: str | None = "
 
 def test_service_constant_matches_the_helper_source() -> None:
     main = os.path.join(
-        os.path.dirname(__file__), "..", "native", "sekey-helper", "Sources", "mordred-hermes-sekey", "main.swift"
+        os.path.dirname(__file__), "..", "native", "sekey-helper", "Sources", "hermes-mordred-sekey", "main.swift"
     )
     with open(main, encoding="utf-8") as handle:
         assert f'let anchorServiceBase = "{HELPER_SERVICE}"' in handle.read()
@@ -56,7 +56,7 @@ def test_round_trip_through_the_helper() -> None:
     assert store.read(_LABEL) == b"v2"
     assert (HELPER_SERVICE, _LABEL) in kc.items
     assert (DEFAULT_SERVICE, _LABEL) not in kc.items  # never written in-process
-    assert kc.items[(HELPER_SERVICE, _LABEL)].trusted == {"mordred-hermes-sekey"}
+    assert kc.items[(HELPER_SERVICE, _LABEL)].trusted == {"hermes-mordred-sekey"}
     store.delete(_LABEL)
     assert store.read(_LABEL) is None
 
@@ -92,7 +92,7 @@ def test_migration_never_overwrites_a_newer_helper_item() -> None:
 
     def racing(binary: str, payload: dict[str, Any]) -> dict[str, Any]:
         if payload["cmd"] == "anchor_add":
-            kc.seed(HELPER_SERVICE, _LABEL, b"newer", creator="mordred-hermes-sekey")
+            kc.seed(HELPER_SERVICE, _LABEL, b"newer", creator="hermes-mordred-sekey")
         return real(binary, payload)
 
     store = _store(kc, runner=racing)
@@ -110,7 +110,7 @@ def test_a_concurrent_migration_is_not_reported_as_a_missing_anchor() -> None:
         if payload["cmd"] == "anchor_get":
             gets["n"] += 1
             if gets["n"] == 2:  # after our legacy miss: the other process finished
-                kc.seed(HELPER_SERVICE, _LABEL, b"pin", creator="mordred-hermes-sekey")
+                kc.seed(HELPER_SERVICE, _LABEL, b"pin", creator="hermes-mordred-sekey")
         return real(binary, payload)
 
     assert _store(kc, runner=racing).read(_LABEL) == b"pin"
@@ -136,7 +136,7 @@ def test_a_denied_legacy_read_fails_closed() -> None:
 def test_delete_removes_both_items() -> None:
     kc = SimKeychain()
     kc.seed(DEFAULT_SERVICE, _LABEL, b"stale", creator="python")
-    kc.seed(HELPER_SERVICE, _LABEL, b"pin", creator="mordred-hermes-sekey")
+    kc.seed(HELPER_SERVICE, _LABEL, b"pin", creator="hermes-mordred-sekey")
     _store(kc).delete(_LABEL)
     assert kc.items == {}
 
@@ -206,7 +206,7 @@ def test_ops_use_run_helper_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_default_store_is_helper_owned_when_the_helper_is_installed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "platform", "darwin")
-    monkeypatch.setattr(_seckey_helper, "find_sekey_helper", lambda: "/x/mordred-hermes-sekey")
+    monkeypatch.setattr(_seckey_helper, "find_sekey_helper", lambda: "/x/hermes-mordred-sekey")
     assert isinstance(default_anchor_store(), HelperAnchorStore)
 
 
@@ -250,3 +250,11 @@ def test_discard_swallows_a_refused_delete(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(_anchor_keychain.native, "_lazy_import_security", lambda: sec)
     KeychainAnchorStore().discard(_LABEL)  # no raise
     assert len(sec.queries) == 1
+
+
+def test_vault_identity_uses_the_hermes_mordred_namespace(tmp_path: Any) -> None:
+    from hermes_mordred.keyvault._identity import vault_identity
+
+    identity = vault_identity(tmp_path)
+    assert identity.startswith("hermes-mordred.vault.")
+    assert len(identity) == len("hermes-mordred.vault.") + 16

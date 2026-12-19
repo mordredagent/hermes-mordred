@@ -13,9 +13,9 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.extension import egress
-from mordred_hermes.extension.telegram import ask, client, history, readonly, secrets, store, venice
-from mordred_hermes.imports.records import (
+from hermes_mordred.extension import egress
+from hermes_mordred.extension.telegram import ask, client, history, readonly, secrets, store, venice
+from hermes_mordred.imports.records import (
     ImportConversation,
     OwnerClass,
     PartKind,
@@ -771,7 +771,7 @@ def test_default_sync_scope_is_recent_days_without_archived_or_large_groups():
 
 
 def test_service_scope_defaults_and_explicit_all_history():
-    from mordred_hermes.extension.telegram.service import TelegramService
+    from hermes_mordred.extension.telegram.service import TelegramService
 
     class _Secrets:
         def __init__(self, scope):

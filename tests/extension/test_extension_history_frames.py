@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.extension import extension_api, extension_history, extension_pairing
+from hermes_mordred.extension import extension_api, extension_history, extension_pairing
 
 
 @pytest.fixture(autouse=True)

@@ -15,9 +15,9 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.imports.mail import oauth
-from mordred_hermes.imports.mail.secrets import MailCredentials, MailSecretsError, decode, encode
-from mordred_hermes.imports.mail.setup_flow import MailSetupError
+from hermes_mordred.imports.mail import oauth
+from hermes_mordred.imports.mail.secrets import MailCredentials, MailSecretsError, decode, encode
+from hermes_mordred.imports.mail.setup_flow import MailSetupError
 from tests._mail_sync_helpers import ADDRESS, gmail_server
 from tests.test_mail_setup_flow import Connector, make_flows
 

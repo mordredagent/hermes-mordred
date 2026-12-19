@@ -3,20 +3,26 @@
 import base64
 import gzip
 import json
+import os
+import subprocess
+import sys
 import threading
+import time
 from contextlib import contextmanager, suppress
 from dataclasses import replace
 
 import pytest
 
-from mordred_hermes._core._audit_session import AuditSession, audit_session
-from mordred_hermes._core._config_io import PublicationReceipt
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault import log_encryption as log
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from mordred_hermes.keyvault._exceptions import WrapKeyNotFound, WrapNativeUnavailable
+from hermes_mordred._core._audit_session import AuditSession, audit_session
+from hermes_mordred._core._config_io import PublicationReceipt
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.keyvault import log_encryption as log
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._exceptions import WrapKeyNotFound, WrapNativeUnavailable
 from tests import test_windows_custody
 from tests._private_files import write_private
+from tests._windows_audit_process_fakes import ProcessBackend
+from tests.test_private_fs_processes import _line
 
 custody_fixture = test_windows_custody.fs
 
@@ -37,14 +43,14 @@ def assert_wiped(buffer):
 
 
 def adapter():
-    from mordred_hermes.keyvault import windows_audit
+    from hermes_mordred.keyvault import windows_audit
 
     return windows_audit
 
 
 @pytest.fixture(autouse=True)
 def checked_audit_boundary(fs, monkeypatch):
-    from mordred_hermes._core import _audit_session, _config_io
+    from hermes_mordred._core import _audit_session, _config_io
 
     a = adapter()
     monkeypatch.setattr(a, "open_optional_private_directory", _config_io.open_optional_private_directory)
@@ -62,6 +68,26 @@ def enrolled(fs):
 
 def provider(a, home, backend):
     return a.WindowsAuditProvider(home, backend=backend)
+
+
+def started(fs, event="before"):
+    """Enrolled profile plus a default-path writer that has appended one entry."""
+    a, c, home, backend, lease = enrolled(fs)
+    path = home / "mordred" / "audit.log"
+    w = provider(a, home, backend).writer(path)
+    w.append({"event": event})
+    return a, c, home, backend, lease, path, w
+
+
+def decrypt(a, path, home, backend, **kwargs):
+    return a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda event: None, **kwargs)
+
+
+def custom_directory(home, name="custom"):
+    custom = home.parent / name
+    with open_private_directory(custom, create=True):
+        pass
+    return custom
 
 
 def test_audit_provider_is_load_only_without_filevault_or_memory(fs):
@@ -95,9 +121,7 @@ def test_writer_mral_roundtrip_independent_of_filevault(fs):
     assert header["key_id"] == log.AUDIT_LOG_KEY_ID
     assert header["native_key_id"] == lease.native_key_id
     assert len(base64.b64decode(header["wdek"])) == 127
-    assert a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda event: None) == [
-        {"event": "first", "ts": "fixed"}
-    ]
+    assert decrypt(a, path, home, backend) == [{"event": "first", "ts": "fixed"}]
     assert not (home / "mordred" / "keyvault").exists()
     assert not (home / "mordred" / "memory-key.wrapped").exists()
     w.close()
@@ -105,10 +129,7 @@ def test_writer_mral_roundtrip_independent_of_filevault(fs):
 
 
 def test_retained_audit_history_and_stale_writer_refusal(fs):
-    a, c, home, backend, old = enrolled(fs)
-    path = home / "mordred" / "audit.log"
-    w = provider(a, home, backend).writer(path)
-    w.append({"event": "old"})
+    a, c, home, backend, old, path, w = started(fs, "old")
     cached = w._dek
     with c.windows_custody_session(home, backend=backend) as session:
         session.enroll_role("audit", retain_current=True)
@@ -118,16 +139,11 @@ def test_retained_audit_history_and_stale_writer_refusal(fs):
     assert_no_cached_dek(w)
     assert_wiped(cached)
     assert path.read_bytes() == before
-    assert (
-        a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda event: None)[0]["event"] == "old"
-    )
+    assert decrypt(a, path, home, backend)[0]["event"] == "old"
     fresh = provider(a, home, backend).writer(path)
     fresh.append({"event": "new"})
     historical = next(path.parent.glob("audit.log.*.gz"))
-    assert (
-        a.decrypt_windows_log_file(historical, home=home, backend=backend, audit_sink=lambda event: None)[0]["event"]
-        == "old"
-    )
+    assert decrypt(a, historical, home, backend)[0]["event"] == "old"
     assert old.native_key_id in backend._keys
 
 
@@ -140,10 +156,7 @@ def test_missing_native_lookup_never_regenerates(fs):
 
 
 def test_header_swap_wipes_cached_dek_and_refuses_foreign_selector(fs):
-    a, c, home, backend, _ = enrolled(fs)
-    path = home / "mordred" / "audit.log"
-    w = provider(a, home, backend).writer(path)
-    w.append({"event": "first"})
+    _a, c, _home, _backend, _, path, w = started(fs, "first")
     cached = w._dek
     lines = path.read_bytes().splitlines()
     header = json.loads(lines[0])
@@ -167,15 +180,12 @@ def test_two_writers_checked_rotation_preserves_all_events(fs):
         (first if n % 2 == 0 else second).append({"n": n})
     values = []
     for candidate in [path, *path.parent.glob("audit.log.*.gz")]:
-        values += a.decrypt_windows_log_file(candidate, home=home, backend=backend, audit_sink=lambda event: None)
+        values += decrypt(a, candidate, home, backend)
     assert sorted(event["n"] for event in values) == list(range(6))
 
 
 def test_decrypt_callback_explicit_custody_reuses_loan_after_audit_unlock(fs):
-    a, c, home, backend, _ = enrolled(fs)
-    path = home / "mordred" / "audit.log"
-    w = provider(a, home, backend).writer(path)
-    w.append({"event": "before"})
+    a, c, home, backend, _, path, w = started(fs)
     with (
         c.windows_custody_session(home, backend=backend) as session,
         session.canonical.borrow_mordred_transaction() as loan,
@@ -187,43 +197,26 @@ def test_decrypt_callback_explicit_custody_reuses_loan_after_audit_unlock(fs):
 
         result = a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=sink, custody=session)
     assert [event["event"] for event in result] == ["before"]
-    assert len(a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda event: None)) == 2
+    assert len(decrypt(a, path, home, backend)) == 2
 
 
-def test_custom_path_caught_uncertain_mutation_poisons_outer_and_writer(fs, monkeypatch):
-    a, c, home, backend, _ = enrolled(fs)
-    custom = home.parent / "custom"
-    with open_private_directory(custom, create=True):
-        pass
-    w = provider(a, home, backend).writer(custom / "audit.log")
-    w.append({"event": "before"})
-    original = AuditSession.append
-
-    def interrupted(self, *args, **kwargs):
-        original(self, *args, **kwargs)
-        raise PrivateFSError("io", "injected_after_append", commit_state="uncertain")
-
-    monkeypatch.setattr(AuditSession, "append", interrupted)
-    with (
-        pytest.raises(PrivateFSError) as failure,
-        c.windows_custody_session(home, backend=backend) as session,
-        suppress(PrivateFSError),
-    ):
-        w.append_in_custody({"event": "published"}, custody=session)
-    assert failure.value.commit_state == "uncertain"
-    assert_no_cached_dek(w)
-    with pytest.raises(c.CustodyError, match="poison"):
-        w.append({"event": "never retry"})
+INVALID_WRAPPER = "invalid-wrapper"
 
 
-@pytest.mark.parametrize("payload", [b"", b"not json\n", b'{"fmt":"MRAL","ver":1}\n', b"{}\n"])
+@pytest.mark.parametrize(
+    "payload",
+    [b"", b"not json\n", b'{"fmt":"MRAL","ver":1}\n', b"{}\n", b"\x1f\x8bmalformed", INVALID_WRAPPER],
+    ids=["empty", "not-json", "malformed-mral", "empty-object", "malformed-gzip", "invalid-wrapper"],
+)
 def test_bounded_malformed_read_never_calls_native(fs, payload):
-    a, _, home, backend, _ = enrolled(fs)
+    a, _, home, backend, lease = enrolled(fs)
     path = home / "mordred" / "audit.log"
+    if payload == INVALID_WRAPPER:
+        payload = log._make_log_header(b"invalid wrapper", log.AUDIT_LOG_KEY_ID, lease.native_key_id) + b"\n"
     write_private(path, payload)
     before = len(backend.calls)
     with pytest.raises(log.AuditLogDecryptError):
-        a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda event: None)
+        decrypt(a, path, home, backend)
     assert len(backend.calls) == before
 
 
@@ -232,34 +225,28 @@ def test_gzip_and_snapshot_limits(fs):
     path = home / "mordred" / "audit.log"
     write_private(path, gzip.compress(b"A" * 2048))
     with pytest.raises(PrivateFSError, match="audit_decode_limit"):
-        a.decrypt_windows_log_file(
-            path, home=home, backend=backend, audit_sink=lambda event: None, max_output_bytes=1024
-        )
+        decrypt(a, path, home, backend, max_output_bytes=1024)
     with pytest.raises(PrivateFSError, match="audit_read_limit"):
-        a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda event: None, max_file_bytes=1)
+        decrypt(a, path, home, backend, max_file_bytes=1)
 
 
 def test_wrong_home_and_copied_header_refuse(fs):
     a, c, home, backend, _ = enrolled(fs)
     path = home / "mordred" / "audit.log"
     provider(a, home, backend).writer(path).append({"event": "owned"})
-    other = home.parent / "other"
-    with open_private_directory(other, create=True):
-        pass
+    other = custom_directory(home, "other")
     with c.windows_custody_session(other, create=True, backend=backend) as session:
         session.enroll_role("audit")
         with pytest.raises(c.CustodyError):
-            a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda event: None, custody=session)
+            decrypt(a, path, home, backend, custody=session)
     with pytest.raises(c.CustodyError):
-        a.decrypt_windows_log_file(path, home=other, backend=backend, audit_sink=lambda event: None)
+        decrypt(a, path, other, backend)
 
 
 def test_default_loan_lifetime_and_wrong_transaction_refusal(fs):
     a, c, home, backend, _ = enrolled(fs)
     path = home / "mordred" / "audit.log"
-    custom = home.parent / "custom"
-    with open_private_directory(custom, create=True):
-        pass
+    custom = custom_directory(home)
     w = provider(a, home, backend).writer(path)
     custom_writer = provider(a, home, backend).writer(custom / "audit.log")
     with c.windows_custody_session(home, backend=backend) as session:
@@ -291,10 +278,7 @@ def test_writer_lease_forgery_is_not_authority(fs):
 
 
 def test_missing_active_identity_never_autorecreates(fs):
-    a, c, home, backend, _ = enrolled(fs)
-    path = home / "mordred" / "audit.log"
-    w = provider(a, home, backend).writer(path)
-    w.append({"event": "before"})
+    _a, c, _home, _backend, _, path, w = started(fs)
     cached = w._dek
     path.unlink()
     with pytest.raises(PrivateFSError, match="audit_active_missing"):
@@ -304,24 +288,6 @@ def test_missing_active_identity_never_autorecreates(fs):
     with pytest.raises(c.CustodyError, match="poison"):
         w.append({"event": "retry"})
     assert not path.exists()
-
-
-def test_malformed_wrapped_dek_refuses_before_any_native_lookup(fs):
-    a, _, home, backend, lease = enrolled(fs)
-    path = home / "mordred" / "audit.log"
-    write_private(path, log._make_log_header(b"invalid wrapper", log.AUDIT_LOG_KEY_ID, lease.native_key_id) + b"\n")
-    count = len(backend.calls)
-    with pytest.raises(log.AuditLogDecryptError):
-        a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda event: None)
-    assert len(backend.calls) == count
-
-
-def test_malformed_gzip_has_decrypt_error_contract(fs):
-    a, _, home, backend, _ = enrolled(fs)
-    path = home / "mordred" / "audit.log"
-    write_private(path, b"\x1f\x8bmalformed")
-    with pytest.raises(log.AuditLogDecryptError):
-        a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda event: None)
 
 
 def test_audit_retained_history_survives_memory_purge_and_reenroll(fs, monkeypatch):
@@ -343,17 +309,12 @@ def test_audit_retained_history_survives_memory_purge_and_reenroll(fs, monkeypat
     ):
         session.delete_role(memory, database_lease=database_lease)
         session.enroll_memory(database_lease=database_lease)
-    assert (
-        a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda event: None)[0]["event"]
-        == "retained"
-    )
+    assert decrypt(a, path, home, backend)[0]["event"] == "retained"
 
 
 def test_custom_snapshot_releases_directory_lock_before_unwrap_callback(fs):
     a, c, home, backend, _ = enrolled(fs)
-    custom = home.parent / "custom"
-    with open_private_directory(custom, create=True):
-        pass
+    custom = custom_directory(home)
     path = custom / "audit.log"
     w = provider(a, home, backend).writer(path)
     w.append({"event": "before"})
@@ -369,17 +330,16 @@ def test_custom_snapshot_releases_directory_lock_before_unwrap_callback(fs):
         with session.canonical.borrow_mordred_transaction() as loan:
             entries = a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=sink, custody=session)
     assert len(entries) == 1
-    assert len(a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda event: None)) == 2
+    assert len(decrypt(a, path, home, backend)) == 2
 
 
-@pytest.mark.parametrize("mutation", ["create", "rename", "delete"])
+@pytest.mark.parametrize("mutation", ["append", "create", "rename", "delete"])
 def test_custom_each_uncertain_mutation_and_catch_is_monotonic(fs, monkeypatch, mutation):
     a, c, home, backend, _ = enrolled(fs)
-    custom = home.parent / "custom"
-    with open_private_directory(custom, create=True):
-        pass
-    path = custom / "audit.log"
-    w = provider(a, home, backend).writer(path, rotate_bytes=1)
+    custom = custom_directory(home)
+    # rotate_bytes=1 makes the next append rotate (create/rename/delete).
+    rotation = {} if mutation == "append" else {"rotate_bytes": 1}
+    w = provider(a, home, backend).writer(custom / "audit.log", **rotation)
     if mutation != "create":
         w.append({"event": "old"})
     original = getattr(AuditSession, mutation)
@@ -410,7 +370,7 @@ def test_corrupt_ciphertext_authentication_refuses(fs):
     blob[-1] ^= 1
     path.write_bytes(header + b"\n" + base64.b64encode(blob) + b"\n")
     with pytest.raises(log.AuditLogDecryptError, match="authentication"):
-        a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda event: None)
+        decrypt(a, path, home, backend)
 
 
 def test_custom_missing_directory_and_home_path_refuse_without_creation(fs):
@@ -428,9 +388,7 @@ def test_custom_child_exit_failure_is_sticky_after_caught_error(fs, monkeypatch)
     from contextlib import contextmanager
 
     a, c, home, backend, _ = enrolled(fs)
-    custom = home.parent / "custom"
-    with open_private_directory(custom, create=True):
-        pass
+    custom = custom_directory(home)
     w = provider(a, home, backend).writer(custom / "audit.log")
     original = a.audit_session
 
@@ -463,17 +421,11 @@ def test_checked_owned_identity_swap_rotates_and_wipes_old_buffer(fs):
     second.append({"event": "second"})
     first.append({"event": "third"})
     assert_wiped(cached)
-    assert (
-        a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda event: None)[0]["event"]
-        == "third"
-    )
+    assert decrypt(a, path, home, backend)[0]["event"] == "third"
 
 
 def test_stale_profile_manifest_absence_wipes_before_any_mutation(fs):
-    a, c, home, backend, _ = enrolled(fs)
-    path = home / "mordred" / "audit.log"
-    w = provider(a, home, backend).writer(path)
-    w.append({"event": "old"})
+    _a, c, home, backend, _, path, w = started(fs, "old")
     before = path.read_bytes()
     (home / "mordred" / c.MANIFEST).unlink()
     with pytest.raises(c.CustodyError):
@@ -483,23 +435,27 @@ def test_stale_profile_manifest_absence_wipes_before_any_mutation(fs):
     assert [op for op, _ in backend.calls].count("generate") == 1
 
 
-def test_generic_failure_after_custom_header_publication_poisoned_and_classified(fs, monkeypatch):
+@pytest.mark.parametrize(
+    ("owner", "name", "error"),
+    [(AuditSession, "append", ValueError), (PublicationReceipt, "mark_published", RuntimeError)],
+    ids=["session-append", "receipt"],
+)
+def test_generic_failure_after_custom_header_publication_poisoned_and_classified(fs, monkeypatch, owner, name, error):
     a, c, home, backend, _ = enrolled(fs)
-    custom = home.parent / "custom"
-    with open_private_directory(custom, create=True):
-        pass
+    custom = custom_directory(home)
     w = provider(a, home, backend).writer(custom / "audit.log")
 
     def generic_failure(self, *args, **kwargs):
-        # Sealing now precedes publication; fail the first primitive after the
+        # Sealing precedes publication; fail the first primitive after the
         # checked header create with a generic (unclassified) exception.
-        raise ValueError("injected generic failure")
+        raise error("injected generic failure")
 
-    monkeypatch.setattr(AuditSession, "append", generic_failure)
-    with pytest.raises(PrivateFSError) as error:
-        w.append({"event": "refuse"})
-    assert isinstance(error.value.__cause__, ValueError)
-    assert error.value.commit_state == "uncertain"
+    with monkeypatch.context() as patch:
+        patch.setattr(owner, name, generic_failure)
+        with pytest.raises(PrivateFSError) as caught:
+            w.append({"event": "published"})
+    assert isinstance(caught.value.__cause__, error)
+    assert caught.value.commit_state == "uncertain"
     assert (custom / "audit.log").exists()
     assert_no_cached_dek(w)
     with pytest.raises(c.CustodyError, match="poison"):
@@ -511,19 +467,9 @@ def _transient_native_failure(*args, **kwargs):
     raise WrapNativeUnavailable("injected transient native failure")
 
 
-def custom_directory(home):
-    custom = home.parent / "custom"
-    with open_private_directory(custom, create=True):
-        pass
-    return custom
-
-
 @pytest.mark.parametrize("interruption", ["definite_failure", "close"])
 def test_owned_active_identity_survives_definite_failure_and_close(fs, monkeypatch, interruption):
-    a, c, home, backend, _ = enrolled(fs)
-    path = home / "mordred" / "audit.log"
-    w = provider(a, home, backend).writer(path)
-    w.append({"event": "before"})
+    _a, c, _home, backend, _, path, w = started(fs)
     cached = w._dek
     if interruption == "close":
         w.close()
@@ -570,53 +516,40 @@ def test_definite_wrap_failure_precedes_rotation_and_poisons_no_writer(fs, monke
     gateway.append({"event": "gateway-again"})
     events = []
     for candidate in directory.glob("audit.log*"):
-        events += a.decrypt_windows_log_file(candidate, home=home, backend=backend, audit_sink=lambda event: None)
+        events += decrypt(a, candidate, home, backend)
     assert sorted(event["event"] for event in events) == ["before", "cli", "gateway", "gateway-again"]
 
 
-def test_fresh_writer_definite_wrap_failure_creates_no_active_file(fs, monkeypatch):
+def _local_crypto_failure(*args, **kwargs):
+    __tracebackhide__ = True  # Never render the injected DEK arguments.
+    raise ValueError("injected crypto failure")
+
+
+@pytest.mark.parametrize(
+    ("custom", "name", "failure", "error"),
+    [
+        (False, "wrap_dek", _transient_native_failure, WrapNativeUnavailable),
+        (True, "encrypt", _local_crypto_failure, ValueError),
+    ],
+    ids=["fresh-default-wrap", "custom-local-seal"],
+)
+def test_fresh_writer_definite_wrap_failure_creates_no_active_file(fs, monkeypatch, custom, name, failure, error):
     a, c, home, backend, _ = enrolled(fs)
-    path = home / "mordred" / "audit.log"
+    path = (custom_directory(home) if custom else home / "mordred") / "audit.log"
     w = provider(a, home, backend).writer(path)
-    wrap = a.wrap_dek
-    monkeypatch.setattr(a, "wrap_dek", _transient_native_failure)
-    with c.windows_custody_session(home, backend=backend) as session, pytest.raises(WrapNativeUnavailable):
-        w.append_in_custody({"event": "refused"}, custody=session)
-    monkeypatch.setattr(a, "wrap_dek", wrap)
+    with monkeypatch.context() as patch:
+        patch.setattr(a, name, failure)
+        with c.windows_custody_session(home, backend=backend) as session, pytest.raises(error, match="injected"):
+            w.append_in_custody({"event": "refused"}, custody=session)
+    # Wrapping and sealing precede publication: nothing is created.
     assert not path.exists()
-    w.append({"event": "usable"})
-    entries = a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda event: None)
-    assert [event["event"] for event in entries] == ["usable"]
-
-
-def test_local_seal_failure_precedes_custom_publication(fs, monkeypatch):
-    a, c, home, backend, _ = enrolled(fs)
-    custom = custom_directory(home)
-    w = provider(a, home, backend).writer(custom / "audit.log")
-    seal = a.encrypt
-
-    def fail_encrypt(*args, **kwargs):
-        __tracebackhide__ = True  # Never render the injected DEK arguments.
-        raise ValueError("injected crypto failure")
-
-    monkeypatch.setattr(a, "encrypt", fail_encrypt)
-    with (
-        c.windows_custody_session(home, backend=backend) as session,
-        pytest.raises(ValueError, match="injected crypto failure"),
-    ):
-        w.append_in_custody({"event": "refuse"}, custody=session)
-    monkeypatch.setattr(a, "encrypt", seal)
-    assert not (custom / "audit.log").exists()
     assert_no_cached_dek(w)
     w.append({"event": "usable"})
-    assert (custom / "audit.log").exists()
+    assert [event["event"] for event in decrypt(a, path, home, backend)] == ["usable"]
 
 
 def test_custody_exit_failure_settles_before_another_thread_reuses_writer(fs, monkeypatch):
-    a, c, home, backend, _ = enrolled(fs)
-    path = home / "mordred" / "audit.log"
-    w = provider(a, home, backend).writer(path)
-    w.append({"event": "before"})
+    a, c, _home, _backend, _, _path, w = started(fs)
     scope = a._custody_scope
     first = threading.current_thread()
     released, second_done = threading.Event(), threading.Event()
@@ -680,26 +613,6 @@ def test_interrupt_after_custom_publication_is_recorded_and_reraised_unchanged(f
         w.append({"event": "retry"})
 
 
-def test_receipt_failure_after_custom_mutation_still_promotes_uncertainty(fs, monkeypatch):
-    a, c, home, backend, _ = enrolled(fs)
-    custom = custom_directory(home)
-    w = provider(a, home, backend).writer(custom / "audit.log")
-    original = PublicationReceipt.mark_published
-
-    def refuse(self):
-        raise RuntimeError("injected receipt failure")
-
-    monkeypatch.setattr(PublicationReceipt, "mark_published", refuse)
-    with pytest.raises(PrivateFSError) as error:
-        w.append({"event": "published"})
-    monkeypatch.setattr(PublicationReceipt, "mark_published", original)
-    assert error.value.commit_state == "uncertain"
-    assert (custom / "audit.log").exists()
-    assert_no_cached_dek(w)
-    with pytest.raises(c.CustodyError, match="poison"):
-        w.append({"event": "retry"})
-
-
 def test_recorded_audit_forwards_every_public_session_operation():
     recorded = adapter()._RecordedAudit
     public = {name for name in vars(AuditSession) if not name.startswith("_")}
@@ -747,16 +660,13 @@ def test_append_with_forged_lease_refuses_before_native_or_storage(fs, field):
 
 
 def test_missing_native_key_on_append_and_decrypt_never_regenerates(fs):
-    a, _, home, backend, _ = enrolled(fs)
-    path = home / "mordred" / "audit.log"
-    w = provider(a, home, backend).writer(path)
-    w.append({"event": "before"})
+    a, _, home, backend, _, path, w = started(fs)
     before = path.read_bytes()
     backend._keys.clear()
     with pytest.raises(WrapKeyNotFound):
         w.append({"event": "refuse"})
     with pytest.raises(WrapKeyNotFound):
-        a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda event: None)
+        decrypt(a, path, home, backend)
     assert path.read_bytes() == before
     assert [candidate.name for candidate in path.parent.glob("audit.log*")] == ["audit.log"]
     assert [op for op, _ in backend.calls].count("generate") == 1
@@ -777,9 +687,9 @@ def test_decrypt_refuses_history_of_removed_retained_record(fs):
     backend._keys[old.native_key_id] = surviving
     calls = len(backend.calls)
     with pytest.raises(c.CustodyError):
-        a.decrypt_windows_log_file(historical, home=home, backend=backend, audit_sink=lambda event: None)
+        decrypt(a, historical, home, backend)
     assert len(backend.calls) == calls
-    current = a.decrypt_windows_log_file(path, home=home, backend=backend, audit_sink=lambda event: None)
+    current = decrypt(a, path, home, backend)
     assert [event["event"] for event in current] == ["new"]
 
 
@@ -810,10 +720,7 @@ def append_without_blocking(writer, entry, *, timeout=5):
 
 @pytest.mark.parametrize("settlement", ["_fail", "_wipe_dek"])
 def test_interrupted_late_settlement_never_leaves_in_flight_latch(fs, monkeypatch, settlement):
-    a, c, home, backend, _ = enrolled(fs)
-    path = home / "mordred" / "audit.log"
-    w = provider(a, home, backend).writer(path)
-    w.append({"event": "before"})
+    a, c, _home, _backend, _, _path, w = started(fs)
     scope = a._custody_scope
     original = getattr(a.WindowsEncryptedWriter, settlement)
 
@@ -840,10 +747,7 @@ def test_interrupted_late_settlement_never_leaves_in_flight_latch(fs, monkeypatc
 
 
 def test_stale_in_flight_latch_times_out_as_classified_busy_refusal(fs, monkeypatch):
-    a, _, home, backend, _ = enrolled(fs)
-    path = home / "mordred" / "audit.log"
-    w = provider(a, home, backend).writer(path)
-    w.append({"event": "before"})
+    a, _, home, backend, _, path, w = started(fs)
     before = path.read_bytes()
     monkeypatch.setattr(a, "_IN_FLIGHT_TIMEOUT", 0.05, raising=False)
     with w._lock:
@@ -857,7 +761,7 @@ def test_stale_in_flight_latch_times_out_as_classified_busy_refusal(fs, monkeypa
     w.append({"event": "after"})  # Definite refusal: the writer is not poisoned.
     events = []
     for candidate in path.parent.glob("audit.log*"):
-        events += a.decrypt_windows_log_file(candidate, home=home, backend=backend, audit_sink=lambda event: None)
+        events += decrypt(a, candidate, home, backend)
     assert sorted(event["event"] for event in events) == ["after", "before"]
 
 
@@ -887,3 +791,165 @@ def test_custom_directory_swapped_after_check_refuses_before_any_mutation(fs, mo
     )
     assert not list(custom.glob("audit.log*"))
     assert not list(moved.glob("audit.log*"))
+
+
+# --- native Windows ACL/hardlink/junction refusal ---------------------------------
+
+native = pytest.mark.skipif(os.name != "nt", reason="actual Windows ACLs, hardlinks and junctions")
+
+
+def icacls(path):
+    return subprocess.run(["icacls.exe", str(path)], check=True, capture_output=True).stdout
+
+
+@native
+@pytest.mark.parametrize("hostile", ["broad_acl", "hardlink", "junction"])
+def test_encrypted_adapter_hostile_active_file_refuses_without_repair(fs, hostile):
+    a, _, home, backend, _ = enrolled(fs)
+    path = home / "mordred" / "audit.log"
+    writer = provider(a, home, backend).writer(path)
+    writer.append({"event": "preserve"})
+    before = path.read_bytes()
+    if hostile == "broad_acl":
+        subprocess.run(["icacls.exe", str(path), "/grant", "*S-1-1-0:(R)"], check=True, capture_output=True)
+    elif hostile == "hardlink":
+        os.link(path, path.with_name("alias"))
+    else:
+        path.unlink()
+        target = custom_directory(home, "junction-target")
+        subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(path), str(target)], check=True, capture_output=True)
+    acl = icacls(path)
+    with pytest.raises(PrivateFSError) as append_error:
+        writer.append({"event": "refuse"})
+    with pytest.raises(PrivateFSError) as decrypt_error:
+        decrypt(a, path, home, backend)
+    assert append_error.value.reason == decrypt_error.value.reason == "unsafe"
+    assert_no_cached_dek(writer)
+    assert path.exists()
+    assert icacls(path) == acl
+    if hostile != "junction":
+        assert path.read_bytes() == before
+    assert not list(path.parent.glob("audit.log.*.gz"))
+    if hostile == "junction":
+        # The definite refusal kept the owned active identity: once the hostile
+        # junction is gone, the writer poisons instead of starting a fresh log.
+        os.rmdir(path)
+        with pytest.raises(PrivateFSError, match="audit_active_missing"):
+            writer.append({"event": "recreate"})
+        assert not path.exists()
+
+
+@native
+def test_native_home_case_alias_uses_same_owned_role_and_default_loan(fs):
+    a, _, home, backend, lease = enrolled(fs)
+    alias = home.with_name(home.name.upper())
+    path = alias / "MORDRED" / "audit.log"
+    writer = provider(a, alias, backend).writer(path)
+    assert writer.lease == lease
+    writer.append({"event": "alias"})
+    assert decrypt(a, path, home, backend)[0]["event"] == "alias"
+
+
+# --- independent writer processes over real lifecycle locks -----------------------
+
+# Three writers contend for real locks; slow Windows runners (2 vCPU, Defender)
+# need well over the old 30 s per child. A stalled writer still fails, with the
+# faulthandler stacks each child prints to stderr after STACK_DUMP_SECONDS.
+CHILDREN_DEADLINE_SECONDS = 120.0
+STACK_DUMP_SECONDS = 60
+
+_CHILD = f"""
+import faulthandler
+import sys
+
+faulthandler.dump_traceback_later({STACK_DUMP_SECONDS})
+from pathlib import Path
+from tests._windows_audit_process_fakes import ProcessBackend, install_boundaries
+from hermes_mordred.keyvault._windows_custody import windows_custody_session
+from hermes_mordred.keyvault.windows_audit import WindowsAuditProvider
+install_boundaries()
+home=Path(sys.argv[1]); backend=ProcessBackend()
+with windows_custody_session(home, backend=backend) as custody:
+    lease=custody.lease('audit')
+backend.bind(lease.native_key_id)
+writer=WindowsAuditProvider(home, backend=backend).writer(home/'mordred'/'audit.log', rotate_bytes=800)
+for n in range(8): writer.append({{'worker':sys.argv[2], 'n':n}})
+writer.close()
+print('committed', flush=True)
+"""
+
+
+def test_multiprocess_append_rotation_format_and_custody_serialization(fs):
+    c, _, home, _ = fs
+    a = adapter()
+    backend = ProcessBackend()
+    with c.windows_custody_session(home, create=True, backend=backend) as custody:
+        custody.enroll_role("audit")
+    children = [
+        subprocess.Popen(
+            [sys.executable, "-c", _CHILD, str(home), str(n)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for n in range(3)
+    ]
+    deadline = time.monotonic() + CHILDREN_DEADLINE_SECONDS
+    try:
+        for index, child in enumerate(children):
+            try:
+                out, err = child.communicate(timeout=max(1.0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                stalled = []
+                for other in children[index:]:
+                    other.kill()
+                    stalled.append(other.communicate(timeout=10)[1])
+                pytest.fail("stalled audit writer children; stderr (faulthandler stacks):\n" + "\n---\n".join(stalled))
+            assert child.returncode == 0, err
+            assert out.strip() == "committed"
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+                child.communicate(timeout=5)
+    path = home / "mordred" / "audit.log"
+    entries = []
+    for candidate in [path, *path.parent.glob("audit.log.*")]:
+        entries += decrypt(a, candidate, home, backend)
+    assert sorted((event["worker"], event["n"]) for event in entries) == [
+        (str(w), n) for w in range(3) for n in range(8)
+    ]
+
+
+_LOCK_HOLDER = """
+import sys
+from pathlib import Path
+from hermes_mordred._private_fs import open_private_directory
+with open_private_directory(Path(sys.argv[1])) as directory, directory.transaction() as tx:
+    print('ready', flush=True)
+    sys.stdin.readline()
+"""
+
+
+def test_custom_directory_lock_contention_is_nonblocking(fs):
+    c, _, home, backend = fs
+    with c.windows_custody_session(home, create=True, backend=backend):
+        pass
+    custom = custom_directory(home)
+    child = subprocess.Popen(
+        [sys.executable, "-c", _LOCK_HOLDER, str(custom)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert _line(child) == "ready"
+        with c.windows_custody_session(home, create=True, backend=backend) as session:
+            session.enroll_role("audit")
+        with pytest.raises(PrivateFSError) as error:
+            provider(adapter(), home, backend).writer(custom / "audit.log").append({"event": "refuse"})
+        assert error.value.reason == "busy"
+    finally:
+        child.communicate(input="done\n", timeout=10)
+    assert not (custom / "audit.log").exists()

@@ -1,8 +1,8 @@
-"""Tests for ``mordred_hermes.llm_guard.local_adapter``.
+"""Tests for ``hermes_mordred.llm_guard.local_adapter``.
 
 Codex review B1 (Phase 2 PR1): ``providers.get_provider_profile()`` lazy-loads
 plugins from ``<repo>/plugins/model-providers/*`` and ``$HERMES_HOME/plugins/...``
-only. A Mordred entry-point plugin that lives under ``mordred_hermes.llm_guard``
+only. A Mordred entry-point plugin that lives under ``hermes_mordred.llm_guard``
 will NOT be discovered by that scanner — so registration must happen
 *explicitly* inside ``register(ctx)`` (this module's ``register_mordred_local``
 helper), not as an arbitrary module-import side effect.
@@ -58,7 +58,7 @@ def _write_policy_json(
 
 class TestProfileConstruction:
     def test_default_endpoint_when_policy_absent(self, tmp_path: Path) -> None:
-        from mordred_hermes.llm_guard.local_adapter import build_mordred_local_profile
+        from hermes_mordred.llm_guard.local_adapter import build_mordred_local_profile
 
         missing = tmp_path / "nonexistent.json"
         profile = build_mordred_local_profile(policy_json_path=missing)
@@ -68,7 +68,7 @@ class TestProfileConstruction:
         assert profile.env_vars == ()
 
     def test_reads_endpoint_from_policy(self, tmp_path: Path) -> None:
-        from mordred_hermes.llm_guard.local_adapter import build_mordred_local_profile
+        from hermes_mordred.llm_guard.local_adapter import build_mordred_local_profile
 
         path = _write_policy_json(tmp_path, endpoint="http://127.0.0.1:11434/v1")
         profile = build_mordred_local_profile(policy_json_path=path)
@@ -78,7 +78,7 @@ class TestProfileConstruction:
         """A corrupt policy.json must not prevent provider registration —
         Mordred must remain usable so the wizard can recover.
         """
-        from mordred_hermes.llm_guard.local_adapter import build_mordred_local_profile
+        from hermes_mordred.llm_guard.local_adapter import build_mordred_local_profile
 
         path = tmp_path / "policy.json"
         path.write_text("{not json", encoding="utf-8")
@@ -103,7 +103,7 @@ class TestRegistration:
 
         import providers
 
-        import mordred_hermes.llm_guard.local_adapter as la
+        import hermes_mordred.llm_guard.local_adapter as la
 
         importlib.reload(la)
         assert providers._REGISTRY.get("mordred-local") is None, (
@@ -111,7 +111,7 @@ class TestRegistration:
         )
 
     def test_explicit_register_places_profile_in_registry(self, tmp_path: Path) -> None:
-        from mordred_hermes.llm_guard.local_adapter import register_mordred_local
+        from hermes_mordred.llm_guard.local_adapter import register_mordred_local
 
         path = _write_policy_json(tmp_path, endpoint="http://x/v1")
         register_mordred_local(policy_json_path=path)
@@ -125,7 +125,7 @@ class TestRegistration:
 
     def test_double_register_is_idempotent(self, tmp_path: Path) -> None:
         """Plugin loader may invoke ``register(ctx)`` defensively."""
-        from mordred_hermes.llm_guard.local_adapter import register_mordred_local
+        from hermes_mordred.llm_guard.local_adapter import register_mordred_local
 
         path = _write_policy_json(tmp_path, endpoint="http://x/v1")
         register_mordred_local(policy_json_path=path)
@@ -140,7 +140,7 @@ class TestRegistration:
 
     def test_register_returns_profile(self, tmp_path: Path) -> None:
         """Callers (PR2 enforce.py) may want to inspect the profile they registered."""
-        from mordred_hermes.llm_guard.local_adapter import register_mordred_local
+        from hermes_mordred.llm_guard.local_adapter import register_mordred_local
 
         path = _write_policy_json(tmp_path, endpoint="http://x/v1")
         result = register_mordred_local(policy_json_path=path)

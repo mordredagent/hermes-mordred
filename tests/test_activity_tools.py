@@ -8,10 +8,10 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.activity import _history_access, tools
-from mordred_hermes.activity._gate import ActivityRefused, refusal
-from mordred_hermes.activity.tools import UNTRUSTED_NOTE, browser_history, browser_history_episode
-from mordred_hermes.privacy_check.skill_frontmatter import parse
+from hermes_mordred.activity import _history_access, tools
+from hermes_mordred.activity._gate import ActivityRefused, refusal
+from hermes_mordred.activity.tools import UNTRUSTED_NOTE, browser_history, browser_history_episode
+from hermes_mordred.privacy_check.skill_frontmatter import parse
 from tests._activity_history_helpers import (
     CORRECTION,
     ENABLED,
@@ -139,11 +139,11 @@ def test_no_store_yet_is_an_empty_ok(seeded, monkeypatch) -> None:
 
 def test_check_fn_follows_switches_and_gate(seeded, monkeypatch) -> None:
     home, _store = seeded
-    monkeypatch.setattr("mordred_hermes.activity._gate.check_protection", lambda _h: None)
+    monkeypatch.setattr("hermes_mordred.activity._gate.check_protection", lambda _h: None)
     assert tools.tools_available() is True
-    monkeypatch.setattr("mordred_hermes.activity._gate.check_protection", lambda _h: refusal("no_key"))
+    monkeypatch.setattr("hermes_mordred.activity._gate.check_protection", lambda _h: refusal("no_key"))
     assert tools.tools_available() is False
-    monkeypatch.setattr("mordred_hermes.activity._gate.check_protection", lambda _h: None)
+    monkeypatch.setattr("hermes_mordred.activity._gate.check_protection", lambda _h: None)
     write_config(home, {"enabled": True, "history_enabled": False})
     assert tools.tools_available() is False
     monkeypatch.setattr(_history_access, "config", lambda _h: 1 / 0)
@@ -152,7 +152,7 @@ def test_check_fn_follows_switches_and_gate(seeded, monkeypatch) -> None:
 
 def test_check_fn_is_false_while_only_the_tools_are_off(seeded, monkeypatch) -> None:
     home, _store = seeded
-    monkeypatch.setattr("mordred_hermes.activity._gate.check_protection", lambda _h: None)
+    monkeypatch.setattr("hermes_mordred.activity._gate.check_protection", lambda _h: None)
     write_config(home, {"enabled": True, "history_tools_enabled": False})
     assert tools.tools_available() is False
     write_config(home, {"enabled": True, "history_tools_enabled": True})
@@ -212,7 +212,7 @@ def test_lookup_results_never_exceed_the_byte_bound(history_home, max_bytes) -> 
 
 
 def test_lookup_marks_returned_episodes_as_shown(seeded) -> None:
-    from mordred_hermes.activity.hooks_history import pre_llm_call
+    from hermes_mordred.activity.hooks_history import pre_llm_call
 
     _lookup(query="invoices page")
     assert pre_llm_call(user_message="open the invoices page", session_id="s1") is None
@@ -335,7 +335,7 @@ def test_lookup_routes_hide_path_secrets(history_home) -> None:
 
 
 def test_old_rows_never_put_a_secret_into_a_tool_result(history_home, monkeypatch) -> None:
-    from mordred_hermes.activity import contracts
+    from hermes_mordred.activity import contracts
 
     home, store = history_home
     write_config(home, ENABLED)

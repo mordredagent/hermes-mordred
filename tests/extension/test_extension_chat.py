@@ -9,7 +9,7 @@ import asyncio
 
 import pytest
 
-from mordred_hermes.extension import extension_chat, extension_history
+from hermes_mordred.extension import extension_chat, extension_history
 
 
 @pytest.fixture(autouse=True)
@@ -450,7 +450,7 @@ def test_a_good_answer_is_shown_as_is_with_one_model_call(monkeypatch, _mem_hist
 
 
 def guard_cannot(lang):
-    from mordred_hermes.extension import answer_guard
+    from hermes_mordred.extension import answer_guard
 
     return answer_guard._CANNOT[lang]
 
@@ -472,7 +472,7 @@ class _Local(_Scripted):
 
 
 def test_a_local_model_with_nothing_to_answer_from_says_so(monkeypatch, _mem_history):
-    from mordred_hermes.extension import answer_guard
+    from hermes_mordred.extension import answer_guard
 
     agent = _Local(["インドの首都はダラビドです。"])
     monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s: agent)

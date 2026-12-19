@@ -12,13 +12,13 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from mordred_hermes._core._database_contracts import DatabaseBusy
-from mordred_hermes._core._database_lifecycle import acquire_exclusive, acquire_runtime
-from mordred_hermes.keyvault import _memory_key as mk
-from mordred_hermes.keyvault import _runtime_probe
-from mordred_hermes.keyvault._memory_hook import memory_marker_path
-from mordred_hermes.keyvault.memory_crypto import is_sealed
-from mordred_hermes.wizard import memory_cli
+from hermes_mordred._core._database_contracts import DatabaseBusy
+from hermes_mordred._core._database_lifecycle import acquire_exclusive, acquire_runtime
+from hermes_mordred.keyvault import _memory_key as mk
+from hermes_mordred.keyvault import _runtime_probe
+from hermes_mordred.keyvault._memory_hook import memory_marker_path
+from hermes_mordred.keyvault.memory_crypto import is_sealed
+from hermes_mordred.wizard import memory_cli
 from tests._keyvault_fakes import FakeBackend
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="real POSIX lifecycle; Linux-only enable route")
@@ -47,7 +47,7 @@ import sys
 sys.path.insert(0, {str(Path(__file__).resolve().parents[1])!r})
 from pathlib import Path
 from cryptography.hazmat.primitives.asymmetric import ec
-from mordred_hermes.keyvault import _memory_key as mk
+from hermes_mordred.keyvault import _memory_key as mk
 from tests._keyvault_fakes import FakeBackend
 backend = FakeBackend()
 backend._keys[mk.memory_key_id(Path({str(home)!r}))] = ec.derive_private_key(7, ec.SECP256R1())
@@ -200,7 +200,7 @@ import sys, json
 sys.path.insert(0, {str(Path(__file__).resolve().parents[1])!r})
 from pathlib import Path
 from cryptography.hazmat.primitives.asymmetric import ec
-from mordred_hermes.keyvault import _memory_key as mk, _runtime_probe, _seckey_helper
+from hermes_mordred.keyvault import _memory_key as mk, _runtime_probe, _seckey_helper
 from tests._keyvault_fakes import FakeBackend
 backend = FakeBackend()
 backend._keys[mk.memory_key_id(Path({str(home)!r}))] = ec.derive_private_key(7, ec.SECP256R1())

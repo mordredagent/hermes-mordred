@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.keyvault._seckey_ops`` — the shared ``_ecdh`` helper.
+"""Tests for ``hermes_mordred.keyvault._seckey_ops`` — the shared ``_ecdh`` helper.
 
 LOW refactor finding: ``_PyobjcSecKeyOps.key_exchange`` (Secure-Enclave-
 backed keys) and ``_SoftwareFallbackOps.key_exchange`` (software-backed
@@ -22,8 +22,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _seckey_ops
-from mordred_hermes.keyvault._seckey_errors import _OpsError
+from hermes_mordred.keyvault import _seckey_ops
+from hermes_mordred.keyvault._seckey_errors import _OpsError
 
 _PEER_PUB = b"\x04" + b"\x00" * 64  # shape doesn't matter — SecKeyCreateWithData is faked
 

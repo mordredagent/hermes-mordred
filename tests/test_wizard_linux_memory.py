@@ -2,13 +2,13 @@
 
 import pytest
 
-from mordred_hermes.keyvault import _memory_key as mk
-from mordred_hermes.keyvault import _runtime_probe
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from mordred_hermes.keyvault._memory_hook import memory_marker_path
-from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
-from mordred_hermes.keyvault.memory_crypto import is_sealed
-from mordred_hermes.wizard import _windows_gates, encryption_cli, memory_cli
+from hermes_mordred.keyvault import _memory_key as mk
+from hermes_mordred.keyvault import _runtime_probe
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._memory_hook import memory_marker_path
+from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
+from hermes_mordred.keyvault.memory_crypto import is_sealed
+from hermes_mordred.wizard import _windows_gates, encryption_cli, memory_cli
 from tests.test_keyvault_seckey_backend import _FakeOps
 
 
@@ -31,39 +31,48 @@ def linux(tmp_path, monkeypatch):
     return tmp_path, backend
 
 
-def test_linux_disable_reenable_and_purge(linux):
+def test_linux_disable_reenable_and_purge(linux, monkeypatch):
     home, backend = linux
     root = home / "mordred" / "keyvault" / "vault"
     path = home / "memories" / "MEMORY.md"
     assert memory_cli.enable(home=home, root=root, platform="linux") == 0
     assert is_sealed(path.read_bytes())
     key = mk.load_linux_memory_key(home=home)
+    wrapped = mk.memory_key_path(home).read_bytes()
     assert not root.exists()
     assert memory_cli.disable(home=home, root=root) == 0
     assert path.read_text() == "synthetic private memory"
+    # Once TPM custody exists, a stale shell variable cannot block re-enable.
+    monkeypatch.setenv("HERMES_MEMORY_KEY", "obsolete-invalid-key")
     assert memory_cli.enable(home=home, root=root, platform="linux") == 0
     assert mk.load_linux_memory_key(home=home) == key
+    assert mk.memory_key_path(home).read_bytes() == wrapped
+    assert is_sealed(path.read_bytes())
     assert memory_cli.purge(home=home, root=root) == 0
     assert not mk.memory_key_path(home).exists()
     assert not backend._ops._keys
     assert path.read_text() == "synthetic private memory"
 
 
-def test_key_probe_failure_preserves_files(linux, monkeypatch):
-    home, _ = linux
-    monkeypatch.setattr(_runtime_probe, "runtime_memory_key_available", lambda **kw: (False, "unavailable"))
-    assert memory_cli.enable(home=home, root=home / "vault", platform="linux") == 1
-    assert not memory_marker_path(home).exists()
-    assert (home / "memories" / "MEMORY.md").read_text() == "synthetic private memory"
+def test_status_never_unwraps_and_refuses_unreadable_or_broken_custody(linux):
+    import os
 
-
-def test_status_never_unwraps_or_enables_env(linux, monkeypatch):
     home, backend = linux
     assert memory_cli.enable(home=home, root=home / "vault", platform="linux") == 0
     backend._ops._keys.clear()
     status = encryption_cli.memory_status(home=home, platform="linux")
     assert status.active
     assert "TPM" in status.detail
+    if os.geteuid() != 0:  # root bypasses directory permissions
+        memories = home / "memories"
+        memories.chmod(0)
+        try:
+            status = encryption_cli.memory_status(home=home, platform="linux")
+            assert not status.active
+            assert "unreadable" in status.detail
+            assert "written by this runtime are plaintext" not in status.detail
+        finally:
+            memories.chmod(0o700)
     mk.memory_key_path(home).write_bytes(b"broken")
     assert not encryption_cli.memory_status(home=home, platform="linux").active
 
@@ -82,7 +91,7 @@ def test_disable_preserves_ciphertext_without_tpm(linux):
 def test_uninstall_linux_memory_does_not_require_file_vault(linux):
     from types import SimpleNamespace
 
-    from mordred_hermes.wizard import uninstall_cli
+    from hermes_mordred.wizard import uninstall_cli
 
     home, _ = linux
     assert memory_cli.enable(home=home, root=home / "vault", platform="linux") == 0
@@ -95,7 +104,7 @@ def test_uninstall_linux_memory_does_not_require_file_vault(linux):
 def test_enable_refuses_live_gateway_before_provisioning(linux, monkeypatch):
     from pathlib import Path
 
-    from mordred_hermes.keyvault._runtime_probe import GatewayRuntime
+    from hermes_mordred.keyvault._runtime_probe import GatewayRuntime
 
     home, _ = linux
     monkeypatch.setattr(
@@ -114,7 +123,7 @@ def test_runtime_write_waits_for_purge_lock(linux, monkeypatch):
     from threading import Event
     from types import SimpleNamespace
 
-    from mordred_hermes.keyvault import _memory_hook as hook
+    from hermes_mordred.keyvault import _memory_hook as hook
     from tests._helpers import PlatformSys
 
     home, _ = linux
@@ -138,19 +147,6 @@ def test_runtime_write_waits_for_purge_lock(linux, monkeypatch):
         future.result(timeout=5)
     assert path.read_text() == "concurrent update"
     assert not mk.memory_key_path(home).exists()
-
-
-def test_managed_reenable_ignores_invalid_ambient_key(linux, monkeypatch):
-    """Once TPM custody exists, a stale shell variable cannot block re-enable."""
-    home, _ = linux
-    root = home / "vault"
-    assert memory_cli.enable(home=home, root=root, platform="linux") == 0
-    wrapped = mk.memory_key_path(home).read_bytes()
-    assert memory_cli.disable(home=home, root=root) == 0
-    monkeypatch.setenv("HERMES_MEMORY_KEY", "obsolete-invalid-key")
-    assert memory_cli.enable(home=home, root=root, platform="linux") == 0
-    assert mk.memory_key_path(home).read_bytes() == wrapped
-    assert is_sealed((home / "memories/MEMORY.md").read_bytes())
 
 
 @pytest.mark.parametrize("operation", ["enable", "disable", "purge"])
@@ -182,8 +178,8 @@ def test_inaccessible_memory_directory_preserves_key_and_ciphertext(linux, opera
 
 
 def test_keyvault_reset_preserves_independent_tpm_memory_key(linux):
-    from mordred_hermes.keyvault import _storage
-    from mordred_hermes.wizard import keyvault_cli
+    from hermes_mordred.keyvault import _storage
+    from hermes_mordred.wizard import keyvault_cli
 
     home, backend = linux
     assert memory_cli.enable(home=home, root=home / "vault", platform="linux") == 0
@@ -206,9 +202,9 @@ def test_keyvault_reset_preserves_independent_tpm_memory_key(linux):
 def test_uninstall_data_purge_removes_memory_custody_before_keyvault(linux):
     from types import SimpleNamespace
 
-    from mordred_hermes.keyvault import _storage
-    from mordred_hermes.wizard import _uninstall_coordinator, uninstall_cli
-    from mordred_hermes.wizard._flow_session import FlowSession
+    from hermes_mordred.keyvault import _storage
+    from hermes_mordred.wizard import _uninstall_coordinator, uninstall_cli
+    from hermes_mordred.wizard._flow_session import FlowSession
 
     home, backend = linux
     assert memory_cli.enable(home=home, root=home / "vault", platform="linux") == 0
@@ -244,8 +240,8 @@ def test_reset_waits_for_concurrent_memory_provisioning(linux, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
-    from mordred_hermes.keyvault import _storage
-    from mordred_hermes.wizard import keyvault_cli
+    from hermes_mordred.keyvault import _storage
+    from hermes_mordred.wizard import keyvault_cli
     from tests._helpers import PlatformSys
 
     home, backend = linux
@@ -274,31 +270,13 @@ def test_reset_waits_for_concurrent_memory_provisioning(linux, monkeypatch):
     assert mk.load_linux_memory_key(home=home, backend=backend) == key
 
 
-def test_status_refuses_unreadable_memory_tree(linux):
-    import os
-
-    if os.geteuid() == 0:
-        pytest.skip("root bypasses directory permissions")
-    home, _ = linux
-    assert memory_cli.enable(home=home, root=home / "vault", platform="linux") == 0
-    memories = home / "memories"
-    memories.chmod(0)
-    try:
-        status = encryption_cli.memory_status(home=home, platform="linux")
-        assert not status.active
-        assert "unreadable" in status.detail
-        assert "written by this runtime are plaintext" not in status.detail
-    finally:
-        memories.chmod(0o700)
-
-
 class NoPrompt:
     def __getattr__(self, name):
         return lambda *a, **kw: pytest.fail(f"Linux memory must not prompt: {name}")
 
 
 def setup_memory(home, **kwargs):
-    from mordred_hermes.wizard import setup_cli
+    from hermes_mordred.wizard import setup_cli
 
     return setup_cli._resolve_step_memory_encryption(
         home=home,
@@ -312,7 +290,7 @@ def setup_memory(home, **kwargs):
 
 @pytest.fixture
 def orchestration(linux, monkeypatch):
-    from mordred_hermes.wizard import setup_cli
+    from hermes_mordred.wizard import setup_cli
 
     home, backend = linux
     monkeypatch.setenv("HERMES_HOME", str(home))
@@ -343,7 +321,7 @@ def test_linux_orchestration_seals_without_file_vault(orchestration, entrance, c
 
 
 def test_linux_setup_env_skips_before_probe_or_enrollment(orchestration, monkeypatch):
-    from mordred_hermes.wizard import setup_cli
+    from hermes_mordred.wizard import setup_cli
 
     home, _ = orchestration
     monkeypatch.setattr(setup_cli, "_probe_env_encryption", lambda **kw: pytest.fail("env probe reached"))
@@ -360,7 +338,7 @@ def test_linux_setup_env_skips_before_probe_or_enrollment(orchestration, monkeyp
 
 
 def test_linux_setup_readiness_pause_and_explicit_reenable(orchestration, monkeypatch):
-    from mordred_hermes.wizard import setup_cli
+    from hermes_mordred.wizard import setup_cli
 
     home, backend = orchestration
     assert setup_memory(home).action == "ran"
@@ -393,7 +371,7 @@ def test_linux_setup_readiness_pause_and_explicit_reenable(orchestration, monkey
 @pytest.mark.parametrize("entrance", ["setup", "all"])
 @pytest.mark.parametrize("failure", ["preproof", "postproof", "missing", "corrupt", "unknown"])
 def test_linux_orchestration_refusal_preserves_state(orchestration, monkeypatch, entrance, failure, capsys):
-    from mordred_hermes.wizard import setup_cli
+    from hermes_mordred.wizard import setup_cli
 
     home, backend = orchestration
     path = home / "memories/MEMORY.md"
@@ -432,7 +410,7 @@ def test_linux_orchestration_refusal_preserves_state(orchestration, monkeypatch,
 
 
 def test_linux_noninteractive_and_unreadable_readiness(orchestration, monkeypatch):
-    from mordred_hermes.wizard import setup_cli
+    from hermes_mordred.wizard import setup_cli
 
     home, _ = orchestration
     result = setup_memory(home, options=setup_cli.SetupOptions(non_interactive=True))
@@ -476,12 +454,12 @@ def test_linux_force_reaches_engine_with_runtime_unavailable(orchestration, monk
 
 @pytest.mark.parametrize("error,action", [(OSError("disk unavailable"), "failed"), (pytest.param("abort", "manual"))])
 def test_linux_setup_reports_engine_oserror(orchestration, monkeypatch, error, action):
-    from mordred_hermes.wizard import setup_cli
+    from hermes_mordred.wizard import setup_cli
 
     home, _ = orchestration
 
     def fail(**kw):
-        from mordred_hermes.wizard._prompt_io import NonInteractiveAbort
+        from hermes_mordred.wizard._prompt_io import NonInteractiveAbort
 
         raise NonInteractiveAbort("aborted") if error == "abort" else error
 

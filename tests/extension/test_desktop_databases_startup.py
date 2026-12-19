@@ -4,11 +4,18 @@ Real leases, marker, journal, SQLCipher conversion and shim, as in
 ``tests/test_dbcrypt_startup.py``. Hardware is the software ``FakeBackend``. Only
 the startup step (``dbcrypt.install``) may use custody: every route call runs with
 ``migrate``, ``arm`` and ``KeyProvider`` forbidden.
+
+``dbcrypt.install`` branches on the platform (darwin skips the native capability
+gate that linux/win32 run), so the full press-to-protected conversion carries
+``@every_platform``. The route answers and the sticky startup record behind them
+are platform-neutral and run once on the host's own policy view; their per-OS
+startup refusals are covered by ``tests/test_dbcrypt_startup.py``.
 """
 
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,11 +26,11 @@ import pytest
 pytest.importorskip("fastapi")
 pytest.importorskip("sqlcipher3")
 
-from mordred_hermes import dbcrypt
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes.dbcrypt import _migrate, _shim, _startup
-from mordred_hermes.dbcrypt._maintenance import convert_home
-from mordred_hermes.desktop import _seams, api
+from hermes_mordred import dbcrypt
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred.dbcrypt import _migrate, _shim, _startup
+from hermes_mordred.dbcrypt._maintenance import convert_home
+from hermes_mordred.desktop import _seams, api
 from tests.test_dbcrypt_authority import native_root as native_root
 from tests.test_dbcrypt_startup import (
     _configure_policy,
@@ -39,16 +46,25 @@ pytestmark = pytest.mark.skipif(os.name != "posix", reason="POSIX authority fixt
 SCHEDULED = {"ok": True, "action": "scheduled", "restart_required": True}
 
 
-@pytest.fixture(params=["linux", "win32", "darwin"])
-def scheduled_home(
-    request: pytest.FixtureRequest, native_root: Any, desktop: Any, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[Any]:
+ALL_PLATFORMS = ("linux", "win32", "darwin")
+#: Override the ``platform`` fixture: run under each simulated OS policy view.
+every_platform = pytest.mark.parametrize("platform", ALL_PLATFORMS)
+
+
+@pytest.fixture
+def platform() -> str:
+    """The host's own policy view; ``@every_platform`` replaces it with each OS."""
+    return sys.platform if sys.platform in ALL_PLATFORMS else "linux"
+
+
+@pytest.fixture
+def scheduled_home(native_root: Any, desktop: Any, monkeypatch: pytest.MonkeyPatch, platform: str) -> Iterator[Any]:
     """A plaintext, unarmed, enrolled home served by the Desktop API, nothing scheduled yet."""
     root, backend, key, snapshot = native_root
     dbcrypt.marker_path(root).unlink()
     _plain_db(root / "state.db")
     _plain_db(root / "profiles/work/state.db")
-    _configure_policy(monkeypatch, root, request.param)
+    _configure_policy(monkeypatch, root, platform)
     monkeypatch.setattr(api, "_home", lambda: root)
     monkeypatch.setattr(_seams, "sqlcipher_available", lambda: True)
     backend.calls.clear()
@@ -67,7 +83,7 @@ def _route(home: Any, monkeypatch: pytest.MonkeyPatch, method: str, path: str) -
         guarded.setattr(_migrate, "migrate", forbidden)
         guarded.setattr(dbcrypt._runtime, "arm", forbidden)
         guarded.setattr(dbcrypt, "arm", forbidden)
-        guarded.setattr("mordred_hermes.dbcrypt._key.KeyProvider", forbidden)
+        guarded.setattr("hermes_mordred.dbcrypt._key.KeyProvider", forbidden)
         answer = home.desktop.get(path) if method == "get" else home.desktop.post(path, {})
     assert home.backend.calls == calls, "a route must never reach custody"
     return dict(answer)
@@ -79,6 +95,7 @@ def _restart(root: Path) -> None:
     dbcrypt._runtime._PROVIDER = None
 
 
+@every_platform
 def test_press_then_startup_converts_and_status_reports_done(
     scheduled_home: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

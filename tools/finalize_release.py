@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Finalize a successful production publish with an annotated tag and release.
 
-Called by release.yml after the compatibility upload. --dry-run performs all
+Called by release.yml after the production release upload. --dry-run performs all
 remote checks without writing. Existing tags/releases are never overwritten.
 """
 
@@ -96,17 +96,17 @@ def verify_provenance(project: str, version: str, file: dict[str, Any], repo: st
 
 
 def verify_pypi(version: str, repo: str, sha: str) -> None:
-    for project in ("hermes-mordred", "mordred-hermes"):
-        result = request_json(f"https://pypi.org/pypi/{project}/{version}/json")
-        info = result["info"]
-        files = result["urls"]
-        if info["name"] != project or info["version"] != version:
-            raise ValueError(f"PyPI metadata does not match {project}=={version}")
-        kinds = sorted(item["packagetype"] for item in files)
-        if kinds != ["bdist_wheel", "sdist"] or any(item.get("yanked", False) for item in files):
-            raise ValueError(f"Expected an unyanked wheel and sdist for {project}=={version}")
-        for file in files:
-            verify_provenance(project, version, file, repo, sha)
+    project = "hermes-mordred"
+    result = request_json(f"https://pypi.org/pypi/{project}/{version}/json")
+    info = result["info"]
+    files = result["urls"]
+    if info["name"] != project or info["version"] != version:
+        raise ValueError(f"PyPI metadata does not match {project}=={version}")
+    kinds = sorted(item["packagetype"] for item in files)
+    if kinds != ["bdist_wheel", "sdist"] or any(item.get("yanked", False) for item in files):
+        raise ValueError(f"Expected an unyanked wheel and sdist for {project}=={version}")
+    for file in files:
+        verify_provenance(project, version, file, repo, sha)
 
 
 def release_notes(api: API, sha: str) -> str:
@@ -218,7 +218,7 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    tree = ast.parse((root / "src/mordred_hermes/__about__.py").read_text())
+    tree = ast.parse((root / "src/hermes_mordred/__about__.py").read_text())
     versions = [
         ast.literal_eval(node.value)
         for node in tree.body

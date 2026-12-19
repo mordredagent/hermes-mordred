@@ -15,7 +15,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from mordred_hermes._private_fs import PrivateDirectory, open_private_directory
+from hermes_mordred._private_fs import PrivateDirectory, open_private_directory
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -32,7 +32,7 @@ def host_optional_private_directory(path: str | Path) -> Iterator[PrivateDirecto
 
 def enable_checked_storage(monkeypatch: Any = None) -> None:
     """Force the Windows storage branch; ``monkeypatch=None`` patches a child process."""
-    from mordred_hermes.extension import _windows_storage
+    from hermes_mordred.extension import _windows_storage
 
     replacements: dict[str, Any] = {"WINDOWS_STORAGE": True}
     if os.name != "nt":

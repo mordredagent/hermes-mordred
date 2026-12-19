@@ -1,6 +1,6 @@
 # Windows TPM helper
 
-`mordred-hermes-winkey.exe` provides user-scoped P-256 ECDH through the explicit
+`hermes-mordred-winkey.exe` provides user-scoped P-256 ECDH through the explicit
 Microsoft Platform Crypto Provider. It requires a usable TPM and credentialed
 Windows logon. It never falls back to software, exports a private key, captures
 a password, or impersonates a user. This helper does **not** establish complete
@@ -26,7 +26,7 @@ destination retains the old binary. Installation does not create a key or prove
 TPM readiness. Stop active helper processes before updating.
 
 Python discovers an explicit `MORDRED_WINKEY_HELPER` first, then the selected
-Hermes home's `bin/mordred-hermes-winkey.exe`, then absolute PATH directories.
+Hermes home's `bin/hermes-mordred-winkey.exe`, then absolute PATH directories.
 An invalid explicit override fails closed. Trust the selected directories;
 this is an unsigned local build, not publisher-signature verification.
 
@@ -44,7 +44,7 @@ require `tag_hex` encoding 1–256 bytes. `ecdh` additionally requires
 return `ok: true`. Existing `label`/`unattended` fields are accepted, but this
 hardware tier does not offer biometric authorization.
 
-Persisted names are `mordred-hermes:<sha256(decoded_tag)>`. A SID-scoped Global
+Persisted names are `hermes-mordred:<sha256(decoded_tag)>`. A SID-scoped Global
 Windows mutex serializes operations on a key across helper processes and logon
 sessions (30-second timeout, no unlocked fallback). The tested TPM's native
 create/finalize pair alone allowed competing creations despite no overwrite
@@ -79,8 +79,7 @@ cleanup. Without the explicit gate the hardware cases remain ignored. The
 Python production MRKW gate is `tests/integration/test_keyvault_windows.py`;
 set `MORDRED_WINKEY_HELPER` to the compiled executable and use `pytest -m integration`.
 Build/install tests use `MORDRED_WINKEY_BUILD_TEST=1` and `tests/test_winkey_build.py`.
-Use an isolated Hermes home for every test. Actual AWS validation and remaining
-Windows limits are recorded in `docs/dev/CI.md` and `docs/dev/SPEC.md`.
+Use an isolated Hermes home for every test.
 
 Wizard-owned builds read Cargo's release image through the shared bounded
 public-source capability, which permits Cargo hardlinks while rejecting reparse

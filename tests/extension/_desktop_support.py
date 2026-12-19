@@ -1,6 +1,6 @@
 """Shared fakes and the HTTP fixture for the Desktop API tests (macOS sections, D4).
 
-Fakes replace the module seams of :mod:`mordred_hermes.desktop.api` only
+Fakes replace the module seams of :mod:`hermes_mordred.desktop.api` only
 (``_mail_flows``, ``_forget``, ``_open_store_readonly``, ``_mail_secret_store``,
 ``_imap_status``, ``_run_fetch``, ``_fetch_env``, ``_store_refusal``): no IMAP,
 no Secure Enclave, no SQLCipher. Not a ``test_*`` module.
@@ -21,8 +21,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.desktop import _seams, api
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred.desktop import _seams, api
 
 PREFIX = "/api/plugins/mordred"
 
@@ -211,7 +211,7 @@ def desktop_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[
     monkeypatch.setattr(_seams, "store_refusal", lambda exc: getattr(exc, "code", "store_unavailable"))
     monkeypatch.setattr(_seams, "mail_audit", lambda done, rows, home: None)
     monkeypatch.setattr(api, "_store", lambda: SimpleNamespace(flags=lambda: None))
-    monkeypatch.setattr("mordred_hermes.wizard.telegram_setup_cli.run_checks", lambda: [])
+    monkeypatch.setattr("hermes_mordred.wizard.telegram_setup_cli.run_checks", lambda: [])
     monkeypatch.setattr(_seams, "vault_root", lambda: home / "mordred" / "vault")
 
     async def model_ok() -> dict[str, Any]:
@@ -219,7 +219,7 @@ def desktop_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[
 
     monkeypatch.setattr(api, "hermes_model_check", model_ok)
     records = _Records()
-    root_logger = logging.getLogger("mordred_hermes")
+    root_logger = logging.getLogger("hermes_mordred")
     root_logger.addHandler(records)
     previous = root_logger.level
     root_logger.setLevel(logging.DEBUG)

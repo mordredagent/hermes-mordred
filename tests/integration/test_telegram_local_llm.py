@@ -14,8 +14,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes.extension.telegram import hermes_tools, service, store, tee
-from mordred_hermes.wizard import telegram_cli, telegram_setup_cli
+from hermes_mordred.extension.telegram import hermes_tools, service, store, tee
+from hermes_mordred.wizard import telegram_cli, telegram_setup_cli
 from tests.extension.test_telegram_tee import _tee_store, _value
 
 pytestmark = pytest.mark.integration

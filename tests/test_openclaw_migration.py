@@ -1,6 +1,6 @@
 """Tests for Story 1.5 OpenClaw migration conflict resolution.
 
-Row policy (PATHS.md §Migration from legacy OpenClaw paths):
+Row policy:
 
 | OpenClaw path | New path | Conflict policy |
 |---|---|---|
@@ -26,9 +26,9 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.privacy_check.audit import NDJSONWriter
-from mordred_hermes.wizard import openclaw_migration, upgrade
-from mordred_hermes.wizard.policy_writer import PolicyWriter
+from hermes_mordred.privacy_check.audit import NDJSONWriter
+from hermes_mordred.wizard import openclaw_migration, upgrade
+from hermes_mordred.wizard.policy_writer import PolicyWriter
 from tests._checked_fixture_helpers import file_symlink as file_symlink
 from tests._checked_fixture_helpers import seed_private_directory, seed_private_text
 from tests._checked_fixture_helpers import tmp_path as tmp_path
@@ -291,7 +291,7 @@ class TestAuditMigration:
         release_publish = threading.Event()
         append_done = threading.Event()
         failures: list[BaseException] = []
-        from mordred_hermes.wizard.policy_writer import _atomic_write_text as real_atomic_write
+        from hermes_mordred.wizard.policy_writer import _atomic_write_text as real_atomic_write
 
         def blocked_publish(path: Path, text: str, *, mode: int | None = None) -> None:
             if path == dest:
@@ -301,7 +301,7 @@ class TestAuditMigration:
             real_atomic_write(path, text, mode=mode)
 
         monkeypatch.setattr(
-            "mordred_hermes.wizard.openclaw_migration._atomic_write_text",
+            "hermes_mordred.wizard.openclaw_migration._atomic_write_text",
             blocked_publish,
         )
 
@@ -502,7 +502,7 @@ class TestKeyvaultCredentialsNeverOverwrite:
 
     def test_keyvault_content_collision_still_aborts(self, tmp_path: Path) -> None:
         """Idempotency must NOT swallow real data conflicts -- different content
-        at dest still aborts (data-loss protection per PATHS.md H5)."""
+        at dest still aborts (data-loss protection)."""
         base = tmp_path / "openclaw" / "mordred"
         _seed_openclaw(base, keyvault=True)
         # Pre-existing Hermes keyvault with DIFFERENT content
@@ -611,7 +611,7 @@ class TestKeyvaultCredentialsNeverOverwrite:
             return result
 
         monkeypatch.setattr(
-            "mordred_hermes.wizard.openclaw_migration.shutil.copytree",
+            "hermes_mordred.wizard.openclaw_migration.shutil.copytree",
             copy_then_mutate,
         )
 
@@ -998,7 +998,7 @@ class TestPolicyTransform:
 def windows_source(monkeypatch, tmp_path):
     from contextlib import contextmanager
 
-    from mordred_hermes._private_fs import PrivateFSError
+    from hermes_mordred._private_fs import PrivateFSError
 
     events = []
     faults = {}
@@ -1106,7 +1106,7 @@ def _publication_tripwires(monkeypatch, writer):
         monkeypatch.setattr(openclaw_migration, name, forbid(name))
     monkeypatch.setattr(upgrade, "_preserve_provider_overrides", forbid("provider-read"))
     monkeypatch.setattr(openclaw_migration, "_preserve_provider_overrides", forbid("provider-read"))
-    from mordred_hermes.keyvault import _windows_custody
+    from hermes_mordred.keyvault import _windows_custody
 
     monkeypatch.setattr(_windows_custody, "windows_backend", forbid("native-custody"))
     return calls
@@ -1159,8 +1159,8 @@ class TestWindowsAdmission:
 
     @pytest.mark.parametrize("fault", ["root-open", "root-list", "base-open", "base-list", "policy-read"])
     def test_uncertain_source_refuses_before_publication(self, windows_source, monkeypatch, tmp_path, fault):
-        from mordred_hermes._core._config_io import CONFIG_LIMIT
-        from mordred_hermes._private_fs import PrivateFSError
+        from hermes_mordred._core._config_io import CONFIG_LIMIT
+        from hermes_mordred._private_fs import PrivateFSError
 
         base, events, faults = windows_source
         base.mkdir(parents=True)
@@ -1262,7 +1262,7 @@ class TestWindowsAdmission:
         ],
     )
     def test_unsafe_source_is_not_treated_as_empty(self, windows_source, monkeypatch, tmp_path, member):
-        from mordred_hermes._private_fs import PrivateFSError
+        from hermes_mordred._private_fs import PrivateFSError
 
         base, events, faults = windows_source
         base.mkdir(parents=True)
@@ -1292,7 +1292,7 @@ class TestWindowsAdmission:
         elif member == "hardlink-policy":
             os.link(policy, policy.with_suffix(".linked"))
         else:
-            from mordred_hermes._core._config_io import CONFIG_LIMIT
+            from hermes_mordred._core._config_io import CONFIG_LIMIT
 
             policy.write_bytes(b" " * (CONFIG_LIMIT + 1))
         w = _writer(tmp_path)

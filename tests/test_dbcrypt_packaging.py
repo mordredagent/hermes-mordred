@@ -112,7 +112,7 @@ def test_windows_build_selects_checked_and_packages_only_production_asset(tmp_pa
     module.CustomBuildHook(str(ROOT), {}, None, None, str(tmp_path), "wheel").initialize("standard", data)
     assert commands[0][commands[0].index("-Target") + 1] == "Checked"
     assert data["pure_python"] is False and data["tag"] == "py3-none-win_amd64"
-    assert list(data["force_include"].values()) == ["mordred_hermes/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"]
+    assert list(data["force_include"].values()) == ["hermes_mordred/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"]
     assert Path(next(iter(data["force_include"]))).read_bytes()[0x80:0x86] == b"PE\0\0\x64\x86"
 
 
@@ -233,7 +233,7 @@ def test_header_validation_rejects_arbitrary_caller_headers(tmp_path):
 
 
 def test_packaged_vfs_locator_never_depends_on_checkout_or_env(tmp_path, monkeypatch):
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     monkeypatch.setenv("MORDRED_DBCRYPT_CHECKED_LIBRARY", str(tmp_path / "probe.dll"))
     assert callable(getattr(_windows_vfs, "packaged_library_path", None)), "owned wheel locator is missing"
@@ -285,7 +285,7 @@ def test_sdist_to_fresh_wheel_has_owned_assets_and_extra_outside_checkout(tmp_pa
             r.name == "sqlcipher3-wheels" and str(r.specifier) == ">=0.5.4" and r.marker.evaluate({"extra": "dbcrypt"})
             for r in requirements
         )
-        native_asset = "mordred_hermes/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"
+        native_asset = "hermes_mordred/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"
         wheel_metadata = artifact.read(next(n for n in artifact.namelist() if n.endswith(".dist-info/WHEEL"))).decode()
         if os.name == "nt":
             assert wheel.name.endswith("-py3-none-win_amd64.whl")
@@ -310,10 +310,10 @@ def test_sdist_to_fresh_wheel_has_owned_assets_and_extra_outside_checkout(tmp_pa
     code = """
 import sys, types
 from pathlib import Path
-audit = types.ModuleType('mordred_hermes._core._audit_support')
+audit = types.ModuleType('hermes_mordred._core._audit_support')
 audit.safe_audit_append = lambda *args, **kwargs: None
 sys.modules[audit.__name__] = audit
-from mordred_hermes.dbcrypt import _windows_vfs, database_status
+from hermes_mordred.dbcrypt import _windows_vfs, database_status
 assert Path(_windows_vfs.__file__).resolve().is_relative_to(Path('fresh-venv').resolve())
 asset = _windows_vfs.packaged_library_path()
 if sys.platform == 'win32':
@@ -363,7 +363,7 @@ def test_windows_build_failure_never_emits_support_tag(tmp_path, monkeypatch, fa
 def test_windows_pair_requires_concrete_qualified_driver_without_import(installed, expected, monkeypatch):
     from importlib.metadata import PackageNotFoundError
 
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     def distribution_version(name):
         assert name == "sqlcipher3-wheels"
@@ -380,11 +380,11 @@ def test_windows_pair_requires_concrete_qualified_driver_without_import(installe
 
 def test_actual_editable_install_finds_owned_asset_outside_source(tmp_path):
     source = tmp_path / "editable-source"
-    package = source / "src/mordred_hermes/dbcrypt"
+    package = source / "src/hermes_mordred/dbcrypt"
     package.mkdir(parents=True)
     (package.parent / "__init__.py").write_text("")
     (package / "__init__.py").write_text("")
-    shutil.copyfile(ROOT / "src/mordred_hermes/dbcrypt/_windows_vfs.py", package / "_windows_vfs.py")
+    shutil.copyfile(ROOT / "src/hermes_mordred/dbcrypt/_windows_vfs.py", package / "_windows_vfs.py")
     # A controlled non-executable resource exercises real Hatch editable layout.
     (source / "owned-resource.dll").write_bytes(b"owned editable resource")
     unowned = package.parent / "_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"
@@ -398,9 +398,9 @@ build-backend = "hatchling.build"
 name = "hermes-mordred"
 version = "0.0.0"
 [tool.hatch.build.targets.wheel]
-packages = ["src/mordred_hermes"]
+packages = ["src/hermes_mordred"]
 [tool.hatch.build.targets.wheel.force-include]
-"owned-resource.dll" = "mordred_hermes/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"
+"owned-resource.dll" = "hermes_mordred/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"
 """)
     env = {
         **os.environ,
@@ -422,7 +422,7 @@ packages = ["src/mordred_hermes"]
     assert result.returncode == 0, result.stderr
     code = """
 from pathlib import Path
-from mordred_hermes.dbcrypt import _windows_vfs
+from hermes_mordred.dbcrypt import _windows_vfs
 assert Path(_windows_vfs.__file__).resolve().is_relative_to(Path('editable-source').resolve())
 asset = _windows_vfs.packaged_library_path()
 assert asset is not None and asset.is_file()
@@ -441,9 +441,9 @@ def test_locator_refuses_unowned_or_foreign_distribution_asset(tmp_path, monkeyp
     from importlib.metadata import PackagePath
     from types import SimpleNamespace
 
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
 
-    asset = "mordred_hermes/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"
+    asset = "hermes_mordred/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"
     root = tmp_path / "site-packages"
     (root / asset).parent.mkdir(parents=True)
     (root / asset).write_bytes(b"unowned resource")

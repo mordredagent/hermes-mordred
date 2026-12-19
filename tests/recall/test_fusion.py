@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-from mordred_hermes.recall import fusion
+from hermes_mordred.recall import fusion
 
 
 def test_lexical_is_bounded_and_zero_for_the_like_path() -> None:

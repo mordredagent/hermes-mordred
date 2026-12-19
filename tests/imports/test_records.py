@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.imports.records import (
+from hermes_mordred.imports.records import (
     ConversationKind,
     ImportMessage,
     OwnerClass,

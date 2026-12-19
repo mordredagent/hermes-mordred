@@ -8,8 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes.llm_guard import auxiliary_guard
-from mordred_hermes.llm_guard._exceptions import (
+from hermes_mordred.llm_guard import auxiliary_guard
+from hermes_mordred.llm_guard._exceptions import (
     MordredLocalUnreachable,
     MordredSessionRefused,
 )

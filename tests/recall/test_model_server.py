@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.recall import model_server
-from mordred_hermes.recall.headlines import HeadlineTarget, HeadlineWriter
-from mordred_hermes.recall.model_server import OnDemandServer
+from hermes_mordred.recall import model_server
+from hermes_mordred.recall.headlines import HeadlineTarget, HeadlineWriter
+from hermes_mordred.recall.model_server import OnDemandServer
 
 BASE = "http://127.0.0.1:8081/v1"
 ARGV = ["/bin/sh", "-c", "serve the model"]
@@ -152,7 +152,7 @@ def test_child_environment_keeps_only_what_a_model_server_needs() -> None:
         "VIRTUAL_ENV": "/venv",
         "__HERMES_ACTIVATED": "1",
         "_MORDRED_AGENT_PYTHONPATH": "/agent",
-        "HERMES_HOME": "/home/.mordred-hermes",
+        "HERMES_HOME": "/home/.hermes-mordred",
         "HERMES_MEMORY_KEY": "k",
         "MORDRED_RECALL_LLM_MODEL": "/models/gemma",
         "MORDRED_MULLVAD_ACCOUNT": "1234",
@@ -171,7 +171,7 @@ def test_child_environment_keeps_only_what_a_model_server_needs() -> None:
 
 
 def test_the_secret_name_pattern_matches_the_launch_agents() -> None:
-    from mordred_hermes.extension import launch_agent
+    from hermes_mordred.extension import launch_agent
 
     assert model_server._SECRET_NAME.pattern == launch_agent._SECRET_NAME.pattern
     assert model_server._SECRET_NAME.flags == launch_agent._SECRET_NAME.flags

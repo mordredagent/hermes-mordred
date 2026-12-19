@@ -18,16 +18,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._core import _windows_runtime
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault import _windows_processes, wrap
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from mordred_hermes.keyvault._runtime_probe import GatewayDiscoveryUnavailable, GatewayRuntime
-from mordred_hermes.keyvault.memory_crypto import is_sealed, seal, unseal
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._core import _windows_runtime
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.keyvault import _windows_processes, wrap
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._runtime_probe import GatewayDiscoveryUnavailable, GatewayRuntime
+from hermes_mordred.keyvault.memory_crypto import is_sealed, seal, unseal
 from tests import _windows_proof_runtime as injected
 from tests.test_windows_custody import fs as fs
-from tests.test_windows_memory_proof import INJECTION, enroll, proof_module, prove
+from tests.test_windows_memory_proof import INJECTION, enroll, proof_module, prove, transaction_class
 from tests.test_windows_memory_proof import custody_env as custody_env
 from tests.test_windows_memory_proof import installed_runtime as installed_runtime
 from tests.test_windows_memory_proof import proof_env as proof_env
@@ -46,7 +46,7 @@ def normalized(data: bytes) -> str:
 
 
 def storage():
-    from mordred_hermes.keyvault import _memory_storage
+    from hermes_mordred.keyvault import _memory_storage
 
     return _memory_storage
 
@@ -120,7 +120,7 @@ spec = importlib.util.spec_from_file_location("_inject", os.environ["MORDRED_TES
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 module.install()
-from mordred_hermes.keyvault._memory_storage import windows_memory_session
+from hermes_mordred.keyvault._memory_storage import windows_memory_session
 with windows_memory_session(Path(os.environ["HERMES_HOME"])) as session:
     report = {
         row.name: hashlib.sha256(session.read_plaintext(row.name).encode("utf-8")).hexdigest()
@@ -272,8 +272,6 @@ def test_proof_for_another_profile_refuses(proven, tmp_path):
     other = tmp_path / "other"
     with open_private_directory(other, create=True):
         pass
-    from mordred_hermes.keyvault._database_mutation import database_key_mutation
-
     with (
         database_key_mutation(root=other, generation=None) as other_lease,
         env.custody.windows_custody_session(other, create=True, backend=env.backend) as owner,
@@ -310,14 +308,6 @@ def test_gateway_gate_reruns_at_consumption(proven, monkeypatch, state):
     with pytest.raises(GatewayDiscoveryUnavailable):
         storage().enable_memory_encryption(env.home, env.proof)
     assert files(env.home) == ORIGINALS and markers(env.home) == set()
-
-
-def transaction_class():
-    if os.name == "nt":
-        from mordred_hermes._private_fs import _windows_io as implementation
-    else:
-        from mordred_hermes._private_fs import _posix as implementation
-    return implementation._Transaction
 
 
 class Fault:
@@ -377,6 +367,14 @@ def _arm_read_fault_after_publish(monkeypatch, name):
     return state
 
 
+def arm_fault(patch, faults, step):
+    """Arm ``faults[step]``; return the state whose ``fired`` flag proves it ran."""
+    if step == "verify":
+        return _arm_read_fault_after_publish(patch, "MEMORY.md")
+    method, target, options = faults[step]
+    return Fault(patch, method, target, **options).__dict__
+
+
 @pytest.mark.parametrize("step", list(ENABLE_FAULTS))
 def test_enable_fault_at_each_publication_step_stays_coherent(proven, monkeypatch, step):
     env = proven
@@ -384,11 +382,7 @@ def test_enable_fault_at_each_publication_step_stays_coherent(proven, monkeypatc
     if step == "optout-removal":
         put(env.home, "mordred", OPTOUT, b"opt-out\n")
     with monkeypatch.context() as patch:
-        if step == "verify":
-            fired = _arm_read_fault_after_publish(patch, "MEMORY.md")
-        else:
-            method, target, options = ENABLE_FAULTS[step]
-            fired = Fault(patch, method, target, **options).__dict__
+        fired = arm_fault(patch, ENABLE_FAULTS, step)
         with pytest.raises((module.MemoryLifecycleError, PrivateFSError)):
             module.enable_memory_encryption(env.home, env.proof)
         assert fired["fired"]
@@ -417,11 +411,7 @@ def test_disable_fault_at_each_publication_step_stays_coherent(proven, monkeypat
     module = storage()
     module.enable_memory_encryption(env.home, env.proof)
     with monkeypatch.context() as patch:
-        if step == "verify":
-            fired = _arm_read_fault_after_publish(patch, "MEMORY.md")
-        else:
-            method, target, options = DISABLE_FAULTS[step]
-            fired = Fault(patch, method, target, **options).__dict__
+        fired = arm_fault(patch, DISABLE_FAULTS, step)
         with pytest.raises((module.MemoryLifecycleError, PrivateFSError)):
             module.disable_memory_encryption(env.home, env.proof)
         assert fired["fired"]

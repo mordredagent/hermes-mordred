@@ -1,6 +1,6 @@
 """Unit tests for the shared private-lockfile + ``flock`` primitive.
 
-Covers :mod:`mordred_hermes._core._file_lock` -- the pure-stdlib module that
+Covers :mod:`hermes_mordred._core._file_lock` -- the pure-stdlib module that
 single-sources the descriptor lifecycle four cross-process mutexes used to
 carry a near-verbatim copy of (``extension.pairing._state_lock``,
 ``_dotenv_io._dotenv_lock``,
@@ -39,8 +39,8 @@ from typing import Any, NoReturn, cast
 
 import pytest
 
-from mordred_hermes._core import _file_lock
-from mordred_hermes._core._file_lock import LOCK_MODE, private_flock
+from hermes_mordred._core import _file_lock
+from hermes_mordred._core._file_lock import LOCK_MODE, private_flock
 from tests._checked_fixture_helpers import file_symlink as file_symlink
 from tests._platform_test_helpers import posix_modes as posix_modes
 from tests._platform_test_helpers import rename_open_inode as rename_open_inode
@@ -257,6 +257,22 @@ def test_excludes_another_process_while_held(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(_fcntl is None, reason="fcntl is unavailable")
+def test_a_non_blocking_acquire_of_a_held_lock_raises_instead_of_waiting(tmp_path: Path) -> None:
+    lock = tmp_path / ".thing.lock"
+    entered = False
+    with (
+        private_flock(lock, on_unsafe=_boom_unsafe),
+        pytest.raises(BlockingIOError),
+        private_flock(lock, on_unsafe=_boom_unsafe, blocking=False),
+    ):
+        entered = True
+    assert not entered
+    with private_flock(lock, on_unsafe=_boom_unsafe, blocking=False):
+        entered = True
+    assert entered
+
+
+@pytest.mark.skipif(_fcntl is None, reason="fcntl is unavailable")
 def test_releases_the_lock_when_the_guarded_body_raises(tmp_path: Path) -> None:
     """The unlock lives in a ``finally`` nested inside the close ``finally``."""
     lock = tmp_path / ".thing.lock"
@@ -279,7 +295,7 @@ def test_closes_the_descriptor_on_both_the_happy_and_failing_paths(tmp_path, loc
 
 
 def test_a_flock_failure_reaches_the_lock_handler(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lock_model) -> None:
-    import mordred_hermes._core._file_lock as file_lock
+    import hermes_mordred._core._file_lock as file_lock
 
     def refuse(fd: int, operation: int) -> None:
         raise OSError(errno.ENOLCK, "no locks available")
@@ -297,7 +313,7 @@ def test_a_flock_failure_reaches_the_lock_handler(tmp_path: Path, monkeypatch: p
 def test_without_a_lock_handler_a_flock_failure_propagates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lock_model
 ) -> None:
-    import mordred_hermes._core._file_lock as file_lock
+    import hermes_mordred._core._file_lock as file_lock
 
     def refuse(fd: int, operation: int) -> None:
         raise OSError(errno.ENOLCK, "no locks available")
@@ -314,7 +330,7 @@ def test_unlock_errors_are_swallowed_only_when_asked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lock_model
 ) -> None:
     """``_wallet_file_lock`` swallows them so teardown cannot mask the real error."""
-    import mordred_hermes._core._file_lock as file_lock
+    import hermes_mordred._core._file_lock as file_lock
 
     real_flock = file_lock.fcntl.flock
 

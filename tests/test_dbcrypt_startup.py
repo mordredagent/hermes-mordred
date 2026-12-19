@@ -5,6 +5,13 @@ the software ``FakeBackend``. ``linux``/``win32``/``darwin`` simulate each OS's
 policy view on a POSIX host: Windows custody and its checked VFS are exercised by
 the explicit native proofs, not by this module.
 
+Policy branches on the platform in ``dbcrypt.install`` (darwin skips the native
+capability gate that linux/win32 run once protected state exists), in the
+capability precheck (``database_status``) and in the record's ``platform`` field.
+Tests that reach those branches with distinct inputs carry ``@every_platform``;
+the record/lease state machine behind them is platform-neutral and runs once on
+the host's own policy view.
+
 Tests that use ``native_root`` are POSIX-only. The gate and record tests need no
 custody and use the real private filesystem on every OS.
 """
@@ -26,15 +33,15 @@ pytest.importorskip("sqlcipher3")
 
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
-from mordred_hermes import _runtime_bootstrap, dbcrypt
-from mordred_hermes._core._database_contracts import DatabaseBusy, DatabaseRefused
-from mordred_hermes._core._database_inventory import scan_dependencies
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.dbcrypt import _capability, _locking, _migrate, _shim, _startup, _windows_vfs
-from mordred_hermes.dbcrypt._key import derive
-from mordred_hermes.dbcrypt._maintenance import convert_home
-from mordred_hermes.dbcrypt._marker import Marker, read_marker
+from hermes_mordred import _runtime_bootstrap, dbcrypt
+from hermes_mordred._core._database_contracts import DatabaseBusy, DatabaseRefused
+from hermes_mordred._core._database_inventory import scan_dependencies
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred.dbcrypt import _capability, _locking, _migrate, _shim, _startup, _windows_vfs
+from hermes_mordred.dbcrypt._key import derive
+from hermes_mordred.dbcrypt._maintenance import convert_home
+from hermes_mordred.dbcrypt._marker import Marker, read_marker
 from tests._dbcrypt_platform_support import policy_sys
 from tests.test_dbcrypt_authority import native_root as native_root
 from tests.test_dbcrypt_marker import encoded, put
@@ -100,6 +107,9 @@ def _configure_policy(monkeypatch: pytest.MonkeyPatch, root: Path, platform: str
     monkeypatch.setitem(sys.modules, "sqlite3.dbapi2", stdlib_sqlite3.dbapi2)
     monkeypatch.setattr(_migrate, "holders", lambda paths: [])
     monkeypatch.setattr(_startup, "STARTUP_EX_WAIT", 0.2)
+    # A start that finds an earlier record waits this instead (2 s in production);
+    # kept below STARTUP_EX_WAIT so the two budgets stay distinguishable.
+    monkeypatch.setattr(_startup, "STARTUP_EX_RECHECK_WAIT", 0.1)
 
 
 def _release_process_state(root: Path) -> None:
@@ -111,9 +121,15 @@ def _release_process_state(root: Path) -> None:
         entry[0].__exit__(None, None, None)
 
 
-@pytest.fixture(params=["linux", "win32", "darwin"])
-def platform(request: pytest.FixtureRequest) -> str:
-    return request.param
+ALL_PLATFORMS = ("linux", "win32", "darwin")
+#: Override the ``platform`` fixture: run under each simulated OS policy view.
+every_platform = pytest.mark.parametrize("platform", ALL_PLATFORMS)
+
+
+@pytest.fixture
+def platform() -> str:
+    """The host's own policy view; ``@every_platform`` replaces it with each OS."""
+    return sys.platform if sys.platform in ALL_PLATFORMS else "linux"
 
 
 @pytest.fixture
@@ -155,6 +171,7 @@ def _journal(root: Path, direction: str, *, version: int = 2) -> Path:
 # -- the conversion ------------------------------------------------------------------------
 
 
+@every_platform
 def test_scheduled_conversion_runs_at_native_startup_before_install(home, monkeypatch):
     root = home.root
     install_module = _shim.install_module
@@ -185,6 +202,7 @@ def test_scheduled_conversion_runs_at_native_startup_before_install(home, monkey
         assert _keyed_rows(path, home.key) == [(SECRET,)]
 
 
+@every_platform
 def test_startup_conversion_refuses_without_root_memory_enabled_and_continues_plain(home):
     (home.root / "mordred/memory-vault.marker").unlink()
     before = _databases(home.root)
@@ -198,7 +216,7 @@ def _reader(root: Path) -> subprocess.Popen[str]:
     code = """
 import sys
 from pathlib import Path
-from mordred_hermes.dbcrypt._locking import runtime_lease
+from hermes_mordred.dbcrypt._locking import runtime_lease
 with runtime_lease(Path(sys.argv[1])):
     pass
 print('ready', flush=True)
@@ -247,11 +265,11 @@ import json, os, sys
 from pathlib import Path
 from types import SimpleNamespace
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
-from mordred_hermes import dbcrypt
-from mordred_hermes._core import _database_locking_posix as locking
-from mordred_hermes.dbcrypt import _capability, _locking, _runtime, _shim, _startup, _windows_vfs
-from mordred_hermes.keyvault import _database_authority as custody
-from mordred_hermes.keyvault import _memory_key as memory
+from hermes_mordred import dbcrypt
+from hermes_mordred._core import _database_locking_posix as locking
+from hermes_mordred.dbcrypt import _capability, _locking, _runtime, _shim, _startup, _windows_vfs
+from hermes_mordred.keyvault import _database_authority as custody
+from hermes_mordred.keyvault import _memory_key as memory
 from tests._dbcrypt_platform_support import policy_sys
 from tests._keyvault_fakes import FakeBackend
 
@@ -290,6 +308,7 @@ _runtime._PROVIDER.close()
 """
 
 
+@every_platform
 def test_sibling_startup_waits_for_the_converter_then_authenticates(home):
     root = home.root
     keys = {
@@ -375,7 +394,7 @@ def test_sibling_publication_seen_under_shared_lease_releases_it_without_refusal
 
 def test_exclusive_lease_won_after_a_sibling_finished_makes_no_second_conversion(home, monkeypatch):
     """The gate saw pending, but the lease followed the sibling's finished conversion."""
-    from mordred_hermes.dbcrypt import _maintenance
+    from hermes_mordred.dbcrypt import _maintenance
 
     root = home.root
     acquire = _startup.acquire_exclusive
@@ -435,6 +454,7 @@ class _Crash(BaseException):
     """The process dying at a durable boundary: no handler observes it."""
 
 
+@every_platform
 @pytest.mark.parametrize("phase", ["prepared", "reserved", "verified", "armed", "swapped", "complete"])
 def test_crash_after_marker_publication_is_resumed_at_next_startup(home, monkeypatch, phase):
     root = home.root
@@ -464,6 +484,7 @@ def test_crash_after_marker_publication_is_resumed_at_next_startup(home, monkeyp
         assert _keyed_rows(path, home.key) == [(SECRET,)]
 
 
+@every_platform
 def test_failure_leaving_a_journal_refuses_startup_and_does_not_continue_plain(home, monkeypatch, capsys):
     root = home.root
     monkeypatch.setattr(_startup, "sys", policy_sys(home.platform))  # The stream capsys now owns.
@@ -586,12 +607,14 @@ def _assert_strict_refusal(home: SimpleNamespace) -> None:
     assert root.absolute() not in _locking._LEASES
 
 
+@every_platform
 def test_orphan_journal_without_pending_still_refuses_startup(home):
     _migrate.pending_path(home.root).unlink()
     _journal(home.root, "encrypt")
     _assert_strict_refusal(home)
 
 
+@every_platform
 def test_decrypt_pending_still_refuses_startup(home):
     path = _migrate.decrypt_pending_path(home.root)
     path.write_bytes(b"1\n")
@@ -599,17 +622,20 @@ def test_decrypt_pending_still_refuses_startup(home):
     _assert_strict_refusal(home)
 
 
+@every_platform
 def test_armed_home_with_stale_pending_still_refuses_startup(home):
     put(home.root, encoded(home.snapshot))
     _assert_strict_refusal(home)
 
 
+@every_platform
 @pytest.mark.parametrize("direction", ["decrypt", "adopt", "sideways"])
 def test_startup_never_resumes_a_decrypt_or_adopt_journal(home, direction):
     _journal(home.root, direction)
     _assert_strict_refusal(home)
 
 
+@every_platform
 @pytest.mark.parametrize(
     "raw", [b"not json", b"[]", b'{"direction": "encrypt"}', b'{"version": 1, "direction": "encrypt"}']
 )
@@ -665,6 +691,7 @@ def test_oversized_home_is_not_converted_at_startup(home, monkeypatch):
     _assert_stayed_plain(home, before, "too_large")
 
 
+@every_platform
 def test_oversized_home_with_a_journal_still_resumes(home, monkeypatch):
     root = home.root
 
@@ -684,6 +711,7 @@ def test_oversized_home_with_a_journal_still_resumes(home, monkeypatch):
     assert not _is_plaintext(root / "state.db")
 
 
+@every_platform
 @pytest.mark.parametrize("reason", ["memory", "capability"])
 def test_precheck_failure_with_a_journal_refuses_instead_of_continuing_plain(home, monkeypatch, reason):
     root = home.root
@@ -723,6 +751,7 @@ def test_conversion_too_large_opens_nothing_and_sums_database_paths(native_root,
 # -- the record ----------------------------------------------------------------------------
 
 
+@every_platform
 def test_startup_outcome_record_is_private_non_secret_and_not_a_dependency(home):
     root = home.root
     (root / "mordred/memory-vault.marker").unlink()
@@ -912,7 +941,7 @@ def test_ordinary_armed_start_with_a_late_record_removes_it(native_root, monkeyp
 
 
 def test_attempting_is_written_under_exclusive_lease_before_the_first_custody_call(home, monkeypatch):
-    from mordred_hermes.dbcrypt import _maintenance
+    from hermes_mordred.dbcrypt import _maintenance
 
     root = home.root
     observed = []
@@ -940,7 +969,7 @@ def _forbid_polling(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize("sticky", ["attempting", "auth_interrupted"])
 def test_exclusive_attempt_never_authenticates_over_a_sticky_record(home, monkeypatch, sticky):
     """auth_interrupted can also appear after the pre-EX read, so EX judges it again."""
-    from mordred_hermes.dbcrypt import _maintenance
+    from hermes_mordred.dbcrypt import _maintenance
 
     monkeypatch.setattr(_maintenance, "convert_home", lambda *a, **k: pytest.fail("attempted over a sticky record"))
     _record(home.root, sticky)
@@ -1109,7 +1138,7 @@ def test_attempt_record_is_only_judged_under_exclusive_lease(home, monkeypatch):
     code = """
 import sys
 from pathlib import Path
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
 with acquire_exclusive(Path(sys.argv[1])):
     print('ready', flush=True)
     sys.stdin.readline()
@@ -1159,6 +1188,7 @@ def test_busy_does_not_erase_a_dead_attempt(home):
     assert _startup.read_outcome(root) == "auth_interrupted"
 
 
+@every_platform
 def test_attempting_with_journal_still_resumes(home, monkeypatch):
     root = home.root
 
@@ -1179,6 +1209,7 @@ def test_attempting_with_journal_still_resumes(home, monkeypatch):
     assert not _is_plaintext(root / "state.db")
 
 
+@every_platform
 def test_interrupted_attempt_with_a_journal_still_resumes(home, monkeypatch):
     """Sticky only stops a fresh attempt; a half-converted home must still finish."""
     root = home.root
@@ -1200,6 +1231,7 @@ def test_interrupted_attempt_with_a_journal_still_resumes(home, monkeypatch):
     assert not _is_plaintext(root / "state.db")
 
 
+@every_platform
 def test_attempting_with_journal_refuses_when_the_resume_fails(home, monkeypatch):
     root = home.root
 
@@ -1280,7 +1312,7 @@ def test_startup_seam_skips_maintenance_processes(home, monkeypatch, argv):
 
 def test_exclusive_lease_is_released_before_the_runtime_lease(home, monkeypatch):
     """_database_lifecycle refuses SH while this process holds EX and refuses upgrade."""
-    from mordred_hermes._core._database_lifecycle import current_thread_exclusive_leases
+    from hermes_mordred._core._database_lifecycle import current_thread_exclusive_leases
 
     root = home.root
     observed = []
@@ -1295,6 +1327,7 @@ def test_exclusive_lease_is_released_before_the_runtime_lease(home, monkeypatch)
     assert observed == [()]
 
 
+@every_platform
 def test_second_install_in_a_process_reuses_the_armed_authority(home):
     """A second process-level install reuses the armed authority without reconverting."""
     root = home.root

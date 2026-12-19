@@ -13,9 +13,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes.imports import store as stores
-from mordred_hermes.imports.mail import imap_sync, secrets
-from mordred_hermes.wizard import mail_cli
+from hermes_mordred.imports import store as stores
+from hermes_mordred.imports.mail import imap_sync, secrets
+from hermes_mordred.wizard import mail_cli
 from tests._mail_sync_helpers import FakeSecrets, make_env
 from tests.imports._factories import authored, tg_conv
 from tests.imports.test_import_store import commit
@@ -59,8 +59,8 @@ def collector_store(tmp_path, monkeypatch):
 
 
 def prepare_telegram(helper, home, store, monkeypatch):
-    from mordred_hermes.extension.telegram.secrets import TelegramSecrets
-    from mordred_hermes.extension.telegram.store import ArchiveIndex, ArchiveStore, DialogInfo, StoredMessage
+    from hermes_mordred.extension.telegram.secrets import TelegramSecrets
+    from hermes_mordred.extension.telegram.store import ArchiveIndex, ArchiveStore, DialogInfo, StoredMessage
 
     value = TelegramSecrets(api_id=7, api_hash="a" * 32, store_key=b"a" * 32, session="synthetic")
     archive = ArchiveStore(value.store_key, home / "mordred/telegram")
@@ -82,7 +82,7 @@ def prepare_telegram(helper, home, store, monkeypatch):
 
 
 def seed_mail(store, helper):
-    from mordred_hermes.imports.mail.source import MboxBytes
+    from hermes_mordred.imports.mail.source import MboxBytes
 
     data = (
         "From synthetic Thu Oct 1 12:00:00 2026\nFrom: owner@example.invalid\r\n"
@@ -130,8 +130,8 @@ def test_telegram_underlying_store_failure_is_not_masked_by_fake_close(collector
 def test_role_retirement_continues_after_real_writable_store_operations(
     collector_store, monkeypatch, collector_platform
 ):
-    from mordred_hermes.extension.telegram import store as archive
-    from mordred_hermes.keyvault import _database_authority, _mail_custody
+    from hermes_mordred.extension.telegram import store as archive
+    from hermes_mordred.keyvault import _database_authority, _mail_custody
 
     helper, home, store, old_secret, _connections = collector_store
     telegram_secret = prepare_telegram(helper, home, store, monkeypatch)

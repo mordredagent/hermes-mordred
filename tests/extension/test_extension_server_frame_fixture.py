@@ -6,7 +6,7 @@ import ast
 import json
 from pathlib import Path
 
-from mordred_hermes.extension import extension_api
+from hermes_mordred.extension import extension_api
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "server_frames.json"
 

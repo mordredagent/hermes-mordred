@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.imports.records import (
+from hermes_mordred.imports.records import (
     ConversationKind,
     ImportConversation,
     ImportMessage,
@@ -22,14 +22,14 @@ from mordred_hermes.imports.records import (
     local_conv_uid,
     local_source_uid,
 )
-from mordred_hermes.imports.store import ImportStore
-from mordred_hermes.recall import topics
-from mordred_hermes.recall.background import WorkGate
-from mordred_hermes.recall.derive import selection_words
-from mordred_hermes.recall.episode_summaries import EpisodeSummaries
-from mordred_hermes.recall.headlines import ENDPOINT_ENV, MODEL_ENV
-from mordred_hermes.recall.index import RecallIndex
-from mordred_hermes.recall.service import RecallService
+from hermes_mordred.imports.store import ImportStore
+from hermes_mordred.recall import topics
+from hermes_mordred.recall.background import WorkGate
+from hermes_mordred.recall.derive import selection_words
+from hermes_mordred.recall.episode_summaries import EpisodeSummaries
+from hermes_mordred.recall.headlines import ENDPOINT_ENV, MODEL_ENV
+from hermes_mordred.recall.index import RecallIndex
+from hermes_mordred.recall.service import RecallService
 from tests.imports._factories import OWNER, SENT_AT, authored, message, part, participant, tg_conv
 
 DAY = 86400
@@ -677,7 +677,7 @@ def test_a_topic_is_described_by_one_message_from_each_episode() -> None:
 
 
 def test_a_branch_names_the_folder_its_session_worked_in(store: ImportStore) -> None:
-    from mordred_hermes.imports.local._model import place_key
+    from hermes_mordred.imports.local._model import place_key
 
     _chat(store, Source.CLAUDE_CODE, "fpga", "FPGA 推論エンジン", FPGA, start=SENT_AT)
     topics.build(store)
@@ -691,8 +691,8 @@ def test_a_branch_names_the_folder_its_session_worked_in(store: ImportStore) -> 
 
 
 def test_an_updater_error_is_logged_with_its_refusal_code_and_never_its_message() -> None:
-    from mordred_hermes.imports.store import ImportRefused
-    from mordred_hermes.recall.topics import _error_label
+    from hermes_mordred.imports.store import ImportRefused
+    from hermes_mordred.recall.topics import _error_label
 
     assert _error_label(ImportRefused("not_armed")) == "ImportRefused(not_armed)"
     assert _error_label(ValueError("secret text")) == "ValueError"
@@ -726,7 +726,7 @@ def test_paused_asks_nothing_and_resume_continues(store: ImportStore) -> None:
 def test_the_service_reports_and_pauses_the_running_updater(
     tmp_path: Path, store: ImportStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.recall.service import RecallError
+    from hermes_mordred.recall.service import RecallError
 
     service = RecallService(opener=lambda _home: store, home=tmp_path)
     with pytest.raises(RecallError, match="recall_agent_unavailable"):

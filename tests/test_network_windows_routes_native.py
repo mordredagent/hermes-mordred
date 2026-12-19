@@ -30,12 +30,14 @@ from pathlib import Path
 import psutil
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.network import _windows_exec as wexec
-from mordred_hermes.network._exceptions import BringupFailed
-from mordred_hermes.network._windows_job import KillOnCloseJob
-from mordred_hermes.network.paths import _tor_windows as wtor
-from mordred_hermes.network.paths import tor
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.network import _windows_exec as wexec
+from hermes_mordred.network._exceptions import BringupFailed
+from hermes_mordred.network._windows_job import KillOnCloseJob
+from hermes_mordred.network.paths import _tor_windows as wtor
+from hermes_mordred.network.paths import tor
+from tests.test_network_windows_tor_lifecycle import data_dir as data_dir
+from tests.test_network_windows_tor_lifecycle import private_tor_data, torrc_for
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="native Windows process, job and ACL behavior")
 
@@ -110,22 +112,6 @@ def private_stub(tmp_path: Path) -> Path:
     return directory / "tor.exe"
 
 
-@pytest.fixture
-def data_dir(tmp_path: Path) -> Path:
-    home = tmp_path / "ホーム home"
-    with open_private_directory(home, create=True):
-        pass
-    with open_private_directory(home / "mordred", create=True):
-        pass
-    return home / "mordred" / "tor-data"
-
-
-def render(data_dir: Path) -> str:
-    return tor.render_torrc(
-        socks_port=9050, control_port=9051, data_dir=data_dir, quote_paths=True, owning_controller_pid=os.getpid()
-    )
-
-
 def record_bytes(data_dir: Path) -> bytes | None:
     with open_private_directory(data_dir) as directory:
         try:
@@ -150,7 +136,9 @@ def wait_gone(pid: int, seconds: float = 20.0) -> bool:
 
 @contextlib.contextmanager
 def launched(binary: Path | str, data_dir: Path, policy_mode: str = "strict") -> Iterator[tor.TorHandle]:
-    process = tor.start_process(binary=str(binary), torrc=render(data_dir), data_dir=data_dir, policy_mode=policy_mode)  # type: ignore[arg-type]
+    process = tor.start_process(
+        binary=str(binary), torrc=torrc_for(data_dir), data_dir=data_dir, policy_mode=policy_mode
+    )  # type: ignore[arg-type]
     handle = tor.TorHandle(process=process, socks_port=9050, control_port=9051, data_dir=data_dir)
     try:
         yield handle
@@ -174,7 +162,7 @@ def test_native_job_member_dies_with_a_crashed_parent() -> None:
     script = textwrap.dedent(
         """
         import subprocess, sys, time
-        from mordred_hermes.network._windows_job import KillOnCloseJob
+        from hermes_mordred.network._windows_job import KillOnCloseJob
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
         job = KillOnCloseJob()
         job.assign(child.pid)
@@ -218,7 +206,7 @@ def test_native_crashed_parent_tor_dies_and_its_stale_record_is_forgotten(
             """
             import os, sys, time
             from pathlib import Path
-            from mordred_hermes.network.paths import tor
+            from hermes_mordred.network.paths import tor
             data_dir, stub = Path(sys.argv[1]), sys.argv[2]
             torrc = tor.render_torrc(socks_port=9050, control_port=9051, data_dir=data_dir,
                                      quote_paths=True, owning_controller_pid=os.getpid())
@@ -256,7 +244,7 @@ def test_native_unrecorded_tor_on_this_profile_is_refused(private_stub: Path, da
     try:
         with pytest.raises(BringupFailed, match=r"unrecorded process .* names this profile's torrc"):
             tor.start_process(
-                binary=str(private_stub), torrc=render(data_dir), data_dir=data_dir, policy_mode="lenient"
+                binary=str(private_stub), torrc=torrc_for(data_dir), data_dir=data_dir, policy_mode="lenient"
             )
         assert orphan.poll() is None
     finally:
@@ -272,7 +260,7 @@ def test_native_untrusted_image_strict_refuses_lenient_launches(tmp_path: Path, 
     image.write_bytes(stub_exe_bytes())
     assert wexec.resolve_windows_executable(str(image), purpose="tor").trust == "untrusted"
     with pytest.raises(wexec.ExecutableRefused):
-        tor.start_process(binary=str(image), torrc=render(data_dir), data_dir=data_dir, policy_mode="strict")
+        tor.start_process(binary=str(image), torrc=torrc_for(data_dir), data_dir=data_dir, policy_mode="strict")
     assert not data_dir.exists()
     with launched(image, data_dir, policy_mode="lenient") as handle:
         tor.wait_for_bootstrap(handle.process, timeout=60.0)
@@ -280,15 +268,21 @@ def test_native_untrusted_image_strict_refuses_lenient_launches(tmp_path: Path, 
 
 def test_native_existing_unsafe_tor_data_refuses_without_repair(private_stub: Path, data_dir: Path) -> None:
     data_dir.mkdir()  # token default DACL, not the exact private ACL
-    before = subprocess.run(
-        ["icacls.exe", str(data_dir)], check=True, capture_output=True, text=True, encoding="utf-8", errors="replace"
-    ).stdout
+
+    def acl() -> str:
+        return subprocess.run(
+            ["icacls.exe", str(data_dir)],
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        ).stdout
+
+    before = acl()
     with pytest.raises(BringupFailed, match="tor-data"):
-        tor.start_process(binary=str(private_stub), torrc=render(data_dir), data_dir=data_dir, policy_mode="lenient")
-    after = subprocess.run(
-        ["icacls.exe", str(data_dir)], check=True, capture_output=True, text=True, encoding="utf-8", errors="replace"
-    ).stdout
-    assert after == before
+        tor.start_process(binary=str(private_stub), torrc=torrc_for(data_dir), data_dir=data_dir, policy_mode="lenient")
+    assert acl() == before
     assert list(data_dir.iterdir()) == []
 
 
@@ -297,12 +291,7 @@ def test_native_existing_unsafe_tor_data_refuses_without_repair(private_stub: Pa
 @pytest.mark.parametrize("home_name", ["home", "ホーム home #1"])
 def test_native_real_tor_bootstraps_and_tears_down_exactly(tmp_path: Path, home_name: str) -> None:
     """ASCII and non-ASCII/space/'#' profile paths are recorded separately."""
-    home = tmp_path / home_name
-    with open_private_directory(home, create=True):
-        pass
-    with open_private_directory(home / "mordred", create=True):
-        pass
-    data_dir = home / "mordred" / "tor-data"
+    data_dir = private_tor_data(tmp_path / home_name)
     binary = os.environ["MORDRED_TEST_REAL_TOR"]
     policy = os.environ.get("MORDRED_TEST_REAL_TOR_POLICY", "strict")
     port = tor.pick_free_port(candidates=(19050, 19150, 29050, 39050))

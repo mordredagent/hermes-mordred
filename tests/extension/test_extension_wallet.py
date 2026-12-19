@@ -1,7 +1,7 @@
 """Wallet-side bounds and copy for the extension API.
 
 Two independent concerns live here because both are owned by
-``mordred_hermes.extension.wallet``:
+``hermes_mordred.extension.wallet``:
 
 * the bounded account-snapshot resolution that keeps a page principal from
   driving unbounded Secure-Enclave use (one Touch ID prompt per request), and
@@ -19,8 +19,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.extension import wallet as extension_wallet
-from mordred_hermes.extension.errors import wire_error_code
+from hermes_mordred.extension import wallet as extension_wallet
+from hermes_mordred.extension.errors import wire_error_code
 
 _ADDRESS = "0x" + "ab" * 20
 
@@ -35,7 +35,7 @@ def _isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
 
 def _stub_backend(monkeypatch: pytest.MonkeyPatch, outcomes: list[Any]) -> list[int]:
     """Stub ``extension_sign.account_snapshot``; return its call counter."""
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     calls: list[int] = []
 
@@ -89,8 +89,8 @@ def test_snapshot_cache_is_invalidated_by_a_wallet_config_change(
 def test_failed_snapshot_is_not_retried_within_the_window(monkeypatch: pytest.MonkeyPatch) -> None:
     """A failing resolution is bounded too — otherwise the bound is bypassable,
     and the replay must classify to the same wire code as the first failure."""
-    from mordred_hermes.extension.errors import wire_error_code
-    from mordred_hermes.keyvault.extension_sign import WalletNotConfigured
+    from hermes_mordred.extension.errors import wire_error_code
+    from hermes_mordred.keyvault.extension_sign import WalletNotConfigured
 
     calls = _stub_backend(monkeypatch, [WalletNotConfigured("No extension wallet configured. Run ...")])
 
@@ -247,7 +247,7 @@ def test_cached_failure_replay_is_bounded_in_traceback_and_log(
     depths: list[int] = []
     codes: set[str] = set()
 
-    with caplog.at_level(logging.WARNING, logger="mordred_hermes.extension.errors"):
+    with caplog.at_level(logging.WARNING, logger="hermes_mordred.extension.errors"):
         for _ in range(200):
             try:
                 extension_wallet._get_account_snapshot()

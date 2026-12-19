@@ -1,6 +1,6 @@
 """Tests for ``keyvault.seed_display``.
 
-SPEC.md §Seed phrase display security requires:
+Seed phrase display security requires:
 
 - :func:`display_seed` orchestrates the Seed display flow — network
   blackout assert → M4 warning banner → screen-capture pre-check → seed
@@ -8,7 +8,7 @@ SPEC.md §Seed phrase display security requires:
 - A screen capture detected before or during the window aborts the flow:
   the surface is cleared, ``keyvault.seed_display_aborted_screenshot`` is
   emitted, and :class:`SeedDisplayAborted` is raised.
-- The flow consumes an :class:`~mordred_hermes.keyvault.api.SeedDisplayHandle`
+- The flow consumes an :class:`~hermes_mordred.keyvault.api.SeedDisplayHandle`
   exactly once; the timer is monotonic-clock based (wall-clock tamper
   resistant).
 
@@ -25,9 +25,9 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import seed_display as sd
-from mordred_hermes.keyvault.api import SeedDisplayExpired, SeedDisplayHandle
-from mordred_hermes.keyvault.network_fallback import BlackoutNotAsserted
+from hermes_mordred.keyvault import seed_display as sd
+from hermes_mordred.keyvault.api import SeedDisplayExpired, SeedDisplayHandle
+from hermes_mordred.keyvault.network_fallback import BlackoutNotAsserted
 
 _SEED = "abandon ability able about above absent absorb abstract absurd abuse access accident"
 

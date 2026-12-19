@@ -298,7 +298,7 @@ class CustomBuildHook(BuildHookInterface[Any]):
                     receipt_directory, "receipt.json", (json.dumps(receipt, sort_keys=True) + "\n").encode()
                 )
             build_data.setdefault("force_include", {})[str(destination)] = (
-                "mordred_hermes/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"
+                "hermes_mordred/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"
             )
             build_data["pure_python"] = False
             build_data["tag"] = "py3-none-win_amd64"

@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from mordred_hermes.activity.contracts import DEFAULT_EXCLUDED_SITES, NormalizedEvent, normalize_event
-from mordred_hermes.activity.store import ActivityStore
+from hermes_mordred.activity.contracts import DEFAULT_EXCLUDED_SITES, NormalizedEvent, normalize_event
+from hermes_mordred.activity.store import ActivityStore
 
 PEER = "operator:peer-a"
 PRODUCER = "prod-1"

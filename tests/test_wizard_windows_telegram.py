@@ -7,24 +7,31 @@ helper presence and the platform decisions are injected (the C10b/C5e seams).
 Telegram is never contacted: login and revocation use a synthetic client.
 Every refusal asserts native call accounting; key bytes never appear in an
 assertion operand.
+
+``TestNative`` runs the ceremony over real NTFS confidential/private admission,
+binary SID, physical home identity and the real ``win32`` decisions (nothing
+patches ``_platform`` or ``host_platform``); it is host-skipped off Windows.
+The real CNG flow is the gated live recipe
+(``tests/test_wizard_windows_telegram_live.py``).
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.extension.telegram import _windows_archive, hardening, secrets, service, store, tee
-from mordred_hermes.extension.telegram.memory_guard import MemoryEncryptionRequired
-from mordred_hermes.extension.telegram.windows_secrets import _DEFINITE, WindowsCustodySecretStore
-from mordred_hermes.keyvault import _memory_storage, _seckey_helper, _windows_capability, wrap
-from mordred_hermes.wizard import (
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred.extension.telegram import _windows_archive, hardening, secrets, service, store, tee
+from hermes_mordred.extension.telegram.memory_guard import MemoryEncryptionRequired
+from hermes_mordred.extension.telegram.windows_secrets import _DEFINITE, WindowsCustodySecretStore
+from hermes_mordred.keyvault import _memory_storage, _seckey_helper, _windows_capability, _windows_custody, wrap
+from hermes_mordred.wizard import (
     _windows_gates,
     _windows_telegram,
     cli,
@@ -33,6 +40,9 @@ from mordred_hermes.wizard import (
     telegram_cli,
     telegram_setup_cli,
 )
+from tests._windows_custody_fakes import windows_test_backend
+from tests.test_private_fs_confidential_windows import descriptor
+from tests.test_private_fs_confidential_windows import shared_home as shared_home
 from tests.test_windows_telegram_archive import KEY, _msg, held_in_thread
 from tests.test_windows_telegram_custody import (  # noqa: F401
     SESSION,
@@ -44,6 +54,7 @@ from tests.test_windows_telegram_custody import (  # noqa: F401
     telegram_fs,
     windows_store,
 )
+from tests.test_wizard_windows_memory import copy_custody
 from tests.test_wizard_windows_memory import fs as fs
 from tests.test_wizard_windows_memory import installed_runtime as installed_runtime
 from tests.test_wizard_windows_memory import proof_env as proof_env
@@ -143,14 +154,18 @@ def wt(tg, monkeypatch):
     """Windows routing on any host over the C10b custody fixture."""
     # Other modules import this fixture; keep its existing fixture dependencies.
     _route_to_windows(monkeypatch)
-    c, home, backend = tg
-    helper = str(home.parent / "bin" / "mordred-hermes-winkey.exe")
+    return _telegram_seams(monkeypatch, *tg)
+
+
+def _telegram_seams(monkeypatch, c, home, backend):
+    """Helper presence, runtime admission, the CNG backend, memory and a synthetic session."""
+    helper = str(home.parent / "bin" / "hermes-mordred-winkey.exe")
     monkeypatch.setattr(_seckey_helper, "find_winkey_helper", lambda: helper)
     monkeypatch.setattr(_memory_storage, "windows_memory_runtime_admitted", lambda executable=None: True)
     monkeypatch.setattr(c, "windows_backend", lambda: backend)
     monkeypatch.setattr(hardening, "harden_process", lambda: None)
     monkeypatch.setattr(_windows_telegram, "memory_active", lambda home=None: True)
-    monkeypatch.setattr("mordred_hermes.extension.telegram.client.save_session", lambda client: client.session)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.client.save_session", lambda client: client.session)
     monkeypatch.setenv("HERMES_HOME", str(home))
     monkeypatch.delenv(telegram_cli.API_ID_ENV, raising=False)
     monkeypatch.delenv(telegram_cli.API_HASH_ENV, raising=False)
@@ -219,6 +234,34 @@ def login_through(monkeypatch, factory):
 
     monkeypatch.setattr(telegram_cli, "telegram_login", login)
     return seen
+
+
+def login(factory=None, **overrides):
+    """A complete acknowledged login with synthetic credentials."""
+    kwargs = {
+        "input_fn": Answers(LOGIN_ANSWERS),
+        "secret_fn": Answers([("api_hash", "cd" * 16)]),
+        "client_factory": factory or Factory(),
+        "acknowledge_machine_bound": True,
+    }
+    return telegram_cli.telegram_login(**(kwargs | overrides))
+
+
+def confirm_forget():
+    return Answers([(FORGET_PROMPT, "forget telegram")])
+
+
+def forbid_raw_scan(monkeypatch):
+    def raw_scan(*args, **kwargs):
+        raise AssertionError("raw directory scan of the Telegram archive on Windows")
+
+    monkeypatch.setattr(Path, "rglob", raw_scan)
+    monkeypatch.setattr(Path, "glob", raw_scan)
+
+
+def create_under_mordred(home, name, data=b"{}"):
+    with open_private_directory(home / "mordred", create=True) as directory, directory.transaction() as tx:
+        tx.create_bytes(name, data)
 
 
 # -----------------------------------------------------------------------------
@@ -300,27 +343,19 @@ def test_setup_on_an_enrolled_home_skips_the_ceremony(wt, monkeypatch):
 
 
 def test_setup_declining_the_ceremony_stops_without_generating(wt, capsys):
-    answers = Answers([(CEREMONY_PROMPT, "n")])
-    assert telegram_setup_cli.telegram_setup(input_fn=answers, secret_fn=forbidden) == 1
-    captured = capsys.readouterr()
-    assert CEREMONY in captured.out and "setup stopped" in captured.err
-    assert wt.backend.calls == [] and not (wt.home / "mordred").exists()
-
-
-def test_setup_ceremony_prompt_defaults_to_no_and_survives_eof(wt):
-    for answer in ("", EOFError()):
+    # The ceremony prompt defaults to no and survives EOF.
+    for answer in ("n", "", EOFError()):
         answers = Answers([(CEREMONY_PROMPT, answer)])
         assert telegram_setup_cli.telegram_setup(input_fn=answers, secret_fn=forbidden) == 1
-    assert wt.backend.calls == []
+        captured = capsys.readouterr()
+        assert CEREMONY in captured.out and "setup stopped" in captured.err
+        assert wt.backend.calls == [] and not (wt.home / "mordred").exists()
 
 
 def test_setup_refuses_a_copied_home_as_broken_without_generating(wt, monkeypatch, capsys):
     enroll(wt.custody, wt.home, wt.backend, "telegram")
     copied = wt.home.parent / "copied"
-    with open_private_directory(copied, create=True):
-        pass
-    with open_private_directory(copied / "mordred", create=True) as directory, directory.transaction() as tx:
-        tx.create_bytes("windows-custody.json", (wt.home / "mordred" / "windows-custody.json").read_bytes())
+    copy_custody(wt.home, copied, ("windows-custody.json",))
     monkeypatch.setenv("HERMES_HOME", str(copied))
     before = tree(SimpleNamespace(home=copied))
     calls = list(wt.backend.calls)
@@ -331,8 +366,7 @@ def test_setup_refuses_a_copied_home_as_broken_without_generating(wt, monkeypatc
 
 
 def test_setup_refuses_an_orphan_journal_as_broken(wt, capsys):
-    with open_private_directory(wt.home / "mordred", create=True) as directory, directory.transaction() as tx:
-        tx.create_bytes("windows-telegram.pending.json", b"{}")
+    create_under_mordred(wt.home, "windows-telegram.pending.json")
     before = tree(wt)
     assert telegram_setup_cli.telegram_setup(input_fn=forbidden, secret_fn=forbidden) == 1
     assert "(custody-broken)" in capsys.readouterr().err
@@ -371,7 +405,7 @@ def test_setup_memory_step_uses_the_windows_memory_enable(wt, monkeypatch, capsy
     def posix_path(*args, **kwargs):
         raise AssertionError("the macOS/Linux memory path was used on Windows")
 
-    from mordred_hermes.wizard import _windows_memory
+    from hermes_mordred.wizard import _windows_memory
 
     monkeypatch.setattr(_windows_memory, "enable", enable)
     monkeypatch.setattr(encryption_cli, "_dispatch", posix_path)
@@ -387,7 +421,7 @@ def test_setup_memory_step_runs_the_real_c6_windows_enable(win, monkeypatch, cap
     monkeypatch.setattr(_windows_archive, "open_optional_private_directory", cio.open_optional_private_directory)
     monkeypatch.setattr(store, "_platform", lambda: "win32")
     monkeypatch.setattr(hardening, "harden_process", lambda: None)
-    monkeypatch.setattr("mordred_hermes.extension.telegram.client.telethon_available", lambda: True)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.client.telethon_available", lambda: True)
 
     def posix_path(*args, **kwargs):
         raise AssertionError("the macOS/Linux memory path was used on Windows")
@@ -411,10 +445,7 @@ def test_setup_memory_step_runs_the_real_c6_windows_enable(win, monkeypatch, cap
 # -----------------------------------------------------------------------------
 def test_login_refuses_without_enrollment_before_any_backend_call(wt, capsys):
     factory = Factory()
-    rc = telegram_cli.telegram_login(
-        input_fn=forbidden, secret_fn=forbidden, client_factory=factory, acknowledge_machine_bound=True
-    )
-    assert rc == 1
+    assert login(factory, input_fn=forbidden, secret_fn=forbidden) == 1
     assert CEREMONY in capsys.readouterr().err
     assert wt.backend.calls == [] and factory.calls == 0 and not wt.root.exists()
 
@@ -462,34 +493,23 @@ def test_login_after_acknowledgement_seals_with_require_presence_false(wt, monke
 
 def test_login_flag_acknowledges_without_prompting(wt):
     enroll(wt.custody, wt.home, wt.backend, "telegram")
-    rc = telegram_cli.telegram_login(
-        input_fn=Answers(LOGIN_ANSWERS),
-        secret_fn=Answers([("api_hash", "cd" * 16)]),
-        client_factory=Factory(),
-        acknowledge_machine_bound=True,
-    )
-    assert rc == 0 and windows_store(wt.home, wt.backend).load().session == SESSION
+    assert login() == 0 and windows_store(wt.home, wt.backend).load().session == SESSION
 
 
-def test_login_wipes_an_orphaned_archive_through_checked_storage(wt, monkeypatch, capsys):
+@pytest.mark.parametrize("orphan", ["index", "segments-without-index"])
+def test_login_wipes_an_orphaned_archive_through_checked_storage(wt, monkeypatch, capsys, orphan):
     enroll(wt.custody, wt.home, wt.backend, "telegram")
-    orphan = store.ArchiveStore(b"\x09" * 32, wt.root)
-    orphan.save_index(store.ArchiveIndex(account_label="old"))
-
-    def raw_scan(*args, **kwargs):
-        raise AssertionError("raw directory scan of the Telegram archive on Windows")
-
-    monkeypatch.setattr(Path, "rglob", raw_scan)
-    monkeypatch.setattr(Path, "glob", raw_scan)
-    rc = telegram_cli.telegram_login(
-        input_fn=Answers(LOGIN_ANSWERS),
-        secret_fn=Answers([("api_hash", "cd" * 16)]),
-        client_factory=Factory(),
-        acknowledge_machine_bound=True,
-    )
-    assert rc == 0
+    stale = store.ArchiveStore(b"\x09" * 32, wt.root)
+    stale.save_index(store.ArchiveIndex(account_label="old"))
+    if orphan == "segments-without-index":
+        stale.append_messages(1, [_msg(1)])
+        with open_private_directory(wt.root) as directory, directory.transaction() as tx:
+            tx.delete_file("index.enc", expected_identity=tx.stat("index.enc").identity)
+        assert segments(wt) and not (wt.root / "index.enc").exists()
+    forbid_raw_scan(monkeypatch)
+    assert login() == 0
     assert "undecryptable archive" in capsys.readouterr().err
-    assert not (wt.root / "index.enc").exists()
+    assert not (wt.root / "index.enc").exists() and segments(wt) == []
 
 
 def test_cli_flags_reach_login_and_setup(windows_routing, monkeypatch):
@@ -546,7 +566,7 @@ def test_every_classified_code_has_a_windows_message_with_a_remedy(windows_routi
 
 
 def test_the_message_table_covers_every_store_and_custody_code():
-    from mordred_hermes._private_fs import PrivateFSError
+    from hermes_mordred._private_fs import PrivateFSError
 
     produced = set(_DEFINITE.values()) | {"custody_unsafe", "custody_uncertain", "custody_broken"}
     for reason in ("busy", "unsafe", "access_denied", "unsupported", "missing", "io", "exists"):
@@ -576,20 +596,6 @@ def test_posix_messages_and_store_are_unchanged(monkeypatch, capsys):
 # -----------------------------------------------------------------------------
 # venice / local-llm / sync / status
 # -----------------------------------------------------------------------------
-def test_venice_and_local_llm_use_the_custody_store_without_presence(wt, monkeypatch):
-    enroll(wt.custody, wt.home, wt.backend, "telegram")
-
-    def presence(self, **kwargs):
-        raise AssertionError("venice/local-llm must not request or skip presence on Windows")
-
-    monkeypatch.setattr(WindowsCustodySecretStore, "ensure_key", presence)
-    assert telegram_cli.telegram_venice(model="qwen3", secret_fn=lambda _p: "VKEY") == 0
-    assert telegram_cli.telegram_local_llm(endpoint="http://127.0.0.1:11434/v1", model="qwen") == 0
-    value = windows_store(wt.home, wt.backend).load()
-    assert value.venice_api_key == "VKEY" and value.backend == "local" and value.local_model == "qwen"
-    assert generated(wt) == 1
-
-
 def test_windows_settings_retain_only_the_matching_local_key_without_presence(wt, monkeypatch):
     enroll(wt.custody, wt.home, wt.backend, "telegram")
 
@@ -611,7 +617,7 @@ def test_windows_settings_retain_only_the_matching_local_key_without_presence(wt
     assert value.local_api_key == "synthetic-local-key" and value.local_model == "new"
     assert telegram_cli.telegram_local_llm(endpoint="http://127.0.0.1:8081/v1", model="changed") == 0
     value = windows_store(wt.home, wt.backend).load()
-    assert value.local_api_key is None
+    assert value.local_api_key is None and value.backend == "local" and value.local_model == "changed"
     assert value.venice_api_key == "synthetic-venice-key" and value.venice_model == " old-model "
     assert generated(wt) == 1
 
@@ -626,7 +632,7 @@ def test_sync_routes_the_windows_memory_guard(wt, monkeypatch):
             built.append(kwargs)
 
         def sync_options(self, given):
-            from mordred_hermes.extension.telegram.client import SyncOptions
+            from hermes_mordred.extension.telegram.client import SyncOptions
 
             return SyncOptions()
 
@@ -643,7 +649,7 @@ def test_windows_memory_guard_never_uses_the_posix_marker_check(wt, monkeypatch)
     def posix(*args, **kwargs):
         raise AssertionError("the macOS/Linux memory marker check was used on Windows")
 
-    monkeypatch.setattr("mordred_hermes.extension.telegram.memory_guard.memory_encryption_active", posix)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.memory_guard.memory_encryption_active", posix)
     monkeypatch.setattr(_windows_telegram, "memory_active", lambda home=None: False)
     with pytest.raises(MemoryEncryptionRequired):
         _windows_telegram.memory_guard()
@@ -707,9 +713,7 @@ def test_forget_deletes_credentials_archive_and_role_and_keeps_memory_and_audit(
     memory = memory_digest(wt)
     audit_blob = audit_roundtrip(wt, leases["audit"])
     factory = Factory()
-    rc = telegram_cli.telegram_logout(
-        forget=True, client_factory=factory, input_fn=Answers([(FORGET_PROMPT, "forget telegram")])
-    )
+    rc = telegram_cli.telegram_logout(forget=True, client_factory=factory, input_fn=confirm_forget())
     assert rc == 0
     out = capsys.readouterr().out
     assert factory.client.logged_out
@@ -737,9 +741,7 @@ def test_forget_with_undecryptable_credentials_still_deletes_after_confirmation(
     with open_private_directory(wt.root) as directory, directory.transaction() as tx:
         tx.replace_bytes("credentials.sealed", bytes(raw))
     factory = Factory()
-    rc = telegram_cli.telegram_logout(
-        forget=True, client_factory=factory, input_fn=Answers([(FORGET_PROMPT, "forget telegram")])
-    )
+    rc = telegram_cli.telegram_logout(forget=True, client_factory=factory, input_fn=confirm_forget())
     assert rc == 0
     captured = capsys.readouterr()
     assert "Settings → Devices" in captured.err and factory.calls == 0
@@ -779,7 +781,7 @@ def test_ambiguous_forget_deletion_reports_the_reconcile_gap(wt, monkeypatch, ca
 
     monkeypatch.setattr(wt.backend, "delete_enclave_key", lost)
     leases = role(wt, "telegram")
-    confirm = Answers([(FORGET_PROMPT, "forget telegram")])
+    confirm = confirm_forget()
     factory = Factory()
     assert telegram_cli.telegram_logout(forget=True, client_factory=factory, input_fn=confirm) == 1
     captured = capsys.readouterr()
@@ -819,11 +821,10 @@ class FailingClient(FakeClient):
 def test_forget_preflight_refusal_leaves_credentials_archive_and_session_untouched(wt, capsys):
     seed(wt)
     # A malformed memory journal: the telegram capability is fine, the C10b forget preflight refuses.
-    with open_private_directory(wt.home / "mordred") as directory, directory.transaction() as tx:
-        tx.create_bytes("windows-memory.pending.json", b"{}")
+    create_under_mordred(wt.home, "windows-memory.pending.json")
     before = tree(wt)
     factory = Factory()
-    confirm = Answers([(FORGET_PROMPT, "forget telegram")])
+    confirm = confirm_forget()
     assert telegram_cli.telegram_logout(forget=True, client_factory=factory, input_fn=confirm) == 1
     captured = capsys.readouterr()
     assert "(custody-broken)" in captured.err
@@ -836,7 +837,7 @@ def test_forget_preflight_refusal_leaves_credentials_archive_and_session_untouch
 def test_forget_revokes_only_after_local_deletion_and_warns_when_telegram_is_unreachable(wt, capsys):
     seed(wt)
     client = FailingClient(sealed_path(wt.home))
-    confirm = Answers([(FORGET_PROMPT, "forget telegram")])
+    confirm = confirm_forget()
     rc = telegram_cli.telegram_logout(forget=True, client_factory=lambda *a, **k: client, input_fn=confirm)
     assert rc == 0
     captured = capsys.readouterr()
@@ -847,7 +848,7 @@ def test_forget_revokes_only_after_local_deletion_and_warns_when_telegram_is_unr
 
 
 def _assert_forget_revoked_and_listed(env, factory, capsys):
-    confirm = Answers([(FORGET_PROMPT, "forget telegram")])
+    confirm = confirm_forget()
     assert telegram_cli.telegram_logout(forget=True, client_factory=factory, input_fn=confirm) == 0
     captured = capsys.readouterr()
     assert factory.client.logged_out, "loaded credentials with a session are revoked once they are gone"
@@ -888,7 +889,7 @@ def test_unknown_dialog_files_are_not_reported_as_archive(wt, monkeypatch, capsy
     seed(wt)
     with open_private_directory(wt.root / "dialogs") as directory, directory.transaction() as tx:
         tx.create_bytes("notes.enc", b"not an archive segment")
-    confirm = Answers([(FORGET_PROMPT, "forget telegram")])
+    confirm = confirm_forget()
     assert telegram_cli.telegram_logout(forget=True, client_factory=Factory(), input_fn=confirm) == 0
     out = capsys.readouterr().out
     assert "the local encrypted archive" in out.partition("Deleted:")[2].partition("Kept:")[0]
@@ -905,20 +906,14 @@ def test_login_ignores_unknown_dialog_files_as_orphans(wt, capsys):
         pass
     with open_private_directory(wt.root / "dialogs", create=True) as directory, directory.transaction() as tx:
         tx.create_bytes("notes.enc", b"not an archive segment")
-    rc = telegram_cli.telegram_login(
-        input_fn=Answers(LOGIN_ANSWERS),
-        secret_fn=Answers([("api_hash", "cd" * 16)]),
-        client_factory=Factory(),
-        acknowledge_machine_bound=True,
-    )
-    assert rc == 0 and "undecryptable archive" not in capsys.readouterr().err
+    assert login() == 0 and "undecryptable archive" not in capsys.readouterr().err
     assert (wt.root / "dialogs" / "notes.enc").exists()
 
 
 @pytest.mark.parametrize("state", ["not_committed", "uncertain"])
 @pytest.mark.parametrize("reason", ["unsafe", "unsupported", "missing", "exists", "busy", "access_denied", "io"])
 def test_wizard_store_error_mapping_matches_the_c10b_store(reason, state):
-    from mordred_hermes._private_fs import PrivateFSError
+    from hermes_mordred._private_fs import PrivateFSError
 
     error = PrivateFSError(reason, "telegram_probe", commit_state=state)
     assert _windows_telegram._store_error(error).code == store._store_error(error).code
@@ -937,12 +932,7 @@ def test_credentials_without_a_role_point_to_forget_and_setup_offers_no_ceremony
     before, calls = tree(wt), list(wt.backend.calls)
     factory = Factory()
     assert telegram_cli.telegram_logout(client_factory=factory, input_fn=forbidden) == 1
-    assert (
-        telegram_cli.telegram_login(
-            input_fn=forbidden, secret_fn=forbidden, client_factory=factory, acknowledge_machine_bound=True
-        )
-        == 1
-    )
+    assert login(factory, input_fn=forbidden, secret_fn=forbidden) == 1
     assert telegram_cli.telegram_venice(model="m", secret_fn=forbidden) == 1
     assert telegram_setup_cli.telegram_setup(input_fn=forbidden, secret_fn=forbidden) == 1
     err = capsys.readouterr().err
@@ -967,67 +957,35 @@ def test_forget_deletes_credentials_without_a_role_after_warning_first(wt, capsy
     assert factory.calls == 0 and not sealed_path(wt.home).exists() and not (wt.root / "index.enc").exists()
 
 
-def test_logout_and_forget_refuse_broken_custody_before_anything(wt, capsys):
+@pytest.mark.parametrize(("journal", "code"), [("orphan", "custody-broken"), ("unresolved", "custody-uncertain")])
+def test_logout_and_forget_refuse_a_telegram_journal_before_anything(wt, monkeypatch, capsys, journal, code):
     seed(wt)
-    with open_private_directory(wt.home / "mordred") as directory, directory.transaction() as tx:
-        tx.create_bytes("windows-telegram.pending.json", b"{}")
+    if journal == "orphan":
+        create_under_mordred(wt.home, "windows-telegram.pending.json")
+    else:
+
+        def denied(*args, **kwargs):
+            raise wt.custody.CustodyError("native creation failed")
+
+        monkeypatch.setattr(wt.backend, "generate_enclave_key", denied)
+        with (
+            pytest.raises(wt.custody.CustodyError),
+            wt.custody.windows_custody_session(wt.home, backend=wt.backend) as session,
+        ):
+            session.enroll_role("telegram", retain_current=True)
+        assert (wt.home / "mordred" / "windows-telegram.pending.json").exists()
     before, calls = tree(wt), list(wt.backend.calls)
     factory = Factory()
     assert telegram_cli.telegram_logout(client_factory=factory, input_fn=forbidden) == 1
     assert telegram_cli.telegram_logout(forget=True, client_factory=factory, input_fn=forbidden) == 1
-    assert capsys.readouterr().err.count("(custody-broken)") == 2
+    assert capsys.readouterr().err.count(f"({code})") == 2
     assert factory.calls == 0 and tree(wt) == before and wt.backend.calls == calls
-
-
-def test_logout_and_forget_refuse_an_unresolved_telegram_journal(wt, monkeypatch, capsys):
-    seed(wt)
-
-    def denied(*args, **kwargs):
-        raise wt.custody.CustodyError("native creation failed")
-
-    monkeypatch.setattr(wt.backend, "generate_enclave_key", denied)
-    with (
-        pytest.raises(wt.custody.CustodyError),
-        wt.custody.windows_custody_session(wt.home, backend=wt.backend) as session,
-    ):
-        session.enroll_role("telegram", retain_current=True)
-    assert (wt.home / "mordred" / "windows-telegram.pending.json").exists()
-    before, calls = tree(wt), list(wt.backend.calls)
-    factory = Factory()
-    assert telegram_cli.telegram_logout(client_factory=factory, input_fn=forbidden) == 1
-    assert telegram_cli.telegram_logout(forget=True, client_factory=factory, input_fn=forbidden) == 1
-    assert capsys.readouterr().err.count("(custody-uncertain)") == 2
-    assert factory.calls == 0 and tree(wt) == before and wt.backend.calls == calls
-
-
-def test_login_wipes_orphaned_segments_without_an_index_through_checked_storage(wt, monkeypatch, capsys):
-    enroll(wt.custody, wt.home, wt.backend, "telegram")
-    orphan = store.ArchiveStore(b"\x09" * 32, wt.root)
-    orphan.save_index(store.ArchiveIndex(account_label="old"))
-    orphan.append_messages(1, [_msg(1)])
-    with open_private_directory(wt.root) as directory, directory.transaction() as tx:
-        tx.delete_file("index.enc", expected_identity=tx.stat("index.enc").identity)
-    assert segments(wt) and not (wt.root / "index.enc").exists()
-
-    def raw_scan(*args, **kwargs):
-        raise AssertionError("raw directory scan of the Telegram archive on Windows")
-
-    monkeypatch.setattr(Path, "rglob", raw_scan)
-    monkeypatch.setattr(Path, "glob", raw_scan)
-    rc = telegram_cli.telegram_login(
-        input_fn=Answers(LOGIN_ANSWERS),
-        secret_fn=Answers([("api_hash", "cd" * 16)]),
-        client_factory=Factory(),
-        acknowledge_machine_bound=True,
-    )
-    assert rc == 0 and "undecryptable archive" in capsys.readouterr().err
-    assert segments(wt) == []
 
 
 def test_cli_logout_forget_routes_to_the_typed_confirmation(wt, monkeypatch, capsys):
     seed(wt)
     monkeypatch.setattr("builtins.input", Answers([(FORGET_PROMPT, "no")]))
-    monkeypatch.setattr("mordred_hermes.extension.telegram.client.build_client", Factory())
+    monkeypatch.setattr("hermes_mordred.extension.telegram.client.build_client", Factory())
     assert cli.main(["telegram", "logout", "--forget"]) == 1
     assert sealed_path(wt.home).exists()
 
@@ -1057,12 +1015,7 @@ def test_doctor_reports_each_capability_without_unwrap_or_native_calls(wt, monke
     leases = seed(wt, venice_model="m")
     _quiet_external_checks(monkeypatch)
     _forbid_native(monkeypatch, wt)
-
-    def raw_scan(*args, **kwargs):
-        raise AssertionError("raw directory scan of the Telegram archive on Windows")
-
-    monkeypatch.setattr(Path, "rglob", raw_scan)
-    monkeypatch.setattr(Path, "glob", raw_scan)
+    forbid_raw_scan(monkeypatch)
     calls = list(wt.backend.calls)
     assert telegram_setup_cli.telegram_doctor(as_json=True) == 0
     report = {row["name"]: row for row in json.loads(capsys.readouterr().out)}
@@ -1099,8 +1052,7 @@ def test_doctor_on_a_fresh_home_points_to_the_ceremony(wt, monkeypatch, capsys):
 def test_doctor_reports_unsafe_custody_as_a_classified_reason(wt, monkeypatch, capsys):
     _quiet_external_checks(monkeypatch)
     enroll(wt.custody, wt.home, wt.backend, "telegram")
-    with open_private_directory(wt.home / "mordred", create=True) as directory, directory.transaction() as tx:
-        tx.create_bytes("windows-telegram.pending.json", b"{}")
+    create_under_mordred(wt.home, "windows-telegram.pending.json")
     assert telegram_setup_cli.telegram_doctor(as_json=True) == 1
     report = {row["name"]: row for row in json.loads(capsys.readouterr().out)}
     assert "(custody-broken)" in report["telegram_custody"]["detail"]
@@ -1124,3 +1076,64 @@ def test_migrate_tee_refuses_before_any_access(wt, monkeypatch, capsys):
     err = capsys.readouterr().err
     assert err.count("file_vault is excluded on Windows") == 3
     assert wt.backend.calls == [] and not (wt.home / "mordred").exists()
+
+
+# -----------------------------------------------------------------------------
+# Native NTFS (host-skipped off Windows)
+# -----------------------------------------------------------------------------
+@pytest.fixture
+def native(shared_home, monkeypatch):
+    """Real admission and platform decisions; CNG, helper, runtime, memory and client are synthetic."""
+    return _telegram_seams(monkeypatch, _windows_custody, shared_home, windows_test_backend())
+
+
+@pytest.mark.skipif(os.name != "nt", reason="actual NTFS wizard Telegram custody routing")
+class TestNative:
+    def test_native_telegram_ceremony_through_a_case_alias_enrolls_once(self, native, capsys):
+        home = native.home
+        parent = descriptor(home)
+        alias = home.with_name(home.name.upper())
+        assert keyvault_windows_cli.native_init(home=alias, roles=["telegram"]) == 0
+        assert keyvault_windows_cli.native_init(home=home, roles=["telegram"]) == 0
+        out = capsys.readouterr().out
+        assert out.count("enrolled now") == 1 and out.count("already enrolled (unchanged)") == 1
+        assert generated(native) == 1
+        assert not native.root.exists()
+        assert descriptor(home) == parent, "no ACL repair on the inherited home"
+
+    def test_native_login_logout_and_forget_keep_memory_and_audit(self, native):
+        assert keyvault_windows_cli.native_init(home=native.home, roles=["memory", "audit", "telegram"]) == 0
+        factory = Factory()
+        assert login(factory) == 0
+        sealed = sealed_path(native.home)
+        assert sealed.exists()
+        assert telegram_cli.telegram_logout(client_factory=factory, input_fn=forbidden) == 0
+        assert sealed.exists() and factory.client.logged_out
+        assert telegram_cli.telegram_logout(forget=True, client_factory=factory, input_fn=confirm_forget()) == 0
+        assert not sealed.exists()
+        with native.custody.windows_custody_session(native.home, backend=native.backend) as session:
+            assert session.role_status("telegram").current is None
+            assert session.memory_state().lease is not None
+            assert session.role_status("audit").current is not None
+        assert generated(native) == 3
+
+    def test_native_doctor_is_load_only(self, native, monkeypatch, capsys):
+        assert keyvault_windows_cli.native_init(home=native.home, roles=["telegram"]) == 0
+        calls = list(native.backend.calls)
+        _forbid_native(monkeypatch, native)
+        capsys.readouterr()
+        telegram_setup_cli.telegram_doctor(as_json=True)
+        report = {row["name"]: row for row in json.loads(capsys.readouterr().out)}
+        assert report["telegram_custody"]["ok"] is True
+        assert report["capability.presence"]["ok"] is False
+        assert native.backend.calls == calls
+
+    def test_native_copied_home_refuses_setup(self, native, monkeypatch, capsys):
+        assert keyvault_windows_cli.native_init(home=native.home, roles=["telegram"]) == 0
+        copied = native.home.parent / "copied telegram home"
+        copy_custody(native.home, copied, ("windows-custody.json",))
+        monkeypatch.setenv("HERMES_HOME", str(copied))
+        calls = list(native.backend.calls)
+        assert telegram_setup_cli.telegram_setup(input_fn=forbidden, secret_fn=forbidden) == 1
+        assert "(custody-broken)" in capsys.readouterr().err
+        assert native.backend.calls == calls

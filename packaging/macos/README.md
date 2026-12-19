@@ -2,7 +2,7 @@
 
 How the package is put together, how to build and check it, and how to try the
 installer without touching a real install. For what the person installing sees,
-see [`docs/user/QUICKSTART.md`](../../docs/user/QUICKSTART.md).
+see [`docs/USAGE.md`](../../docs/USAGE.md#mac-package-mordredpkg).
 
 ## How it works
 
@@ -29,13 +29,16 @@ Mordred.pkg
    and returns. macOS stops a package script after 10 minutes, and the downloads
    can take longer. The job belongs to the login session, so the Touch ID prompts
    and the installer's own dialogs show up on the user's screen.
-4. In that job, `install-standalone.sh` does the actual install into `~/.mordred-hermes`:
+4. In that job, `install-standalone.sh` does the actual install into `~/.hermes-mordred`:
    - Hermes Agent at a pinned commit;
    - hermes-mordred from the copied source;
    - the Secure Enclave helper, built on this Mac with Swift;
-   - the two commands in `~/.local/bin` (a launcher from `scripts/install.sh`
+   - the `hermes-mordred` command in `~/.local/bin` (a launcher from `scripts/install.sh`
      is kept there as `hermes-mordred-previously-installed`; a file Mordred did not make stops
-     the installer before it installs anything);
+     the installer before it installs anything), together with the record file
+     `~/.hermes-mordred/.mordred-standalone` that `uninstall` reads (for a folder the
+     installer creates, the record is already written at the start of the install, so a
+     run that stops early still leaves it);
    - the Bonsai runtime and models;
    - the setup (keys and encryption);
    - the login agents;
@@ -66,6 +69,65 @@ install: what is already installed is reused, not installed twice. Half-made key
 nor a backup file) are started over. Leftover processes of the home can be
 stopped from a dialog. Every error dialog has **Show Log**.
 
+### What the package puts on the Mac
+
+`hermes-mordred uninstall`, run as the user who installed, removes all of it in
+one go (see
+[`USAGE.md` § Uninstall safely](../../docs/USAGE.md#uninstall-safely)).
+It recognizes the folder by the command the installer wrote for it, or by the
+record file `<home>/.mordred-standalone` (`version=1`,
+`bin_dir=<folder of the hermes-mordred command>`, `home_created=0|1`: 1 when the
+installer created the folder or found it empty). The rows marked "default folder" belong to `~/.hermes-mordred`
+only; an install with `--home` leaves them to the default one. The files in
+`/Library` and the receipt serve every user of the Mac: Mordred installed for
+another user keeps working without them.
+
+| Item | Where | How `uninstall` removes it |
+|---|---|---|
+| The package's files | `/Library/Application Support/Mordred/installer` | `sudo rm -rf`, then `rmdir` of the empty `Mordred` folder (default folder) |
+| Package receipt | `com.mordred.installer` | `sudo pkgutil --forget` (default folder) |
+| Hermes Agent, tools, helper, models, settings, keys' data, logs | `~/.hermes-mordred` | keys and data through the guarded steps, then `rm -rf` of the folder, last (default folder, or a `--home` folder the installer created; another folder is kept and named) |
+| Command | `~/.local/bin/hermes-mordred` | removed when it carries the installer's marker and names this folder |
+| An earlier `install.sh` launcher | `~/.local/bin/hermes-mordred-previously-installed` | renamed back to `hermes-mordred` when that name is free |
+| Login services | `~/Library/LaunchAgents/com.mordred.hermes.extension.<hash>.plist`, `com.mordred.hermes.model-small.<hash>.plist` | `launchctl bootout` first; the files go after the keys and data |
+| Browser registrations | `~/Library/Application Support/{BraveSoftware/Brave-Browser,Google/Chrome}/NativeMessagingHosts/com.mordred.hermes.json` | removed when they name this folder's start script |
+| Installer job, its copy of the source, progress window | launchd job `com.mordred.installer.run`, `~/Library/Caches/com.mordred.installer` | `launchctl bootout`, folder removed (default folder) |
+| Install log | `~/Library/Logs/Mordred` | removed (default folder) |
+| Keyvault backup file | `~/Downloads/mordred-keyvault-backup.mrkv`, or the path in `<home>/mordred/backup-file-location` | removed when it is this keyvault's backup, unless `--keep-backup-file` |
+
+Left in place because other programs use them: the PATH lines below
+`# Hermes Agent command` that Hermes Agent's installer adds to `~/.zshrc`,
+`~/.zprofile` (or the bash and fish files), uv's Python downloads and cache
+(`~/.local/share/uv`, `~/.cache/uv`), the Hugging Face cache
+(`~/.cache/huggingface`), models in `~/models/bonsai/models`, and the privacy
+permissions in System Settings.
+
+When the command cannot run (for example the folder is already damaged), the
+same can be done by hand. Stop the services and remove the files (replace
+`<hash>` with what `ls ~/Library/LaunchAgents | grep com.mordred.hermes`
+shows):
+
+```sh
+launchctl bootout "gui/$(id -u)/com.mordred.hermes.extension.<hash>"
+launchctl bootout "gui/$(id -u)/com.mordred.hermes.model-small.<hash>"
+rm -f ~/Library/LaunchAgents/com.mordred.hermes.extension.<hash>.plist \
+      ~/Library/LaunchAgents/com.mordred.hermes.model-small.<hash>.plist
+rm -f ~/.local/bin/hermes-mordred
+rm -f ~/Library/Application\ Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.mordred.hermes.json \
+      ~/Library/Application\ Support/Google/Chrome/NativeMessagingHosts/com.mordred.hermes.json
+rm -rf ~/Library/Caches/com.mordred.installer ~/Library/Logs/Mordred ~/.hermes-mordred
+sudo rm -rf "/Library/Application Support/Mordred/installer"
+sudo rmdir "/Library/Application Support/Mordred"
+sudo pkgutil --forget com.mordred.installer
+```
+
+Check each browser file names `~/.hermes-mordred/bin/mordred-native-host`
+before you delete it. Removing the folder by hand leaves the keys in the Secure
+Enclave and the login keychain (items whose names start with `hermes-mordred`);
+`hermes-mordred uninstall` deletes them, so prefer it while the folder still
+works. Rename `~/.local/bin/hermes-mordred-previously-installed` back to
+`hermes-mordred` if you use that earlier install.
+
 ### What the Mac needs at install time
 
 - Apple silicon and macOS 14 or later (`distribution.xml`, `check_host`).
@@ -77,6 +139,9 @@ stopped from a dialog. Every error dialog has **Show Log**.
   - the Python package index (Hermes's and Bonsai's packages, through `uv`);
   - Hugging Face (the models, unless `~/models/bonsai/models` already holds
     the pinned revisions).
+
+  The installer tries a GitHub download up to five times (waiting 2, 4, 8 and
+  16 seconds) before it stops; `uv` and `hf` retry and resume on their own.
 
 ### Pinned versions
 
@@ -101,7 +166,7 @@ packaging/macos/build-pkg.sh              # → dist/Mordred.pkg
 packaging/macos/build-pkg.sh /path/out.pkg
 ```
 
-- The version is `__version__` in `src/mordred_hermes/__about__.py`.
+- The version is `__version__` in `src/hermes_mordred/__about__.py`.
 - **The payload is the working tree, not a commit.** It is every tracked file
   plus every untracked file that `.gitignore` does not exclude
   (`git ls-files -co --exclude-standard`). Edits that are not committed go into
@@ -161,10 +226,11 @@ The installer's own tests run without any of this:
 The native host answers only the extension IDs in `mordred/extension-ids`.
 The Chrome Web Store ID is always included; an unpacked development build has
 another ID. Add it at install time with `--extension-id ID` (repeatable), or
-afterwards:
+afterwards, with the `hermes-mordred` command the installer added (it already
+points at the install's folder, `~/.hermes-mordred`):
 
 ```bash
-HERMES_HOME=~/.mordred-hermes hermes-mordred extension browsers install --extension-id ID
+~/.local/bin/hermes-mordred extension browsers install --extension-id ID
 ```
 
 This keeps the IDs already accepted, adds the new one, and rewrites the native
@@ -180,7 +246,7 @@ shows English.
 
 | Text | Files |
 | --- | --- |
-| Dialogs and notifications (`msg KEY "English"` in `install-standalone.sh`), the progress window's texts (the same `msg` calls), Touch ID reasons | `src/mordred_hermes/i18n/strings/<lang>.json` |
+| Dialogs and notifications (`msg KEY "English"` in `install-standalone.sh`), the progress window's texts (the same `msg` calls), Touch ID reasons | `src/hermes_mordred/i18n/strings/<lang>.json` |
 | Welcome and conclusion pages | `resources/<lang>.lproj/{welcome,conclusion}.html` |
 
 - The English text lives in the code that shows it, so a missing file or key

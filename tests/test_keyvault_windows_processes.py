@@ -10,10 +10,10 @@ from typing import get_args
 import psutil
 import pytest
 
-import mordred_hermes._private_fs as fs
-from mordred_hermes._private_fs import FileIdentity, FileMetadata, PrivateFSError
-from mordred_hermes._private_fs._types import Reason
-from mordred_hermes.keyvault import _runtime_probe as runtime
+import hermes_mordred._private_fs as fs
+from hermes_mordred._private_fs import FileIdentity, FileMetadata, PrivateFSError
+from hermes_mordred._private_fs._types import Reason
+from hermes_mordred.keyvault import _runtime_probe as runtime
 
 
 class Process:
@@ -77,7 +77,7 @@ def foreign_pids(count):
 
 
 def scan(monkeypatch, tmp_path, processes, *, replacement=None, hints=(), managed=never_inspected):
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     current = Process(os.getpid(), argv=["python.exe", "-m", "pytest"])
     table = {p.pid: p for p in processes}
@@ -90,10 +90,6 @@ def scan(monkeypatch, tmp_path, processes, *, replacement=None, hints=(), manage
     # The module-level seam replaces only the shared capability, never its policy.
     monkeypatch.setattr(win, "inspect_managed_installation_image", managed)
     return win.inspect_windows_gateway_runtimes(tmp_path, hinted_pids=hints)
-
-
-def test_windows_inventory_contract_exists():
-    assert hasattr(runtime, "require_stopped_windows_gateways")
 
 
 def test_live_unicode_argv_is_gateway_without_shell_parsing(monkeypatch, tmp_path):
@@ -110,24 +106,20 @@ def test_denied_plausible_process_is_unknown_and_secret_free(monkeypatch, tmp_pa
     assert "TOP_SECRET" not in str(found)
 
 
-def test_foreign_process_is_excluded_only_with_positive_owner(monkeypatch, tmp_path):
-    found = scan(monkeypatch, tmp_path, [Process(owner="HOST\\bob", denied="argv")])
+@pytest.mark.parametrize(
+    "process",
+    [
+        # A denied record is excluded only with a positive foreign owner.
+        Process(owner="HOST\\bob", denied="argv"),
+        Process(4, name="System", denied="owner"),
+        # An exited process is not an access denial.
+        Process(gone=True),
+    ],
+    ids=["foreign-owner", "protected-system", "exited"],
+)
+def test_non_gateway_record_keeps_inventory_known(monkeypatch, tmp_path, process):
+    found = scan(monkeypatch, tmp_path, [process])
     assert found.state == "known" and found.runtimes == ()
-
-
-def test_protected_system_process_does_not_hide_inventory(monkeypatch, tmp_path):
-    found = scan(monkeypatch, tmp_path, [Process(4, name="System", denied="owner")])
-    assert found.state == "known" and not found.runtimes
-
-
-def test_exited_process_is_not_access_denial(monkeypatch, tmp_path):
-    found = scan(monkeypatch, tmp_path, [Process(gone=True)])
-    assert found.state == "known" and not found.runtimes
-
-
-def test_current_user_non_gateway_does_not_block(monkeypatch, tmp_path):
-    found = scan(monkeypatch, tmp_path, [Process(argv=["python.exe", "-m", "pytest"])])
-    assert found.state == "known" and not found.runtimes
 
 
 def test_pid_reuse_refuses(monkeypatch, tmp_path):
@@ -159,7 +151,7 @@ def test_diagnostics_are_bounded(monkeypatch, tmp_path):
     "state, runtimes", [("unknown", ()), ("known", (runtime.GatewayRuntime(42, Path("python.exe")),))]
 )
 def test_lifecycle_gate_refuses_unknown_or_running(monkeypatch, tmp_path, state, runtimes):
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     monkeypatch.setattr(
         win, "inspect_windows_gateway_runtimes", lambda home: win.GatewayInventory(state, runtimes, ("pid=42:denied",))
@@ -169,7 +161,7 @@ def test_lifecycle_gate_refuses_unknown_or_running(monkeypatch, tmp_path, state,
 
 
 def test_list_api_does_not_translate_unknown_to_empty(monkeypatch, tmp_path):
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     monkeypatch.setattr(runtime.sys, "platform", "win32")
     monkeypatch.setattr(
@@ -179,18 +171,16 @@ def test_list_api_does_not_translate_unknown_to_empty(monkeypatch, tmp_path):
         runtime.discover_running_gateway_runtimes(tmp_path)
 
 
-def test_python_flags_cannot_hide_gateway(monkeypatch, tmp_path):
-    p = Process(argv=["python.exe", "-X", "utf8", "-u", "-m", "hermes_cli.main", "gateway", "run"])
-    assert scan(monkeypatch, tmp_path, [p]).runtimes
-
-
-def test_unknown_state_file_does_not_mean_no_gateway(monkeypatch, tmp_path):
-    from mordred_hermes.keyvault import _windows_processes as win
+@pytest.mark.parametrize(
+    "error", [OSError("TOP_SECRET"), RecursionError("TOP_SECRET")], ids=["unreadable", "deeply-nested"]
+)
+def test_unknown_state_file_does_not_mean_no_gateway(monkeypatch, tmp_path, error):
+    from hermes_mordred.keyvault import _windows_processes as win
 
     scan(monkeypatch, tmp_path, [])
 
     def unreadable(home):
-        raise OSError("TOP_SECRET")
+        raise error
 
     monkeypatch.setattr(win, "_read_state_pid", unreadable)
     found = win.inspect_windows_gateway_runtimes(tmp_path)
@@ -198,7 +188,7 @@ def test_unknown_state_file_does_not_mean_no_gateway(monkeypatch, tmp_path):
 
 
 def test_unverified_interpreter_is_unknown(monkeypatch, tmp_path):
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     scan(monkeypatch, tmp_path, [Process()])
     monkeypatch.setattr(win, "_gateway_python", lambda *args: None)
@@ -241,7 +231,7 @@ def test_native_gateway_child_is_discovered_without_cim(tmp_path):
     import subprocess
     import sys
 
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     # The child only sleeps: its argv models a gateway without starting one.
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "hermes_cli.main", "gateway", "run"])
@@ -271,7 +261,7 @@ def test_native_managed_image_submissions_are_recorded(tmp_path, monkeypatch, re
     import time
     from collections import Counter
 
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     real = win.inspect_managed_installation_image
     outcomes: Counter[tuple[str, str]] = Counter()
@@ -321,11 +311,22 @@ def test_explicit_probe_python_is_validated_on_windows(monkeypatch, tmp_path):
     assert selected is None and reason
 
 
-@pytest.mark.parametrize("payload", [b'{"pid": true}', b'{"pid": 0}', b'{"pid": "42"}', b"not JSON"])
-def test_malformed_state_pid_refuses(monkeypatch, tmp_path, payload):
+@pytest.mark.parametrize(
+    "payload, expected",
+    [
+        (b'{"pid": true}', ValueError),
+        (b'{"pid": 0}', ValueError),
+        (b'{"pid": "42"}', ValueError),
+        (b"not JSON", ValueError),
+        # The state file's argv can never select the interpreter: only its PID is read.
+        (b'{"pid": 42, "argv": ["secret-bogus-python", "gateway", "run"]}', 42),
+    ],
+    ids=["bool", "zero", "string", "not-json", "argv-ignored"],
+)
+def test_state_file_yields_only_a_validated_pid(monkeypatch, tmp_path, payload, expected):
     from contextlib import contextmanager
 
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     class Directory:
         def read_bytes(self, name, *, max_bytes):
@@ -337,29 +338,15 @@ def test_malformed_state_pid_refuses(monkeypatch, tmp_path, payload):
         yield Directory()
 
     monkeypatch.setattr(win, "open_optional_confidential_directory", opened)
-    with pytest.raises(ValueError):
-        win._read_state_pid(tmp_path)
-
-
-def test_state_argv_cannot_select_interpreter(monkeypatch, tmp_path):
-    from contextlib import contextmanager
-
-    from mordred_hermes.keyvault import _windows_processes as win
-
-    class Directory:
-        def read_bytes(self, name, *, max_bytes):
-            return b'{"pid": 42, "argv": ["secret-bogus-python", "gateway", "run"]}'
-
-    @contextmanager
-    def opened(path):
-        yield Directory()
-
-    monkeypatch.setattr(win, "open_optional_confidential_directory", opened)
-    assert win._read_state_pid(tmp_path) == 42
+    if expected is ValueError:
+        with pytest.raises(ValueError):
+            win._read_state_pid(tmp_path)
+    else:
+        assert win._read_state_pid(tmp_path) == expected
 
 
 def test_enumeration_denied_refuses(monkeypatch, tmp_path):
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     scan(monkeypatch, tmp_path, [])
 
@@ -374,7 +361,7 @@ def test_enumeration_denied_refuses(monkeypatch, tmp_path):
 def test_inventory_never_executes_gateway_interpreter(monkeypatch, tmp_path):
     import subprocess
 
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     root = tmp_path / "gateway env"
     scripts = root / "Scripts"
@@ -390,23 +377,6 @@ def test_inventory_never_executes_gateway_interpreter(monkeypatch, tmp_path):
     assert win._gateway_python(str(exe)) == exe
 
 
-def test_deeply_nested_state_is_typed_unknown(monkeypatch, tmp_path):
-    from mordred_hermes.keyvault import _windows_processes as win
-
-    scan(monkeypatch, tmp_path, [])
-
-    def excessive_nesting(home):
-        raise RecursionError("untrusted state payload")
-
-    monkeypatch.setattr(win, "_read_state_pid", excessive_nesting)
-    assert win.inspect_windows_gateway_runtimes(tmp_path).state == "unknown"
-
-
-def test_custom_python_launcher_cannot_hide_gateway(monkeypatch, tmp_path):
-    process = Process(argv=["python.exe", r"C:\日本\custom-launcher.py", "gateway", "run"])
-    assert scan(monkeypatch, tmp_path, [process]).runtimes
-
-
 SYSTEM32 = "C:\\Windows\\System32\\"
 
 
@@ -417,26 +387,12 @@ def denied(name, image, pid=42):
 def test_fixed_os_image_list_and_system_directory_lookup_are_removed():
     import inspect
 
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     for removed in ("_PROTECTED_OS_IMAGES", "_system_directory", "_protected_os_image"):
         assert not hasattr(win, removed), removed
     assert "GetSystemDirectoryW" not in inspect.getsource(win)
     assert win.inspect_managed_installation_image is fs.inspect_managed_installation_image
-
-
-def test_system32_image_is_classified_by_managed_capability_not_by_name(monkeypatch, tmp_path):
-    managed = Managed()
-    found = scan(monkeypatch, tmp_path, [denied("svchost.exe", SYSTEM32 + "svchost.exe")], managed=managed)
-    assert found.state == "known" and not found.runtimes
-    assert managed.calls == [SYSTEM32 + "svchost.exe"]
-
-
-def test_system32_basename_refused_by_capability_remains_unknown(monkeypatch, tmp_path):
-    managed = Managed(PrivateFSError("unsafe", "managed_image_acl"))
-    found = scan(monkeypatch, tmp_path, [denied("svchost.exe", SYSTEM32 + "svchost.exe")], managed=managed)
-    assert found.state == "unknown" and found.reasons == ("pid=42:image-unverified",)
-    assert managed.calls == [SYSTEM32 + "svchost.exe"]
 
 
 @pytest.mark.parametrize(
@@ -450,7 +406,7 @@ def test_system32_basename_refused_by_capability_remains_unknown(monkeypatch, tm
         ("pyw.exe", "C:\\Windows\\pyw.exe"),
         ("hermes.exe", SYSTEM32 + "hermes.exe"),
         ("Hermes Desktop.exe", "C:\\Program Files\\Hermes\\Hermes Desktop.exe"),
-        ("mordred-hermes-winkey.exe", "C:\\Program Files\\Mordred\\mordred-hermes-winkey.exe"),
+        ("hermes-mordred-winkey.exe", "C:\\Program Files\\Mordred\\hermes-mordred-winkey.exe"),
         ("cmd.exe", SYSTEM32 + "cmd.exe"),
         ("powershell.exe", SYSTEM32 + "WindowsPowerShell\\v1.0\\powershell.exe"),
         ("powershell_ise.exe", SYSTEM32 + "WindowsPowerShell\\v1.0\\powershell_ise.exe"),
@@ -462,18 +418,7 @@ def test_system32_basename_refused_by_capability_remains_unknown(monkeypatch, tm
         # Either the reported name or the image basename makes a record plausible.
         ("svchost.exe", SYSTEM32 + "pythonw.exe"),
         ("python.exe", SYSTEM32 + "svchost.exe"),
-    ],
-)
-def test_denied_plausible_basename_is_unknown_even_when_capability_would_admit(monkeypatch, tmp_path, name, image):
-    managed = Managed()
-    found = scan(monkeypatch, tmp_path, [denied(name, image)], managed=managed)
-    assert found.state == "unknown" and found.reasons == ("pid=42:owner-denied-plausible",)
-    assert managed.calls == []
-
-
-@pytest.mark.parametrize(
-    "name, image",
-    [
+        # A generic host or launcher stem is plausible under any extension.
         ("cmd.com", SYSTEM32 + "cmd.com"),
         ("CMD", SYSTEM32 + "CMD"),
         ("pwsh.scr", "C:\\Program Files\\PowerShell\\7\\pwsh.scr"),
@@ -487,26 +432,11 @@ def test_denied_plausible_basename_is_unknown_even_when_capability_would_admit(m
         ("cscript.bat", SYSTEM32 + "cscript.bat"),
     ],
 )
-def test_generic_host_or_launcher_stem_under_any_extension_is_plausible(monkeypatch, tmp_path, name, image):
+def test_denied_plausible_basename_is_unknown_even_when_capability_would_admit(monkeypatch, tmp_path, name, image):
     managed = Managed()
     found = scan(monkeypatch, tmp_path, [denied(name, image)], managed=managed)
     assert found.state == "unknown" and found.reasons == ("pid=42:owner-denied-plausible",)
     assert managed.calls == []
-
-
-@pytest.mark.parametrize(
-    "name, image",
-    [
-        ("cmdkey.exe", SYSTEM32 + "cmdkey.exe"),
-        ("pyramid.exe", "C:\\Program Files\\Vendor\\pyramid.exe"),
-        ("wscript2.exe", SYSTEM32 + "wscript2.exe"),
-        ("cmd.exe.bak", SYSTEM32 + "cmd.exe.bak"),
-    ],
-)
-def test_host_stem_rule_is_exact_not_a_prefix(monkeypatch, tmp_path, name, image):
-    managed = Managed()
-    found = scan(monkeypatch, tmp_path, [denied(name, image)], managed=managed)
-    assert found.state == "known" and managed.calls == [image]
 
 
 @pytest.mark.parametrize(
@@ -527,15 +457,10 @@ def test_denied_image_must_match_its_reported_name_before_admission(monkeypatch,
     assert managed.calls == []
 
 
-def test_reported_name_matches_image_basename_case_insensitively(monkeypatch, tmp_path):
-    managed = Managed()
-    found = scan(monkeypatch, tmp_path, [denied("SVCHOST.EXE", SYSTEM32 + "svchost.exe")], managed=managed)
-    assert found.state == "known" and managed.calls == [SYSTEM32 + "svchost.exe"]
-
-
 @pytest.mark.parametrize(
     "name, image",
     [
+        # System32 images are classified by the managed capability, never by name.
         ("svchost.exe", SYSTEM32 + "svchost.exe"),
         ("LogonUI.exe", SYSTEM32 + "LogonUI.exe"),
         ("csrss.exe", SYSTEM32 + "csrss.exe"),
@@ -548,6 +473,13 @@ def test_reported_name_matches_image_basename_case_insensitively(monkeypatch, tm
             "C:\\ProgramData\\Microsoft\\Windows Defender\\Platform\\4.18.26080.4-0\\MsMpEng.exe",
         ),
         ("サービス.exe", "C:\\Program Files\\日本 space\\サービス.exe"),
+        # The reported name matches the image basename case-insensitively.
+        ("SVCHOST.EXE", SYSTEM32 + "svchost.exe"),
+        # The host stem rule is exact, not a prefix.
+        ("cmdkey.exe", SYSTEM32 + "cmdkey.exe"),
+        ("pyramid.exe", "C:\\Program Files\\Vendor\\pyramid.exe"),
+        ("wscript2.exe", SYSTEM32 + "wscript2.exe"),
+        ("cmd.exe.bak", SYSTEM32 + "cmd.exe.bak"),
     ],
 )
 def test_denied_noncandidate_image_admitted_by_capability_is_outside_supported_set(monkeypatch, tmp_path, name, image):
@@ -566,6 +498,7 @@ def test_literal_kernel_pseudo_image_is_outside_supported_set_without_capability
 @pytest.mark.parametrize(
     "name, image",
     [
+        ("svchost.exe", SYSTEM32 + "svchost.exe"),
         ("svchost.exe", "C:\\Users\\alice\\svchost.exe"),
         ("Registry", "C:\\Users\\alice\\Registry"),
         ("Registry", "registry"),
@@ -580,20 +513,18 @@ def test_denied_unrecognized_image_refused_by_capability_remains_unknown(monkeyp
     assert managed.calls == [image]
 
 
-@pytest.mark.parametrize("reason", get_args(Reason))
-def test_every_capability_refusal_reason_keeps_record_unknown(monkeypatch, tmp_path, reason):
-    managed = Managed(PrivateFSError(reason, "TOP_SECRET", native_code=5))
-    found = scan(monkeypatch, tmp_path, [denied("agent.exe", "C:\\Program Files\\Vendor\\agent.exe")], managed=managed)
-    assert found.state == "unknown" and found.reasons == ("pid=42:image-unverified",)
-    assert "TOP_SECRET" not in str(found)
-
-
 @pytest.mark.parametrize(
     "error",
-    [OSError("TOP_SECRET"), PermissionError("TOP_SECRET"), FileNotFoundError("TOP_SECRET"), ValueError("TOP_SECRET")],
-    ids=["OSError", "PermissionError", "FileNotFoundError", "ValueError"],
+    [
+        *(PrivateFSError(reason, "TOP_SECRET", native_code=5) for reason in get_args(Reason)),
+        OSError("TOP_SECRET"),
+        PermissionError("TOP_SECRET"),
+        FileNotFoundError("TOP_SECRET"),
+        ValueError("TOP_SECRET"),
+    ],
+    ids=[*get_args(Reason), "OSError", "PermissionError", "FileNotFoundError", "ValueError"],
 )
-def test_capability_query_failure_keeps_record_unknown(monkeypatch, tmp_path, error):
+def test_capability_refusal_or_query_failure_keeps_record_unknown(monkeypatch, tmp_path, error):
     managed = Managed(error)
     found = scan(monkeypatch, tmp_path, [denied("agent.exe", "C:\\Program Files\\Vendor\\agent.exe")], managed=managed)
     assert found.state == "unknown" and found.reasons == ("pid=42:image-unverified",)
@@ -612,7 +543,7 @@ def test_capability_query_failure_keeps_record_unknown(monkeypatch, tmp_path, er
     ids=["nt-device", "verbatim", "unc", "rooted", "nt-object"],
 )
 def test_non_dos_image_path_is_refused_by_the_real_capability_and_unknown(monkeypatch, tmp_path, image):
-    from mordred_hermes._private_fs import _windows_managed
+    from hermes_mordred._private_fs import _windows_managed
 
     def no_native(*args, **kwargs):
         raise AssertionError("non-DOS image paths are refused before native use")
@@ -624,24 +555,26 @@ def test_non_dos_image_path_is_refused_by_the_real_capability_and_unknown(monkey
     assert found.state == "unknown" and found.reasons == ("pid=42:image-unverified",)
 
 
-@pytest.mark.parametrize(
-    "name, image", [("svchost.exe", SYSTEM32 + "svchost.exe"), ("Registry", "Registry")], ids=["admitted", "kernel"]
-)
-@pytest.mark.parametrize("changed", ["born", "name", "exe"])
-def test_excluded_image_identity_change_is_unknown(monkeypatch, tmp_path, changed, name, image):
-    p = denied(name, image)
+def recheck_returns(p, field, second):
+    """Answer the first ``field`` read truthfully and every recheck with ``second()``."""
     calls = 0
-    field = {"born": "create_time", "name": "name", "exe": "exe"}[changed]
     original = getattr(p, field)
 
     def read():
         nonlocal calls
         calls += 1
-        if calls > 1:
-            return 2.0 if changed == "born" else "different"
-        return original()
+        return second() if calls > 1 else original()
 
     setattr(p, field, read)
+
+
+@pytest.mark.parametrize(
+    "name, image", [("svchost.exe", SYSTEM32 + "svchost.exe"), ("Registry", "Registry")], ids=["admitted", "kernel"]
+)
+@pytest.mark.parametrize("field", ["create_time", "name", "exe"], ids=["born", "name", "exe"])
+def test_excluded_image_identity_change_is_unknown(monkeypatch, tmp_path, field, name, image):
+    p = denied(name, image)
+    recheck_returns(p, field, lambda: 2.0 if field == "create_time" else "different")
     found = scan(monkeypatch, tmp_path, [p], managed=Managed())
     assert found.state == "unknown" and found.reasons == ("pid=42:process-changed",)
 
@@ -649,17 +582,11 @@ def test_excluded_image_identity_change_is_unknown(monkeypatch, tmp_path, change
 @pytest.mark.parametrize("field", ["create_time", "name", "exe"])
 def test_admitted_image_denied_recheck_remains_unknown(monkeypatch, tmp_path, field):
     p = denied("svchost.exe", SYSTEM32 + "svchost.exe")
-    calls = 0
-    original = getattr(p, field)
 
-    def read():
-        nonlocal calls
-        calls += 1
-        if calls > 1:
-            raise psutil.AccessDenied(p.pid, name="TOP_SECRET")
-        return original()
+    def deny():
+        raise psutil.AccessDenied(p.pid, name="TOP_SECRET")
 
-    setattr(p, field, read)
+    recheck_returns(p, field, deny)
     found = scan(monkeypatch, tmp_path, [p], managed=Managed())
     assert found.state == "unknown" and found.reasons == ("pid=42:process-changed",)
     assert "TOP_SECRET" not in str(found)
@@ -688,8 +615,20 @@ def test_hinted_pid_never_reaches_managed_image_capability(monkeypatch, tmp_path
         Process(name="agent.exe", argv=["C:\\Program Files\\Vendor\\agent.exe", "gateway", "run"]),
         Process(argv=["python.exe", "-m", "pytest"]),
         Process(owner="HOST\\bob", name="svchost.exe", argv=[SYSTEM32 + "svchost.exe"]),
+        # Neither an ordinary host image, interpreter flags nor a custom launcher hide a gateway.
+        Process(name="svchost.exe", argv=[SYSTEM32 + "svchost.exe", "gateway", "run"]),
+        Process(argv=["python.exe", "-X", "utf8", "-u", "-m", "hermes_cli.main", "gateway", "run"]),
+        Process(argv=["python.exe", r"C:\日本\custom-launcher.py", "gateway", "run"]),
     ],
-    ids=["owned-system32", "owned-gateway-pair", "owned-python", "foreign"],
+    ids=[
+        "owned-system32",
+        "owned-gateway-pair",
+        "owned-python",
+        "foreign",
+        "host-image-gateway",
+        "python-flags",
+        "custom-launcher",
+    ],
 )
 def test_positively_owned_process_never_reaches_managed_image_capability(monkeypatch, tmp_path, process):
     # The default seam raises if called: owned records keep the full argv scan.
@@ -699,14 +638,9 @@ def test_positively_owned_process_never_reaches_managed_image_capability(monkeyp
     assert [p.pid for p in found.runtimes] == ([42] if gateway else [])
 
 
-def test_owned_gateway_with_ordinary_host_image_is_still_found(monkeypatch, tmp_path):
-    process = Process(name="svchost.exe", argv=[SYSTEM32 + "svchost.exe", "gateway", "run"])
-    assert [p.pid for p in scan(monkeypatch, tmp_path, [process]).runtimes] == [42]
-
-
 @pytest.mark.parametrize("count", [1, 2])
 def test_deadline_exhaustion_during_capability_calls_is_inventory_limit(monkeypatch, tmp_path, count):
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     now = [100.0]
     monkeypatch.setattr(win, "time", SimpleNamespace(monotonic=lambda: now[0]))

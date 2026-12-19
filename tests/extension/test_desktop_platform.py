@@ -10,8 +10,8 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from mordred_hermes.desktop import api
-from mordred_hermes.wizard import keyvault_native_cli, telegram_setup_cli
+from hermes_mordred.desktop import api
+from hermes_mordred.wizard import keyvault_native_cli, telegram_setup_cli
 
 
 @pytest.mark.parametrize("platform", ["win32", "freebsd14"])
@@ -68,7 +68,7 @@ def test_unsupported_setup_refuses_before_starting_work(monkeypatch, platform, h
 
     monkeypatch.setattr(api, "_start_job", unexpected)
     monkeypatch.setattr(api, "generate_recovery_passphrase", unexpected)
-    monkeypatch.setattr("mordred_hermes.extension.telegram.memory_guard.memory_encryption_active", unexpected)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.memory_guard.memory_encryption_active", unexpected)
 
     response = asyncio.run(handler())
 
@@ -117,8 +117,8 @@ def test_linux_status_separates_support_from_readiness(monkeypatch):
 
 
 def test_linux_memory_enable_does_not_create_vault_passphrase(monkeypatch, tmp_path):
-    from mordred_hermes.extension.telegram import memory_guard
-    from mordred_hermes.wizard import env_decrypt_cli, memory_cli
+    from hermes_mordred.extension.telegram import memory_guard
+    from hermes_mordred.wizard import env_decrypt_cli, memory_cli
 
     monkeypatch.setattr(api, "sys", SimpleNamespace(platform="linux"))
     monkeypatch.setattr(api, "_home", lambda: tmp_path)

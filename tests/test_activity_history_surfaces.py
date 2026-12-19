@@ -19,12 +19,12 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.activity import _history_access, _redaction, contracts, history
-from mordred_hermes.activity._gate import ActivityRefused
-from mordred_hermes.activity.config import ActivityConfig
-from mordred_hermes.activity.hooks_history import RESULT_KEY, pre_llm_call, transform_tool_result
-from mordred_hermes.activity.ingest import PeerPrincipal, StoreReceiver
-from mordred_hermes.activity.tools import browser_history, browser_history_episode
+from hermes_mordred.activity import _history_access, _redaction, contracts, history
+from hermes_mordred.activity._gate import ActivityRefused
+from hermes_mordred.activity.config import ActivityConfig
+from hermes_mordred.activity.hooks_history import RESULT_KEY, pre_llm_call, transform_tool_result
+from hermes_mordred.activity.ingest import PeerPrincipal, StoreReceiver
+from hermes_mordred.activity.tools import browser_history, browser_history_episode
 from tests._activity_episode_helpers import PEER, PRODUCER
 from tests._activity_history_helpers import (
     CORRECTION,
@@ -705,9 +705,9 @@ def test_a_writer_lock_fails_the_history_open_within_the_read_bound(history_home
     seed_episode(store, Seq(), episode="ep-1")
     calls: list[float] = []
     monkeypatch.setattr(_history_access, "reader", REAL_READER)
-    monkeypatch.setattr("mordred_hermes.activity._history_access.check_protection", lambda _h: None)
-    monkeypatch.setattr("mordred_hermes.activity._history_access.STORE_NAME", store.path.name)
-    monkeypatch.setattr("mordred_hermes.activity._history_access.PLUGIN_DATA_SUBPATH", ())
+    monkeypatch.setattr("hermes_mordred.activity._history_access.check_protection", lambda _h: None)
+    monkeypatch.setattr("hermes_mordred.activity._history_access.STORE_NAME", store.path.name)
+    monkeypatch.setattr("hermes_mordred.activity._history_access.PLUGIN_DATA_SUBPATH", ())
 
     def bounded_plain_opener(path):
         # Explicit portable opener seam: the production guarded open has its

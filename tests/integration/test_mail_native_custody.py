@@ -37,8 +37,8 @@ def test_native_mail_custody_roundtrip_and_role_isolation(monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(home))
     monkeypatch.delenv("HERMES_MEMORY_KEY", raising=False)
     monkeypatch.delenv("MORDRED_TPMKEY_STORE", raising=False)
-    from mordred_hermes._private_fs import open_confidential_directory, open_private_directory
-    from mordred_hermes.imports.mail.secrets import MailCredentials, MailSecretStore
+    from hermes_mordred._private_fs import open_confidential_directory, open_private_directory
+    from hermes_mordred.imports.mail.secrets import MailCredentials, MailSecretStore
 
     directory = open_confidential_directory if sys.platform == "win32" else open_private_directory
     with directory(root), directory(home, create=True):
@@ -60,7 +60,7 @@ def test_native_mail_custody_roundtrip_and_role_isolation(monkeypatch):
     assert store.sealed_path.read_bytes().startswith(b"MMC1")
     assert store.load() == credentials
     if sys.platform == "win32":
-        from mordred_hermes.keyvault._windows_custody import windows_custody_session
+        from hermes_mordred.keyvault._windows_custody import windows_custody_session
 
         with windows_custody_session(home) as session:
             telegram = session.enroll_role("telegram")
@@ -72,11 +72,11 @@ def test_native_mail_custody_roundtrip_and_role_isolation(monkeypatch):
             assert session.role_status("mail").current is None
             assert session.role_status("memory").current is None
     else:
-        from mordred_hermes.keyvault import wrap
-        from mordred_hermes.keyvault._exceptions import WrapKeyNotFound
-        from mordred_hermes.keyvault._mail_key import mail_backend
+        from hermes_mordred.keyvault import wrap
+        from hermes_mordred.keyvault._exceptions import WrapKeyNotFound
+        from hermes_mordred.keyvault._mail_key import mail_backend
 
         assert store.forget() is True
         with pytest.raises(WrapKeyNotFound):
-            wrap.get_wrapping_key_public("mordred-hermes.mail.credentials.v1", backend=mail_backend(home=home))
+            wrap.get_wrapping_key_public("hermes-mordred.mail.credentials.v1", backend=mail_backend(home=home))
     assert not store.residue()

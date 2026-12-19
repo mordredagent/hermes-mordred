@@ -18,19 +18,19 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from mordred_hermes.keyvault import wrap
-from mordred_hermes.keyvault._exceptions import (
+from hermes_mordred.keyvault import wrap
+from hermes_mordred.keyvault._exceptions import (
     WrapError,
     WrapKeyAlreadyExists,
     WrapKeyNotFound,
     WrapNativeUnavailable,
 )
-from mordred_hermes.keyvault._seckey_backend import (
+from hermes_mordred.keyvault._seckey_backend import (
     _PyobjcSecKeyOps,
     _SecKeyBackend,
     probe_capability,
 )
-from mordred_hermes.keyvault._seckey_errors import (
+from hermes_mordred.keyvault._seckey_errors import (
     _application_tag,
     _keychain_label,
     _OpsError,
@@ -44,7 +44,7 @@ from mordred_hermes.keyvault._seckey_errors import (
     errSecMissingEntitlement,
     errSecUserCanceled,
 )
-from mordred_hermes.keyvault.wrap import NativeBackend, NativeBackendError
+from hermes_mordred.keyvault.wrap import NativeBackend, NativeBackendError
 from tests.test_keyvault_native_deletion import checked_audit_permit
 
 # ---------------------------------------------------------------------------
@@ -125,7 +125,7 @@ def backend(ops: _FakeOps) -> _SecKeyBackend:
 def test_module_imports_on_any_platform() -> None:
     """``_seckey_backend`` must import without pyobjc — it reaches the
     bridge only through ``native._lazy_import_security`` at call time."""
-    import mordred_hermes.keyvault._seckey_backend  # noqa: F401
+    import hermes_mordred.keyvault._seckey_backend  # noqa: F401
 
 
 def test_backend_satisfies_native_backend_protocol(backend: _SecKeyBackend) -> None:
@@ -140,12 +140,17 @@ def test_backend_satisfies_native_backend_protocol(backend: _SecKeyBackend) -> N
 
 
 def test_application_tag_is_namespaced_and_hides_cleartext_key_id() -> None:
-    """SPEC.md: ``kSecAttrApplicationTag = b"mordred-hermes.wrap." +
-    key_id_hash``. The cleartext key_id must never appear (POLICY.md #19)."""
+    """``kSecAttrApplicationTag = b"hermes-mordred.wrap." +
+    key_id_hash``. The cleartext key_id must never appear."""
     tag = _application_tag("my-secret-wallet")
-    assert tag.startswith(b"mordred-hermes.wrap.")
+    assert tag.startswith(b"hermes-mordred.wrap.")
     assert b"my-secret-wallet" not in tag
-    assert tag[len(b"mordred-hermes.wrap.") :] == wrap._key_id_hash("my-secret-wallet")
+    assert tag[len(b"hermes-mordred.wrap.") :] == wrap._key_id_hash("my-secret-wallet")
+
+
+def test_hardware_and_software_tags_use_the_hermes_mordred_namespace() -> None:
+    assert _application_tag("default").startswith(b"hermes-mordred.wrap.")
+    assert _sw_application_tag("default").startswith(b"hermes-mordred.wrsw.")
 
 
 def test_application_tag_deterministic_and_distinct() -> None:
@@ -317,7 +322,7 @@ def test_ecdh_returns_shared_secret(backend: _SecKeyBackend) -> None:
 
 def test_ecdh_missing_key_raises_wrap_key_not_found(backend: _SecKeyBackend) -> None:
     """Missing key is pre-authorization — surfaces as WrapKeyNotFound so
-    ``unwrap_dek`` emits no audit entry (SPEC.md unwrap step 2)."""
+    ``unwrap_dek`` emits no audit entry."""
     with pytest.raises(WrapKeyNotFound):
         backend.enclave_ecdh("never-generated", _peer_pub())
 
@@ -476,13 +481,13 @@ def test_probe_capability_raises_native_unavailable_off_macos(monkeypatch: pytes
     here we confirm the raise contract.
 
     Both helpers are patched out so the platform check is reached regardless
-    of whether ``mordred-hermes-tpmkey`` is installed on the test machine
+    of whether ``hermes-mordred-tpmkey`` is installed on the test machine
     (without the ``find_tpmkey_helper`` patch this test would try to exec a
     real helper if one happened to be installed)."""
     import sys
 
-    import mordred_hermes.keyvault.native as native
-    from mordred_hermes.keyvault import _seckey_helper
+    import hermes_mordred.keyvault.native as native
+    from hermes_mordred.keyvault import _seckey_helper
 
     monkeypatch.setattr(native, "_security_module", None)
     monkeypatch.setattr(sys, "platform", "linux")
@@ -498,7 +503,7 @@ def test_probe_capability_win32_without_winkey_helper_fails_closed(monkeypatch: 
     so ``_find_helper`` / ``_lazy_import_security`` are never reached."""
     import sys
 
-    from mordred_hermes.keyvault import _seckey_helper
+    from hermes_mordred.keyvault import _seckey_helper
 
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(_seckey_helper, "find_winkey_helper", lambda: None)
@@ -513,9 +518,9 @@ def test_probe_capability_win32_with_winkey_helper_returns_true(
     returns True (no fall-through to the macOS pyobjc path)."""
     import sys
 
-    from mordred_hermes.keyvault import _seckey_helper
+    from hermes_mordred.keyvault import _seckey_helper
 
-    fake = tmp_path / "mordred-hermes-winkey"
+    fake = tmp_path / "hermes-mordred-winkey"
     fake.write_text("#!/bin/sh\n")
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(_seckey_helper, "find_winkey_helper", lambda: str(fake))
@@ -539,7 +544,7 @@ _macos_only = pytest.mark.skipif(
 def test_pyobjc_ops_is_default_backend_ops_no_helper(monkeypatch: pytest.MonkeyPatch) -> None:
     """When the signed helper is absent, ``_SecKeyBackend()`` wires the
     in-process pyobjc bridge (``_PyobjcSecKeyOps``)."""
-    from mordred_hermes.keyvault import _seckey_helper
+    from hermes_mordred.keyvault import _seckey_helper
 
     monkeypatch.setattr(_seckey_helper, "_find_helper", lambda: None)
     real = _SecKeyBackend()
@@ -550,8 +555,8 @@ def test_pyobjc_ops_is_default_backend_ops_no_helper(monkeypatch: pytest.MonkeyP
 def test_helper_ops_is_default_backend_ops_when_helper_present(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """When the signed helper is present, ``_SecKeyBackend()`` wires
     ``_HelperSecKeyOps`` instead of ``_PyobjcSecKeyOps``."""
-    from mordred_hermes.keyvault import _seckey_helper
-    from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+    from hermes_mordred.keyvault import _seckey_helper
+    from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
     fake = tmp_path / "fake-helper"
     fake.write_text("#!/bin/sh\n")
@@ -616,7 +621,7 @@ def _make_bridge_fake(raise_exc: Exception) -> Any:
 
 def _install_bridge_fake(monkeypatch: pytest.MonkeyPatch, raise_exc: Exception) -> None:
     """Inject ``_make_bridge_fake(raise_exc)`` as the cached Security module."""
-    import mordred_hermes.keyvault.native as native
+    import hermes_mordred.keyvault.native as native
 
     monkeypatch.setattr(native, "_security_module", _make_bridge_fake(raise_exc))
 
@@ -650,7 +655,7 @@ def test_pyobjc_ops_create_wraps_bridge_errors_as_ops_error(
     raises the historically observed bridge exceptions and asserts the
     wrapper still translates them.
     """
-    from mordred_hermes.keyvault import _seckey_ctypes
+    from hermes_mordred.keyvault import _seckey_ctypes
 
     # Need a fake `sec` for the upstream `_access_control` call before
     # the ctypes helper runs — the bridge fake provides
@@ -687,9 +692,9 @@ def test_keychain_query_does_not_request_data_protection_keychain() -> None:
     """
     sec = pytest.importorskip("Security")
 
-    from mordred_hermes.keyvault._seckey_backend import _keychain_query
+    from hermes_mordred.keyvault._seckey_backend import _keychain_query
 
-    query = _keychain_query(sec, b"mordred-hermes.test-tag")
+    query = _keychain_query(sec, b"hermes-mordred.test-tag")
     assert sec.kSecUseDataProtectionKeychain not in query, (
         "Phase 4 removed the Data Protection Keychain dependency; "
         "_keychain_query must not pin kSecUseDataProtectionKeychain=True."
@@ -709,8 +714,8 @@ def test_pyobjc_ops_create_attrs_do_not_request_data_protection_keychain(
 
     import contextlib
 
-    from mordred_hermes.keyvault import _seckey_ctypes
-    from mordred_hermes.keyvault._seckey_backend import _OpsError, _PyobjcSecKeyOps
+    from hermes_mordred.keyvault import _seckey_ctypes
+    from hermes_mordred.keyvault._seckey_backend import _OpsError, _PyobjcSecKeyOps
 
     captured: list[dict] = []
 
@@ -722,7 +727,7 @@ def test_pyobjc_ops_create_attrs_do_not_request_data_protection_keychain(
 
     ops = _PyobjcSecKeyOps()
     with contextlib.suppress(_OpsError):
-        ops.create_keypair(b"mordred-hermes.test-tag", "Phase 4 attrs probe")
+        ops.create_keypair(b"hermes-mordred.test-tag", "Phase 4 attrs probe")
 
     assert captured, "ctypes helper was not invoked by _PyobjcSecKeyOps._create"
     attrs = captured[0]
@@ -768,7 +773,7 @@ def test_software_fallback_key_is_device_bound_not_syncable(monkeypatch: pytest.
     """
     import contextlib
 
-    from mordred_hermes.keyvault._seckey_backend import _OpsError, _SoftwareFallbackOps
+    from hermes_mordred.keyvault._seckey_backend import _OpsError, _SoftwareFallbackOps
 
     fake = _FakeSecurity()
     sw = _SoftwareFallbackOps()
@@ -798,7 +803,7 @@ def test_pyobjc_bridge_keyerror_surfaces_as_wrap_error_through_backend(
     This is the contract :func:`init_keyvault` relies on to roll back
     partial Secure-Enclave / ciphertext / digest writes.
     """
-    from mordred_hermes.keyvault import _seckey_ctypes
+    from hermes_mordred.keyvault import _seckey_ctypes
 
     raise_exc = KeyError("public")
     _install_bridge_fake(monkeypatch, raise_exc)

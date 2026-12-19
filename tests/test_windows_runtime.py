@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from mordred_hermes._core import _windows_runtime as runtime
+from hermes_mordred._core import _windows_runtime as runtime
 from tests._helpers import PlatformSys
 
 
@@ -69,7 +69,7 @@ def test_scrubbed_env_keeps_profile_but_removes_uv_redirects():
 
 
 def test_wizard_windows_environment_uses_shared_resolver(monkeypatch, tmp_path):
-    from mordred_hermes.wizard import _uninstall_hermes_env as env
+    from hermes_mordred.wizard import _uninstall_hermes_env as env
 
     exe = fixture_python(tmp_path / "hermes-agent/venv")
     monkeypatch.setattr(env, "sys", PlatformSys("win32"))
@@ -79,11 +79,11 @@ def test_wizard_windows_environment_uses_shared_resolver(monkeypatch, tmp_path):
 
 
 def test_wizard_preserves_unknown_windows_helper(tmp_path):
-    from mordred_hermes.wizard import _uninstall_hermes_env as env
+    from hermes_mordred.wizard import _uninstall_hermes_env as env
 
     directory = tmp_path / "bin"
     directory.mkdir()
-    binary = directory / "mordred-hermes-winkey.exe"
+    binary = directory / "hermes-mordred-winkey.exe"
     binary.write_bytes(b"MZ unknown")
     findings = env.classify_helpers(user_home=tmp_path, hermes_home=tmp_path, platform="win32")
     assert len(findings) == 1 and not findings[0].mordred_built
@@ -102,9 +102,69 @@ def test_desktop_site_repr_handles_doubled_native_backslashes(tmp_path):
     ]
 
 
+_OVERRIDES = [
+    ("HERMES_MORDRED_PYTHON", "MORDRED_HERMES_PYTHON"),
+    ("HERMES_MORDRED_UV", "MORDRED_HERMES_UV"),
+    ("HERMES_MORDRED_RUNTIME_PYTHON", "MORDRED_HERMES_RUNTIME_PYTHON"),
+]
+
+
+def test_env_override_maps_exactly_the_three_renamed_settings():
+    assert dict(_OVERRIDES) == dict(runtime.LEGACY_ENV_OVERRIDES)
+
+
+@pytest.mark.parametrize(("name", "legacy"), _OVERRIDES)
+@pytest.mark.parametrize(
+    ("environ", "expected"),
+    [
+        ({"NEW": "new"}, "new"),
+        ({"OLD": "old"}, "old"),
+        ({"NEW": "new", "OLD": "old"}, "new"),
+        ({}, None),
+        # Presence, not truthiness: an empty new name is set, as the read sites always treated it.
+        ({"NEW": "", "OLD": "old"}, ""),
+        ({"OLD": ""}, ""),
+    ],
+    ids=["new-only", "old-only", "both-new-wins", "neither", "empty-new-is-set", "empty-old-is-set"],
+)
+def test_env_override_prefers_new_name_then_legacy(name, legacy, environ, expected):
+    mapping = {(name if key == "NEW" else legacy): value for key, value in environ.items()}
+    assert runtime.env_override(name, mapping) == expected
+
+
+def test_env_override_reads_process_environment_by_default(monkeypatch):
+    monkeypatch.delenv("HERMES_MORDRED_UV", raising=False)
+    monkeypatch.setenv("MORDRED_HERMES_UV", "C:/legacy/uv.exe")
+    assert runtime.env_override("HERMES_MORDRED_UV") == "C:/legacy/uv.exe"
+
+
+def test_env_override_rejects_names_without_a_legacy_spelling():
+    with pytest.raises(KeyError):
+        runtime.env_override("HERMES_HOME", {})
+
+
+def test_wizard_runtime_guidance_honors_legacy_python_override(monkeypatch, tmp_path):
+    from hermes_mordred.wizard import _runtime_gate, _uninstall_hermes_env
+
+    seen = []
+    selected = tmp_path / "legacy env/Scripts/python.exe"
+    monkeypatch.setattr(_runtime_gate, "sys", PlatformSys("win32"))
+    monkeypatch.setattr(_uninstall_hermes_env, "find_hermes_launcher", lambda home: None)
+    monkeypatch.delenv("HERMES_MORDRED_PYTHON", raising=False)
+    monkeypatch.setenv("MORDRED_HERMES_PYTHON", str(selected))
+
+    def resolve(home, launcher, *, override=None):
+        seen.append(override)
+        return selected
+
+    monkeypatch.setattr(runtime, "resolve_windows_python", resolve)
+    assert _runtime_gate._expected_runtime_python(tmp_path) == selected
+    assert seen == [str(selected)]
+
+
 def test_wizard_runtime_guidance_uses_selected_windows_interpreter(monkeypatch, tmp_path):
-    from mordred_hermes.keyvault import _runtime_probe
-    from mordred_hermes.wizard import _runtime_gate, _uninstall_hermes_env
+    from hermes_mordred.keyvault import _runtime_probe
+    from hermes_mordred.wizard import _runtime_gate, _uninstall_hermes_env
 
     monkeypatch.setattr(_runtime_probe, "discover_runtime_python", lambda **kw: None)
     selected = tmp_path / "selected env/Scripts/python.exe"
@@ -126,8 +186,9 @@ def test_resolver_requires_runtime_environment_not_only_directory_markers(tmp_pa
     assert not runtime.validate_windows_python(exe, runner=run)
 
 
-def test_windows_uninstall_honors_selected_uv_and_interpreter(monkeypatch, tmp_path):
-    from mordred_hermes.wizard import _uninstall_hermes_env as env
+@pytest.mark.parametrize("prefix", ["HERMES_MORDRED", "MORDRED_HERMES"], ids=["current", "legacy"])
+def test_windows_uninstall_honors_selected_uv_and_interpreter(monkeypatch, tmp_path, prefix):
+    from hermes_mordred.wizard import _uninstall_hermes_env as env
 
     selected = fixture_python(tmp_path / "selected A")
     ambient = fixture_python(tmp_path / "ambient B")
@@ -136,8 +197,10 @@ def test_windows_uninstall_honors_selected_uv_and_interpreter(monkeypatch, tmp_p
     uv_a.touch()
     uv_b.touch()
     monkeypatch.setattr(env, "sys", PlatformSys("win32"))
-    monkeypatch.setenv("MORDRED_HERMES_PYTHON", str(selected))
-    monkeypatch.setenv("MORDRED_HERMES_UV", str(uv_a))
+    for name in ("HERMES_MORDRED_PYTHON", "HERMES_MORDRED_UV", "MORDRED_HERMES_PYTHON", "MORDRED_HERMES_UV"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv(f"{prefix}_PYTHON", str(selected))
+    monkeypatch.setenv(f"{prefix}_UV", str(uv_a))
     calls = []
 
     def run(argv):
@@ -156,7 +219,7 @@ def test_windows_uninstall_honors_selected_uv_and_interpreter(monkeypatch, tmp_p
 
 @pytest.mark.parametrize("which_runner", ["runtime", "uninstall"])
 def test_windows_runner_matches_utf8_child_output_and_capture(monkeypatch, which_runner):
-    from mordred_hermes.wizard import _uninstall_hermes_env as env
+    from hermes_mordred.wizard import _uninstall_hermes_env as env
 
     def run(argv, **kw):
         assert kw["env"]["PYTHONUTF8"] == "1"

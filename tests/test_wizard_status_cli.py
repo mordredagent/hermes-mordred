@@ -1,14 +1,9 @@
 """Tests for ``hermes-mordred status`` — the at-a-glance dashboard.
 
-UX review 2026-06-11: Mordred state was scattered over five read commands
-(``network status`` / ``encryption status`` / ``vault status`` /
-``keyvault list`` / ``policy show``) with no way to see "how am I
-protected right now?" in one screen. ``status`` aggregates policy mode,
-network path, keyvault, and the four encryption targets.
-
-Like ``encryption status`` (whose side-effect-free design this reuses),
-``status`` must never prompt, never open the vault cold path, and never
-touch the Secure Enclave — it reads on-disk artifacts only.
+``status`` aggregates policy mode, network path, keyvault, and the four
+encryption targets. Like ``encryption status`` it must never prompt, never open
+the vault cold path, and never touch the Secure Enclave — it reads on-disk
+artifacts only.
 """
 
 from __future__ import annotations
@@ -20,11 +15,11 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.__about__ import __version__
-from mordred_hermes.keyvault import _native_key_id, _storage
-from mordred_hermes.network import api as network_api
-from mordred_hermes.wizard import status_cli
-from mordred_hermes.wizard.encryption_cli import WORKSPACE_LEGEND_BODY, TargetStatus, WorkspacePaths
+from hermes_mordred.__about__ import __version__
+from hermes_mordred.keyvault import _native_key_id, _storage
+from hermes_mordred.network import api as network_api
+from hermes_mordred.wizard import status_cli
+from hermes_mordred.wizard.encryption_cli import WORKSPACE_LEGEND_BODY, TargetStatus, WorkspacePaths
 
 
 @pytest.fixture(autouse=True)
@@ -74,27 +69,20 @@ def _collect(tmp_path: Path, **overrides: object) -> status_cli.StatusReport:
     return status_cli.collect(**kwargs)  # type: ignore[arg-type]
 
 
-class TestPolicySection:
-    def test_reads_mode_from_config_yaml(self, tmp_path: Path) -> None:
-        (tmp_path / "config.yaml").write_text(
-            "plugins:\n  mordred_privacy_check:\n    policy: strict\n",
-            encoding="utf-8",
-        )
-        report = _collect(tmp_path)
-        assert report.policy_mode == "strict"
-
-
-class TestNetworkSection:
-    def test_reads_configured_path(self, tmp_path: Path) -> None:
-        (tmp_path / "config.yaml").write_text(
-            "plugins:\n  mordred_network:\n    default_path: tor\n",
-            encoding="utf-8",
-        )
-        report = _collect(tmp_path)
-        assert report.network_configured_path == "tor"
-
-    def test_missing_config_is_the_clearnet_default(self, tmp_path: Path) -> None:
-        assert _collect(tmp_path).network_configured_path == "clearnet"
+class TestConfigSections:
+    @pytest.mark.parametrize(
+        ("config", "field", "expected"),
+        [
+            ("plugins:\n  mordred_privacy_check:\n    policy: strict\n", "policy_mode", "strict"),
+            ("plugins:\n  mordred_network:\n    default_path: tor\n", "network_configured_path", "tor"),
+            (None, "network_configured_path", "clearnet"),
+        ],
+        ids=["policy-mode", "network-path", "missing-config-is-clearnet"],
+    )
+    def test_reads_config_yaml(self, tmp_path: Path, config: str | None, field: str, expected: str) -> None:
+        if config is not None:
+            (tmp_path / "config.yaml").write_text(config, encoding="utf-8")
+        assert getattr(_collect(tmp_path), field) == expected
 
     def test_parser_warnings_do_not_expose_config(self, tmp_path: Path) -> None:
         (tmp_path / "config.yaml").write_text(
@@ -159,35 +147,24 @@ class TestKeyvaultSection:
         assert report.keyvault_key_count == 2
         assert report.keyvault_helper_installed is True
 
-    def test_corrupt_meta_reports_without_raising(self, tmp_path: Path) -> None:
-        root = _storage.resolve_keyvault_dir(tmp_path)
-        root.mkdir(parents=True)
-        meta = root / "meta.json"
-        meta.write_text("{not json", encoding="utf-8")
-        meta.chmod(0o600)  # pass the permission gate so the corrupt-body path is hit
-        report = _collect(tmp_path)
-        assert report.keyvault_initialized is False
-        assert "corrupt" in report.keyvault_detail
-
-    def test_non_utf8_meta_reports_without_raising(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize(
+        ("body", "mode", "detail"),
+        [
+            (b"{not json", 0o600, "corrupt"),  # passes the permission gate, corrupt body
+            (b"\xffnot-utf8", 0o600, "corrupt"),
+            (b"{}", 0o644, "unreadable"),  # KeyvaultPermissionError: files must be 0o600
+        ],
+        ids=["corrupt-json", "non-utf8", "bad-permissions"],
+    )
+    def test_damaged_meta_reports_without_raising(self, tmp_path: Path, body: bytes, mode: int, detail: str) -> None:
         root = _storage.resolve_keyvault_dir(tmp_path)
         _storage.ensure_layout(root)
-        (root / "meta.json").write_bytes(b"\xffnot-utf8")
-
-        report = _collect(tmp_path)
-
-        assert report.keyvault_initialized is False
-        assert "corrupt" in report.keyvault_detail
-
-    def test_unreadable_meta_reports_without_raising(self, tmp_path: Path) -> None:
-        root = _storage.resolve_keyvault_dir(tmp_path)
-        root.mkdir(parents=True)
         meta = root / "meta.json"
-        meta.write_text("{}", encoding="utf-8")
-        meta.chmod(0o644)  # KeyvaultPermissionError: keyvault files must be 0o600
+        meta.write_bytes(body)
+        meta.chmod(mode)
         report = _collect(tmp_path)
         assert report.keyvault_initialized is False
-        assert "unreadable" in report.keyvault_detail
+        assert detail in report.keyvault_detail
 
     def test_pending_reset_journal_is_reported_unavailable(self, tmp_path: Path) -> None:
         root = _build_keyvault(tmp_path, {"default": b"\x01" * 32})
@@ -215,7 +192,7 @@ class TestKeyvaultSection:
         assert "provisioning" in report.keyvault_detail
 
     def _audit_record(self, root: Path) -> dict[str, str]:
-        from mordred_hermes.keyvault.log_encryption import AUDIT_LOG_KEY_ID
+        from hermes_mordred.keyvault.log_encryption import AUDIT_LOG_KEY_ID
 
         return {
             "key_id": AUDIT_LOG_KEY_ID,
@@ -259,7 +236,7 @@ class TestKeyvaultSection:
         Mirrors ``EncryptedWriter._active``'s header shape rather than a
         copy-pasted literal, so this stays honest if the wire format changes.
         """
-        from mordred_hermes.keyvault.log_encryption import FORMAT_VERSION, MAGIC
+        from hermes_mordred.keyvault.log_encryption import FORMAT_VERSION, MAGIC
 
         header = {
             "fmt": MAGIC.decode("ascii"),
@@ -274,53 +251,28 @@ class TestKeyvaultSection:
         path.parent.mkdir(parents=True, exist_ok=True)
         return path
 
-    def test_legacy_row_with_encrypted_log_reports_encrypted_legacy_key(self, tmp_path: Path) -> None:
-        # A legacy row (no NATIVE_KEY_ID_FIELD) is exactly what
-        # ``_build_keyvault`` produces — this is the a9-predating shape
-        # ``privacy_check.audit._select_audit_native_key`` resolves to the
-        # legacy global audit key for, silently, with no manifest trace.
+    @pytest.mark.parametrize(
+        ("log", "suffix"),
+        [
+            ("mral", "; audit log encrypted (legacy key)"),
+            (b'{"ts": "2026-06-11T00:00:00.000Z", "event": "test"}\n', "; audit log plaintext"),
+            (None, "; audit log plaintext"),
+            (b"\xff\xfe\x00garbage-not-json-or-utf8\x01\x02", "; audit log plaintext"),
+        ],
+        ids=["encrypted", "plaintext-ndjson", "absent", "garbage"],
+    )
+    def test_legacy_row_probes_the_audit_log(self, tmp_path: Path, log: bytes | str | None, suffix: str) -> None:
+        # A legacy row (no NATIVE_KEY_ID_FIELD) is what ``_build_keyvault``
+        # produces: the a9-predating shape that silently resolves to the legacy
+        # global audit key, so only the log file itself can tell.
         _build_keyvault(tmp_path, {"default": b"\x01" * 32})
-        self._audit_log_path(tmp_path).write_bytes(self._mral_header_bytes())
-
+        if log is not None:
+            self._audit_log_path(tmp_path).write_bytes(self._mral_header_bytes() if log == "mral" else log)
         report = _collect(tmp_path)
-
-        assert report.keyvault_initialized is True
-        assert "; audit log encrypted (legacy key)" in report.keyvault_detail
-
-    def test_legacy_row_with_plaintext_ndjson_log_reports_plaintext(self, tmp_path: Path) -> None:
-        _build_keyvault(tmp_path, {"default": b"\x01" * 32})
-        entry = json.dumps({"ts": "2026-06-11T00:00:00.000Z", "event": "test"}) + "\n"
-        self._audit_log_path(tmp_path).write_text(entry, encoding="utf-8")
-
-        report = _collect(tmp_path)
-
         assert report.keyvault_initialized is True
         # endswith, not `in`: the scoped-profile verdict also starts with
         # "; audit log plaintext", so only the exact tail pins this branch.
-        assert report.keyvault_detail.endswith("; audit log plaintext")
-
-    def test_legacy_row_with_absent_log_reports_plaintext(self, tmp_path: Path) -> None:
-        # No audit.log file at all — the common case for a fresh legacy
-        # profile that hasn't written any entries yet.
-        _build_keyvault(tmp_path, {"default": b"\x01" * 32})
-
-        report = _collect(tmp_path)
-
-        assert report.keyvault_initialized is True
-        # endswith, not `in`: the scoped-profile verdict also starts with
-        # "; audit log plaintext", so only the exact tail pins this branch.
-        assert report.keyvault_detail.endswith("; audit log plaintext")
-
-    def test_legacy_row_with_garbage_log_does_not_raise_and_reports_plaintext(self, tmp_path: Path) -> None:
-        _build_keyvault(tmp_path, {"default": b"\x01" * 32})
-        self._audit_log_path(tmp_path).write_bytes(b"\xff\xfe\x00garbage-not-json-or-utf8\x01\x02")
-
-        report = _collect(tmp_path)
-
-        assert report.keyvault_initialized is True
-        # endswith, not `in`: the scoped-profile verdict also starts with
-        # "; audit log plaintext", so only the exact tail pins this branch.
-        assert report.keyvault_detail.endswith("; audit log plaintext")
+        assert report.keyvault_detail.endswith(suffix)
 
     def test_scoped_row_without_audit_fields_still_reports_no_wrapping_key(self, tmp_path: Path) -> None:
         """Regression guard: a scoped (non-legacy) profile must NOT fall into
@@ -348,13 +300,16 @@ class TestKeyvaultSection:
 
 
 class TestRendering:
-    def test_status_wiring_no_ansi_when_not_a_tty(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    @pytest.mark.parametrize("forced", [False, True], ids=["off-tty", "force-color"])
+    def test_status_wiring_colours_only_when_enabled(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], forced: bool
     ) -> None:
-        # capsys' stdout is not a tty, so the live should_color gate must yield
-        # plain text — guards the dashboard colour wiring.
-        monkeypatch.delenv("FORCE_COLOR", raising=False)
+        # capsys' stdout is not a tty: plain text unless FORCE_COLOR drives the same wiring.
         monkeypatch.delenv("NO_COLOR", raising=False)
+        if forced:
+            monkeypatch.setenv("FORCE_COLOR", "1")
+        else:
+            monkeypatch.delenv("FORCE_COLOR", raising=False)
         rc = status_cli.status(
             home=tmp_path,
             root=_storage.resolve_keyvault_dir(tmp_path),
@@ -365,30 +320,11 @@ class TestRendering:
         )
         assert rc == 0
         out = capsys.readouterr().out
-        assert "\033" not in out
-        assert out.splitlines()[:2] == ["Mordred status:", f"  version     : {__version__}"]
-        assert "policy" in out
-        assert "network" in out
-        assert "keyvault" in out
-        for target in ("env", "config", "memory", "workspace"):
-            assert target in out
-
-    def test_status_wiring_colours_when_forced(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        # FORCE_COLOR drives colour through the same wiring even off a tty.
-        monkeypatch.delenv("NO_COLOR", raising=False)
-        monkeypatch.setenv("FORCE_COLOR", "1")
-        rc = status_cli.status(
-            home=tmp_path,
-            root=_storage.resolve_keyvault_dir(tmp_path),
-            platform="darwin",
-            workspace=_workspace(tmp_path),
-            on_path=lambda name: False,
-            helper_finder=lambda platform: None,
-        )
-        assert rc == 0
-        assert "\033[" in capsys.readouterr().out
+        assert ("\033[" in out) is forced
+        if not forced:
+            assert out.splitlines()[:2] == ["Mordred status:", f"  version     : {__version__}"]
+            for section in ("policy", "network", "keyvault", "env", "config", "memory", "workspace"):
+                assert section in out
 
     def test_sealed_workspace_renders_sealed_with_explanation(self) -> None:
         # A sealed workspace must read `[sealed]` (not the others' `on`) and the
@@ -437,7 +373,7 @@ class TestRendering:
     def test_json_is_machine_readable(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        from mordred_hermes.wizard import _windows_gates, cli
+        from hermes_mordred.wizard import _windows_gates, cli
 
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
         monkeypatch.setattr(_windows_gates, "host_platform", lambda: "darwin")

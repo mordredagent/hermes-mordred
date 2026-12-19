@@ -7,9 +7,9 @@ import contextlib
 import pytest
 import sqlcipher3.dbapi2 as sc
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.dbcrypt import _maintenance_windows as windows
-from mordred_hermes.dbcrypt import _windows_vfs
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.dbcrypt import _maintenance_windows as windows
+from hermes_mordred.dbcrypt import _windows_vfs
 
 
 def test_windows_maintenance_refuses_before_any_io_when_unqualified(tmp_path, monkeypatch):
@@ -65,8 +65,8 @@ def test_windows_offline_connection_requires_genuine_ex_before_driver(tmp_path, 
 def test_windows_missing_staging_reserves_and_records_identity(tmp_path, monkeypatch, native_code):
     import json
 
-    from mordred_hermes._private_fs import PrivateFSError
-    from mordred_hermes.dbcrypt import _migrate
+    from hermes_mordred._private_fs import PrivateFSError
+    from hermes_mordred.dbcrypt import _migrate
 
     (tmp_path / "mordred").mkdir(mode=0o700)
     source = tmp_path / "state.db"
@@ -103,8 +103,8 @@ def test_windows_missing_staging_reserves_and_records_identity(tmp_path, monkeyp
     + [("missing", "uncertain"), ("io", "uncertain")],
 )
 def test_windows_staging_errors_preserve_survivors_and_journal(tmp_path, monkeypatch, reason, commit_state):
-    from mordred_hermes._private_fs import PrivateFSError
-    from mordred_hermes.dbcrypt import _migrate
+    from hermes_mordred._private_fs import PrivateFSError
+    from hermes_mordred.dbcrypt import _migrate
 
     (tmp_path / "mordred").mkdir(mode=0o700)
     source = tmp_path / "state.db"
@@ -135,8 +135,8 @@ def test_windows_staging_errors_preserve_survivors_and_journal(tmp_path, monkeyp
 @pytest.mark.parametrize("change_source", [False, True])
 @pytest.mark.parametrize("parent_name", ["", "mordred"])
 def test_retained_publication_does_not_nest_the_holder_transaction(tmp_path, change_source, parent_name):
-    from mordred_hermes._private_fs import open_private_directory
-    from mordred_hermes.dbcrypt import _migrate
+    from hermes_mordred._private_fs import open_private_directory
+    from hermes_mordred.dbcrypt import _migrate
 
     tmp_path = tmp_path / "owned"
     with open_private_directory(tmp_path, create=True), open_private_directory(tmp_path / "mordred", create=True):

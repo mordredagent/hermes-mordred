@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.network.proxy_env``.
+"""Tests for ``hermes_mordred.network.proxy_env``.
 
 Pure function module — no ``os.environ`` mutation here; the network runtime is
 the sole writer. Tests cover:
@@ -22,7 +22,7 @@ import pytest
 
 
 def test_clearnet_sets_no_proxy_vars() -> None:
-    from mordred_hermes.network import proxy_env
+    from hermes_mordred.network import proxy_env
 
     env = proxy_env.desired_env(path="clearnet")
     assert "HTTPS_PROXY" not in env
@@ -31,7 +31,7 @@ def test_clearnet_sets_no_proxy_vars() -> None:
 
 
 def test_vpn_sets_no_proxy_vars() -> None:
-    from mordred_hermes.network import proxy_env
+    from hermes_mordred.network import proxy_env
 
     env = proxy_env.desired_env(path="vpn")
     assert "HTTPS_PROXY" not in env
@@ -40,7 +40,7 @@ def test_vpn_sets_no_proxy_vars() -> None:
 
 
 def test_tor_sets_socks5h() -> None:
-    from mordred_hermes.network import proxy_env
+    from hermes_mordred.network import proxy_env
 
     env = proxy_env.desired_env(path="tor", tor_socks_port=9050)
     assert env["HTTPS_PROXY"] == "socks5h://127.0.0.1:9050"
@@ -54,14 +54,14 @@ def test_tor_sets_socks5h() -> None:
 
 def test_tor_uses_shifted_port() -> None:
     """When ``pick_free_port`` chose 9150, proxy_env must follow."""
-    from mordred_hermes.network import proxy_env
+    from hermes_mordred.network import proxy_env
 
     env = proxy_env.desired_env(path="tor", tor_socks_port=9150)
     assert env["HTTPS_PROXY"] == "socks5h://127.0.0.1:9150"
 
 
 def test_no_proxy_default_localhost_clearnet() -> None:
-    from mordred_hermes.network import proxy_env
+    from hermes_mordred.network import proxy_env
 
     env = proxy_env.desired_env(path="clearnet")
     np = env["NO_PROXY"].split(",")
@@ -71,7 +71,7 @@ def test_no_proxy_default_localhost_clearnet() -> None:
 
 
 def test_no_proxy_default_localhost_tor() -> None:
-    from mordred_hermes.network import proxy_env
+    from hermes_mordred.network import proxy_env
 
     env = proxy_env.desired_env(path="tor", tor_socks_port=9050)
     np = env["NO_PROXY"].split(",")
@@ -81,7 +81,7 @@ def test_no_proxy_default_localhost_tor() -> None:
 
 
 def test_no_proxy_default_localhost_vpn() -> None:
-    from mordred_hermes.network import proxy_env
+    from hermes_mordred.network import proxy_env
 
     env = proxy_env.desired_env(path="vpn")
     np = env["NO_PROXY"].split(",")
@@ -91,7 +91,7 @@ def test_no_proxy_default_localhost_vpn() -> None:
 
 
 def test_no_proxy_user_extras_appended() -> None:
-    from mordred_hermes.network import proxy_env
+    from hermes_mordred.network import proxy_env
 
     env = proxy_env.desired_env(
         path="tor",
@@ -105,7 +105,7 @@ def test_no_proxy_user_extras_appended() -> None:
 
 def test_no_proxy_deduplicates() -> None:
     """User-supplied ``localhost`` must not produce a duplicate entry."""
-    from mordred_hermes.network import proxy_env
+    from hermes_mordred.network import proxy_env
 
     env = proxy_env.desired_env(
         path="tor",
@@ -120,7 +120,7 @@ def test_no_proxy_deduplicates() -> None:
 def test_no_proxy_preserves_order() -> None:
     """Defaults come first, then user extras in input order. Determinism aids
     debugging when env vars surface in CI logs."""
-    from mordred_hermes.network import proxy_env
+    from hermes_mordred.network import proxy_env
 
     env = proxy_env.desired_env(
         path="tor",
@@ -137,7 +137,7 @@ def test_managed_var_names_complete() -> None:
     must be managed. POSIX tools (curl, wget, python ``requests``) honor
     the lowercase forms, so leaving them untouched after a path switch
     would route child traffic through the user's old proxy."""
-    from mordred_hermes.network import proxy_env
+    from hermes_mordred.network import proxy_env
 
     assert proxy_env.managed_var_names() == {
         "HTTPS_PROXY",
@@ -153,8 +153,8 @@ def test_managed_var_names_complete() -> None:
 
 def test_unknown_path_raises() -> None:
     """``desired_env`` only knows the three named paths."""
-    from mordred_hermes.network import proxy_env
-    from mordred_hermes.network._exceptions import UnknownPath
+    from hermes_mordred.network import proxy_env
+    from hermes_mordred.network._exceptions import UnknownPath
 
     with pytest.raises(UnknownPath):
         proxy_env.desired_env(path="i2p")  # type: ignore[arg-type]
@@ -164,7 +164,7 @@ def test_pure_does_not_mutate_environ() -> None:
     """Document the API contract: ``desired_env`` is read-only."""
     import os
 
-    from mordred_hermes.network import proxy_env
+    from hermes_mordred.network import proxy_env
 
     before = dict(os.environ)
     proxy_env.desired_env(path="tor", tor_socks_port=9050)
@@ -187,7 +187,7 @@ class TestSocks5hLibraryAllowlist:
     """
 
     def test_known_libraries_present(self) -> None:
-        from mordred_hermes.network.proxy_env import SOCKS5H_LIBRARY_REQUIREMENTS
+        from hermes_mordred.network.proxy_env import SOCKS5H_LIBRARY_REQUIREMENTS
 
         for lib in ("httpx", "urllib3", "requests", "aiohttp"):
             assert lib in SOCKS5H_LIBRARY_REQUIREMENTS, f"baseline missing {lib}"
@@ -196,14 +196,14 @@ class TestSocks5hLibraryAllowlist:
         """Every allowlist entry is empirically backed by
         ``tests/integration/test_socks5h_libs.py`` — the live SOCKS5h
         verification clears ``unverified_baseline`` once a library is covered."""
-        from mordred_hermes.network.proxy_env import SOCKS5H_LIBRARY_REQUIREMENTS
+        from hermes_mordred.network.proxy_env import SOCKS5H_LIBRARY_REQUIREMENTS
 
         for lib, entry in SOCKS5H_LIBRARY_REQUIREMENTS.items():
             assert entry.unverified_baseline is False, f"{lib} not yet verified by the integration suite"
 
     def test_aiohttp_documented_caveat(self) -> None:
         """aiohttp older releases do not understand ``socks5h://``; min should be high."""
-        from mordred_hermes.network.proxy_env import SOCKS5H_LIBRARY_REQUIREMENTS
+        from hermes_mordred.network.proxy_env import SOCKS5H_LIBRARY_REQUIREMENTS
 
         entry = SOCKS5H_LIBRARY_REQUIREMENTS["aiohttp"]
         assert entry.min_version, "aiohttp must carry a non-empty min_version"
@@ -231,7 +231,7 @@ class TestProcessScopedIsolationToken:
     """
 
     def test_token_injects_socks_userinfo(self) -> None:
-        from mordred_hermes.network import proxy_env
+        from hermes_mordred.network import proxy_env
 
         env = proxy_env.desired_env(path="tor", tor_socks_port=9050, isolation_token="process-a")
         assert env["HTTPS_PROXY"] == "socks5h://process-a:process-a@127.0.0.1:9050"
@@ -242,14 +242,14 @@ class TestProcessScopedIsolationToken:
 
     def test_none_token_leaves_url_unchanged(self) -> None:
         """Backward compat: no token → the bare socks5h URL (no userinfo)."""
-        from mordred_hermes.network import proxy_env
+        from hermes_mordred.network import proxy_env
 
         env = proxy_env.desired_env(path="tor", tor_socks_port=9050, isolation_token=None)
         assert env["HTTPS_PROXY"] == "socks5h://127.0.0.1:9050"
 
     def test_empty_token_leaves_url_unchanged(self) -> None:
         """An empty token must NOT produce ``socks5h://:@host`` — treat as no isolation."""
-        from mordred_hermes.network import proxy_env
+        from hermes_mordred.network import proxy_env
 
         env = proxy_env.desired_env(path="tor", tor_socks_port=9050, isolation_token="")
         assert env["HTTPS_PROXY"] == "socks5h://127.0.0.1:9050"
@@ -257,7 +257,7 @@ class TestProcessScopedIsolationToken:
 
     def test_distinct_tokens_yield_distinct_userinfo(self) -> None:
         """Different process tokens render different Tor credentials."""
-        from mordred_hermes.network import proxy_env
+        from hermes_mordred.network import proxy_env
 
         a = proxy_env.desired_env(path="tor", tor_socks_port=9050, isolation_token="alpha")
         b = proxy_env.desired_env(path="tor", tor_socks_port=9050, isolation_token="beta")
@@ -265,7 +265,7 @@ class TestProcessScopedIsolationToken:
 
     def test_same_token_is_stable(self) -> None:
         """The same process token must render a stable credential."""
-        from mordred_hermes.network import proxy_env
+        from hermes_mordred.network import proxy_env
 
         a = proxy_env.desired_env(path="tor", tor_socks_port=9050, isolation_token="process-a")
         b = proxy_env.desired_env(path="tor", tor_socks_port=9050, isolation_token="process-a")
@@ -276,7 +276,7 @@ class TestProcessScopedIsolationToken:
         proxy URL stays well-formed (host/port not hijacked by ``@`` or ``:``)."""
         from urllib.parse import urlsplit
 
-        from mordred_hermes.network import proxy_env
+        from hermes_mordred.network import proxy_env
 
         env = proxy_env.desired_env(path="tor", tor_socks_port=9050, isolation_token="a:b@c/d")
         parts = urlsplit(env["HTTPS_PROXY"])
@@ -287,7 +287,7 @@ class TestProcessScopedIsolationToken:
         assert parts.password == "a%3Ab%40c%2Fd"
 
     def test_token_still_uses_socks5h_scheme(self) -> None:
-        from mordred_hermes.network import proxy_env
+        from hermes_mordred.network import proxy_env
 
         env = proxy_env.desired_env(path="tor", tor_socks_port=9050, isolation_token="x")
         for key in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"):
@@ -295,14 +295,14 @@ class TestProcessScopedIsolationToken:
 
     def test_token_ignored_off_tor(self) -> None:
         """clearnet / vpn carry no SOCKS proxy, so a token is a silent no-op."""
-        from mordred_hermes.network import proxy_env
+        from hermes_mordred.network import proxy_env
 
         for path in ("clearnet", "vpn"):
             env = proxy_env.desired_env(path=path, isolation_token="process-a")  # type: ignore[arg-type]
             assert "HTTPS_PROXY" not in env
 
     def test_token_does_not_affect_no_proxy(self) -> None:
-        from mordred_hermes.network import proxy_env
+        from hermes_mordred.network import proxy_env
 
         env = proxy_env.desired_env(path="tor", tor_socks_port=9050, isolation_token="process-a")
         np = env["NO_PROXY"].split(",")
@@ -315,7 +315,7 @@ class TestProcessScopedIsolationToken:
         encoded form is exactly 255 stays readable (boundary, inclusive)."""
         from urllib.parse import urlsplit
 
-        from mordred_hermes.network import proxy_env
+        from hermes_mordred.network import proxy_env
 
         token = "a" * 255  # a-z are URL-safe → encoded length == 255
         env = proxy_env.desired_env(path="tor", tor_socks_port=9050, isolation_token=token)
@@ -329,7 +329,7 @@ class TestProcessScopedIsolationToken:
         import hashlib
         from urllib.parse import urlsplit
 
-        from mordred_hermes.network import proxy_env
+        from hermes_mordred.network import proxy_env
 
         token = "a" * 256  # one octet over the RFC 1929 limit
         expected = hashlib.sha256(token.encode("utf-8")).hexdigest()
@@ -343,7 +343,7 @@ class TestProcessScopedIsolationToken:
 
     def test_long_token_isolation_preserved(self) -> None:
         """Hashing must keep distinct long tokens distinct (circuit isolation)."""
-        from mordred_hermes.network import proxy_env
+        from hermes_mordred.network import proxy_env
 
         a = proxy_env.desired_env(path="tor", tor_socks_port=9050, isolation_token="x" * 300)
         b = proxy_env.desired_env(path="tor", tor_socks_port=9050, isolation_token="y" * 300)
@@ -351,7 +351,7 @@ class TestProcessScopedIsolationToken:
 
     def test_long_token_is_stable(self) -> None:
         """The same long token hashes to the same credential — circuit reuse."""
-        from mordred_hermes.network import proxy_env
+        from hermes_mordred.network import proxy_env
 
         a = proxy_env.desired_env(path="tor", tor_socks_port=9050, isolation_token="z" * 400)
         b = proxy_env.desired_env(path="tor", tor_socks_port=9050, isolation_token="z" * 400)

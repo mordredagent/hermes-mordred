@@ -10,13 +10,13 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _native_key_id, _secret_ops, _storage, api, log_encryption, wrap
-from mordred_hermes.keyvault._exceptions import WrapError, WrapKeyNotFound
-from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
-from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
-from mordred_hermes.privacy_check.audit import NDJSONWriter, make_audit_writer
-from mordred_hermes.wizard import keyvault_cli
-from mordred_hermes.wizard._keyvault_init import _provision_audit_log_key
+from hermes_mordred.keyvault import _native_key_id, _secret_ops, _storage, api, log_encryption, wrap
+from hermes_mordred.keyvault._exceptions import WrapError, WrapKeyNotFound
+from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
+from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
+from hermes_mordred.privacy_check.audit import NDJSONWriter, make_audit_writer
+from hermes_mordred.wizard import keyvault_cli
+from hermes_mordred.wizard._keyvault_init import _provision_audit_log_key
 from tests._keyvault_fakes import FakeBackend
 
 pytestmark = pytest.mark.usefixtures("fake_native_creation_receipts")
@@ -27,6 +27,11 @@ def _legacy_owned_deletion_adapter(monkeypatch: pytest.MonkeyPatch) -> None:
     from tests._keyvault_owned_deletion import install_fake_owned_deletion
 
     install_fake_owned_deletion(monkeypatch)
+
+
+def _native_keys(backend: FakeBackend) -> set[str]:
+    """The native selectors that currently hold a key in the fake hardware store."""
+    return set(backend._keys)
 
 
 def _prepare() -> tuple[api.SeedDisplayHandle, bytes]:
@@ -129,7 +134,7 @@ def test_scoped_id_supports_a_surrogateescape_profile_path(tmp_path: Path) -> No
     first = _native_key_id.scoped_native_key_id(root, "default")
 
     assert first == _native_key_id.scoped_native_key_id(root, "default")
-    assert first.startswith("mordred-hermes.native.v1.")
+    assert first.startswith("hermes-mordred.native.v1.")
 
 
 def test_scoped_id_canonicalizes_parent_directory_aliases(tmp_path: Path) -> None:
@@ -222,7 +227,7 @@ def test_precanonical_scoped_main_alias_still_provisions_and_uses_audit_key(tmp_
         _native_key_id.committed_audit_key_from_meta(root, committed, log_encryption.AUDIT_LOG_KEY_ID)
         == audit_native_key_id
     )
-    assert ("generate", audit_native_key_id) in backend.calls
+    assert audit_native_key_id in _native_keys(backend)
     writer = make_audit_writer(alias_home / "audit.log", keyvault_home=alias_home, backend=backend)
     assert isinstance(writer, log_encryption.EncryptedWriter)
 
@@ -411,11 +416,9 @@ def test_two_profiles_can_use_same_logical_id_without_native_collision(tmp_path:
         == b"profile-b"
     )
 
-    backend.calls.clear()
     assert keyvault_cli.reset_keyvault(home=home_a, backend=backend, assume_yes=True) == 0
-    deleted = {key_id for operation, key_id in backend.calls if operation == "delete"}
-    assert native_a in deleted
-    assert native_b not in deleted
+    assert native_a not in _native_keys(backend)
+    assert native_b in _native_keys(backend)
     assert (
         api.decrypt(
             "default",
@@ -474,16 +477,16 @@ def test_legacy_row_stays_readable_but_reset_never_deletes_global_id(tmp_path: P
         == b"legacy"
     )
 
-    backend.calls.clear()
+    # Unscoped global selectors may belong to another install on this device.
+    backend.generate_enclave_key(log_encryption.AUDIT_LOG_KEY_ID)
+    before = _native_keys(backend)
+    assert {"default", log_encryption.AUDIT_LOG_KEY_ID} <= before
     assert keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True) == 1
-    deleted = {key_id for operation, key_id in backend.calls if operation == "delete"}
-    assert "default" not in deleted
-    assert log_encryption.AUDIT_LOG_KEY_ID not in deleted
-    assert deleted == set()
+    assert _native_keys(backend) == before
     assert root.exists()
 
 
-@pytest.mark.parametrize("persisted", [None, 7, "", "mordred-hermes.native.v1.foreign"])
+@pytest.mark.parametrize("persisted", [None, 7, "", "hermes-mordred.native.v1.foreign"])
 def test_present_invalid_native_id_retains_all_state(
     tmp_path: Path,
     persisted: object,
@@ -495,15 +498,13 @@ def test_present_invalid_native_id_retains_all_state(
     row = next(iter(meta["keys"].values()))
     row[_native_key_id.NATIVE_KEY_ID_FIELD] = persisted
     _storage.save_meta(root, meta)
-    backend.calls.clear()
+    if isinstance(persisted, str):
+        backend.generate_enclave_key(persisted)  # the untrusted selector names a live key
+    before = _native_keys(backend)
+    assert "default" in before
 
     assert keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True) == 1
-    deleted = {key_id for operation, key_id in backend.calls if operation == "delete"}
-    assert deleted == set()
-    assert "default" not in deleted
-    if isinstance(persisted, str):
-        assert persisted not in deleted
-    assert root.exists()
+    assert _native_keys(backend) == before
     assert root.exists()
     assert "unambiguous scoped ownership" in capsys.readouterr().err.lower()
 
@@ -586,8 +587,9 @@ def test_generation_error_leaves_owned_pending_journal_for_reset(tmp_path: Path)
     assert pending is not None
     _logical, physical = pending
 
+    assert physical in _native_keys(backend)
     assert keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True) == 0
-    assert ("delete", physical) in backend.calls
+    assert physical not in _native_keys(backend)
 
 
 class _DeleteFailsOnce(FakeBackend):
@@ -632,9 +634,10 @@ def test_failed_rollback_retains_pending_ownership_until_reset(
     assert pending is not None
     assert pending[0] == "custom"
 
+    assert pending[1] in _native_keys(backend), "the failed rollback leaves the key for reset"
     monkeypatch.setattr(_storage, "atomic_write", real_atomic_write)
     assert keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True) == 0
-    assert ("delete", pending[1]) in backend.calls
+    assert pending[1] not in _native_keys(backend)
 
 
 def test_audit_key_provision_does_not_recreate_key_after_reset_wins(tmp_path: Path) -> None:
@@ -645,11 +648,11 @@ def test_audit_key_provision_does_not_recreate_key_after_reset_wins(tmp_path: Pa
     # Model reset winning the lifecycle order before the best-effort
     # post-commit auxiliary provisioning step begins.
     assert keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True) == 0
-    backend.calls.clear()
+    after_reset = _native_keys(backend)
     _provision_audit_log_key(backend, home=tmp_path)
 
     assert not root.exists()
-    assert not any(operation == "generate" for operation, _key_id in backend.calls)
+    assert _native_keys(backend) == after_reset, "no audit key is recreated for a reset profile"
 
 
 def test_audit_key_provision_commits_metadata_and_is_idempotent(tmp_path: Path) -> None:
@@ -792,17 +795,15 @@ def test_audit_key_provision_adopts_exact_scoped_duplicate_after_durable_pending
     _init(tmp_path, backend)
     root = _storage.resolve_keyvault_dir(tmp_path)
     physical = _native_key_id.scoped_native_key_id(root, log_encryption.AUDIT_LOG_KEY_ID)
-    backend.generate_enclave_key(physical)  # pre-record scoped release / interrupted prior attempt
-    backend.calls.clear()
+    # pre-record scoped release / interrupted prior attempt
+    public = backend.generate_enclave_key(physical)
 
     _provision_audit_log_key(backend, home=tmp_path)
 
     meta = _storage.load_meta(root)
     assert _native_key_id.PENDING_AUDIT_KEY_FIELD not in meta
     assert _native_key_id.committed_audit_key_from_meta(root, meta, log_encryption.AUDIT_LOG_KEY_ID) == physical
-    assert ("generate", physical) in backend.calls
-    assert ("get_pub", physical) in backend.calls
-    assert not any(operation == "delete" for operation, _key_id in backend.calls)
+    assert backend.get_enclave_public_key(physical) == public, "the duplicate is adopted, not replaced"
 
 
 class _AuditPublishedThenFailed(FakeBackend):
@@ -851,7 +852,7 @@ def test_audit_generation_durability_error_recovers_by_discarding_the_untrusted_
     retried_meta = _storage.load_meta(root)
     assert _native_key_id.PENDING_AUDIT_KEY_FIELD not in retried_meta
     assert _native_key_id.AUDIT_KEY_FIELD not in retried_meta
-    assert ("delete", physical) in backend.calls
+    assert physical not in _native_keys(backend)
     retried = make_audit_writer(tmp_path / "retried.log", keyvault_home=tmp_path, backend=backend)
     assert isinstance(retried, NDJSONWriter)
 
@@ -933,9 +934,7 @@ def test_audit_ownership_commit_failure_rolls_back_new_key(
     meta = _storage.load_meta(root)
     assert _native_key_id.PENDING_AUDIT_KEY_FIELD not in meta
     assert _native_key_id.AUDIT_KEY_FIELD not in meta
-    assert ("delete", physical) in backend.calls
-    with pytest.raises(WrapKeyNotFound):
-        backend.get_enclave_public_key(physical)
+    assert physical not in _native_keys(backend)
 
 
 def test_audit_pending_cleanup_post_replace_error_accepts_visible_commit(
@@ -1177,3 +1176,17 @@ def test_mral_noncanonical_base64_is_rejected_before_backend_io(tmp_path: Path) 
         )
 
     assert backend.calls == []
+
+
+def test_scoped_native_key_id_uses_the_hermes_mordred_namespace_and_domains(tmp_path: Path) -> None:
+    import hashlib
+
+    root = tmp_path / "profile" / "mordred" / "keyvault"
+    root_bytes = os.fsencode(_native_key_id._normalized_root(root))
+    profile = hashlib.sha256(b"hermes-mordred.native-profile.v1\0" + root_bytes).hexdigest()[:32]
+    logical = hashlib.sha256(b"hermes-mordred.native-logical.v1\0" + b"default").hexdigest()[:32]
+
+    native_id = _native_key_id.scoped_native_key_id(root, "default")
+
+    assert native_id.startswith("hermes-mordred.native.v1.")
+    assert native_id == f"hermes-mordred.native.v1.{profile}.{logical}"

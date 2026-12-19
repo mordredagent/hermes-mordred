@@ -4,12 +4,12 @@
 During ``hermes-mordred keyvault init`` the operator must independently
 recompute the 32-byte verification digest on an *air-gapped second
 device* and re-enter it on the primary machine. This script does that
-computation. It is **deliberately decoupled** from the ``mordred_hermes``
+computation. It is **deliberately decoupled** from the ``hermes_mordred``
 package so it can be carried to a stripped-down offline machine that
 only has ``python3`` + ``blake3`` installed.
 
-The canonical algorithm is frozen in
-``docs/dev/SPEC.md §Key generation and verification digest``::
+The canonical algorithm (frozen in
+``hermes_mordred.keyvault.digest``)::
 
     H               := BLAKE3 (32-byte digest mode)
     seed_hash       := H(SeedPhrase as UTF-8 bytes)
@@ -20,7 +20,7 @@ The canonical algorithm is frozen in
     digest          := H(seed_hash || masked_pass)        # 32 bytes
 
 Unicode normalization rules (copied verbatim from
-``mordred-hermes/src/mordred_hermes/keyvault/api.py``):
+``src/hermes_mordred/keyvault/api.py``):
 
 * Seed phrase: NFKD + strip Cf-category chars + casefold +
   whitespace-collapse. Seed words come from the BIP39 list (lowercase
@@ -30,7 +30,7 @@ Unicode normalization rules (copied verbatim from
   Cf chars are entropy — collapsing any of them would conflate distinct
   passphrase choices.
 
-Operator preparation (see ``docs/dev/setup.md``):
+Operator preparation:
 
     1. On a second device that has internet: ``pip install blake3``
     2. Copy this file to the second device (USB / QR / printed-and-typed).
@@ -63,13 +63,13 @@ except ImportError as err:  # pragma: no cover - only reached when blake3 is abs
     # blake3 is missing in THIS interpreter. `keyvault init` tells the
     # operator to run `python3 scripts/keyvault_offline_digest.py`; on a dev
     # checkout the system python3 usually lacks blake3, so make that command
-    # "just work" by re-executing under the bundled mordred-hermes venv,
+    # "just work" by re-executing under the bundled hermes-mordred venv,
     # which always has blake3. The operator then never needs the venv path.
     #
     # The _KV_OFFLINE_REEXEC env guard prevents an infinite loop if the venv
     # python ALSO lacks blake3. On a stripped-down air-gapped device the venv
     # path does not exist, so we skip the re-exec and fall through to the
-    # install hint below (the script stays portable — see SPEC offline tool).
+    # install hint below (the script stays portable).
     _venv_python = Path(__file__).resolve().parents[1] / ".venv" / "bin" / "python"
     _script = str(Path(__file__).resolve())
     if not os.environ.get("_KV_OFFLINE_REEXEC") and _venv_python.exists():
@@ -100,8 +100,8 @@ except ImportError as err:  # pragma: no cover - only reached when blake3 is abs
     raise SystemExit(1) from err
 
 # SPEC fixed vector. Must match
-# mordred-hermes/tests/test_keyvault_digest.py:SPEC_*. If the canonical
-# algorithm ever changes (SPEC update), both pins move together.
+# tests/test_keyvault_digest.py:SPEC_*. If the canonical
+# algorithm ever changes, both pins move together.
 _SPEC_SEED = "test seed"
 _SPEC_PASS = "test pass"  # noqa: S105 - published test vector
 _SPEC_POW_TOP4 = bytes.fromhex("deadbeef")
@@ -111,7 +111,7 @@ _SPEC_DIGEST_HEX = "25c17b1e1b249dd278f6de52e6e0dddf855fe9943177c99c5428fc1c321b
 def _normalize_seed_phrase(s: str) -> str:
     """NFKD + strip Cf chars + casefold + collapse whitespace.
 
-    Copied verbatim from ``mordred_hermes.keyvault.api._normalize_seed_phrase``.
+    Copied verbatim from ``hermes_mordred.keyvault.api._normalize_seed_phrase``.
     DO NOT diverge from the upstream implementation — drift here means
     the operator's computed digest will silently disagree with the
     primary machine's expected digest, and init will reject.
@@ -124,7 +124,7 @@ def _normalize_seed_phrase(s: str) -> str:
 def _normalize_passphrase(s: str) -> str:
     """NFKD only — preserves case, whitespace, and Cf chars.
 
-    Copied verbatim from ``mordred_hermes.keyvault.api._normalize_passphrase``.
+    Copied verbatim from ``hermes_mordred.keyvault.api._normalize_passphrase``.
     Same drift warning as ``_normalize_seed_phrase``.
     """
     return unicodedata.normalize("NFKD", s)
@@ -168,7 +168,7 @@ def _self_test() -> int:
 
     Returns 0 on match, 1 on mismatch. The pinned digest is printed
     either way so the operator can eyeball-check it against a trusted
-    reference (e.g. SPEC.md or a printed copy).
+    reference (e.g. a printed copy).
     """
     actual = compute_digest(_SPEC_SEED, _SPEC_PASS, _SPEC_POW_TOP4)
     actual_hex = actual.hex()

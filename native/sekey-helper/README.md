@@ -1,4 +1,4 @@
-# mordred-hermes-sekey
+# hermes-mordred-sekey
 
 A small, signed Swift CLI that performs Secure Enclave (SE) P-256 operations on
 behalf of the (unsigned) Python `hermes-mordred` keyvault.
@@ -22,7 +22,7 @@ account** are needed. An **ad-hoc codesign** (`codesign --sign -`) is enough.
 
 ```
 Python (unsigned)
-  └─ subprocess ──▶ mordred-hermes-sekey (ad-hoc signed)
+  └─ subprocess ──▶ hermes-mordred-sekey (ad-hoc signed)
                        └─ CryptoKit SecureEnclave key
                             • private key: in the Secure Enclave
                             • dataRepresentation blob: <store>/<tag_hex>.bin
@@ -36,7 +36,7 @@ Python (unsigned)
 2. `$HERMES_HOME/mordred/keyvault/sekey`
 3. `~/.hermes/mordred/keyvault/sekey`
 
-This mirrors `mordred_hermes._core._home.hermes_home`. The directory is created
+This mirrors `hermes_mordred._core._home.hermes_home`. The directory is created
 `0700` and each `<tag_hex>.bin` blob is written `0600`. A blob is completed,
 chmodded, and synced under a private staging name before an atomic no-replace
 hard link publishes it, so neither a short write nor a concurrent generator can
@@ -129,7 +129,7 @@ Or run the build script directly:
 
 Both run `swift build -c release`, codesign ad-hoc (no Developer ID, no
 provisioning profile, no paid Apple Developer account required), and install to
-`~/.local/bin/mordred-hermes-sekey`. Installation copies and syncs to a private
+`~/.local/bin/hermes-mordred-sekey`. Installation copies and syncs to a private
 file in the destination directory, verifies that staged signature, then
 atomically renames it over the old helper; an interrupted copy leaves the
 previous executable intact. The destination directory sync is required before
@@ -143,16 +143,16 @@ Overrides via env: `MORDRED_SEKEY_INSTALL_DIR` (install target),
 Smoke test:
 
 ```bash
-echo '{"cmd":"probe"}' | ~/.local/bin/mordred-hermes-sekey
+echo '{"cmd":"probe"}' | ~/.local/bin/hermes-mordred-sekey
 ```
 
 ## How Python finds it
 
-`mordred_hermes.keyvault._seckey_helper._find_helper()` looks, in order:
+`hermes_mordred.keyvault._seckey_helper._find_helper()` looks, in order:
 
 1. `MORDRED_SEKEY_HELPER` env var (absolute path)
-2. `~/.local/bin/mordred-hermes-sekey`
-3. `mordred-hermes-sekey` on `PATH`
+2. `~/.local/bin/hermes-mordred-sekey`
+3. `hermes-mordred-sekey` on `PATH`
 
 When found, it becomes the SE backend; otherwise the keyvault falls back to
 pyobjc and then a software P-256 key (see `_seckey_backend.py`).
@@ -174,7 +174,7 @@ and reads it, so every Python process on the machine goes through one binary
 whose code hash the item trusts. Details:
 
 - **Fixed service.** The helper only ever addresses service
-  `mordred-hermes.vault.anchor.sekey`; Python passes the account (the vault's
+  `hermes-mordred.vault.anchor.sekey`; Python passes the account (the vault's
   anchor label) and the value. It cannot be used to read arbitrary keychain
   items. `MORDRED_SEKEY_ANCHOR_NAMESPACE` (lowercase letters, digits, `-`; live
   tests only) appends `.<namespace>` to that service.
@@ -183,7 +183,7 @@ whose code hash the item trusts. Details:
   `keychain-access-groups` entitlement, which ad-hoc-signed code cannot hold),
   default ACL = this binary only. No "allow all applications".
 - **Migration.** When the helper item is absent, Python reads the old
-  in-process item (`mordred-hermes.vault.anchor`) once -- the one access that
+  in-process item (`hermes-mordred.vault.anchor`) once -- the one access that
   may still ask for the password, when the running interpreter did not write
   it -- copies it with `anchor_add` (add-only: a concurrent newer pin is never
   overwritten), and tries to delete the old item without prompting.
@@ -228,13 +228,16 @@ or cancelled prompt leaves nothing half made (the command exits 75 and the
 installer offers to try again). `--reason TEXT` (`"presence_reason":1`) replaces the
 purpose's English Touch ID text with the user's language (one line, at most
 240 UTF-8 bytes, no control characters); Python picks it from
-`mordred_hermes/i18n/strings/<language>.json`. Without these options a
+`hermes_mordred/i18n/strings/<language>.json`. Without these options a
 session is the original single-key one with the credentials text. Python opens
 such a session only inside an *operation window* of Mordred's own operations —
 `setup --no-prompts` creating attended keys (300 seconds), and `extension serve`
 opening the vault and the databases at start (60 seconds, only for a home whose
 setup left `mordred/operation-presence`) — and never for Telegram or mail
-credential keys. The window's end kills the child, as do lock, sleep and the
+credential keys. An `uninstall` window (300 seconds) has no purpose of its own
+in the helper: Python starts its session with `--purpose startup`, because
+installed helpers cannot be rebuilt, and the dialog shows the uninstall text
+given by `--reason`. The window's end kills the child, as do lock, sleep and the
 other revocations above.
 
 Python enables the single-key session only for a matching Telegram/mail
@@ -263,7 +266,7 @@ synthetic root, then run:
 ```sh
 env MORDRED_PRESENCE_LIVE=1 \
   MORDRED_PRESENCE_TEST_ROOT=/absolute/private/synthetic-root \
-  MORDRED_SEKEY_HELPER=/absolute/private/bin/mordred-hermes-sekey \
+  MORDRED_SEKEY_HELPER=/absolute/private/bin/hermes-mordred-sekey \
   MORDRED_PRESENCE_SCENARIO=within-window \
   uv run pytest -m integration -s tests/integration/test_presence_macos.py
 ```

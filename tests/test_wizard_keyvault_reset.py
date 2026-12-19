@@ -13,17 +13,18 @@ import argparse
 import hashlib
 import shutil
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _native_key_id, _reset_journal, _storage
-from mordred_hermes.keyvault._exceptions import WrapError
-from mordred_hermes.keyvault.api import _DEFAULT_KEY_ID
-from mordred_hermes.keyvault.log_encryption import AUDIT_LOG_KEY_ID, EncryptedWriter
-from mordred_hermes.wizard import _keyvault_reset, keyvault_cli
+from hermes_mordred.keyvault import _native_key_id, _reset_journal, _storage
+from hermes_mordred.keyvault._exceptions import WrapError
+from hermes_mordred.keyvault.api import _DEFAULT_KEY_ID
+from hermes_mordred.keyvault.log_encryption import AUDIT_LOG_KEY_ID, EncryptedWriter
+from hermes_mordred.wizard import _keyvault_reset, keyvault_cli
 from tests._keyvault_fakes import FakeBackend
 
 
@@ -95,121 +96,103 @@ def _physical(root: Path, key_id: str) -> str:
     return _native_key_id.scoped_native_key_id(root, key_id)
 
 
-def _write_current_reset_journal(
-    root: Path,
-    *,
-    retained_legacy: list[str] | None = None,
-) -> None:
+def _write_current_reset_journal(root: Path) -> None:
     """Publish the same durable retry target set as a confirmed reset."""
-
-    key_ids, collected_retained, metadata_incomplete = keyvault_cli._collect_reset_key_ids(root)
-    retained = collected_retained if retained_legacy is None else retained_legacy
-    _journal, encoded = _reset_journal._encode_reset_journal(
-        root,
-        key_ids,
-        retained,
-        metadata_incomplete,
-    )
+    key_ids, retained, metadata_incomplete = keyvault_cli._collect_reset_key_ids(root)
+    _journal, encoded = _reset_journal._encode_reset_journal(root, key_ids, retained, metadata_incomplete)
     with _storage.keyvault_lifecycle_lock(root):
         _storage.write_reset_journal(root, encoded)
 
 
+def _reset(home: Path, backend: FakeBackend | None, **kwargs: Any) -> int:
+    kwargs.setdefault("assume_yes", True)
+    rc: int = keyvault_cli.reset_keyvault(home=home, backend=backend, **kwargs)
+    return rc
+
+
+def _run_parsed(monkeypatch: pytest.MonkeyPatch, argv: list[str], **bound: Any) -> int:
+    """Dispatch ``hermes-mordred <argv>`` with ``reset_keyvault`` bound to test seams."""
+    from hermes_mordred.wizard.cli import _setup_subparser
+
+    monkeypatch.setattr(keyvault_cli, "reset_keyvault", partial(keyvault_cli.reset_keyvault, **bound))
+    parser = argparse.ArgumentParser(prog="hermes-mordred")
+    _setup_subparser(parser)
+    args = parser.parse_args(argv)
+    rc: int = args.func(args)
+    return rc
+
+
+def _assert_untouched(root: Path, backend: FakeBackend) -> None:
+    assert root.exists()
+    assert _deleted(backend) == set()
+    assert not _storage.reset_journal_path(root).exists()
+
+
+def _corrupt_meta(home: Path) -> Path:
+    root = _storage.resolve_keyvault_dir(home)
+    _storage.ensure_layout(root)
+    (root / "meta.json").write_text("{ this is not valid json", encoding="utf-8")
+    return root
+
+
+def _non_utf8_meta(home: Path) -> Path:
+    root = _storage.resolve_keyvault_dir(home)
+    _storage.ensure_layout(root)
+    (root / "meta.json").write_bytes(b"\xffnot-utf8")
+    return root
+
+
+def _wrong_metadata_hash(home: Path) -> Path:
+    root = _build_keyvault(home, ["payments"])
+    meta = _storage.load_meta(root)
+    [(_key_hash, row)] = meta["keys"].items()
+    meta["keys"] = {"../../../victim": row}
+    _storage.save_meta(root, meta)
+    return root
+
+
+def _malformed_pending_and_audit_records(home: Path) -> Path:
+    root = _build_keyvault(home, ["default"])
+    meta = _storage.load_meta(root)
+    meta[_native_key_id.PENDING_NATIVE_KEY_FIELD] = {
+        "key_id": "payments",
+        _native_key_id.NATIVE_KEY_ID_FIELD: "../../foreign-main",
+    }
+    meta[_native_key_id.AUDIT_KEY_FIELD] = {
+        "key_id": AUDIT_LOG_KEY_ID,
+        _native_key_id.NATIVE_KEY_ID_FIELD: "../../foreign-audit",
+    }
+    meta[_native_key_id.PENDING_AUDIT_KEY_FIELD] = ["malformed"]
+    _storage.save_meta(root, meta)
+    return root
+
+
 class TestResetYes:
     def test_removes_ondisk_dir_and_deletes_enclave_keys(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.wizard.cli import _setup_subparser
-
         root = _build_keyvault(tmp_path, ["default", "payments"])
         backend = FakeBackend()
         _seed_enclave(backend, [_DEFAULT_KEY_ID, AUDIT_LOG_KEY_ID])
 
-        monkeypatch.setattr(
-            keyvault_cli, "reset_keyvault", partial(keyvault_cli.reset_keyvault, home=tmp_path, backend=backend)
-        )
-        parser = argparse.ArgumentParser(prog="hermes-mordred")
-        _setup_subparser(parser)
-        args = parser.parse_args(["keyvault", "reset", "--yes"])
-        assert args.func(args) == 0
+        assert _run_parsed(monkeypatch, ["keyvault", "reset", "--yes"], home=tmp_path, backend=backend) == 0
         assert not root.exists()
         # Only recorded owned native selectors are submitted for deletion.
         assert _physical(root, _DEFAULT_KEY_ID) in _deleted(backend)
         assert _physical(root, "payments") in _deleted(backend)
         assert _physical(root, AUDIT_LOG_KEY_ID) not in _deleted(backend)
 
-    def test_corrupt_meta_retains_all_state(self, tmp_path: Path) -> None:
-        root = _storage.resolve_keyvault_dir(tmp_path)
-        _storage.ensure_layout(root)
-        (root / "meta.json").write_text("{ this is not valid json", encoding="utf-8")
+    @pytest.mark.parametrize(
+        "make_root",
+        [_corrupt_meta, _non_utf8_meta, _wrong_metadata_hash, _malformed_pending_and_audit_records],
+        ids=["corrupt-meta", "non-utf8-meta", "wrong-metadata-hash", "malformed-pending-and-audit-records"],
+    )
+    def test_untrusted_metadata_retains_all_state(self, tmp_path: Path, make_root: Callable[[Path], Path]) -> None:
+        root = make_root(tmp_path)
         backend = FakeBackend()
-
-        rc = keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True)
-
-        assert rc == 1
-        assert root.exists()
-        assert _deleted(backend) == set()
-        assert not _storage.reset_journal_path(root).exists()
-
-    def test_non_utf8_meta_retains_all_state(self, tmp_path: Path) -> None:
-        root = _storage.resolve_keyvault_dir(tmp_path)
-        _storage.ensure_layout(root)
-        (root / "meta.json").write_bytes(b"\xffnot-utf8")
-        backend = FakeBackend()
-
-        rc = keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True)
-
-        assert rc == 1
-        assert root.exists()
-        assert _deleted(backend) == set()
-        assert not _storage.reset_journal_path(root).exists()
-
-    def test_wrong_metadata_hash_retains_all_state(
-        self,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        root = _build_keyvault(tmp_path, ["payments"])
-        meta = _storage.load_meta(root)
-        [(_key_hash, row)] = meta["keys"].items()
-        meta["keys"] = {"../../../victim": row}
-        _storage.save_meta(root, meta)
-        backend = FakeBackend()
-
-        rc = keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True)
-
-        assert rc == 1
-        assert root.exists()
-        assert _deleted(backend) == set()
-        assert not _storage.reset_journal_path(root).exists()
-
-    def test_malformed_pending_and_audit_records_retain_all_state(
-        self,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        root = _build_keyvault(tmp_path, ["default"])
-        meta = _storage.load_meta(root)
-        meta[_native_key_id.PENDING_NATIVE_KEY_FIELD] = {
-            "key_id": "payments",
-            _native_key_id.NATIVE_KEY_ID_FIELD: "../../foreign-main",
-        }
-        meta[_native_key_id.AUDIT_KEY_FIELD] = {
-            "key_id": AUDIT_LOG_KEY_ID,
-            _native_key_id.NATIVE_KEY_ID_FIELD: "../../foreign-audit",
-        }
-        meta[_native_key_id.PENDING_AUDIT_KEY_FIELD] = ["malformed"]
-        _storage.save_meta(root, meta)
-        backend = FakeBackend()
-
-        rc = keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True)
-
-        assert rc == 1
-        assert root.exists()
-        assert _deleted(backend) == set()
-        assert not _storage.reset_journal_path(root).exists()
+        assert _reset(tmp_path, backend) == 1
+        _assert_untouched(root, backend)
 
     def test_ambiguous_legacy_refusal_escapes_terminal_controls(
-        self,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         key_id = "legacy\n\x1b[31mowned"
         root = _build_keyvault(tmp_path, [key_id])
@@ -217,7 +200,7 @@ class TestResetYes:
         del meta["keys"][_key_id_hash(key_id)][_native_key_id.NATIVE_KEY_ID_FIELD]
         _storage.save_meta(root, meta)
 
-        assert keyvault_cli.reset_keyvault(home=tmp_path, backend=FakeBackend(), assume_yes=True) == 1
+        assert _reset(tmp_path, FakeBackend()) == 1
         assert root.exists()
         output = capsys.readouterr()
         assert "\x1b" not in output.out + output.err
@@ -227,139 +210,97 @@ class TestResetYes:
 class _DeleteFailsBackend(FakeBackend):
     """Inject a native deletion failure into the reset state machine."""
 
-    def delete_enclave_key(self, key_id: str) -> None:
-        self.calls.append(("delete", key_id))
-        raise WrapError(f"simulated Enclave delete failure for {key_id!r}")
-
-
-class _UnexpectedDeleteFailsBackend(FakeBackend):
-    """Backend bug/transport failure outside the documented WrapError family."""
-
-    def delete_enclave_key(self, key_id: str) -> None:
-        self.calls.append(("delete", key_id))
-        raise RuntimeError(f"unexpected backend failure for {key_id!r}")
-
-
-class _FailsOneDeleteOnceBackend(FakeBackend):
-    """Delete one custom id once, allowing an idempotent reset retry."""
-
-    def __init__(self, failing_key_id: str) -> None:
+    def __init__(self, exc_type: type[Exception], failing_key_id: str | None = None) -> None:
         super().__init__()
-        self._failing_key_id = failing_key_id
+        self._exc_type = exc_type
+        self._failing_key_id = failing_key_id  # None: every delete fails, forever
         self._failed = False
 
     def delete_enclave_key(self, key_id: str) -> None:
-        if key_id == self._failing_key_id and not self._failed:
+        if self._failing_key_id is None or (key_id == self._failing_key_id and not self._failed):
             self._failed = True
             self.calls.append(("delete", key_id))
-            raise RuntimeError(f"one-shot backend failure for {key_id!r}")
+            raise self._exc_type(f"backend failure for {key_id!r}")
         super().delete_enclave_key(key_id)
 
 
 class TestResetDegradedPaths:
-    def test_native_delete_failure_is_incomplete_and_retains_metadata_for_retry(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    @pytest.mark.parametrize(
+        ("exc_type", "expected"),
+        [
+            # A partial native cleanup must not erase the only durable list of
+            # custom ids, nor claim that every kind of key material was destroyed.
+            (WrapError, ["could not delete native wrapping key", "incomplete"]),
+            # Backend bug/transport failure outside the documented WrapError family.
+            (RuntimeError, ["backend failure"]),
+        ],
+        ids=["wrap-error", "unexpected-exception"],
+    )
+    def test_native_delete_failure_is_clean_and_retains_disk(
+        self,
+        exc_type: type[Exception],
+        expected: list[str],
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
     ) -> None:
         root = _build_keyvault(tmp_path, ["default"])
-        backend = _DeleteFailsBackend()
 
-        rc = keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True)
-
-        # A partial native cleanup must not erase the only durable list of
-        # custom ids, nor claim that every kind of key material was destroyed.
-        assert rc == 1
+        assert _reset(tmp_path, _DeleteFailsBackend(exc_type)) == 1
         assert root.is_dir()
-        err = capsys.readouterr().err
-        assert "could not delete native wrapping key" in err
-        assert "incomplete" in err.lower()
-
-    def test_unexpected_native_delete_exception_is_clean_and_retains_disk(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        root = _build_keyvault(tmp_path, ["default"])
-        backend = _UnexpectedDeleteFailsBackend()
-
-        rc = keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True)
-
-        assert rc == 1
-        assert root.is_dir()
-        assert "unexpected backend failure" in capsys.readouterr().err
+        err = capsys.readouterr().err.lower()
+        for text in expected:
+            assert text in err
 
     def test_backend_resolution_failure_is_clean_and_retains_disk(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         root = _build_keyvault(tmp_path, ["default"])
 
         def fail_resolution(backend: object) -> object:
-            del backend
             raise RuntimeError("backend unavailable")
 
         monkeypatch.setattr(keyvault_cli, "resolve_backend", fail_resolution)
-        rc = keyvault_cli.reset_keyvault(home=tmp_path, backend=None, assume_yes=True)
-
-        assert rc == 1
+        assert _reset(tmp_path, None) == 1
         assert root.is_dir()
         assert "could not initialize" in capsys.readouterr().err
 
     def test_journal_write_failure_happens_before_every_native_delete(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         root = _build_keyvault(tmp_path, ["default"])
         backend = FakeBackend()
 
         def _fail_journal(root_arg: Path, data: bytes) -> None:
-            del root_arg, data
             raise OSError("simulated journal durability failure")
 
         monkeypatch.setattr(_storage, "write_reset_journal", _fail_journal)
-        rc = keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True)
-
-        assert rc == 1
-        assert root.is_dir()
-        assert _deleted(backend) == set()
-        assert not _storage.reset_journal_path(root).exists()
+        assert _reset(tmp_path, backend) == 1
+        _assert_untouched(root, backend)
         assert "incomplete" in capsys.readouterr().err
 
     def test_partial_native_delete_can_be_retried_from_retained_metadata(self, tmp_path: Path) -> None:
         root = _build_keyvault(tmp_path, ["default", "payments"])
-        backend = _FailsOneDeleteOnceBackend(_physical(root, "payments"))
+        backend = _DeleteFailsBackend(RuntimeError, _physical(root, "payments"))
 
-        first_rc = keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True)
-
-        assert first_rc == 1
+        assert _reset(tmp_path, backend) == 1
         assert root.is_dir()
         assert _storage.load_meta(root)["keys"]
 
-        second_rc = keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True)
-
-        assert second_rc == 0
+        assert _reset(tmp_path, backend) == 0
         assert not (root / "meta.json").exists()
         assert not _storage.reset_journal_path(root).exists()
 
     def test_rmtree_failure_reports_cleanly_without_traceback(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         root = _build_keyvault(tmp_path, ["default"])
         backend = FakeBackend()
-        # A legacy global audit key is intentionally retained by scoped
-        # profile reset. The journal—not key absence—must invalidate its
-        # cached writer if directory removal fails.
+        # A legacy global audit key is intentionally retained by scoped profile
+        # reset. The journal, not key absence, must invalidate its cached writer
+        # if directory removal fails.
         backend.generate_enclave_key(AUDIT_LOG_KEY_ID)
         log_path = tmp_path / "audit.log"
-        writer = EncryptedWriter(
-            log_path,
-            backend=backend,
-            keyvault_root=root,
-        )
+        writer = EncryptedWriter(log_path, backend=backend, keyvault_root=root)
         writer.append({"event": "before-reset"})
         size_before = log_path.stat().st_size
         delete_saw_journal: list[bool] = []
@@ -377,15 +318,14 @@ class TestResetDegradedPaths:
 
         monkeypatch.setattr(backend, "delete_enclave_key", _delete_after_journal)
         monkeypatch.setattr(_keyvault_reset, "remove_known_files", _boom)
-        rc = keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True)
+        assert _reset(tmp_path, backend) == 1
 
-        # The SE keys were already deleted; a directory-removal failure must
-        # report a clean error and return non-zero, never a traceback. The
-        # durable reset tombstone is visible before every deletion and prevents
-        # an old cached DEK from publishing undecryptable ciphertext afterward.
-        assert rc == 1
+        # The SE keys were already deleted; a directory-removal failure reports
+        # a clean error, never a traceback. The durable reset tombstone is
+        # visible before every deletion and prevents an old cached DEK from
+        # publishing undecryptable ciphertext afterward.
         assert _physical(root, _DEFAULT_KEY_ID) in _deleted(backend)
-        assert root.exists()  # rmtree was stubbed out
+        assert root.exists()
         assert delete_saw_journal and all(delete_saw_journal)
         assert _storage.reset_journal_path(root).is_file()
         backend.get_enclave_public_key(AUDIT_LOG_KEY_ID)
@@ -395,9 +335,7 @@ class TestResetDegradedPaths:
         assert "incomplete" in capsys.readouterr().err.lower()
 
     def test_reset_resumes_from_parent_journal_after_root_was_removed(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         root = _build_keyvault(tmp_path, ["default", "payments"])
         backend = FakeBackend()
@@ -408,7 +346,7 @@ class TestResetDegradedPaths:
             raise OSError("simulated crash after directory removal")
 
         monkeypatch.setattr(_keyvault_reset, "remove_known_files", _remove_then_report_failure)
-        assert keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True) == 1
+        assert _reset(tmp_path, backend) == 1
         assert not root.exists()
         assert _storage.reset_journal_path(root).is_file()
 
@@ -417,14 +355,12 @@ class TestResetDegradedPaths:
         # journal is unlinked and its parent directory is flushed.
         backend.calls.clear()
         monkeypatch.setattr(_keyvault_reset, "remove_known_files", real_rmtree)
-        assert keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True) == 0
-        assert not any(op == "delete" for op, _ in backend.calls)
+        assert _reset(tmp_path, backend) == 0
+        assert _deleted(backend) == set()
         assert not _storage.reset_journal_path(root).exists()
 
     def test_root_removal_flush_failure_retains_journal_for_retry(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         root = _build_keyvault(tmp_path, ["default"])
         backend = FakeBackend()
@@ -439,11 +375,11 @@ class TestResetDegradedPaths:
             real_flush(root_arg)
 
         monkeypatch.setattr(_storage, "fsync_keyvault_parent", fail_once)
-        assert keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True) == 1
+        assert _reset(tmp_path, backend) == 1
         assert not root.exists()
         assert _storage.reset_journal_path(root).is_file()
 
-        assert keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True) == 0
+        assert _reset(tmp_path, backend) == 0
         assert not _storage.reset_journal_path(root).exists()
 
     def test_pending_parent_journal_blocks_absent_root_recreation(self, tmp_path: Path) -> None:
@@ -457,28 +393,23 @@ class TestResetDegradedPaths:
         assert not root.exists()
 
     def test_non_directory_parent_preflight_reports_cleanly(
-        self,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         (tmp_path / "mordred").write_text("not a directory", encoding="utf-8")
 
-        assert keyvault_cli.reset_keyvault(home=tmp_path, backend=FakeBackend(), assume_yes=True) == 1
+        assert _reset(tmp_path, FakeBackend()) == 1
         assert "cannot reset keyvault" in capsys.readouterr().err.lower()
 
     def test_symlinked_root_is_refused_before_any_native_delete(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        external_home = tmp_path / "external"
-        external = _build_keyvault(external_home, ["external-key"])
+        external = _build_keyvault(tmp_path / "external", ["external-key"])
         root = _storage.resolve_keyvault_dir(tmp_path)
         root.parent.mkdir(mode=0o700, parents=True)
         root.symlink_to(external, target_is_directory=True)
         backend = FakeBackend()
 
-        rc = keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True)
-
-        assert rc == 1
+        assert _reset(tmp_path, backend) == 1
         assert root.is_symlink()
         assert external.is_dir()
         assert _deleted(backend) == set()
@@ -495,9 +426,7 @@ class TestResetDegradedPaths:
         lifecycle.symlink_to(victim)
         backend = FakeBackend()
 
-        rc = keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True)
-
-        assert rc == 1
+        assert _reset(tmp_path, backend) == 1
         assert root.is_dir()
         assert victim.read_bytes() == b"unchanged"
         assert _deleted(backend) == set()
@@ -517,7 +446,7 @@ class TestResetDegradedPaths:
                 assert release_writer.wait(timeout=5)
 
         def resetter() -> None:
-            result.append(keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True))
+            result.append(_reset(tmp_path, backend))
             reset_finished.set()
 
         writer_thread = threading.Thread(target=writer)
@@ -556,7 +485,7 @@ class TestResetDegradedPaths:
             real_rmtree(path, *args)
 
         def resetter() -> None:
-            reset_result.append(keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True))
+            reset_result.append(_reset(tmp_path, backend))
             reset_finished.set()
 
         def creator() -> None:
@@ -591,93 +520,64 @@ class TestResetDegradedPaths:
         # complete new layout, never a tree interleaved with rmtree.
         assert _storage.load_meta(root) == {"version": 1, "keys": {}}
 
-
-class TestResetAbsent:
     def test_absent_keyvault_is_noop(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         backend = FakeBackend()
 
-        rc = keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True)
-
-        assert rc == 0
+        assert _reset(tmp_path, backend) == 0
         # Outcome lines land on stdout (UX review 2026-07-07); stderr stays
         # reserved for diagnostics and the interactive WARNING chrome.
         assert "nothing to reset" in capsys.readouterr().out.lower()
-        assert _deleted(backend) == set()  # never touched the Enclave
+        assert _deleted(backend) == set()
 
 
 class TestResetConfirmation:
     def test_wrong_phrase_aborts_and_preserves_keyvault(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mordred_hermes.wizard.cli import _setup_subparser
-
         root = _build_keyvault(tmp_path, ["default"])
         backend = FakeBackend()
         _seed_enclave(backend, [_DEFAULT_KEY_ID])
         prompt = _ScriptedPrompt("no")
-        monkeypatch.setattr(
-            keyvault_cli,
-            "reset_keyvault",
-            partial(keyvault_cli.reset_keyvault, home=tmp_path, backend=backend, prompt_io=prompt),
-        )
-        parser = argparse.ArgumentParser(prog="hermes-mordred")
-        _setup_subparser(parser)
-        args = parser.parse_args(["keyvault", "reset"])
-        assert args.func(args) == 1
+
+        rc = _run_parsed(monkeypatch, ["keyvault", "reset"], home=tmp_path, backend=backend, prompt_io=prompt)
+        assert rc == 1
         assert prompt.asked
-        assert root.exists()  # nothing deleted on abort
-        assert _deleted(backend) == set()
+        _assert_untouched(root, backend)
         out = capsys.readouterr().out
         assert "Reset aborted — nothing was deleted." in out
         assert "reset journal" not in out
 
-    def test_correct_phrase_proceeds(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("phrase", ["reset", "  reset  "], ids=["exact", "surrounding-whitespace"])
+    def test_correct_phrase_proceeds(self, tmp_path: Path, phrase: str) -> None:
         root = _build_keyvault(tmp_path, ["default"])
-        backend = FakeBackend()
-        prompt = _ScriptedPrompt("reset")
+        prompt = _ScriptedPrompt(phrase)
 
-        rc = keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, prompt_io=prompt, assume_yes=False)
-
-        assert rc == 0
+        assert _reset(tmp_path, FakeBackend(), prompt_io=prompt, assume_yes=False) == 0
         assert not root.exists()
-        assert prompt.asked  # the operator was prompted
+        assert prompt.asked
 
-    def test_phrase_match_tolerates_surrounding_whitespace(self, tmp_path: Path) -> None:
-        root = _build_keyvault(tmp_path, ["default"])
-        backend = FakeBackend()
-
-        rc = keyvault_cli.reset_keyvault(
-            home=tmp_path, backend=backend, prompt_io=_ScriptedPrompt("  reset  "), assume_yes=False
-        )
-
-        assert rc == 0
-        assert not root.exists()
-
+    @pytest.mark.parametrize("root_present", [True, False], ids=["root-present", "root-absent"])
     def test_existing_journal_requires_confirmation_before_backend_delete(
-        self,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], root_present: bool
     ) -> None:
         key_id = "payments\n\x1b[2Jowned"
         root = _build_keyvault(tmp_path, [key_id])
         _write_current_reset_journal(root)
         epoch_before = _storage.read_generation_epoch(root)
+        if not root_present:
+            shutil.rmtree(root)
         backend = FakeBackend()
         prompt = _ScriptedPrompt("no")
 
-        rc = keyvault_cli.reset_keyvault(
-            home=tmp_path,
-            backend=backend,
-            prompt_io=prompt,
-            assume_yes=False,
-        )
+        assert _reset(tmp_path, backend, prompt_io=prompt, assume_yes=False) == 1
 
-        captured = capsys.readouterr()
-        assert rc == 1
         assert prompt.asked
         assert _deleted(backend) == set()
-        assert root.is_dir()
+        assert root.is_dir() is root_present
         assert _storage.reset_journal_path(root).is_file()
+        if not root_present:
+            return
+        captured = capsys.readouterr()
         assert _storage.read_generation_epoch(root) == epoch_before
         assert "\x1b" not in captured.out + captured.err
         assert (
@@ -688,41 +588,11 @@ class TestResetConfirmation:
         assert key_id not in captured.err
         assert "payments\\n\\x1b[2Jowned" in captured.err
 
-    def test_existing_journal_with_absent_root_still_requires_confirmation(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        root = _build_keyvault(tmp_path, ["default"])
-        _write_current_reset_journal(root)
-        shutil.rmtree(root)
-        backend = FakeBackend()
-        prompt = _ScriptedPrompt("no")
-
-        rc = keyvault_cli.reset_keyvault(
-            home=tmp_path,
-            backend=backend,
-            prompt_io=prompt,
-            assume_yes=False,
-        )
-
-        assert rc == 1
-        assert prompt.asked
-        assert _deleted(backend) == set()
-        assert not root.exists()
-        assert _storage.reset_journal_path(root).is_file()
-
     def test_existing_journal_assume_yes_skips_confirmation(self, tmp_path: Path) -> None:
         root = _build_keyvault(tmp_path, ["default"])
         _write_current_reset_journal(root)
         prompt = _ScriptedPrompt("no")
 
-        rc = keyvault_cli.reset_keyvault(
-            home=tmp_path,
-            backend=FakeBackend(),
-            prompt_io=prompt,
-            assume_yes=True,
-        )
-
-        assert rc == 0
+        assert _reset(tmp_path, FakeBackend(), prompt_io=prompt, assume_yes=True) == 0
         assert prompt.asked == []
         assert not root.exists()

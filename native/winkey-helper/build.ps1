@@ -20,7 +20,7 @@ try {
     }
     if (-not $InstallDir) {
         # ASCII JSON preserves Unicode paths across Python/PowerShell code pages.
-        $resolve = "import json; from mordred_hermes._core._home import hermes_home; print(json.dumps(str(hermes_home().joinpath('bin'))))"
+        $resolve = "import json; from hermes_mordred._core._home import hermes_home; print(json.dumps(str(hermes_home().joinpath('bin'))))"
         $resolved = @(& $Python -c $resolve)
         if ($LASTEXITCODE -ne 0 -or $resolved.Count -ne 1) { throw 'Cannot resolve the Hermes home with the selected Python.' }
         $InstallDir = [string]($resolved[0] | ConvertFrom-Json)
@@ -41,7 +41,7 @@ try {
     $targetDir = Join-Path $PSScriptRoot 'target'
     & cargo build --release --locked --manifest-path (Join-Path $PSScriptRoot 'Cargo.toml') --target $target --target-dir $targetDir
     if ($LASTEXITCODE -ne 0) { throw 'Cargo build failed; the installed helper has not been changed.' }
-    $name = 'mordred-hermes-winkey.exe'
+    $name = 'hermes-mordred-winkey.exe'
     $built = Join-Path $targetDir "$target\release\$name"
     $stream = [IO.File]::OpenRead($built)
     try {
@@ -50,7 +50,7 @@ try {
     $expected = (Get-FileHash -LiteralPath $built -Algorithm SHA256).Hash
     if ($OwnedInstall) {
         # The installed package owns publication and refuses unknown/reparse destinations.
-        $publishArgs = @('-m', 'mordred_hermes.wizard._windows_install', 'helper', $built, $InstallDir, '--expected-sha256', $expected)
+        $publishArgs = @('-m', 'hermes_mordred.wizard._windows_install', 'helper', $built, $InstallDir, '--expected-sha256', $expected)
         & $Python @publishArgs
         if ($LASTEXITCODE -ne 0) { throw 'Helper publication failed; no verified installation is claimed.' }
         $destination = Join-Path $InstallDir $name

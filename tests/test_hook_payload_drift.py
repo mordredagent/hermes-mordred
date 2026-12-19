@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pytest
 
-MORDRED_HERMES_ROOT = Path(__file__).resolve().parents[1]
-TOOLS_DIR = MORDRED_HERMES_ROOT / "tools"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+TOOLS_DIR = REPO_ROOT / "tools"
 CONTRACT_PATH = TOOLS_DIR / "hook_payload_contract.json"
 
 
@@ -339,13 +339,13 @@ class TestExtract:
         )
         assert drift.extract_hook_payload_fields(tmp_path) == {}
 
-    def test_default_excludes_skip_tests_and_mordred_hermes(self, tmp_path: Path) -> None:
+    def test_default_excludes_skip_tests_and_plugins(self, tmp_path: Path) -> None:
         body = """\
         def f():
             invoke_hook("on_session_start", session_id="s")
         """
         _write(tmp_path, "tests/t.py", body)
-        _write(tmp_path, "mordred-hermes/src/x.py", body)
+        _write(tmp_path, "plugins/x.py", body)
         assert drift.extract_hook_payload_fields(tmp_path) == {}
 
     def test_unparseable_file_is_skipped(self, tmp_path: Path) -> None:
@@ -497,7 +497,7 @@ class TestContractFile:
     def _registered_hooks(self) -> set[str]:
         """Hook names Mordred plugins actually register (literal call sites)."""
         hooks: set[str] = set()
-        for path in (MORDRED_HERMES_ROOT / "src" / "mordred_hermes").rglob("*.py"):
+        for path in (REPO_ROOT / "src" / "hermes_mordred").rglob("*.py"):
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 if (
@@ -537,7 +537,7 @@ class TestInstalledHermesCanary:
         updating.
 
         Pre-split, this scanned a vendored Hermes source tree checked into
-        the monorepo alongside this package. Standalone mordred-hermes has no
+        the monorepo alongside this package. Standalone hermes-mordred has no
         such tree — it just depends on the hermes-agent PyPI package — so
         this mirrors upstream-check.yml's approach instead: point the AST
         scanner at the distribution-owned Python sources, including top-level

@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.imports.records import ImportConversation, ImportMessage
-from mordred_hermes.imports.store import ImportStore
-from mordred_hermes.recall.index import RecallIndex
-from mordred_hermes.recall.service import RecallError, RecallService
+from hermes_mordred.imports.records import ImportConversation, ImportMessage
+from hermes_mordred.imports.store import ImportStore
+from hermes_mordred.recall.index import RecallIndex
+from hermes_mordred.recall.service import RecallError, RecallService
 from tests.imports._factories import (
     MAIL_CONV_UID,
     OWNER,
@@ -111,7 +111,7 @@ def test_a_hidden_conversation_is_listed_and_can_be_shown_again(store: ImportSto
 
 
 def test_service_maps_a_refused_store_to_a_content_free_code(tmp_path: Path) -> None:
-    from mordred_hermes.imports.store import ImportRefused
+    from hermes_mordred.imports.store import ImportRefused
 
     def refuse(_home: Path) -> ImportStore:
         raise ImportRefused("not_armed")
@@ -123,7 +123,7 @@ def test_service_maps_a_refused_store_to_a_content_free_code(tmp_path: Path) -> 
 
 def test_service_maps_a_busy_store_to_store_busy(tmp_path: Path) -> None:
     """A store held by another connection (a topics rebuild) is a passing state the client retries."""
-    from mordred_hermes.imports.store import ImportRefused
+    from hermes_mordred.imports.store import ImportRefused
 
     def busy(_home: Path) -> ImportStore:
         raise ImportRefused("busy")

@@ -6,18 +6,18 @@ from dataclasses import replace
 
 import pytest
 
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from mordred_hermes.keyvault._exceptions import WrapKeyNotFound
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._exceptions import WrapKeyNotFound
 from tests._windows_custody_fakes import windows_test_backend
 from tests.test_windows_custody_profile import SID
 
 
 def modules():
-    from mordred_hermes.keyvault import _memory_storage as storage
-    from mordred_hermes.keyvault import _windows_custody as custody
+    from hermes_mordred.keyvault import _memory_storage as storage
+    from hermes_mordred.keyvault import _windows_custody as custody
 
     return custody, storage
 
@@ -48,8 +48,6 @@ def fs(monkeypatch, tmp_path, request):
         pass
     backend = windows_test_backend()
     if request.path.name == "test_windows_custody_database_guard.py":
-        from mordred_hermes.keyvault._database_mutation import database_key_mutation
-
         with database_key_mutation(root=home, generation=None) as database_lease:
             backend.database_lease = database_lease
             yield custody, storage, home, backend
@@ -57,10 +55,57 @@ def fs(monkeypatch, tmp_path, request):
         yield custody, storage, home, backend
 
 
+@contextmanager
+def leased_session(c, home, backend=None, *, refuses=None, **kwargs):
+    """A custody session preceded by the database-key mutation lease it requires.
+
+    ``refuses`` places ``pytest.raises`` between the lease and the session, so the
+    expected error may escape the session's own exit while the lease exits cleanly.
+    """
+    with ExitStack() as stack:
+        database_lease = stack.enter_context(database_key_mutation(root=home, generation=None))
+        if refuses is not None:
+            stack.enter_context(pytest.raises(refuses))
+        yield stack.enter_context(c.windows_custody_session(home, backend=backend, **kwargs)), database_lease
+
+
+def enrolled(c, home, backend, *roles):
+    """Enroll ``roles`` in one creating session and return their leases by role."""
+    leases = {}
+    with leased_session(c, home, backend, create=True) as (session, database_lease):
+        for role in roles:
+            if role == "memory":
+                session.enroll_memory(database_lease=database_lease)
+                leases[role] = session.lease("memory")
+            else:
+                leases[role] = session.enroll_role(role)
+    return leases
+
+
+def copy_custody(source, copied, *extra):
+    """Byte-copy checked custody files into another physical home (a copied profile)."""
+    with open_private_directory(copied, create=True):
+        pass
+    with open_private_directory(copied / "mordred", create=True) as directory, directory.transaction() as tx:
+        for name in ("windows-custody.json", "memory-key.wrapped"):
+            tx.create_bytes(name, (source / "mordred" / name).read_bytes())
+        for name, data in extra:
+            tx.create_bytes(name, data)
+
+
+def op_count(backend, operation):
+    return [op for op, _ in backend.calls].count(operation)
+
+
+def opt_out(home):
+    with open_private_directory(home / "mordred") as directory, directory.transaction() as tx:
+        tx.create_bytes("memory-vault.optout", b"1\n")
+
+
 def test_unmanaged_resolver_does_not_create_mordred_or_accept_ambient_key(fs, monkeypatch):
     c, _, home, backend = fs
     monkeypatch.setattr(c, "windows_backend", lambda: backend)
-    from mordred_hermes.keyvault._memory_key import resolve_memory_key
+    from hermes_mordred.keyvault._memory_key import resolve_memory_key
 
     assert resolve_memory_key(home=home, platform="win32", environ={"HERMES_MEMORY_KEY": "11" * 32}) is None
     assert not (home / "mordred").exists()
@@ -69,10 +114,7 @@ def test_unmanaged_resolver_does_not_create_mordred_or_accept_ambient_key(fs, mo
 
 def test_create_only_enrollment_roundtrip_and_load_do_not_regenerate(fs):
     c, _, home, backend = fs
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend, create=True) as (session, database_lease):
         key = session.enroll_memory(database_lease=database_lease)
         lease = session.lease("memory")
         assert len(key) == 32
@@ -80,15 +122,12 @@ def test_create_only_enrollment_roundtrip_and_load_do_not_regenerate(fs):
     assert len((home / "mordred" / "memory-key.wrapped").read_bytes()) == 127
     assert not (home / "mordred" / "windows-memory.pending.json").exists()
     assert not (home / "mordred" / "memory-vault.marker").exists()
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend) as (session, database_lease):
         assert session.load_memory_key() == key
         session.validate_lease(lease)
         with pytest.raises((c.CustodyError, DatabaseRefused)):
             session.enroll_memory(database_lease=database_lease)
-    assert [op for op, _ in backend.calls].count("generate") == 1
+    assert op_count(backend, "generate") == 1
     with pytest.raises(RuntimeError):
         session.load_memory_key()
 
@@ -100,11 +139,7 @@ def test_retained_state_without_manifest_never_generates(fs, artifact):
     c, _, home, backend = fs
     with open_private_directory(home / "mordred", create=True) as d, d.transaction() as tx:
         tx.create_bytes(artifact, b"broken")
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        pytest.raises(c.CustodyError),
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend, create=True, refuses=c.CustodyError) as (session, database_lease):
         session.enroll_memory(database_lease=database_lease)
     assert not backend.calls
 
@@ -116,18 +151,11 @@ def test_native_create_failure_retains_intent_and_recovery_never_generates(fs, m
         raise c.CustodyError("native unavailable")
 
     monkeypatch.setattr(backend, "generate_enclave_key", denied)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        pytest.raises(c.CustodyError),
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend, create=True, refuses=c.CustodyError) as (session, database_lease):
         session.enroll_memory(database_lease=database_lease)
     journal = home / "mordred" / "windows-memory.pending.json"
     before = journal.read_bytes()
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend) as (session, database_lease):
         with pytest.raises(c.CustodyError):
             session.load_memory_key()
         with pytest.raises(WrapKeyNotFound):
@@ -145,67 +173,54 @@ def test_explicit_recovery_reuses_only_positively_proven_exact_key(fs, monkeypat
         raise c.CustodyError("interrupted after native publication")
 
     monkeypatch.setattr(backend, "generate_enclave_key", interrupted)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        pytest.raises(c.CustodyError),
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend, create=True, refuses=c.CustodyError) as (session, database_lease):
         session.enroll_memory(database_lease=database_lease)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend) as (session, database_lease):
         lease = session.reconcile_pending("memory", database_lease=database_lease)
         assert lease.role == "memory"
         assert len(session.load_memory_key()) == 32
-    assert [op for op, _ in backend.calls].count("generate") == 1
+    assert op_count(backend, "generate") == 1
     assert not (home / "mordred" / "windows-memory.pending.json").exists()
 
 
 def test_explicit_adoption_authenticates_backup_before_native_action(fs):
     c, _, home, backend = fs
-    from mordred_hermes.keyvault.memory_crypto import seal
+    from hermes_mordred.keyvault.memory_crypto import seal
 
     name = "MEMORY.md.bak.old"
     with open_private_directory(home / "memories", create=True) as d, d.transaction() as tx:
         tx.create_bytes(name, seal(b"secret", key=b"A" * 32, name=name))
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend, create=True) as (session, database_lease):
         with pytest.raises(c.CustodyError):
             session.enroll_memory(adopted_key=b"B" * 32, database_lease=database_lease)
         assert not backend.calls
         assert session.enroll_memory(adopted_key=b"A" * 32, database_lease=database_lease) == b"A" * 32
 
 
-def test_missing_native_key_does_not_replace_retained_wrapper(fs):
+def test_missing_native_key_does_not_replace_retained_wrapper(fs, monkeypatch):
     c, _, home, backend = fs
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
-        session.enroll_memory(database_lease=database_lease)
+    from hermes_mordred.keyvault._memory_key import MemoryKeyError, resolve_memory_key
+
+    enrolled(c, home, backend, "memory")
     wrapped = (home / "mordred" / "memory-key.wrapped").read_bytes()
     backend._keys.clear()
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend) as (session, database_lease):
         with pytest.raises(WrapKeyNotFound):
             session.load_memory_key()
         with pytest.raises((c.CustodyError, DatabaseRefused)):
             session.enroll_memory(database_lease=database_lease)
     assert (home / "mordred" / "memory-key.wrapped").read_bytes() == wrapped
-    assert [op for op, _ in backend.calls].count("generate") == 1
+    assert op_count(backend, "generate") == 1
+    # Runtime dispatch maps the same loss onto the existing memory failure contract.
+    monkeypatch.setattr(c, "windows_backend", lambda: backend)
+    with pytest.raises(MemoryKeyError):
+        resolve_memory_key(home=home, platform="win32", environ={})
+    assert (home / "mordred" / "memory-key.wrapped").read_bytes() == wrapped
 
 
 def test_role_leases_are_independent_and_reject_forged_generation(fs):
     c, _, home, backend = fs
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend, create=True) as (session, database_lease):
         session.enroll_memory(database_lease=database_lease)
         memory = session.lease("memory")
         audit = session.enroll_role("audit")
@@ -220,65 +235,44 @@ def test_inventory_failure_is_not_empty_and_never_generates(fs):
     memories = home / "memories"
     memories.mkdir(mode=0o700)
     (memories / "MEMORY.md").mkdir(mode=0o700)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-        pytest.raises(PrivateFSError),
-    ):
+    with leased_session(c, home, backend, create=True) as (session, database_lease), pytest.raises(PrivateFSError):
         session.enroll_memory(database_lease=database_lease)
     assert not backend.calls
-
-
-def opt_out(home):
-    with open_private_directory(home / "mordred") as directory, directory.transaction() as tx:
-        tx.create_bytes("memory-vault.optout", b"1\n")
 
 
 def test_memory_delete_preserves_independent_audit_and_requires_stopped_gate(fs, monkeypatch):
     c, _, home, backend = fs
     gates = []
     monkeypatch.setattr(c, "require_stopped_windows_gateways", lambda path: gates.append(path))
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
-        session.enroll_memory(database_lease=database_lease)
-        memory = session.lease("memory")
-        audit = session.enroll_role("audit")
+    leases = enrolled(c, home, backend, "memory", "audit")
+    memory, audit = leases["memory"], leases["audit"]
     opt_out(home)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend) as (session, database_lease):
         session.delete_role(memory, database_lease=database_lease)
         session.validate_lease(audit)
+        assert memory.native_key_id not in backend._keys
+        assert not (home / "mordred" / "memory-key.wrapped").exists()
+        # A successful purge returns memory to unmanaged without losing audit.
+        assert session.resolve_memory_key() is None
         with pytest.raises(c.CustodyError):
             session.lease("memory")
+        session.enroll_memory(database_lease=database_lease)
+        assert session.lease("memory").generation != memory.generation
+        session.validate_lease(audit)
     assert gates == [home]
-    assert memory.native_key_id not in backend._keys
     assert audit.native_key_id in backend._keys
-    assert not (home / "mordred" / "memory-key.wrapped").exists()
 
 
 def test_unknown_gateway_refuses_native_deletion_and_journal(fs, monkeypatch):
     c, _, home, backend = fs
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
-        session.enroll_memory(database_lease=database_lease)
-        memory = session.lease("memory")
+    memory = enrolled(c, home, backend, "memory")["memory"]
     opt_out(home)
 
     def unknown(home):
         raise RuntimeError("unknown gateway inventory")
 
     monkeypatch.setattr(c, "require_stopped_windows_gateways", unknown)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-        pytest.raises(RuntimeError),
-    ):
+    with leased_session(c, home, backend) as (session, database_lease), pytest.raises(RuntimeError):
         session.delete_role(memory, database_lease=database_lease)
     assert memory.native_key_id in backend._keys
     assert not (home / "mordred" / "windows-memory.pending.json").exists()
@@ -287,12 +281,7 @@ def test_unknown_gateway_refuses_native_deletion_and_journal(fs, monkeypatch):
 def test_ambiguous_native_delete_never_treats_missing_as_success(fs, monkeypatch):
     c, _, home, backend = fs
     monkeypatch.setattr(c, "require_stopped_windows_gateways", lambda path: None)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
-        session.enroll_memory(database_lease=database_lease)
-        memory = session.lease("memory")
+    memory = enrolled(c, home, backend, "memory")["memory"]
     opt_out(home)
     delete = backend.delete_enclave_key
 
@@ -301,30 +290,19 @@ def test_ambiguous_native_delete_never_treats_missing_as_success(fs, monkeypatch
         raise c.CustodyError("native response lost")
 
     monkeypatch.setattr(backend, "delete_enclave_key", ambiguous)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        pytest.raises(c.CustodyError),
-        c.windows_custody_session(home, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend, refuses=c.CustodyError) as (session, database_lease):
         session.delete_role(memory, database_lease=database_lease)
     before = (home / "mordred" / "windows-memory.pending.json").read_bytes()
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-        pytest.raises(c.CustodyError),
-    ):
+    with leased_session(c, home, backend) as (session, database_lease), pytest.raises(c.CustodyError):
         session.reconcile_pending("memory", database_lease=database_lease)
     assert (home / "mordred" / "windows-memory.pending.json").read_bytes() == before
     assert (home / "mordred" / "memory-key.wrapped").exists()
-    assert [op for op, _ in backend.calls].count("delete") == 1
+    assert op_count(backend, "delete") == 1
 
 
 def test_audit_retained_generation_requires_explicit_erase_authorization(fs):
     c, _, home, backend = fs
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend, create=True) as (session, database_lease):
         old = session.enroll_role("audit")
         new = session.enroll_role("audit", retain_current=True)
         session.validate_lease(old)
@@ -357,7 +335,7 @@ def test_audit_retained_generation_requires_explicit_erase_authorization(fs):
 @pytest.mark.skipif(os.name == "nt", reason="POSIX primitive fault injector; native Windows has its own cases")
 def test_every_publication_failure_retains_evidence_and_never_recreates(fs, monkeypatch, method, name, after):
     c, _, home, backend = fs
-    from mordred_hermes._private_fs import _posix
+    from hermes_mordred._private_fs import _posix
 
     original = getattr(_posix._Transaction, method)
     triggered = False
@@ -372,26 +350,18 @@ def test_every_publication_failure_retains_evidence_and_never_recreates(fs, monk
         return original(tx, leaf, *args, **kwargs)
 
     monkeypatch.setattr(_posix._Transaction, method, fault)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        pytest.raises(PrivateFSError),
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend, create=True, refuses=PrivateFSError) as (session, database_lease):
         session.enroll_memory(database_lease=database_lease)
     assert triggered
-    generates = [op for op, _ in backend.calls].count("generate")
+    generates = op_count(backend, "generate")
     monkeypatch.setattr(_posix._Transaction, method, original)
     if generates:
         assert (home / "mordred" / "windows-memory.pending.json").exists() or (
             home / "mordred" / "memory-key.wrapped"
         ).exists()
-        with (
-            database_key_mutation(root=home, generation=None) as database_lease,
-            c.windows_custody_session(home, backend=backend) as session,
-            pytest.raises(c.CustodyError),
-        ):
+        with leased_session(c, home, backend) as (session, database_lease), pytest.raises(c.CustodyError):
             session.enroll_memory(database_lease=database_lease)
-        assert [op for op, _ in backend.calls].count("generate") == generates
+        assert op_count(backend, "generate") == generates
 
 
 def test_caught_postpublication_verification_uncertainty_poisons_owner(fs, monkeypatch):
@@ -443,11 +413,7 @@ def test_memory_inventory_includes_case_alias_backups_and_bounds_before_native(f
     with open_private_directory(home / "memories", create=True) as directory, directory.transaction() as tx:
         tx.create_bytes("memory.MD.BAK.1", b"abcdefgh")
     monkeypatch.setattr(storage, "MEMORY_FILE_LIMIT", 7)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        pytest.raises(PrivateFSError),
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend, create=True, refuses=PrivateFSError) as (session, database_lease):
         session.enroll_memory(database_lease=database_lease)
     assert not backend.calls
 
@@ -455,12 +421,7 @@ def test_memory_inventory_includes_case_alias_backups_and_bounds_before_native(f
 def test_retained_deleted_journal_finishes_without_second_native_delete(fs, monkeypatch):
     c, _, home, backend = fs
     monkeypatch.setattr(c, "require_stopped_windows_gateways", lambda path: None)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
-        session.enroll_memory(database_lease=database_lease)
-        memory = session.lease("memory")
+    memory = enrolled(c, home, backend, "memory")["memory"]
     opt_out(home)
     original = c.WindowsCustodySession._finish_delete
 
@@ -468,58 +429,13 @@ def test_retained_deleted_journal_finishes_without_second_native_delete(fs, monk
         raise c.CustodyError("crash after durable deleted phase")
 
     monkeypatch.setattr(c.WindowsCustodySession, "_finish_delete", interrupt)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        pytest.raises(c.CustodyError),
-        c.windows_custody_session(home, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend, refuses=c.CustodyError) as (session, database_lease):
         session.delete_role(memory, database_lease=database_lease)
     monkeypatch.setattr(c.WindowsCustodySession, "_finish_delete", original)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend) as (session, database_lease):
         assert session.reconcile_pending("memory", database_lease=database_lease) is None
-    assert [op for op, _ in backend.calls].count("delete") == 1
+    assert op_count(backend, "delete") == 1
     assert not (home / "mordred" / "memory-key.wrapped").exists()
-
-
-def test_successful_memory_purge_returns_unmanaged_without_losing_audit(fs, monkeypatch):
-    c, _, home, backend = fs
-    monkeypatch.setattr(c, "require_stopped_windows_gateways", lambda path: None)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
-        session.enroll_memory(database_lease=database_lease)
-        memory = session.lease("memory")
-        audit = session.enroll_role("audit")
-    opt_out(home)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-    ):
-        session.delete_role(memory, database_lease=database_lease)
-        assert session.resolve_memory_key() is None
-        session.validate_lease(audit)
-        session.enroll_memory(database_lease=database_lease)
-        assert session.lease("memory").generation != memory.generation
-        session.validate_lease(audit)
-
-
-def test_runtime_dispatch_uses_existing_memory_failure_contract(fs, monkeypatch):
-    c, _, home, backend = fs
-    from mordred_hermes.keyvault._memory_key import MemoryKeyError, resolve_memory_key
-
-    monkeypatch.setattr(c, "windows_backend", lambda: backend)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
-        session.enroll_memory(database_lease=database_lease)
-    backend._keys.clear()
-    with pytest.raises(MemoryKeyError):
-        resolve_memory_key(home=home, platform="win32", environ={})
 
 
 def test_concurrent_enrollment_has_one_native_creation_winner(fs):
@@ -530,14 +446,9 @@ def test_concurrent_enrollment_has_one_native_creation_winner(fs):
     start = threading.Barrier(2)
 
     def enroll():
-        from mordred_hermes.keyvault._database_mutation import database_key_mutation
-
         start.wait(timeout=5)
         try:
-            with (
-                database_key_mutation(root=home, generation=None) as database_lease,
-                c.windows_custody_session(home, create=True, backend=backend) as session,
-            ):
+            with leased_session(c, home, backend, create=True) as (session, database_lease):
                 return session.enroll_memory(database_lease=database_lease)
         except (c.CustodyError, DatabaseRefused):
             return None
@@ -545,36 +456,25 @@ def test_concurrent_enrollment_has_one_native_creation_winner(fs):
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda _: enroll(), range(2)))
     assert sum(value is not None for value in results) == 1
-    assert [op for op, _ in backend.calls].count("generate") == 1
+    assert op_count(backend, "generate") == 1
 
 
 def test_physical_rename_keeps_key_but_copied_home_refuses(fs):
-
     c, _, home, backend = fs
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend, create=True) as (session, database_lease):
         key = session.enroll_memory(database_lease=database_lease)
     moved = home.parent / "Renamed home 日本"
     home.rename(moved)
     with c.windows_custody_session(moved, backend=backend) as session:
         assert session.load_memory_key() == key
     copied = home.parent / "copied"
-    with open_private_directory(copied, create=True):
-        pass
-    with open_private_directory(copied / "mordred", create=True) as directory, directory.transaction() as tx:
-        for name in ("windows-custody.json", "memory-key.wrapped"):
-            tx.create_bytes(name, (moved / "mordred" / name).read_bytes())
-    with (
-        database_key_mutation(root=copied, generation=None) as database_lease,
-        c.windows_custody_session(copied, backend=backend) as session,
-    ):
+    copy_custody(moved, copied)
+    with leased_session(c, copied, backend) as (session, database_lease):
         with pytest.raises(c.CustodyError):
             session.load_memory_key()
         with pytest.raises((c.CustodyError, DatabaseRefused)):
             session.enroll_memory(database_lease=database_lease)
-    assert [op for op, _ in backend.calls].count("generate") == 1
+    assert op_count(backend, "generate") == 1
 
 
 def test_session_cannot_cross_threads(fs):
@@ -597,11 +497,7 @@ def test_missing_helper_refuses_before_creating_irrecoverable_native_intent(fs, 
         raise c.CustodyError("helper absent")
 
     monkeypatch.setattr(c, "windows_backend", missing)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True) as session,
-        pytest.raises(c.CustodyError),
-    ):
+    with leased_session(c, home, create=True) as (session, database_lease), pytest.raises(c.CustodyError):
         session.enroll_memory(database_lease=database_lease)
     assert not (home / "mordred" / "windows-memory.pending.json").exists()
 
@@ -609,12 +505,7 @@ def test_missing_helper_refuses_before_creating_irrecoverable_native_intent(fs, 
 def test_caught_native_delete_ledger_failure_remains_uncertain_on_outer_exit(fs, monkeypatch):
     c, _, home, backend = fs
     monkeypatch.setattr(c, "require_stopped_windows_gateways", lambda path: None)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
-        session.enroll_memory(database_lease=database_lease)
-        memory = session.lease("memory")
+    memory = enrolled(c, home, backend, "memory")["memory"]
     opt_out(home)
     journal = c.WindowsCustodySession._journal
 
@@ -642,22 +533,13 @@ def test_exhausted_epoch_refuses_before_native_deletion_or_wrapper_cleanup(fs, m
 
     c, _, home, backend = fs
     monkeypatch.setattr(c, "require_stopped_windows_gateways", lambda path: None)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
-        session.enroll_memory(database_lease=database_lease)
-        memory = session.lease("memory")
+    memory = enrolled(c, home, backend, "memory")["memory"]
     opt_out(home)
     with open_private_directory(home / "mordred") as directory, directory.transaction() as tx:
         manifest = json.loads(tx.read_bytes("windows-custody.json", max_bytes=65536))
         manifest["epoch"] = 9007199254740991
         tx.replace_bytes("windows-custody.json", json.dumps(manifest).encode())
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        pytest.raises(c.CustodyError),
-        c.windows_custody_session(home, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend, refuses=c.CustodyError) as (session, database_lease):
         session.delete_role(memory, database_lease=database_lease)
     assert memory.native_key_id in backend._keys
     assert (home / "mordred" / "memory-key.wrapped").exists()
@@ -666,12 +548,7 @@ def test_exhausted_epoch_refuses_before_native_deletion_or_wrapper_cleanup(fs, m
 
 def test_memory_source_record_is_metadata_only_and_does_not_require_hook_arming(fs):
     c, _, home, backend = fs
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
-        session.enroll_memory(database_lease=database_lease)
-        expected = session.lease("memory")
+    expected = enrolled(c, home, backend, "memory")["memory"]
     backend.calls.clear()
     with c.windows_custody_session(home, backend=backend) as session:
         lease, wrapped = session.memory_source_record()
@@ -684,11 +561,7 @@ def test_memory_source_record_is_metadata_only_and_does_not_require_hook_arming(
 @pytest.mark.parametrize("invalid", ["missing", "malformed", "foreign"])
 def test_memory_source_record_refuses_incomplete_or_foreign_wrapper_without_native_lookup(fs, invalid):
     c, _, home, backend = fs
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
-        session.enroll_memory(database_lease=database_lease)
+    enrolled(c, home, backend, "memory")
     path = home / "mordred" / c.WRAPPED
     if invalid == "missing":
         path.unlink()

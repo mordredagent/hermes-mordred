@@ -11,9 +11,9 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from mordred_hermes.imports.mail import secrets
-from mordred_hermes.imports.mail.secrets import KEY_ID, MailCredentials, MailSecretsError, MailSecretStore
-from mordred_hermes.keyvault._exceptions import WrapKeyAlreadyExists, WrapKeyNotFound
+from hermes_mordred.imports.mail import secrets
+from hermes_mordred.imports.mail.secrets import KEY_ID, MailCredentials, MailSecretsError, MailSecretStore
+from hermes_mordred.keyvault._exceptions import WrapKeyAlreadyExists, WrapKeyNotFound
 from tests._mail_sync_helpers import PASSWORD, generic_creds, gmail_creds
 from tests._platform_test_helpers import require_posix_tee
 
@@ -240,7 +240,7 @@ def _files(folder: Path) -> list[str]:
 def test_a_failure_between_the_two_writes_leaves_nothing(
     tmp_path: Path, enclave: FakeEnclave, fault: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.keyvault import _storage
+    from hermes_mordred.keyvault import _storage
 
     store = sealed_store(tmp_path / "mail", enclave)
     store.ensure_key()
@@ -398,7 +398,7 @@ def test_a_key_that_cannot_be_replaced_is_a_policy_mismatch(tmp_path: Path, encl
 
 
 def test_an_unavailable_enclave_is_tee_unavailable(tmp_path: Path, enclave: FakeEnclave) -> None:
-    from mordred_hermes.keyvault._exceptions import WrapError
+    from hermes_mordred.keyvault._exceptions import WrapError
 
     def unavailable(_key_id: str) -> bytes:
         raise WrapError("helper missing")
@@ -441,7 +441,7 @@ def test_a_cleanup_that_fails_too_leaves_the_residue_state(
 def test_a_key_whose_policy_cannot_be_recorded_is_not_left_behind(
     tmp_path: Path, enclave: FakeEnclave, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.keyvault import _storage
+    from hermes_mordred.keyvault import _storage
 
     store = sealed_store(tmp_path / "mail", enclave)
     real_write = _storage.atomic_write

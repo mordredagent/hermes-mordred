@@ -1,10 +1,10 @@
-"""Tests for ``mordred_hermes.keyvault._bip39`` — BIP39 mnemonic generation.
+"""Tests for ``hermes_mordred.keyvault._bip39`` — BIP39 mnemonic generation.
 
 Phase 4 PR10 step-A RED → GREEN target.
 
 ``keyvault init`` (PR10) generates the 24-word Seed Phrase the user
-transcribes by hand. v1 supports only 256-bit entropy (24 words), per
-SPEC.md §"Key hierarchy" ("ユーザは 24-word Seed と Passphrase を物理的に手書き").
+transcribes by hand. v1 supports only 256-bit entropy (24 words), which the
+user writes down by hand together with the passphrase.
 
 Fixed vectors are the canonical Trezor BIP39 English test vectors for
 256-bit entropy with no passphrase.
@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes.keyvault import _bip39
+from hermes_mordred.keyvault import _bip39
 
 # Canonical BIP39 English test vectors (256-bit entropy).
 ALL_ZERO_ENTROPY = b"\x00" * 32

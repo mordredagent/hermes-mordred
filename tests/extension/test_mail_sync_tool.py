@@ -14,12 +14,12 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.activity import _gate
-from mordred_hermes.extension.telegram import hermes_tools, mail_tool
-from mordred_hermes.imports.mail import imap_sync, secrets
-from mordred_hermes.imports.mail.imap_sync import RESULT_FIELDS, FetchResult
-from mordred_hermes.imports.store import ImportStore
-from mordred_hermes.privacy_check import egress
+from hermes_mordred.activity import _gate
+from hermes_mordred.extension.telegram import hermes_tools, mail_tool
+from hermes_mordred.imports.mail import imap_sync, secrets
+from hermes_mordred.imports.mail.imap_sync import RESULT_FIELDS, FetchResult
+from hermes_mordred.imports.store import ImportStore
+from hermes_mordred.privacy_check import egress
 from tests._fake_imap import FakeImapServer, FakeMailbox
 from tests._mail_sync_helpers import CANARIES, Clock, FakeSecrets, gmail_creds, gmail_server, make_env, many
 
@@ -83,20 +83,38 @@ def test_the_skill_says_when_to_call_it() -> None:
 # -- check_fn ------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("platform", ["darwin", "linux", "win32", "freebsd"])
+_LOOPBACK = "http://127.0.0.1:11434/v1"
+
+
+# ``mail_sync_available`` is a conjunction of four independent checks, so each case
+# flips one input away from the all-eligible baseline instead of crossing them all.
 @pytest.mark.parametrize(
-    "base_url", ["http://127.0.0.1:11434/v1", "https://api.venice.ai/api/v1", "https://api.openai.com/v1"]
+    ("platform", "base_url", "gate", "configured", "expected"),
+    [
+        ("darwin", _LOOPBACK, True, True, True),
+        ("linux", _LOOPBACK, True, True, True),
+        ("win32", _LOOPBACK, True, True, True),
+        ("freebsd", _LOOPBACK, True, True, False),
+        ("linux", "https://api.venice.ai/api/v1", True, True, True),
+        ("linux", "https://api.openai.com/v1", True, True, False),
+        ("linux", _LOOPBACK, False, True, False),
+        ("linux", _LOOPBACK, True, False, False),
+    ],
+    ids=["darwin", "linux", "win32", "unsupported-os", "venice", "openai", "gate-closed", "not-configured"],
 )
-@pytest.mark.parametrize("gate", [True, False])
-@pytest.mark.parametrize("configured", [True, False])
 def test_check_fn_matrix(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str, base_url: str, gate: bool, configured: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    platform: str,
+    base_url: str,
+    gate: bool,
+    configured: bool,
+    expected: bool,
 ) -> None:
     _hermes_model(tmp_path, base_url)
     monkeypatch.setattr(mail_tool, "_platform", lambda: platform)
     monkeypatch.setattr(_gate, "check_protection", lambda _home: None if gate else _gate.refusal("not_armed"))
     monkeypatch.setattr(mail_tool, "_mail_configured", lambda: configured)
-    expected = platform in {"darwin", "linux", "win32"} and "openai" not in base_url and gate and configured
     assert mail_tool.mail_sync_available() is expected
 
 
@@ -297,7 +315,7 @@ def rows_of(store: ImportStore) -> int:
 
 def _stalled_resolver(monkeypatch: pytest.MonkeyPatch) -> threading.Event:
     """``getaddrinfo`` never answers (until the returned event is set)."""
-    from mordred_hermes.imports.mail import imap
+    from hermes_mordred.imports.mail import imap
 
     release = threading.Event()
 
@@ -310,7 +328,7 @@ def _stalled_resolver(monkeypatch: pytest.MonkeyPatch) -> threading.Event:
 
 
 def _resolver_threads() -> list[threading.Thread]:
-    from mordred_hermes.imports.mail.imap import RESOLVER_NAME
+    from hermes_mordred.imports.mail.imap import RESOLVER_NAME
 
     return [thread for thread in threading.enumerate() if thread.name == RESOLVER_NAME]
 
@@ -318,8 +336,8 @@ def _resolver_threads() -> list[threading.Thread]:
 def test_a_cancellation_during_a_stalled_resolver_completes_at_once(
     tmp_path: Path, store: ImportStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.extension.egress import EgressRoute
-    from mordred_hermes.imports.mail import imap
+    from hermes_mordred.extension.egress import EgressRoute
+    from hermes_mordred.imports.mail import imap
 
     release = _stalled_resolver(monkeypatch)
 
@@ -486,7 +504,7 @@ def test_a_second_sync_right_after_an_abandonment_proceeds(
 def test_an_abandoned_workers_late_batch_is_refused(
     tmp_path: Path, store: ImportStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.imports.store import ImportRefused
+    from hermes_mordred.imports.store import ImportRefused
 
     env = make_env(tmp_path, store, gmail_server(), FakeSecrets(gmail_creds()))
     _use_env(monkeypatch, env)
@@ -531,7 +549,7 @@ def test_an_abandoned_workers_late_batch_is_refused(
 
 def _stalled_write(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """The first ``write_batch`` stalls INSIDE its transaction (holding the store); revocations see busy at once."""
-    from mordred_hermes.imports import store as store_module
+    from hermes_mordred.imports import store as store_module
 
     monkeypatch.setattr(store_module, "BUSY_TIMEOUT_S", 0.02)
     real = ImportStore._apply_meta

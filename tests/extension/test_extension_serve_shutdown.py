@@ -33,7 +33,7 @@ from pathlib import Path
 import psutil
 import pytest
 
-from mordred_hermes.extension import __main__ as extension_main
+from hermes_mordred.extension import __main__ as extension_main
 
 PORT = 7799
 WINDOWS = sys.platform == "win32"
@@ -41,7 +41,7 @@ WINDOWS = sys.platform == "win32"
 _FALLBACK_DRIVER = textwrap.dedent(
     """
     import asyncio, signal, sys
-    from mordred_hermes.extension import __main__ as launcher
+    from hermes_mordred.extension import __main__ as launcher
 
     class ProactorLikeLoop(asyncio.SelectorEventLoop):
         def add_signal_handler(self, *args, **kwargs):
@@ -208,7 +208,7 @@ def connected_clients() -> list[socket.socket]:
     return [http, websocket]
 
 
-ARGV = ["-m", "mordred_hermes.extension", "--port", str(PORT)]
+ARGV = ["-m", "hermes_mordred.extension", "--port", str(PORT)]
 
 
 def test_serve_stops_releases_the_port_and_restarts_on_7799(servers):
@@ -327,8 +327,8 @@ def test_busy_7799_refuses_without_falling_back(free_7799, capsys):
 _EARLY_INTERRUPT_DRIVER = textwrap.dedent(
     """
     import signal, sys
-    from mordred_hermes.extension import __main__ as launcher
-    from mordred_hermes.extension.api import ExtensionAPIServer
+    from hermes_mordred.extension import __main__ as launcher
+    from hermes_mordred.extension.api import ExtensionAPIServer
 
     point = sys.argv[2]
 

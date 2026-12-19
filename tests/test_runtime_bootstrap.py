@@ -12,14 +12,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes import _pth_bootstrap, _runtime_bootstrap
-from mordred_hermes._core._proxy_bypass import ensure_loopback_proxy_bypass
-from mordred_hermes.privacy_check._exceptions import MordredIntegrityRefused
+from hermes_mordred import _pth_bootstrap, _runtime_bootstrap
+from hermes_mordred._core._proxy_bypass import ensure_loopback_proxy_bypass
+from hermes_mordred.privacy_check._exceptions import MordredIntegrityRefused
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
-_RUNTIME_PTH = _REPO_ROOT / "packaging" / "pth" / "mordred_hermes_runtime.pth"
+_RUNTIME_PTH = _REPO_ROOT / "packaging" / "pth" / "hermes_mordred_runtime.pth"
 _PTH_PREFIX = "import os, sys; "
-_PTH_SUFFIX = " and __import__('mordred_hermes._runtime_bootstrap', fromlist=['run']).run()"
+_PTH_SUFFIX = " and __import__('hermes_mordred._runtime_bootstrap', fromlist=['run']).run()"
 
 
 def _pth_engage_expr() -> str:
@@ -76,7 +76,7 @@ def test_runtime_pth_gate_engages_under_the_managed_launcher(argv0: str) -> None
 def test_plugin_wrapper_is_deferred_under_the_managed_launcher(monkeypatch: pytest.MonkeyPatch) -> None:
     import sys
 
-    from mordred_hermes.keyvault import _memory_hook
+    from hermes_mordred.keyvault import _memory_hook
 
     registered: dict[str, object] = {}
     monkeypatch.setitem(sys.modules, _pth_bootstrap.MANAGED_LAUNCHER_MODULE, SimpleNamespace())
@@ -132,7 +132,7 @@ def test_install_registers_the_memory_import_hook(tmp_path: Path, monkeypatch: p
     """
     import importlib
 
-    from mordred_hermes.keyvault import _memory_hook
+    from hermes_mordred.keyvault import _memory_hook
 
     site = tmp_path / "site"
     (site / "tools").mkdir(parents=True)
@@ -219,7 +219,7 @@ def test_loopback_bypass_detects_hermes_uppercase_proxy_when_lowercase_is_empty(
 def test_mandatory_integrity_evaluation_error_is_fail_closed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from mordred_hermes.privacy_check import hooks
+    from hermes_mordred.privacy_check import hooks
 
     def fail(**_kwargs: object) -> None:
         raise RuntimeError("synthetic integrity failure")
@@ -235,7 +235,7 @@ def test_mandatory_integrity_policy_refusal_propagates_unchanged(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A policy decision is not converted into an ordinary CLI exit."""
-    from mordred_hermes.privacy_check import hooks
+    from hermes_mordred.privacy_check import hooks
 
     refusal = MordredIntegrityRefused("synthetic strict-policy refusal")
 
@@ -254,7 +254,7 @@ def test_concurrent_manager_installations_keep_their_own_integrity_subject(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Each bridge inspects its own manager, independent of discovery order."""
-    from mordred_hermes.privacy_check import hooks
+    from hermes_mordred.privacy_check import hooks
 
     monkeypatch.delenv("HERMES_SAFE_MODE", raising=False)
     managers = [SimpleNamespace(_hooks={}), SimpleNamespace(_hooks={})]
@@ -293,14 +293,14 @@ def test_concurrent_manager_installations_keep_their_own_integrity_subject(
 _PLUGIN_MANAGER_PROBE = r"""
 import json
 
-from mordred_hermes._runtime_bootstrap import (
+from hermes_mordred._runtime_bootstrap import (
     _ensure_integrity_callback,
     _is_integrity_callback,
     _is_mandatory_integrity_bridge,
     install,
 )
-from mordred_hermes.privacy_check import _runtime
-from mordred_hermes.privacy_check._exceptions import MordredIntegrityRefused
+from hermes_mordred.privacy_check import _runtime
+from hermes_mordred.privacy_check._exceptions import MordredIntegrityRefused
 
 install()
 install()
@@ -412,7 +412,7 @@ def test_real_plugin_manager_always_gets_fail_closed_integrity_hook(
 _SAFE_MODE_PROBE = r"""
 import json
 
-from mordred_hermes._runtime_bootstrap import _is_mandatory_integrity_bridge, install
+from hermes_mordred._runtime_bootstrap import _is_mandatory_integrity_bridge, install
 from hermes_cli.plugins import PluginManager
 
 install()
@@ -463,7 +463,7 @@ plugins:
 _DISCOVERY_DRIFT_PROBE = r"""
 import json
 
-import mordred_hermes._runtime_bootstrap as bootstrap
+import hermes_mordred._runtime_bootstrap as bootstrap
 from hermes_cli.plugins import PluginManager
 
 bootstrap.install()
@@ -511,7 +511,7 @@ def test_home_fallback_honours_hermes_home_before_hermes_is_importable(
     import builtins
     import sys
 
-    from mordred_hermes._core import _home
+    from hermes_mordred._core import _home
 
     real_import = builtins.__import__
 

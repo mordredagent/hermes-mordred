@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.keyvault._storage`` — file-safety helpers.
+"""Tests for ``hermes_mordred.keyvault._storage`` — file-safety helpers.
 
 Phase 4 PR4 step-B (2026-05-15).
 
@@ -18,8 +18,7 @@ semantics for keyvault state:
   ``str()`` does NOT include the corrupted contents (audit safety —
   partially-overwritten JSON could contain secret-shaped bytes).
 
-These tests pin the contract. See SPEC.md §"PR4 API contract / File-
-safety semantics" for the canonical wording.
+These tests pin the contract.
 """
 
 from __future__ import annotations
@@ -44,7 +43,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes.keyvault import _storage
+from hermes_mordred.keyvault import _storage
 from tests._platform_test_helpers import legacy_secret_store as legacy_secret_store
 
 # ---------------------------- resolve_keyvault_dir ----------------------------
@@ -54,7 +53,7 @@ class TestResolveKeyvaultDir:
     def test_none_home_uses_hermes_home(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         # Monkeypatch the hermes_home resolver so the test does not depend on
         # the user's real ~/.hermes directory.
-        monkeypatch.setattr("mordred_hermes.keyvault._storage._hermes_home", lambda: tmp_path)
+        monkeypatch.setattr("hermes_mordred.keyvault._storage._hermes_home", lambda: tmp_path)
         assert _storage.resolve_keyvault_dir(None) == tmp_path / "mordred" / "keyvault"
 
 
@@ -360,7 +359,7 @@ class TestKeyvaultLock:
         script = """
 import sys
 from pathlib import Path
-from mordred_hermes.keyvault import _storage
+from hermes_mordred.keyvault import _storage
 
 root = Path(sys.argv[1])
 with _storage.keyvault_lifecycle_lock(root):
