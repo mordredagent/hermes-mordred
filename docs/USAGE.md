@@ -426,6 +426,13 @@ the PATH lines Hermes Agent's installer added, uv and Hugging Face caches,
 plan is gone; status 1 (for example after a declined password) prints the
 commands that finish the job, and a second run is safe.
 
+On a Mac set up by the Mordred package (`setup --no-prompts`) with keys that
+ask for Touch ID, Touch ID is asked once, to open the vault before anything is
+removed (one approval lasts at most 300 seconds; a vault opened after that asks
+again); the Telegram or mail sign-in key and the administrator password are
+asked for separately. On other homes, Touch ID is asked each time the vault is
+opened.
+
 #### Retained database recovery
 
 Run `hermes-mordred uninstall --dry-run` from the root Hermes home first. The

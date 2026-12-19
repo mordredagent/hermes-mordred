@@ -1051,6 +1051,41 @@ class TestUninstall:
         assert "Kept because they changed after the plan was shown" in err
         assert f"{pkg.backup} is no longer the backup file the plan showed" in err
 
+    def test_one_touch_id_window_opens_after_the_services_stopped_and_closes_before_the_folder_goes(
+        self, pkg: Pkg, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mordred_hermes.keyvault import _presence
+
+        events: list[str] = []
+        opened: list[tuple[Path, str]] = []
+
+        def open_window(home: Path, purpose: str) -> object:
+            opened.append((home, purpose))
+            events.append("open")
+            return lambda: events.append("close")
+
+        def runner(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+            if argv[0] == standalone.PS:
+                events.append("ps")
+            return pkg.mac.runner(argv)
+
+        def remove_tree(path: Path) -> int:
+            events.append("remove_tree")
+            return pkg.mac.remove_tree(path)
+
+        # The folder holds no vault here: let the window apply as for an attended vault.
+        monkeypatch.setattr(_uninstall_coordinator, "one_prompt", lambda _ctx, _contexts: True)
+        monkeypatch.setattr(_presence, "open_window", open_window)
+        ctx = pkg.context(runner=runner, remove_tree=remove_tree)
+
+        assert run_uninstall(ctx, UninstallOptions()) == 0
+
+        assert opened == [(pkg.home, "uninstall")]
+        assert events.count("open") == 1
+        last_ps = max(index for index, event in enumerate(events) if event == "ps")
+        assert last_ps < events.index("open") < events.index("close")
+        assert events[-2:] == ["close", "remove_tree"]
+
     @staticmethod
     def _assert_install_intact(pkg: Pkg) -> None:
         assert pkg.home.is_dir() and (pkg.home / "mordred" / "keyvault").is_dir()
