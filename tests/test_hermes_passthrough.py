@@ -137,8 +137,30 @@ def test_update_of_a_pinned_hermes_is_refused(
         ["--yolo", "update"],
         ["--", "update"],
         ["-p", "default", "--", "update"],
+        ["-pdefault", "update"],
+        ["--prof", "default", "update"],
+        ["-c", "update"],
+        ["-c", "a", "b", "update"],
+        ["--resume", "my", "old", "session", "update", "--yes"],
+        ["--yolo", "-c", "a", "b", "update"],
+        ["-m", "x", "-r", "a", "b", "update"],
     ],
-    ids=["short-profile", "long-profile", "profile-equals", "reasoning", "flag", "double-dash", "profile-double-dash"],
+    ids=[
+        "short-profile",
+        "long-profile",
+        "profile-equals",
+        "reasoning",
+        "flag",
+        "double-dash",
+        "profile-double-dash",
+        "joined-short",
+        "abbreviated-long",
+        "session-name-update",
+        "multi-word-continue",
+        "multi-word-resume",
+        "flag-then-continue",
+        "value-then-resume",
+    ],
 )
 def test_update_after_hermes_global_options_is_refused(
     home: Path, execv: list[tuple[str, list[str]]], args: list[str]
@@ -155,8 +177,16 @@ def test_update_after_hermes_global_options_is_refused(
 
 @pytest.mark.parametrize(
     "args",
-    [["chat", "update"], ["chat", "-q", "update"], ["-p", "default", "chat", "update"], ["--", "chat", "update"]],
-    ids=["chat-word", "chat-query", "profile-chat", "double-dash-chat"],
+    [
+        ["chat", "update"],
+        ["chat", "-q", "update"],
+        ["-p", "default", "chat", "update"],
+        ["--", "chat", "update"],
+        ["--profile"],
+        ["--"],
+        ["-", "update"],
+    ],
+    ids=["chat-word", "chat-query", "profile-chat", "double-dash-chat", "profile-alone", "double-dash-alone", "dash"],
 )
 def test_update_that_is_not_the_subcommand_goes_through(
     home: Path, execv: list[tuple[str, list[str]]], args: list[str]
@@ -167,6 +197,15 @@ def test_update_that_is_not_the_subcommand_goes_through(
     with pytest.raises(_Exec):
         hermes_cli.run(args)
     assert execv == [(hermes, [hermes, *args])]
+
+
+def test_update_behind_options_of_an_unpinned_hermes_goes_through(
+    home: Path, execv: list[tuple[str, list[str]]]
+) -> None:
+    hermes = str(_executable(home / HERMES_LAUNCHER))
+    with pytest.raises(_Exec):
+        hermes_cli.run(["-p", "default", "update"])
+    assert execv == [(hermes, [hermes, "-p", "default", "update"])]
 
 
 def test_only_update_itself_is_refused(home: Path, execv: list[tuple[str, list[str]]]) -> None:

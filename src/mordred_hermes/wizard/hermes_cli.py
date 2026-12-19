@@ -62,6 +62,10 @@ def _pinned_commit(home: Path) -> str | None:
     return commit[:8] or "unknown"
 
 
+#: Hermes options whose value, a session name, may span several words.
+_SESSION_NAME_FLAGS = frozenset({"-c", "--continue", "-r", "--resume"})
+
+
 def _may_run_update(args: list[str]) -> bool:
     """Whether Hermes may take ``update`` as its subcommand in ``args``.
 
@@ -69,20 +73,24 @@ def _may_run_update(args: list[str]) -> bool:
     (``-p NAME``, ``--reasoning LEVEL``), and treats the word after ``--`` as
     the subcommand. Which options take a value is Hermes's to say, so a word
     right after an option is treated as either; the scan stops at the first word
-    that can only be the subcommand. This errs towards refusing.
+    that can only be the subcommand. After ``-c`` / ``-r`` (and their long
+    forms) Hermes reads several words as one session name, up to the next
+    option or a subcommand, so every word up to the next option is skipped
+    there. This errs towards refusing.
     """
-    after_option = False
+    after_option = many_values = False
     for index, word in enumerate(args):
         if word == "--":
             return args[index + 1 : index + 2] == ["update"]
         if word.startswith("-") and word != "-":
             after_option = "=" not in word
+            many_values = word in _SESSION_NAME_FLAGS
             continue
         if word == "update":
             return True
         if not after_option:
             return False
-        after_option = False
+        after_option = many_values
     return False
 
 
