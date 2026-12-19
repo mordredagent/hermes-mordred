@@ -2133,7 +2133,9 @@ only when it is a real folder of yours (not `~/.hermes`, not a link), holds its
 own Hermes Agent checkout, and either a `mordred-hermes` / `hermes-mordred`
 command the installer wrote names it as `HERMES_HOME` or the folder holds the
 installer's record file `.mordred-standalone`. Any other home gets the steps
-above.
+above. For a folder installed before the installer wrote that record,
+`uninstall` writes it into the folder before it removes the commands, so a
+second run still recognizes the folder.
 
 The plan adds step 6, "Mac package install", with every item and whether it is
 removed, renamed or kept. The command asks you to type `delete my data`, then:
@@ -2144,11 +2146,15 @@ removed, renamed or kept. The command asks you to type `delete my data`, then:
    bootout`, and model servers started from `<home>/models/runtime` are asked
    to quit. Any other program running from the folder (a `mordred-hermes` chat,
    a gateway) stops the uninstall before anything is removed: quit it and run
-   the command again. A running Mordred installer stops it too.
+   the command again. A running Mordred installer stops it too. Login services
+   already stopped stay stopped until your next login; the command prints the
+   `launchctl bootstrap` lines that start them at once.
 2. **Deletes keys and data** with the guarded steps above, as with
    `--erase-encrypted` (implied, nothing is decrypted): the device keys, the
    keyvault, the vault, the databases and Mordred's data. The login service
-   files stay until this step succeeded, so a failure leaves a working install.
+   files stay until this step succeeded: a failure leaves the commands, the
+   login service files and the folder in place, and the services stay stopped
+   until your next login or the printed `launchctl bootstrap` lines.
 3. **Removes the rest, last:** with the administrator password (`sudo` asks in
    the terminal), `/Library/Application Support/Mordred/installer` and the
    package receipt `com.mordred.installer`; then the login service files in
@@ -2161,22 +2167,35 @@ removed, renamed or kept. The command asks you to type `delete my data`, then:
 The backup file is the one this folder's setup wrote (its path is in
 `<home>/mordred/backup-file-location`; default
 `~/Downloads/mordred-keyvault-backup.mrkv`). It alone restores the keyvault on
-another Mac, so the plan warns about it; `--keep-backup-file` keeps it. Other
-`mordred-keyvault-backup*.mrkv` files are listed and kept.
+another Mac, so the plan warns about it; `--keep-backup-file` keeps it. It is
+deleted only when it is a self-contained backup whose check value equals one
+this folder's keyvault keeps (`<home>/mordred/keyvault/digests`). A backup of
+another keyvault, or a file that changed after the plan was shown, is kept and
+reported. Other `mordred-keyvault-backup*.mrkv` files next to it are listed and
+kept.
 
 The caches, logs, `/Library` files and receipt belong to the default folder:
-for a folder installed with `--home` they are not touched. Login services,
+for a folder installed with `--home` they are not touched. The folder itself is
+deleted as a whole only when it is the default `~/.mordred-hermes` or the
+installer's record says the installer created it (`home_created=1`). Otherwise
+everything else is removed, the folder is kept, and the command prints the
+`rm -rf` line for it and exits with status 1. Login services,
 browser registrations and backup files of other folders are kept, and so are
 `~/.local/bin`, `~/Library/LaunchAgents` and the browsers' folders themselves,
 `~/models`, `~/.hermes`, the PATH lines Hermes Agent's installer added to shell
 startup files, uv's and Hugging Face's caches and macOS privacy permissions.
-A link inside the folder (for example a model folder an older installer linked
-from `~/models/bonsai/models`) stops the uninstall before it changes anything,
-because the database check refuses links; remove the link (the model folder
-stays) and run the command again.
+Any link to a folder inside the folder (for example a model folder an older
+installer linked from `~/models/bonsai/models`) stops the uninstall before it
+changes anything, because the database check refuses links; the message gives
+the `rm` line that removes the link (what it points to stays), then run the
+command again.
 
-When you skip the password, or run the command without a terminal, everything
-else is still removed and the command exits with status 1 and prints the exact
-commands that finish the job. Status 0 means nothing the package installed is
-left. A second run after a partial failure is safe.
+When you skip or decline the administrator password, everything else is still
+removed and the command exits with status 1. The command always needs a
+terminal, because it asks you to type `delete my data`. Status 0 means nothing
+the plan showed as removed is left (the items it listed as kept or shared
+stay). Status 1 comes with the commands that finish the job and the items kept
+because they changed after the plan was shown. Ctrl-C during the last stage
+prints the same list (status 130). A second run after a partial failure is
+safe.
 

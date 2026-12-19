@@ -535,7 +535,9 @@ gets its name back.
 The backup file (`~/Downloads/mordred-keyvault-backup.mrkv` unless you chose
 another place) alone restores the keyvault on another Mac, and it is deleted:
 copy it somewhere first, or run `hermes-mordred uninstall --keep-backup-file`.
-If you skip the password or run it without a terminal, the rest is still
+It is deleted only when its check value equals this folder's keyvault; a backup
+of another keyvault, or a file changed after the plan was shown, is kept and
+reported. If you skip or decline the administrator password, the rest is still
 removed and the command ends with the exact commands that finish the job.
 
 Shared items stay and are listed: the PATH lines Hermes Agent's installer added
