@@ -187,9 +187,10 @@ def serve(host: str = _DEFAULT_HOST, port: int = _DEFAULT_PORT) -> int:
 
     from .vault_gate import VaultGate
 
-    # The vault opens after the port is bound (one Touch ID prompt), so an
-    # unanswered prompt leaves a server that says "locked" instead of none.
-    gate = VaultGate(_load_vault_managed_environment)
+    # The vault opens after the port is bound (one Touch ID prompt, which also
+    # covers the databases' key), so an unanswered prompt leaves a server that
+    # says "locked" instead of none.
+    gate = VaultGate(_open_vault_and_databases)
 
     # INFO so ExtensionAPIServer.start()'s "Mordred extension API on ws://..."
     # line reaches the console; this is a foreground/CLI launcher, not a
@@ -349,8 +350,9 @@ _VAULT_FATAL_MESSAGE = (
 def _startup_window() -> Callable[[], None]:
     """One Touch ID for start-up's key uses (the vault, then the databases).
 
-    Only for a home whose setup enrolled attended keys; the window closes itself
-    (and its helper) a minute after the vault opened. Returns the closer.
+    Only for a home whose setup enrolled attended keys. Returns the closer;
+    :func:`_open_vault_and_databases` calls it a minute after the vault opened,
+    or at once when opening failed.
     """
     from .._core._home import hermes_home
     from ..keyvault import _presence
@@ -383,25 +385,40 @@ def _open_database_key() -> None:
         logging.getLogger(__name__).warning("database key not opened at start (%s)", type(exc).__name__)
 
 
+def _open_vault_and_databases() -> int:
+    """Open the vault, then the databases' key, under one Touch ID (the start-up window).
+
+    The :class:`~.vault_gate.VaultGate` opener, so the start-up attempt and the
+    extension's unlock button take the same path. On success the window stays
+    open for anything else start-up opens soon after, then ends; on any failure
+    (a refused or unanswered prompt included) it ends at once, and the
+    databases' key is not asked for: that would raise a second prompt right
+    after the user dismissed the first.
+    """
+    from ..keyvault._presence import OPERATION_SECONDS
+
+    close = _startup_window()
+    try:
+        count = _load_vault_managed_environment()
+        _open_database_key()
+    except BaseException:
+        close()
+        raise
+    closer = threading.Timer(OPERATION_SECONDS["startup"], close)
+    closer.daemon = True
+    closer.start()
+    return count
+
+
 def _open_vault_in_background(gate: VaultGate) -> None:
     """The start-up unlock, off the event loop. A daemon thread: a stop while the
     Touch ID prompt is still open must not wait for the helper's timeout. A fatal
     vault has already stopped the server (``VaultGate.on_fatal``)."""
-    from ..keyvault._presence import OPERATION_SECONDS
     from .vault_gate import VaultFatal
 
     def run() -> None:
-        close = _startup_window()
-        try:
-            with contextlib.suppress(VaultFatal):
-                gate.open_at_start()
-            _open_database_key()
-        finally:
-            # Anything else start-up opens soon after: leave the window that
-            # long, then end it.
-            closer = threading.Timer(OPERATION_SECONDS["startup"], close)
-            closer.daemon = True
-            closer.start()
+        with contextlib.suppress(VaultFatal):
+            gate.open_at_start()
 
     threading.Thread(target=run, name="vault-open", daemon=True).start()
 
