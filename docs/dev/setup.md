@@ -252,6 +252,26 @@ Run everything via `uv run` (= uses the repo `.venv`). Invoking `.venv/bin/…` 
 | Check overall status | `.venv/bin/hermes-mordred status` | Shows version / policy / network / keyvault / encryption on one screen (`--json` includes a top-level `version` string). Read-only, no prompts or Secure Enclave access |
 | Start extension gateway | `.venv/bin/hermes-mordred extension serve --port 7799` | Use 7799 for the localhost page/API tests; the published Chromium bundle permits only 7788 |
 
+### Git hooks (lefthook)
+
+`lefthook.yml` runs CI's cheap checks before code leaves the machine. Install
+[lefthook](https://lefthook.dev/) (`brew install lefthook` or `mise use lefthook`)
+and run `lefthook install` once per clone (worktrees share the hooks).
+
+- **pre-commit** (staged files only): `ruff check --fix` + `ruff format`, with
+  fixes re-staged; `shellcheck` on staged `*.sh`.
+- **pre-push** (in parallel, about 30 s warm): ruff and format check,
+  `lint-imports`, `shellcheck`, `mypy --strict` in the all-extras `.venv`,
+  `mypy --strict --platform linux` in a second `.venv-ci` that holds only CI's
+  reduced extras (`dev,keyvault,extension`; catches the ethereum / tor-control
+  / macos leaks described in `CI.md`), the critical test preset, a
+  security-core test set (llm_guard, privacy_check, network, keyvault crypto,
+  dbcrypt, plugin wiring), the test files the branch changes relative to `dev`, and the docs link test when Markdown changed.
+
+Skip everything once with `LEFTHOOK=0 git push`, or one command with
+`LEFTHOOK_EXCLUDE=critical-tests git push`. The hooks do not replace CI's
+other Python versions, Windows, or the Linux-only TPM / tor packs.
+
 See `CI.md` §`upstream-check.yml` details for workflow behavior. The scheduled
 check retains PyPI/main AST scans and executes source-selected latest-main
 memory/Journey seams in an isolated Python 3.12 environment. The separate
