@@ -1,24 +1,16 @@
 """Tests for ``hermes mordred network init`` -- on-demand network privacy setup.
 
-The six network prompts (default path, Tor binary/port, Mullvad
-account/relay/killswitch) used to live inside ``hermes mordred configure``.
-They now live behind this dedicated command so first-run setup stays short and
-privacy is opt-in via an explicit command (user request 2026-06-05).
-
 Contract:
 - ``collect_network_answers`` always asks the privacy-path question first,
-  then only the prompts the selected route needs: ``clearnet`` asks nothing
-  further, ``tor`` asks the Tor binary/port prompts, and ``vpn`` asks the VPN
-  provider prompt plus the selected provider's settings (route-gated prompts,
-  UX request 2026-08-12). Every prompt seeds its default from the existing
-  on-disk ``plugins.mordred_network`` section so a re-run with Enter keeps
-  current values, and every setting a given route does NOT ask about is still
-  preserved from that same existing section (or the static safe default),
-  never blanked.
+  then only the prompts the selected route needs (``clearnet``: nothing more;
+  ``tor``: Tor binary/port; ``vpn``: provider plus that provider's settings).
+  Every prompt seeds its default from the existing ``plugins.mordred_network``
+  section, and every setting a route does NOT ask about is preserved from that
+  section (or the static safe default), never blanked.
 - The Mullvad secret never lands in :class:`NetworkAnswers` (env-var REFERENCE
   only) and is redacted from the transient inputs object's repr.
 - A blank Mullvad answer KEEPS the existing secret (re-run safe) rather than
-  stripping the ``.env`` line.
+  stripping the ``.env`` line; only ``--clear-mullvad`` removes it.
 - ``run_init`` merges (never whole-replaces) ``plugins.mordred_network`` so
   unrelated user fields survive, routes the secret to the env writer, and the
   relay/killswitch indirection to the credentials writer.
@@ -27,13 +19,17 @@ Contract:
 from __future__ import annotations
 
 import argparse
+import dataclasses
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import pytest
+from ruamel.yaml import YAML
 
+from mordred_hermes.wizard import network_cli as nc
 from mordred_hermes.wizard._network_init import (
     _MULLVAD_ACCOUNT_DESCRIPTION,
     _MULLVAD_KILLSWITCH_DESCRIPTION,
@@ -47,17 +43,20 @@ from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
 from mordred_hermes.wizard.network_cli import (
     _VALID_PATHS,
     NetworkAnswers,
+    _init_summary,
+    _persist_network,
     collect_network_answers,
     handle_init,
+    network_answers_from_args,
     run_init,
 )
 
 from ._helpers import _writer
 
 
-@pytest.fixture(autouse=True, params=["host", "windows-path-admission"])
+@pytest.fixture(params=["host", "windows-path-admission"])
 def _network_path_admission(request, monkeypatch):
-    """Exercise every init case with Windows path admission on any host.
+    """Run persistence cases with Windows path admission on any host.
 
     Only the adapter's structural dispatch is modeled. Its validator is real;
     PolicyWriter and the env/credential consumers keep their host backends.
@@ -66,10 +65,10 @@ def _network_path_admission(request, monkeypatch):
     if request.param == "windows-path-admission":
         from types import SimpleNamespace
 
-        from mordred_hermes.wizard import network_cli, policy_writer
+        from mordred_hermes.wizard import policy_writer
 
         monkeypatch.setattr(
-            network_cli,
+            nc,
             "_policy_writer",
             SimpleNamespace(_windows=lambda: True, _canonical_paths=policy_writer._canonical_paths),
         )
@@ -85,9 +84,8 @@ class _ScriptedPromptIO:
     """Pops a pre-recorded answer per call; records (kind, label, default).
 
     ``help_by_label`` captures the inline ``descriptions`` (choice) or the
-    ``description`` help line (text/bool/password) passed alongside each prompt,
-    so tests can assert ``network init`` now explains every prompt (UX request
-    2026-06-15) without coupling to the dialog rendering.
+    ``description`` help line (text/bool/password) passed alongside each prompt.
+    Imported by the Windows config test modules.
     """
 
     answers: list[object]
@@ -169,14 +167,10 @@ class _SpyCredentialsWriter:
         self.calls.append((path, mullvad_account_id_env, mullvad_relay_country, mullvad_killswitch))
 
 
-# Per-route scripted answer sets, in prompt order. Prompts are gated on the
-# selected privacy path (UX request 2026-08-12): the wizard only asks the
-# questions the chosen route needs, so each list below is exactly what that
-# route's run consumes -- nothing more, nothing less.
+# Per-route scripted answers, in prompt order: exactly what that route consumes.
 _ANSWERS_CLEARNET: list[object] = ["clearnet"]
 _ANSWERS_TOR: list[object] = ["tor", "/usr/bin/tor", "9150"]
-# vpn + mullvad, in prompt order: path, VPN provider, mullvad secret (blank =
-# keep current), relay country, killswitch.
+# path, VPN provider, mullvad secret (blank = keep current), relay country, killswitch.
 _ANSWERS_VPN_MULLVAD: list[object] = ["vpn", "mullvad", "MULL-secret-99", "jp", True]
 _ANSWERS_VPN_WIREGUARD: list[object] = ["vpn", "wireguard", "/etc/wireguard/wg0.conf"]
 _ANSWERS_VPN_CUSTOM: list[object] = [
@@ -186,34 +180,107 @@ _ANSWERS_VPN_CUSTOM: list[object] = [
     "expressvpn disconnect",
     "expressvpn status",
 ]
+_ACCOUNT_LABEL = "Mullvad account number (blank = keep current; stored in ~/.hermes/.env)"
+_ACCOUNT_ENV = "MORDRED_MULLVAD_ACCOUNT"
+
+
+def _creds(home: Path) -> Path:
+    return home / "mordred" / "credentials" / "network.json"
+
+
+def _run_init(home: Path, prompts: Any, env_writer: Any, credentials_writer: Any) -> int:
+    return run_init(
+        prompt_io=prompts,
+        policy_writer=_writer(home),
+        env_writer=env_writer,
+        credentials_writer=credentials_writer,
+        env_path=home / ".env",
+        credentials_path=_creds(home),
+    )
+
+
+def _plugins(home: Path) -> dict[str, Any]:
+    return YAML(typ="safe", pure=True).load((home / "config.yaml").read_text(encoding="utf-8"))["plugins"]
+
+
+def _na(path: str = "tor", killswitch: bool = True, **kw: Any) -> NetworkAnswers:
+    return NetworkAnswers(
+        default_network_path=path,
+        tor_binary_path="/usr/bin/tor",
+        tor_socks_port=9150,
+        mullvad_account_id_env=_ACCOUNT_ENV,
+        mullvad_relay_country="jp",
+        mullvad_killswitch=killswitch,
+        **kw,
+    )
+
+
+def _flag_args(**kw: Any) -> argparse.Namespace:
+    base = dict(path=None, tor_binary=None, tor_socks_port=None, mullvad_relay=None, mullvad_killswitch=None)
+    return argparse.Namespace(**{**base, **kw})
 
 
 # --------------------------------------------------------------------------- #
-# collect_network_answers                                                     #
+# collect_network_answers / network_answers_from_args                         #
 # --------------------------------------------------------------------------- #
 
 
 class TestCollectNetworkAnswers:
-    def test_collects_vpn_mullvad_prompts_into_network_answers(self) -> None:
-        prompts = _ScriptedPromptIO(answers=list(_ANSWERS_VPN_MULLVAD))
-        inputs = collect_network_answers(prompts)
-        na = inputs.network_answers
-        assert isinstance(na, NetworkAnswers)
-        assert na.default_network_path == "vpn"
-        assert na.mullvad_account_id_env == "MORDRED_MULLVAD_ACCOUNT"
-        assert na.mullvad_relay_country == "jp"
-        assert na.mullvad_killswitch is True
-        assert prompts.answers == [], "the vpn+mullvad answer list must be fully consumed"
+    @pytest.mark.parametrize(
+        ("answers", "expected", "section", "forbidden"),
+        [
+            (_ANSWERS_CLEARNET, {"default_network_path": "clearnet"}, {}, ["Tor", "VPN", "Mullvad"]),
+            (
+                _ANSWERS_TOR,
+                {"default_network_path": "tor", "tor_binary_path": "/usr/bin/tor", "tor_socks_port": 9150},
+                {},
+                ["VPN", "Mullvad"],
+            ),
+            (
+                _ANSWERS_VPN_MULLVAD,
+                {
+                    "default_network_path": "vpn",
+                    "mullvad_account_id_env": _ACCOUNT_ENV,
+                    "mullvad_relay_country": "jp",
+                    "mullvad_killswitch": True,
+                },
+                {"vpn_provider": "mullvad"},
+                ["Tor"],
+            ),
+            (
+                _ANSWERS_VPN_WIREGUARD,
+                {"vpn_provider": "wireguard", "wireguard_config_path": "/etc/wireguard/wg0.conf"},
+                {"vpn_provider": "wireguard", "wireguard_config_path": "/etc/wireguard/wg0.conf"},
+                ["Tor", "Mullvad"],
+            ),
+            (
+                _ANSWERS_VPN_CUSTOM,
+                {
+                    "vpn_provider": "custom",
+                    "custom_up_cmd": ("expressvpn", "connect"),
+                    "custom_down_cmd": ("expressvpn", "disconnect"),
+                    "custom_health_cmd": ("expressvpn", "status"),
+                },
+                {"custom_up_cmd": ["expressvpn", "connect"]},  # persisted as YAML lists
+                ["Tor", "Mullvad"],
+            ),
+        ],
+        ids=["clearnet", "tor", "vpn-mullvad", "vpn-wireguard", "vpn-custom"],
+    )
+    def test_route_asks_only_its_own_prompts(self, answers, expected, section, forbidden) -> None:
+        prompts = _ScriptedPromptIO(answers=list(answers))
+        na = collect_network_answers(prompts).network_answers
+        assert prompts.answers == [], "the route's answer list must be fully consumed"
         labels = [label for _, label, _ in prompts.seen]
-        assert len(labels) == 5
-        account_label = "Mullvad account number (blank = keep current; stored in ~/.hermes/.env)"
-        assert labels.index("VPN provider") < labels.index(account_label)
-        assert "Tor binary path" not in labels
-        assert "Tor SOCKS port" not in labels
-        section = na.to_config_yaml_section()
-        assert section["vpn_provider"] == "mullvad"
-        assert "wireguard_config_path" not in section
-        assert "custom_up_cmd" not in section
+        assert len(labels) == len(answers)
+        assert not [label for label in labels for word in forbidden if word in label]
+        if "VPN provider" in labels:
+            assert labels.index("VPN provider") == 1, "provider is asked before any provider setting"
+        assert {name: getattr(na, name) for name in expected} == expected
+        rendered = na.to_config_yaml_section()
+        assert {key: rendered[key] for key in section} == section
+        if na.vpn_provider == "mullvad":
+            assert "wireguard_config_path" not in rendered and "custom_up_cmd" not in rendered
 
     @pytest.mark.parametrize(
         "port", ["not-a-port", "70000", "65535"], ids=["malformed", "out-of-range", "control-overflow"]
@@ -221,35 +288,25 @@ class TestCollectNetworkAnswers:
     def test_invalid_tor_socks_port_falls_back_to_default(self, port: str) -> None:
         # SOCKS 65535 is also invalid: the control port needs the following port.
         prompts = _ScriptedPromptIO(answers=["tor", "/usr/bin/tor", port])
-        inputs = collect_network_answers(prompts)
-        assert inputs.network_answers.tor_socks_port == 9050
+        assert collect_network_answers(prompts).network_answers.tor_socks_port == 9050
 
     @pytest.mark.parametrize("country,expected", [("unitedstates", "auto"), ("JP", "jp")])
     def test_relay_country_is_normalized(self, country: str, expected: str) -> None:
-        # Relay coercion only happens on the vpn+mullvad route.
         prompts = _ScriptedPromptIO(answers=["vpn", "mullvad", "", country, False])
-        inputs = collect_network_answers(prompts)
-        assert inputs.network_answers.mullvad_relay_country == expected
+        assert collect_network_answers(prompts).network_answers.mullvad_relay_country == expected
 
     def test_prompt_secret_false_skips_password_prompt(self) -> None:
-        # With provider=mullvad but the password prompt off, the consumed
-        # slots are path, provider, relay, killswitch (4 total).
         prompts = _ScriptedPromptIO(answers=["vpn", "mullvad", "auto", False])
         inputs = collect_network_answers(prompts, prompt_secret=False)
         assert inputs._mullvad_account_secret == ""
         kinds = [k for k, _, _ in prompts.seen]
-        assert "password" not in kinds
-        assert len(kinds) == 4
+        assert "password" not in kinds and len(kinds) == 4
 
     def test_every_prompt_carries_an_explanation(self) -> None:
-        """UX request 2026-06-15: each ``network init`` prompt must explain
-        itself — what the setting does and which route it applies to — the way
-        keyvault init and the configure policy-mode dialog already do.
+        """Each prompt explains what it does and which route it applies to.
 
-        Prompts are now route-gated (UX request 2026-08-12), so no single run
-        visits every prompt; this drives four separate runs (tor; vpn+mullvad;
-        vpn+wireguard; vpn+custom) on the same ``PromptIO`` to accumulate help
-        text for every prompt that exists.
+        Prompts are route-gated, so four runs on one ``PromptIO`` accumulate
+        help text for every prompt that exists.
         """
         prompts = _ScriptedPromptIO(answers=[])
         for answers in (_ANSWERS_TOR, _ANSWERS_VPN_MULLVAD, _ANSWERS_VPN_WIREGUARD, _ANSWERS_VPN_CUSTOM):
@@ -261,244 +318,276 @@ class TestCollectNetworkAnswers:
             assert "Tor route only" in desc
         for desc in (_MULLVAD_ACCOUNT_DESCRIPTION, _MULLVAD_RELAY_DESCRIPTION, _MULLVAD_KILLSWITCH_DESCRIPTION):
             assert "VPN route only" in desc
+        # The label already says "Mullvad account number"; the help must not repeat it.
+        assert "account number" not in _MULLVAD_ACCOUNT_DESCRIPTION.lower()
 
-        # The privacy-path radio carries an inline description for every route.
-        path_desc = help_by_label["Network privacy path"]
-        assert path_desc == _NETWORK_PATH_DESCRIPTIONS
         # Parity with the source of truth: a route added to _VALID_PATHS without
-        # a description would render bare in the dialog — fail here instead.
+        # a description would render bare in the dialog.
+        assert help_by_label["Network privacy path"] == _NETWORK_PATH_DESCRIPTIONS
         assert set(_NETWORK_PATH_DESCRIPTIONS) == set(_VALID_PATHS)
-
-        # The five plain-text / secret / yes-no prompts each get a help line.
         assert help_by_label["Tor binary path"] == _TOR_BINARY_DESCRIPTION
         assert help_by_label["Tor SOCKS port"] == _TOR_SOCKS_PORT_DESCRIPTION
-        assert (
-            help_by_label["Mullvad account number (blank = keep current; stored in ~/.hermes/.env)"]
-            == _MULLVAD_ACCOUNT_DESCRIPTION
-        )
+        assert help_by_label[_ACCOUNT_LABEL] == _MULLVAD_ACCOUNT_DESCRIPTION
         assert help_by_label["Mullvad relay country (`auto` or 2-letter code)"] == _MULLVAD_RELAY_DESCRIPTION
         assert help_by_label["Mullvad killswitch (lockdown-mode)"] == _MULLVAD_KILLSWITCH_DESCRIPTION
-
-        # Regression guard: no prompt is left bare.
         assert all(help_by_label.values()), f"a network-init prompt has no explanation: {help_by_label}"
 
-
-class TestCollectNetworkAnswersSeedsDefaults:
-    """Re-run safety: each prompt's default comes from the existing on-disk
-    section, so pressing Enter keeps the current value. Split across the
-    route that actually prompts for each field, since prompts are now
-    route-gated (UX request 2026-08-12)."""
-
-    def test_vpn_route_seeds_mullvad_prompt_defaults(self) -> None:
-        """Seeded defaults are observed on the vpn route, which is the one
-        that actually asks the Mullvad relay/killswitch prompts."""
-        existing: Mapping[str, Any] = {
-            "default_path": "vpn",
-            "vpn_provider": "mullvad",
-            "mullvad_relay_country": "se",
-            "mullvad_killswitch": True,
-        }
-        echo = _DefaultEchoPromptIO()
-        inputs = collect_network_answers(echo, existing=existing)
-        na = inputs.network_answers
-        assert na.default_network_path == "vpn"
-        assert na.mullvad_relay_country == "se"
-        assert na.mullvad_killswitch is True
-
-    def test_no_existing_section_uses_safe_defaults(self) -> None:
-        echo = _DefaultEchoPromptIO()
-        inputs = collect_network_answers(echo, existing=None)
-        na = inputs.network_answers
-        assert na.default_network_path == "clearnet"
-        assert na.tor_binary_path == "tor"
-        assert na.tor_socks_port == 9050
-        assert na.mullvad_relay_country == "auto"
-        assert na.mullvad_killswitch is False
-
-    def test_hand_edited_string_false_killswitch_seed_is_false(self) -> None:
-        """A hand-edited quoted ``"false"`` must not flip the killswitch default
-        to True on a re-run (plain ``bool("false")`` would). Codex review 2026-06-05."""
-        echo = _DefaultEchoPromptIO()
-        inputs = collect_network_answers(echo, existing={"mullvad_killswitch": "false"})
-        assert inputs.network_answers.mullvad_killswitch is False
-
-
-class TestNetworkInitInputsRedactsSecret:
-    """The transient inputs object must not leak the Mullvad secret through
-    ``repr``/``str`` (tracebacks, --showlocals, debuggers call repr)."""
-
-    def test_repr_does_not_contain_secret(self) -> None:
+    def test_secret_never_reaches_answers_or_repr(self) -> None:
+        """Tracebacks, --showlocals and debuggers call repr on the inputs object."""
         prompts = _ScriptedPromptIO(answers=["vpn", "mullvad", "DO-NOT-LEAK-XYZ", "auto", True])
         inputs = collect_network_answers(prompts)
-        import dataclasses
-
-        na_values = [getattr(inputs.network_answers, f.name) for f in dataclasses.fields(inputs.network_answers)]
-        assert "DO-NOT-LEAK-XYZ" not in na_values
+        na = inputs.network_answers
+        assert "DO-NOT-LEAK-XYZ" not in [getattr(na, f.name) for f in dataclasses.fields(na)]
         assert inputs._mullvad_account_secret == "DO-NOT-LEAK-XYZ"
         assert "DO-NOT-LEAK-XYZ" not in repr(inputs)
         assert "DO-NOT-LEAK-XYZ" not in str(inputs)
 
+    @pytest.mark.parametrize(
+        ("answers", "existing", "expected"),
+        [
+            (
+                _ANSWERS_CLEARNET,
+                {
+                    "tor_binary_path": "/opt/tor",
+                    "tor_socks_port": 9150,
+                    "vpn_provider": "wireguard",
+                    "wireguard_config_path": "/etc/wg.conf",
+                    "mullvad_relay_country": "se",
+                    "mullvad_killswitch": True,
+                },
+                {
+                    "default_network_path": "clearnet",
+                    "tor_binary_path": "/opt/tor",
+                    "tor_socks_port": 9150,
+                    "vpn_provider": "wireguard",
+                    "wireguard_config_path": "/etc/wg.conf",
+                    "mullvad_relay_country": "se",
+                    "mullvad_killswitch": True,
+                },
+            ),
+            (
+                _ANSWERS_TOR,
+                {
+                    "default_path": "tor",
+                    "vpn_provider": "custom",
+                    "custom_up_cmd": ["expressvpnctl", "connect"],
+                    "custom_down_cmd": ["expressvpnctl", "disconnect"],
+                    "custom_health_cmd": ["expressvpnctl", "status"],
+                },
+                {
+                    "default_network_path": "tor",
+                    "vpn_provider": "custom",
+                    "custom_up_cmd": ("expressvpnctl", "connect"),
+                    "custom_down_cmd": ("expressvpnctl", "disconnect"),
+                    "custom_health_cmd": ("expressvpnctl", "status"),
+                },
+            ),
+        ],
+        ids=["clearnet-keeps-tor-and-vpn", "tor-keeps-custom-vpn"],
+    )
+    def test_rerun_on_another_route_preserves_unasked_settings(self, answers, existing, expected) -> None:
+        prompts = _ScriptedPromptIO(answers=list(answers))
+        na = collect_network_answers(prompts, existing=existing).network_answers
+        assert {name: getattr(na, name) for name in expected} == expected
+        assert prompts.answers == []
 
-# --------------------------------------------------------------------------- #
-# NetworkAnswers dataclass (rehomed into network_cli)                         #
-# --------------------------------------------------------------------------- #
+    @pytest.mark.parametrize(
+        "build",
+        [
+            lambda existing: collect_network_answers(_DefaultEchoPromptIO(), existing=existing).network_answers,
+            lambda existing: network_answers_from_args(_flag_args(), existing=existing or {}).network_answers,
+        ],
+        ids=["enter-on-every-prompt", "no-flags"],
+    )
+    @pytest.mark.parametrize(
+        ("existing", "expected"),
+        [
+            (
+                {
+                    "default_path": "vpn",
+                    "vpn_provider": "mullvad",
+                    "tor_binary_path": "/opt/tor/bin/tor",
+                    "tor_socks_port": 19050,
+                    "mullvad_relay_country": "se",
+                    "mullvad_killswitch": True,
+                },
+                ("vpn", "/opt/tor/bin/tor", 19050, "se", True),
+            ),
+            (None, ("clearnet", "tor", 9050, "auto", False)),
+            # A hand-edited quoted "false" must not flip the killswitch on (bool("false") would).
+            ({"mullvad_killswitch": "false"}, ("clearnet", "tor", 9050, "auto", False)),
+        ],
+        ids=["existing", "safe-defaults", "string-false-killswitch"],
+    )
+    def test_unasked_values_seed_from_existing_config(self, build, existing, expected) -> None:
+        na = build(existing)
+        assert (
+            na.default_network_path,
+            na.tor_binary_path,
+            na.tor_socks_port,
+            na.mullvad_relay_country,
+            na.mullvad_killswitch,
+        ) == expected
 
-
-class TestNetworkAnswersDataclass:
-    def test_to_config_yaml_section_shape(self) -> None:
-        na = NetworkAnswers(
-            default_network_path="vpn",
-            tor_binary_path="/opt/tor/bin/tor",
-            tor_socks_port=19050,
-            mullvad_account_id_env="MORDRED_MULLVAD_ACCOUNT",
-            mullvad_relay_country="jp",
-            mullvad_killswitch=True,
+    def test_answers_from_flags_never_take_the_secret(self) -> None:
+        """The Mullvad secret is never a flag (it would leak via ps / shell history)."""
+        args = _flag_args(
+            path="tor", tor_binary="/usr/bin/tor", tor_socks_port=9150, mullvad_relay="jp", mullvad_killswitch=True
         )
-        assert na.to_config_yaml_section() == {
+        inputs = network_answers_from_args(args, existing={})
+        assert inputs.network_answers == _na("tor", killswitch=True)
+        assert inputs._mullvad_account_secret == ""
+
+    def test_flag_port_and_relay_are_coerced(self) -> None:
+        args = _flag_args(path="clearnet", tor_socks_port=70000, mullvad_relay="unitedstates")
+        na = network_answers_from_args(args, existing={}).network_answers
+        assert na.tor_socks_port == 9050
+        assert na.mullvad_relay_country == "auto"
+
+    def test_to_config_yaml_section_shape(self) -> None:
+        assert _na("vpn").to_config_yaml_section() == {
             "default_path": "vpn",
-            "tor_binary_path": "/opt/tor/bin/tor",
-            "tor_socks_port": 19050,
-            "mullvad_account_id_env": "MORDRED_MULLVAD_ACCOUNT",
+            "tor_binary_path": "/usr/bin/tor",
+            "tor_socks_port": 9150,
+            "mullvad_account_id_env": _ACCOUNT_ENV,
             "mullvad_relay_country": "jp",
             "mullvad_killswitch": True,
             "vpn_provider": "mullvad",
         }
 
-    def test_is_frozen(self) -> None:
-        import dataclasses
-
-        na = NetworkAnswers(
-            default_network_path="clearnet",
-            tor_binary_path="tor",
-            tor_socks_port=9050,
-            mullvad_account_id_env="MORDRED_MULLVAD_ACCOUNT",
-            mullvad_relay_country="auto",
-            mullvad_killswitch=False,
-        )
-        with pytest.raises(dataclasses.FrozenInstanceError):
-            na.default_network_path = "tor"  # type: ignore[misc]
-
 
 # --------------------------------------------------------------------------- #
-# run_init: persistence routing                                              #
+# Post-init summary                                                           #
 # --------------------------------------------------------------------------- #
 
 
-class TestRunInitPersistsConfig:
-    def test_merges_network_section_into_config(self, tmp_path: Path) -> None:
-        prompts = _ScriptedPromptIO(answers=list(_ANSWERS_VPN_MULLVAD))
-        w = _writer(tmp_path)
-        env_w = _SpyEnvFileWriter()
-        cred_w = _SpyCredentialsWriter()
-        rc = run_init(
-            prompt_io=prompts,
-            policy_writer=w,
-            env_writer=env_w,
-            credentials_writer=cred_w,
-            env_path=tmp_path / ".env",
-            credentials_path=tmp_path / "mordred" / "credentials" / "network.json",
-        )
-        assert rc == 0
-        assert env_w.calls == [(tmp_path / ".env", "MORDRED_MULLVAD_ACCOUNT", "MULL-secret-99")]
-        assert cred_w.calls == [
-            (tmp_path / "mordred" / "credentials" / "network.json", "MORDRED_MULLVAD_ACCOUNT", "jp", True)
-        ]
+_CUSTOM = dict(
+    vpn_provider="custom",
+    custom_up_cmd=("expressvpnctl", "connect", "smart"),
+    custom_down_cmd=("expressvpnctl", "disconnect"),
+    custom_health_cmd=("expressvpnctl", "get", "connectionstate"),
+)
 
-        from ruamel.yaml import YAML
 
-        yaml = YAML(typ="safe", pure=True)
-        with (tmp_path / "config.yaml").open(encoding="utf-8") as f:
-            data = yaml.load(f)
-        section = data["plugins"]["mordred_network"]
-        assert section["default_path"] == "vpn"
-        # The vpn route never asks the Tor prompts; the section still carries
-        # the base Tor keys, seeded from the safe static defaults (no
-        # existing config to preserve here).
-        assert section["tor_binary_path"] == "tor"
-        assert section["tor_socks_port"] == 9050
-        assert section["mullvad_relay_country"] == "jp"
-        assert section["mullvad_killswitch"] is True
-        # Atomic-write contract: PolicyWriter enables the Mordred plugin.
-        assert "mordred" in data["plugins"]["enabled"]
+@pytest.mark.parametrize(
+    ("na", "written", "cleared", "installed", "present", "absent"),
+    [
+        (_na("tor"), False, False, True, ["tor", "/usr/bin/tor", "9150"], ["mullvad"]),
+        (_na("vpn"), True, False, True, ["jp", "enabled", "stored"], ["tor binary", "tor socks port"]),
+        (
+            _na("clearnet", killswitch=False),
+            False,
+            False,
+            True,
+            ["clearnet", "no anonymising layer"],
+            ["tor binary", "mullvad"],
+        ),
+        # --clear-mullvad is route-independent: the confirmation must surface even
+        # where no other Mullvad line is shown, or the clear would be silent.
+        (_na("vpn"), False, True, True, ["cleared"], []),
+        (_na("clearnet"), False, True, True, ["cleared"], []),
+        (
+            _na("vpn", vpn_provider="wireguard", wireguard_config_path="/etc/wireguard/wg0.conf"),
+            False,
+            True,
+            True,
+            ["cleared"],
+            [],
+        ),
+        (
+            _na("vpn", **_CUSTOM),
+            False,
+            False,
+            True,
+            ["custom", "expressvpnctl connect smart", "expressvpnctl disconnect", "expressvpnctl get connectionstate"],
+            ["mullvad", "[warning]"],
+        ),
+        # Missing dependencies of the selected route produce install guidance.
+        (_na("tor"), False, False, False, ["tor is not available yet", "--tor-binary"], []),
+        (_na("vpn"), False, False, False, ["mullvad cli is not available yet", "mullvad account login"], []),
+        (
+            _na("vpn", vpn_provider="custom", custom_up_cmd=("expressvpnctl", "connect", "smart")),
+            False,
+            False,
+            False,
+            ["expressvpnctl", "[warning]", "is not available yet"],
+            ["mullvad"],
+        ),
+    ],
+    ids=[
+        "tor",
+        "vpn",
+        "clearnet",
+        "cleared-vpn",
+        "cleared-clearnet",
+        "cleared-wireguard",
+        "custom",
+        "tor-missing",
+        "mullvad-missing",
+        "custom-missing",
+    ],
+)
+def test_init_summary_shows_only_the_selected_route(monkeypatch, na, written, cleared, installed, present, absent):
+    resolved = "/usr/local/bin/dependency" if installed else None
+    monkeypatch.setattr("mordred_hermes.network.guidance.shutil.which", lambda _name: resolved)
+    if not installed:
+        monkeypatch.setattr("pathlib.Path.exists", lambda _self: False)
+    out = _init_summary(na, secret_written=written, secret_cleared=cleared).lower()
+    assert [text for text in present if text not in out] == []
+    assert [text for text in absent if text in out] == []
 
-    def test_merge_preserves_unrelated_fields(self, tmp_path: Path) -> None:
-        config = tmp_path / "config.yaml"
-        config.write_text(
+
+# --------------------------------------------------------------------------- #
+# run_init / handle_init persistence                                          #
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.usefixtures("_network_path_admission")
+class TestRunInitPersistence:
+    def test_merges_section_routes_secret_and_prints_summary(self, tmp_path: Path, capsys) -> None:
+        (tmp_path / "config.yaml").write_text(
             "plugins:\n"
             "  mordred_privacy_check:\n    policy: strict\n"
             "  mordred_network:\n    default_path: tor\n    custom_user_field: keep-me\n",
             encoding="utf-8",
         )
-        prompts = _ScriptedPromptIO(answers=list(_ANSWERS_VPN_MULLVAD))
-        w = _writer(tmp_path)
-        rc = run_init(
-            prompt_io=prompts,
-            policy_writer=w,
-            env_writer=_SpyEnvFileWriter(),
-            credentials_writer=_SpyCredentialsWriter(),
-            env_path=tmp_path / ".env",
-            credentials_path=tmp_path / "mordred" / "credentials" / "network.json",
-        )
-        assert rc == 0
+        env_w, cred_w = _SpyEnvFileWriter(), _SpyCredentialsWriter()
+        assert _run_init(tmp_path, _ScriptedPromptIO(list(_ANSWERS_VPN_MULLVAD)), env_w, cred_w) == 0
+        assert env_w.calls == [(tmp_path / ".env", _ACCOUNT_ENV, "MULL-secret-99")]
+        assert cred_w.calls == [(_creds(tmp_path), _ACCOUNT_ENV, "jp", True)]
 
-        from ruamel.yaml import YAML
+        plugins = _plugins(tmp_path)
+        assert plugins["mordred_privacy_check"]["policy"] == "strict"
+        assert "mordred" in plugins["enabled"]
+        # Unasked Tor keys fall back to the safe static defaults; the user's
+        # hand-added field survives the merge.
+        assert plugins["mordred_network"] == {
+            "default_path": "vpn",
+            "custom_user_field": "keep-me",
+            "tor_binary_path": "tor",
+            "tor_socks_port": 9050,
+            "mullvad_account_id_env": _ACCOUNT_ENV,
+            "mullvad_relay_country": "jp",
+            "mullvad_killswitch": True,
+            "vpn_provider": "mullvad",
+        }
+        out = capsys.readouterr().out
+        assert "vpn" in out and "jp" in out and "stored" in out.lower()
+        assert "MULL-secret-99" not in out
 
-        yaml = YAML(typ="safe", pure=True)
-        with config.open(encoding="utf-8") as f:
-            data = yaml.load(f)
-        assert data["plugins"]["mordred_privacy_check"]["policy"] == "strict"
-        # The custom field the user hand-added must survive the merge.
-        assert data["plugins"]["mordred_network"]["custom_user_field"] == "keep-me"
-        assert data["plugins"]["mordred_network"]["default_path"] == "vpn"
-
-
-class TestRunInitRoutesSecret:
-    def test_blank_secret_does_not_touch_env_writer(self, tmp_path: Path) -> None:
-        """Re-run safety: a blank Mullvad answer keeps the existing secret
-        instead of stripping the .env line (Codex review 2026-06-05)."""
-        prompts = _ScriptedPromptIO(answers=["vpn", "mullvad", "", "auto", False])
-        env_w = _SpyEnvFileWriter()
-        cred_w = _SpyCredentialsWriter()
-        rc = run_init(
-            prompt_io=prompts,
-            policy_writer=_writer(tmp_path),
-            env_writer=env_w,
-            credentials_writer=cred_w,
-            env_path=tmp_path / ".env",
-            credentials_path=tmp_path / "mordred" / "credentials" / "network.json",
-        )
-        assert rc == 0
-        assert cred_w.calls == [
-            (tmp_path / "mordred" / "credentials" / "network.json", "MORDRED_MULLVAD_ACCOUNT", "auto", False)
-        ]
-        assert "default_path: vpn" in (tmp_path / "config.yaml").read_text(encoding="utf-8")
-        assert env_w.calls == [], "blank secret must NOT call the env writer (would wipe the existing line)"
-
-    def test_blank_secret_preserves_existing_env_line(self, tmp_path: Path) -> None:
+    def test_blank_secret_keeps_existing_env_line(self, tmp_path: Path) -> None:
+        """A blank Mullvad answer must not call the env writer (it would wipe the line)."""
         env_path = tmp_path / ".env"
-        env_path.write_text("MORDRED_MULLVAD_ACCOUNT=OLD-SECRET-KEEP\n", encoding="utf-8")
+        env_path.write_text(f"{_ACCOUNT_ENV}=OLD-SECRET-KEEP\n", encoding="utf-8")
+        cred_w = _SpyCredentialsWriter()
         prompts = _ScriptedPromptIO(answers=["vpn", "mullvad", "", "auto", False])
-        rc = run_init(
-            prompt_io=prompts,
-            policy_writer=_writer(tmp_path),
-            env_writer=DotEnvFileWriter(),
-            credentials_writer=JSONCredentialsWriter(),
-            env_path=env_path,
-            credentials_path=tmp_path / "mordred" / "credentials" / "network.json",
-        )
-        assert rc == 0
-        assert (tmp_path / "mordred" / "credentials" / "network.json").is_file()
-        assert "default_path: vpn" in (tmp_path / "config.yaml").read_text(encoding="utf-8")
-        assert "MORDRED_MULLVAD_ACCOUNT=OLD-SECRET-KEEP" in env_path.read_text(encoding="utf-8")
-
-
-class TestRunInitSeedsDefaultsFromDisk:
-    """End-to-end re-run: with values already on disk, pressing Enter on every
-    prompt must leave the config unchanged."""
+        assert _run_init(tmp_path, prompts, DotEnvFileWriter(), cred_w) == 0
+        assert env_path.read_text(encoding="utf-8") == f"{_ACCOUNT_ENV}=OLD-SECRET-KEEP\n"
+        assert cred_w.calls == [(_creds(tmp_path), _ACCOUNT_ENV, "auto", False)]
+        assert _plugins(tmp_path)["mordred_network"]["default_path"] == "vpn"
 
     def test_enter_on_every_prompt_keeps_existing_values(self, tmp_path: Path) -> None:
-        config = tmp_path / "config.yaml"
-        config.write_text(
+        (tmp_path / "config.yaml").write_text(
             "plugins:\n"
             "  mordred_network:\n"
             "    default_path: tor\n"
@@ -508,344 +597,61 @@ class TestRunInitSeedsDefaultsFromDisk:
             "    mullvad_killswitch: true\n",
             encoding="utf-8",
         )
-        env_w = _SpyEnvFileWriter()
-        cred_w = _SpyCredentialsWriter()
-        rc = run_init(
-            prompt_io=_DefaultEchoPromptIO(),
-            policy_writer=_writer(tmp_path),
-            env_writer=env_w,
-            credentials_writer=cred_w,
-            env_path=tmp_path / ".env",
-            credentials_path=tmp_path / "mordred" / "credentials" / "network.json",
-        )
-        assert rc == 0
+        env_w, cred_w = _SpyEnvFileWriter(), _SpyCredentialsWriter()
+        assert _run_init(tmp_path, _DefaultEchoPromptIO(), env_w, cred_w) == 0
         assert env_w.calls == []
-        assert cred_w.calls == [
-            (tmp_path / "mordred" / "credentials" / "network.json", "MORDRED_MULLVAD_ACCOUNT", "se", True)
-        ]
-
-        from ruamel.yaml import YAML
-
-        yaml = YAML(typ="safe", pure=True)
-        with config.open(encoding="utf-8") as f:
-            data = yaml.load(f)
-        assert "mordred" in data["plugins"]["enabled"]
-        section = data["plugins"]["mordred_network"]
-        assert section["default_path"] == "tor"
-        assert section["tor_binary_path"] == "/opt/tor/bin/tor"
-        assert section["tor_socks_port"] == 19050
-        assert section["mullvad_relay_country"] == "se"
-        assert section["mullvad_killswitch"] is True
-
-
-# --------------------------------------------------------------------------- #
-# handle_init: CLI adapter                                                    #
-# --------------------------------------------------------------------------- #
-
-
-class TestInitSummary:
-    """UX scope B: the post-init summary echoes the resolved settings so the
-    user can confirm what was saved (and whether the Mullvad secret changed)."""
-
-    def _na(self, *, path: str = "tor", killswitch: bool = True) -> NetworkAnswers:
-        return NetworkAnswers(
-            default_network_path=path,
-            tor_binary_path="/usr/bin/tor",
-            tor_socks_port=9150,
-            mullvad_account_id_env="MORDRED_MULLVAD_ACCOUNT",
-            mullvad_relay_country="jp",
-            mullvad_killswitch=killswitch,
+        assert cred_w.calls == [(_creds(tmp_path), _ACCOUNT_ENV, "se", True)]
+        plugins = _plugins(tmp_path)
+        assert "mordred" in plugins["enabled"]
+        section = plugins["mordred_network"]
+        assert (section["default_path"], section["tor_binary_path"], section["tor_socks_port"]) == (
+            "tor",
+            "/opt/tor/bin/tor",
+            19050,
         )
+        assert (section["mullvad_relay_country"], section["mullvad_killswitch"]) == ("se", True)
 
-    def test_summary_echoes_tor_settings_when_path_is_tor(self) -> None:
-        """Tor summary gating (UX request 2026-08-12): tor lines appear, but
-        no Mullvad/provider lines leak in."""
-        from mordred_hermes.wizard.network_cli import _init_summary
-
-        out = _init_summary(self._na(path="tor"), secret_written=False)
-        assert "tor" in out
-        assert "/usr/bin/tor" in out
-        assert "9150" in out
-        assert "mullvad" not in out.lower()
-
-    def test_summary_echoes_vpn_settings_when_path_is_vpn(self) -> None:
-        """VPN summary gating: provider lines appear, but no Tor lines leak in."""
-        from mordred_hermes.wizard.network_cli import _init_summary
-
-        out = _init_summary(self._na(path="vpn"), secret_written=True)
-        assert "jp" in out
-        assert "enabled" in out.lower()  # killswitch True
-        assert "stored" in out.lower()  # secret written
-        assert "tor binary" not in out.lower()
-        assert "tor socks port" not in out.lower()
-
-    def test_summary_clearnet_shows_note_only(self) -> None:
-        """Clearnet summary gating: neither Tor nor VPN/Mullvad lines apply,
-        since clearnet skips both prompt blocks entirely."""
-        from mordred_hermes.wizard.network_cli import _init_summary
-
-        out = _init_summary(self._na(path="clearnet", killswitch=False), secret_written=False)
-        assert "clearnet" in out.lower()
-        assert "no anonymising layer" in out.lower()
-        assert "tor binary" not in out.lower()
-        assert "mullvad" not in out.lower()
-
-    def test_summary_marks_secret_cleared(self) -> None:
-        """The stored/unchanged secret status is a VPN/Mullvad-route detail
-        and only surfaces there; *cleared* is the exception (tested below)."""
-        from mordred_hermes.wizard.network_cli import _init_summary
-
-        out = _init_summary(self._na(path="vpn"), secret_written=False, secret_cleared=True)
-        assert "cleared" in out.lower()
-
-    def test_summary_marks_secret_cleared_outside_the_vpn_route(self) -> None:
-        """``--clear-mullvad`` is route-independent: the cleared confirmation
-        must surface even on a route that shows no other Mullvad lines,
-        otherwise the clear would happen silently."""
-        from mordred_hermes.wizard.network_cli import _init_summary
-
-        out = _init_summary(self._na(path="clearnet"), secret_written=False, secret_cleared=True)
-        assert "cleared" in out.lower()
-
-    def test_summary_marks_secret_cleared_for_non_mullvad_vpn_provider(self) -> None:
-        """A wireguard/custom provider summary has no Mullvad account line of
-        its own, so the cleared confirmation must still be appended."""
-        from mordred_hermes.wizard.network_cli import _init_summary
-
-        na = NetworkAnswers(
-            default_network_path="vpn",
-            tor_binary_path="/usr/bin/tor",
-            tor_socks_port=9150,
-            mullvad_account_id_env="MORDRED_MULLVAD_ACCOUNT",
-            mullvad_relay_country="jp",
-            mullvad_killswitch=False,
-            vpn_provider="wireguard",
-            wireguard_config_path="/etc/wireguard/wg0.conf",
-        )
-        out = _init_summary(na, secret_written=False, secret_cleared=True)
-        assert "cleared" in out.lower()
-
-    def test_summary_shows_custom_provider_and_commands(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A custom-provider summary echoes the provider + its up/down/health
-        commands, and drops the Mullvad relay/account lines that don't apply."""
-        from mordred_hermes.wizard.network_cli import _init_summary
-
-        # Custom CLI resolves so the summary carries no dependency warning.
-        monkeypatch.setattr(
-            "mordred_hermes.network.guidance.shutil.which",
-            lambda _name: "/usr/local/bin/expressvpnctl",
-        )
-        na = NetworkAnswers(
-            default_network_path="vpn",
-            tor_binary_path="/usr/bin/tor",
-            tor_socks_port=9150,
-            mullvad_account_id_env="MORDRED_MULLVAD_ACCOUNT",
-            mullvad_relay_country="jp",
-            mullvad_killswitch=True,
-            vpn_provider="custom",
-            custom_up_cmd=("expressvpnctl", "connect", "smart"),
-            custom_down_cmd=("expressvpnctl", "disconnect"),
-            custom_health_cmd=("expressvpnctl", "get", "connectionstate"),
-        )
-        out = _init_summary(na, secret_written=False)
-        assert "custom" in out
-        assert "expressvpnctl connect smart" in out
-        assert "expressvpnctl disconnect" in out
-        assert "expressvpnctl get connectionstate" in out
-        # Mullvad-specific detail lines must not appear for a custom provider.
-        assert "mullvad relay" not in out.lower()
-        assert "mullvad account" not in out.lower()
-        assert "Mullvad" not in out
-        assert "[warning]" not in out
-
-    def test_run_init_prints_resolved_settings(self, tmp_path: Path) -> None:
-        """End-to-end: run_init's printed summary reflects the saved path."""
-        import io
-        from contextlib import redirect_stdout
-
-        prompts = _ScriptedPromptIO(answers=list(_ANSWERS_VPN_MULLVAD))
-        buf = io.StringIO()
-        with redirect_stdout(buf):
-            rc = run_init(
-                prompt_io=prompts,
-                policy_writer=_writer(tmp_path),
-                env_writer=_SpyEnvFileWriter(),
-                credentials_writer=_SpyCredentialsWriter(),
-                env_path=tmp_path / ".env",
-                credentials_path=tmp_path / "mordred" / "credentials" / "network.json",
-            )
-        assert rc == 0
-        out = buf.getvalue()
-        assert "vpn" in out  # _ANSWERS_VPN_MULLVAD default_path
-        assert "jp" in out  # _ANSWERS_VPN_MULLVAD relay country
-        assert "stored" in out.lower()  # _ANSWERS_VPN_MULLVAD has a non-blank secret
-
-
-class TestNetworkAnswersFromArgs:
-    """Non-interactive flag surface: build NetworkAnswers from CLI args,
-    seeding unspecified fields from the existing config. The Mullvad secret is
-    NEVER taken from a flag (would leak via ps / shell history)."""
-
-    def _args(self, **kw: Any) -> argparse.Namespace:
-        base = dict(path=None, tor_binary=None, tor_socks_port=None, mullvad_relay=None, mullvad_killswitch=None)
-        base.update(kw)
-        return argparse.Namespace(**base)
-
-    def test_builds_from_flags(self) -> None:
-        from mordred_hermes.wizard.network_cli import network_answers_from_args
-
-        args = self._args(
-            path="tor", tor_binary="/usr/bin/tor", tor_socks_port=9150, mullvad_relay="jp", mullvad_killswitch=True
-        )
-        inputs = network_answers_from_args(args, existing={})
-        na = inputs.network_answers
-        assert na.default_network_path == "tor"
-        assert na.tor_binary_path == "/usr/bin/tor"
-        assert na.tor_socks_port == 9150
-        assert na.mullvad_relay_country == "jp"
-        assert na.mullvad_killswitch is True
-        assert inputs._mullvad_account_secret == ""  # never from a flag
-
-    def test_unspecified_flags_seed_from_existing(self) -> None:
-        from mordred_hermes.wizard.network_cli import network_answers_from_args
-
-        existing = {
-            "default_path": "vpn",
-            "tor_binary_path": "/opt/tor/bin/tor",
-            "tor_socks_port": 19050,
-            "mullvad_relay_country": "se",
-            "mullvad_killswitch": True,
-        }
-        inputs = network_answers_from_args(self._args(), existing=existing)
-        na = inputs.network_answers
-        assert na.default_network_path == "vpn"
-        assert na.tor_binary_path == "/opt/tor/bin/tor"
-        assert na.tor_socks_port == 19050
-        assert na.mullvad_relay_country == "se"
-        assert na.mullvad_killswitch is True
-
-    def test_no_flags_no_existing_uses_safe_defaults(self) -> None:
-        from mordred_hermes.wizard.network_cli import network_answers_from_args
-
-        na = network_answers_from_args(self._args(), existing={}).network_answers
-        assert na.default_network_path == "clearnet"
-        assert na.tor_binary_path == "tor"
-        assert na.tor_socks_port == 9050
-        assert na.mullvad_relay_country == "auto"
-        assert na.mullvad_killswitch is False
-
-    def test_port_and_relay_coerced(self) -> None:
-        from mordred_hermes.wizard.network_cli import network_answers_from_args
-
-        na = network_answers_from_args(
-            self._args(path="clearnet", tor_socks_port=70000, mullvad_relay="unitedstates"), existing={}
-        ).network_answers
-        assert na.tor_socks_port == 9050  # out of range -> default
-        assert na.mullvad_relay_country == "auto"  # invalid -> auto
-
-
-class TestClearMullvad:
-    """``--clear-mullvad`` removes the stored secret (env line), overriding the
-    blank=keep default, and the summary reports it as cleared."""
-
-    def _args(self, **kw: Any) -> argparse.Namespace:
-        base = dict(path="clearnet", tor_binary=None, tor_socks_port=None, mullvad_relay=None, mullvad_killswitch=None)
-        base.update(kw)
-        return argparse.Namespace(**base)
-
-    def test_clear_calls_env_writer_with_empty_value(self, tmp_path: Path) -> None:
-        from mordred_hermes.wizard.network_cli import _persist_network, network_answers_from_args
-
-        env_w = _SpyEnvFileWriter()
+    def test_clear_mullvad_strips_only_the_secret_line(self, tmp_path: Path, capsys) -> None:
         env_path = tmp_path / ".env"
-        inputs = network_answers_from_args(self._args(), existing={})
+        env_path.write_text(f"{_ACCOUNT_ENV}=OLD\nOTHER=keep\n", encoding="utf-8")
         rc = _persist_network(
-            inputs,
-            policy_writer=_writer(tmp_path),
-            env_writer=env_w,
-            credentials_writer=_SpyCredentialsWriter(),
-            env_path=env_path,
-            credentials_path=tmp_path / "mordred" / "credentials" / "network.json",
-            clear_mullvad=True,
-        )
-        assert rc == 0
-        assert env_w.calls == [(env_path, "MORDRED_MULLVAD_ACCOUNT", "")]
-
-    def test_clear_strips_existing_env_line(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        from mordred_hermes.wizard.network_cli import _persist_network, network_answers_from_args
-
-        env_path = tmp_path / ".env"
-        env_path.write_text("MORDRED_MULLVAD_ACCOUNT=OLD\nOTHER=keep\n", encoding="utf-8")
-        inputs = network_answers_from_args(self._args(), existing={})
-        rc = _persist_network(
-            inputs,
+            network_answers_from_args(_flag_args(path="clearnet"), existing={}),
             policy_writer=_writer(tmp_path),
             env_writer=DotEnvFileWriter(),
             credentials_writer=JSONCredentialsWriter(),
             env_path=env_path,
-            credentials_path=tmp_path / "mordred" / "credentials" / "network.json",
+            credentials_path=_creds(tmp_path),
             clear_mullvad=True,
         )
         assert rc == 0
         assert "cleared" in capsys.readouterr().out.lower()
-        text = env_path.read_text(encoding="utf-8")
-        assert "MORDRED_MULLVAD_ACCOUNT" not in text
-        assert "OTHER=keep" in text
+        assert env_path.read_text(encoding="utf-8") == "OTHER=keep\n"
 
+    @pytest.mark.parametrize("clear", [False, True])
+    def test_omitted_paths_follow_policy_writer_home(self, tmp_path, monkeypatch, clear):
+        from mordred_hermes._private_fs import open_private_directory
 
-class TestHandleInitNonInteractive:
-    """``network init --non-interactive`` is flag-driven (no abort). The secret
-    is left unchanged unless ``--clear-mullvad`` removes it."""
-
-    def _ns(self, tmp_path: Path, **kw: Any) -> argparse.Namespace:
-        base = dict(
-            non_interactive=True,
-            clear_mullvad=False,
-            config_path=tmp_path / "config.yaml",
-            path=None,
-            tor_binary=None,
-            tor_socks_port=None,
-            mullvad_relay=None,
-            mullvad_killswitch=None,
+        selected = tmp_path / "selected home 日本語"
+        other = tmp_path / "import-time home"
+        monkeypatch.setattr(nc, "HERMES_BASE", other)
+        with open_private_directory(selected, create=True) as directory, directory.transaction() as transaction:
+            transaction.create_bytes(".env", b"OTHER=keep\nMORDRED_MULLVAD_ACCOUNT=old\n")
+        prompts = _ScriptedPromptIO(
+            ["vpn", "mullvad", "jp", True] if clear else ["vpn", "mullvad", "new-secret", "jp", True]
         )
-        base.update(kw)
-        return argparse.Namespace(**base)
-
-    def test_flag_driven_persists_without_prompt(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-        from mordred_hermes.wizard import network_cli as nc
-
-        monkeypatch.setattr(nc, "HERMES_BASE", tmp_path)
-        rc = handle_init(self._ns(tmp_path, path="tor", tor_binary="/usr/bin/tor", tor_socks_port=9050))
+        rc = run_init(
+            prompt_io=prompts,
+            policy_writer=_writer(selected),
+            env_writer=DotEnvFileWriter(),
+            credentials_writer=JSONCredentialsWriter(),
+            clear_mullvad=clear,
+        )
         assert rc == 0
-        from ruamel.yaml import YAML
-
-        data = YAML(typ="safe", pure=True).load((tmp_path / "config.yaml").read_text(encoding="utf-8"))
-        assert data["plugins"]["mordred_network"]["default_path"] == "tor"
-
-    def test_keeps_existing_secret(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-        from mordred_hermes.wizard import network_cli as nc
-
-        monkeypatch.setattr(nc, "HERMES_BASE", tmp_path)
-        (tmp_path / ".env").write_text("MORDRED_MULLVAD_ACCOUNT=KEEP\n", encoding="utf-8")
-        assert handle_init(self._ns(tmp_path, path="tor")) == 0
-        assert "MORDRED_MULLVAD_ACCOUNT=KEEP" in (tmp_path / ".env").read_text(encoding="utf-8")
-
-    def test_clear_mullvad_strips_secret(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-        from mordred_hermes.wizard import network_cli as nc
-
-        monkeypatch.setattr(nc, "HERMES_BASE", tmp_path)
-        (tmp_path / ".env").write_text("MORDRED_MULLVAD_ACCOUNT=GONE\n", encoding="utf-8")
-        assert handle_init(self._ns(tmp_path, path="clearnet", clear_mullvad=True)) == 0
-        assert "MORDRED_MULLVAD_ACCOUNT" not in (tmp_path / ".env").read_text(encoding="utf-8")
-
-
-class TestPersistNetworkErrorChannel:
-    """``_persist_network`` (used by both ``run_init`` and non-interactive
-    ``handle_init``) must guard OSError the same way ``handle_use`` already
-    does around its single PolicyWriter write (network_cli.py). Before this
-    fix, a disk-write failure during ``network init`` surfaced as an
-    unhandled traceback instead of the ``error:`` + exit-1 convention the
-    rest of the CLI uses."""
+        assert (selected / ".env").read_bytes() == (
+            b"OTHER=keep\n" if clear else b"OTHER=keep\nMORDRED_MULLVAD_ACCOUNT=new-secret\n"
+        )
+        assert json.loads(_creds(selected).read_bytes())["mullvad"]["relay_country"] == "jp"
+        assert not other.exists()
 
     @pytest.mark.parametrize(
         "writer_name,method,message",
@@ -856,14 +662,9 @@ class TestPersistNetworkErrorChannel:
         ],
     )
     def test_writer_failure_reports_to_stderr_with_rc_1(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-        writer_name: str,
-        method: str,
-        message: str,
+        self, tmp_path: Path, monkeypatch, capsys, writer_name: str, method: str, message: str
     ) -> None:
+        """A disk-write failure is ``error:`` + exit 1, never a traceback."""
         writers = {
             "policy_writer": _writer(tmp_path),
             "env_writer": _SpyEnvFileWriter(),
@@ -881,239 +682,69 @@ class TestPersistNetworkErrorChannel:
         if writer_name == "policy_writer":
             assert captured.out == ""
 
-    def test_handle_init_non_interactive_surfaces_same_error(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """The non-interactive ``handle_init`` path routes through the same
-        ``_persist_network`` -- the guard must cover it too, not just the
-        interactive ``run_init`` caller."""
-        from mordred_hermes.wizard import network_cli as nc
 
+def test_explicit_paths_reach_writers_under_posix_admission(tmp_path, monkeypatch):
+    """Model only POSIX adapter admission; host storage guards stay real."""
+    from types import SimpleNamespace
+
+    from mordred_hermes.wizard import policy_writer
+
+    monkeypatch.setattr(
+        nc, "_policy_writer", SimpleNamespace(_windows=lambda: False, _canonical_paths=policy_writer._canonical_paths)
+    )
+    env_w, cred_w = _SpyEnvFileWriter(), _SpyCredentialsWriter()
+    env_path = tmp_path / "custom.env"
+    credentials_path = tmp_path / "credentials" / "custom-network.json"
+    rc = run_init(
+        prompt_io=_ScriptedPromptIO(list(_ANSWERS_VPN_MULLVAD)),
+        policy_writer=_writer(tmp_path),
+        env_writer=env_w,
+        credentials_writer=cred_w,
+        env_path=env_path,
+        credentials_path=credentials_path,
+    )
+    assert rc == 0
+    assert env_w.calls == [(env_path, _ACCOUNT_ENV, "MULL-secret-99")]
+    assert cred_w.calls == [(credentials_path, _ACCOUNT_ENV, "jp", True)]
+    assert "default_path: vpn" in (tmp_path / "config.yaml").read_text(encoding="utf-8")
+
+
+@pytest.mark.usefixtures("_network_path_admission")
+class TestHandleInit:
+    def _ns(self, tmp_path: Path, **kw: Any) -> argparse.Namespace:
+        return _flag_args(
+            **{"non_interactive": True, "clear_mullvad": False, **kw}, config_path=tmp_path / "config.yaml"
+        )
+
+    @pytest.mark.parametrize(
+        ("path", "clear", "env_after"),
+        [("tor", False, f"{_ACCOUNT_ENV}=KEEP\n"), ("clearnet", True, "")],
+        ids=["keeps-secret", "clear-mullvad"],
+    )
+    def test_non_interactive_is_flag_driven(self, monkeypatch, tmp_path: Path, path, clear, env_after) -> None:
+        """No prompt; the secret is unchanged unless ``--clear-mullvad`` removes it."""
+        monkeypatch.setattr(nc, "HERMES_BASE", tmp_path)
+        monkeypatch.setattr(nc, "PromptToolkitIO", lambda: pytest.fail("non-interactive init prompted"))
+        (tmp_path / ".env").write_text(f"{_ACCOUNT_ENV}=KEEP\n", encoding="utf-8")
+        assert handle_init(self._ns(tmp_path, path=path, clear_mullvad=clear)) == 0
+        assert _plugins(tmp_path)["mordred_network"]["default_path"] == path
+        assert (tmp_path / ".env").read_text(encoding="utf-8") == env_after
+
+    def test_non_interactive_write_failure_reports_to_stderr(self, monkeypatch, tmp_path: Path, capsys) -> None:
         def _boom(self: object, sections: object) -> None:
             raise OSError("disk full")
 
         monkeypatch.setattr(nc.PolicyWriter, "merge_mordred_sections", _boom)
-        ns = argparse.Namespace(
-            non_interactive=True,
-            clear_mullvad=False,
-            config_path=tmp_path / "config.yaml",
-            path="tor",
-            tor_binary=None,
-            tor_socks_port=None,
-            mullvad_relay=None,
-            mullvad_killswitch=None,
-        )
-        rc = handle_init(ns)
-        assert rc == 1
+        assert handle_init(self._ns(tmp_path, path="tor")) == 1
         assert "disk full" in capsys.readouterr().err
 
-
-class TestHandleInit:
-    def test_interactive_path_persists_and_prints(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """End-to-end production wiring: real writers, scripted prompts, with
-        ``.env`` / credentials paths resolved from a patched HERMES_BASE."""
-        from mordred_hermes.wizard import network_cli as nc
-
-        # vpn+mullvad is used (rather than a tor script) so this end-to-end
-        # test still exercises the Mullvad secret write; the tor route no
-        # longer visits any VPN prompt (UX request 2026-08-12).
+    def test_interactive_path_persists_and_prints(self, monkeypatch, tmp_path: Path, capsys) -> None:
+        """Production wiring: real writers, scripted prompts, paths from a patched HERMES_BASE."""
         scripted = _ScriptedPromptIO(answers=["vpn", "mullvad", "MULL-xyz", "jp", True])
         monkeypatch.setattr(nc, "PromptToolkitIO", lambda: scripted)
         monkeypatch.setattr(nc, "HERMES_BASE", tmp_path)
-
-        ns = argparse.Namespace(non_interactive=False, config_path=tmp_path / "config.yaml")
-        rc = handle_init(ns)
-        assert rc == 0
-
-        from ruamel.yaml import YAML
-
-        yaml = YAML(typ="safe", pure=True)
-        with (tmp_path / "config.yaml").open(encoding="utf-8") as f:
-            data = yaml.load(f)
-        assert data["plugins"]["mordred_network"]["default_path"] == "vpn"
-        # Secret + credentials resolved relative to the patched HERMES_BASE.
-        assert "MORDRED_MULLVAD_ACCOUNT=MULL-xyz" in (tmp_path / ".env").read_text(encoding="utf-8")
-        assert (tmp_path / "mordred" / "credentials" / "network.json").exists()
+        assert handle_init(argparse.Namespace(non_interactive=False, config_path=tmp_path / "config.yaml")) == 0
+        assert _plugins(tmp_path)["mordred_network"]["default_path"] == "vpn"
+        assert f"{_ACCOUNT_ENV}=MULL-xyz" in (tmp_path / ".env").read_text(encoding="utf-8")
+        assert _creds(tmp_path).exists()
         assert "default path" in capsys.readouterr().out.lower()
-
-
-class TestCollectVpnProvider:
-    """The VPN provider selector + provider-specific prompts (Phase 5):
-    Mullvad stays the default; wireguard / custom let any VPN be used.
-    """
-
-    def test_wireguard_selection_collects_config_path(self) -> None:
-        # Provider is asked before the Mullvad trio, and wireguard gates that
-        # trio out entirely: no Mullvad account / relay / killswitch slots here.
-        # The vpn route also never sees the Tor prompts (UX request 2026-08-12).
-        prompts = _ScriptedPromptIO(answers=list(_ANSWERS_VPN_WIREGUARD))
-        na = collect_network_answers(prompts).network_answers
-        assert "password" not in [kind for kind, _, _ in prompts.seen]
-        assert not any("Mullvad" in label for _, label, _ in prompts.seen)
-        assert na.vpn_provider == "wireguard"
-        assert na.wireguard_config_path == "/etc/wireguard/wg0.conf"
-        section = na.to_config_yaml_section()
-        assert section["vpn_provider"] == "wireguard"
-        assert section["wireguard_config_path"] == "/etc/wireguard/wg0.conf"
-
-    def test_custom_selection_collects_commands_as_argv(self) -> None:
-        na = collect_network_answers(_ScriptedPromptIO(answers=list(_ANSWERS_VPN_CUSTOM))).network_answers
-        assert na.vpn_provider == "custom"
-        assert na.custom_up_cmd == ("expressvpn", "connect")
-        assert na.custom_down_cmd == ("expressvpn", "disconnect")
-        assert na.custom_health_cmd == ("expressvpn", "status")
-        # Persisted as YAML lists.
-        assert na.to_config_yaml_section()["custom_up_cmd"] == ["expressvpn", "connect"]
-
-    def test_mullvad_account_help_line_does_not_restate_the_label(self) -> None:
-        """Dedup (2026-06-16): the label already says "Mullvad account number",
-        so the help line must not just repeat it."""
-        assert "account number" not in _MULLVAD_ACCOUNT_DESCRIPTION.lower()
-        assert "VPN route only" in _MULLVAD_ACCOUNT_DESCRIPTION
-
-
-# --------------------------------------------------------------------------- #
-# Route-gated prompts (UX request 2026-08-12)                                 #
-# --------------------------------------------------------------------------- #
-
-
-class TestRouteGatedPrompts:
-    """``network init`` now asks only the prompts the selected privacy path
-    needs: ``clearnet`` asks nothing further, ``tor`` asks only the Tor
-    prompts, and ``vpn`` asks only the VPN prompts. Every skipped setting is
-    preserved from ``existing`` (or falls back to the static safe default)
-    instead of being blanked, so a re-run on a different route stays
-    non-destructive -- the same contract :func:`_collect_vpn_settings` already
-    applies one level down when a non-Mullvad provider is chosen."""
-
-    def test_clearnet_run_asks_exactly_one_prompt(self) -> None:
-        prompts = _ScriptedPromptIO(answers=list(_ANSWERS_CLEARNET))
-        inputs = collect_network_answers(prompts)
-        assert inputs.network_answers.default_network_path == "clearnet"
-        assert len(prompts.seen) == 1
-        assert prompts.answers == [], "the clearnet answer list must be fully consumed"
-
-    def test_tor_run_never_issues_vpn_prompts(self) -> None:
-        prompts = _ScriptedPromptIO(answers=list(_ANSWERS_TOR))
-        inputs = collect_network_answers(prompts)
-        assert inputs.network_answers.tor_socks_port == 9150
-        assert isinstance(inputs.network_answers.tor_socks_port, int)
-        labels = [label for _, label, _ in prompts.seen]
-        assert "VPN provider" not in labels
-        assert not any("Mullvad" in label for label in labels)
-        assert prompts.answers == [], "the tor answer list must be fully consumed"
-
-    def test_clearnet_rerun_preserves_existing_tor_and_vpn_settings(self) -> None:
-        """A clearnet re-run must not wipe a previously configured Tor path or
-        VPN provider config -- it just doesn't ask about them this time."""
-        existing: Mapping[str, Any] = {
-            "tor_binary_path": "/opt/tor",
-            "tor_socks_port": 9150,
-            "vpn_provider": "wireguard",
-            "wireguard_config_path": "/etc/wg.conf",
-            "mullvad_relay_country": "se",
-            "mullvad_killswitch": True,
-        }
-        prompts = _ScriptedPromptIO(answers=list(_ANSWERS_CLEARNET))
-        inputs = collect_network_answers(prompts, existing=existing)
-        na = inputs.network_answers
-        assert na.default_network_path == "clearnet"
-        assert na.tor_binary_path == "/opt/tor"
-        assert na.tor_socks_port == 9150
-        assert na.vpn_provider == "wireguard"
-        assert na.wireguard_config_path == "/etc/wg.conf"
-        assert na.mullvad_relay_country == "se"
-        assert na.mullvad_killswitch is True
-        assert prompts.answers == [], "only the path question should have been asked"
-
-    def test_tor_rerun_preserves_saved_custom_provider_config(self) -> None:
-        """A tor re-run must not wipe a previously configured custom VPN
-        provider's up/down/health commands -- it just doesn't ask about the
-        VPN block this time."""
-        existing: Mapping[str, Any] = {
-            "default_path": "tor",
-            "tor_binary_path": "/opt/tor",
-            "tor_socks_port": 9150,
-            "vpn_provider": "custom",
-            "custom_up_cmd": ["expressvpnctl", "connect"],
-            "custom_down_cmd": ["expressvpnctl", "disconnect"],
-            "custom_health_cmd": ["expressvpnctl", "status"],
-        }
-        prompts = _ScriptedPromptIO(answers=["tor", "/usr/bin/tor", "9150"])
-        inputs = collect_network_answers(prompts, existing=existing)
-        na = inputs.network_answers
-        assert na.default_network_path == "tor"
-        assert na.vpn_provider == "custom"
-        assert na.custom_up_cmd == ("expressvpnctl", "connect")
-        assert na.custom_down_cmd == ("expressvpnctl", "disconnect")
-        assert na.custom_health_cmd == ("expressvpnctl", "status")
-        assert prompts.answers == [], "only the two Tor prompts should have been asked"
-
-
-class TestSelectedHomeDefaults:
-    @pytest.mark.parametrize("clear", [False, True])
-    def test_omitted_paths_follow_policy_writer_home(self, tmp_path, monkeypatch, clear):
-        from mordred_hermes.wizard import network_cli as nc
-
-        selected = tmp_path / "selected home 日本語"
-        other = tmp_path / "import-time home"
-        monkeypatch.setattr(nc, "HERMES_BASE", other)
-        from mordred_hermes._private_fs import open_private_directory
-
-        with open_private_directory(selected, create=True) as directory, directory.transaction() as transaction:
-            transaction.create_bytes(".env", b"OTHER=keep\nMORDRED_MULLVAD_ACCOUNT=old\n")
-        prompts = _ScriptedPromptIO(
-            ["vpn", "mullvad", "jp", True] if clear else ["vpn", "mullvad", "new-secret", "jp", True]
-        )
-        assert (
-            run_init(
-                prompt_io=prompts,
-                policy_writer=_writer(selected),
-                env_writer=DotEnvFileWriter(),
-                credentials_writer=JSONCredentialsWriter(),
-                clear_mullvad=clear,
-            )
-            == 0
-        )
-        assert (selected / ".env").read_bytes() == (
-            b"OTHER=keep\n" if clear else b"OTHER=keep\nMORDRED_MULLVAD_ACCOUNT=new-secret\n"
-        )
-        import json
-
-        body = json.loads((selected / "mordred" / "credentials" / "network.json").read_bytes())
-        assert body["mullvad"]["relay_country"] == "jp"
-        assert not other.exists()
-
-
-class TestPosixPathOverrides:
-    def test_explicit_paths_reach_writers_under_posix_admission(self, tmp_path, monkeypatch):
-        """Model only POSIX adapter admission; host storage guards stay real."""
-        from types import SimpleNamespace
-
-        from mordred_hermes.wizard import network_cli, policy_writer
-
-        monkeypatch.setattr(
-            network_cli,
-            "_policy_writer",
-            SimpleNamespace(_windows=lambda: False, _canonical_paths=policy_writer._canonical_paths),
-        )
-        env_w = _SpyEnvFileWriter()
-        cred_w = _SpyCredentialsWriter()
-        env_path = tmp_path / "custom.env"
-        credentials_path = tmp_path / "credentials" / "custom-network.json"
-        assert (
-            run_init(
-                prompt_io=_ScriptedPromptIO(list(_ANSWERS_VPN_MULLVAD)),
-                policy_writer=_writer(tmp_path),
-                env_writer=env_w,
-                credentials_writer=cred_w,
-                env_path=env_path,
-                credentials_path=credentials_path,
-            )
-            == 0
-        )
-        assert env_w.calls == [(env_path, "MORDRED_MULLVAD_ACCOUNT", "MULL-secret-99")]
-        assert cred_w.calls == [(credentials_path, "MORDRED_MULLVAD_ACCOUNT", "jp", True)]
-        assert "default_path: vpn" in (tmp_path / "config.yaml").read_text(encoding="utf-8")

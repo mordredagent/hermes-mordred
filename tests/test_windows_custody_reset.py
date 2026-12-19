@@ -7,26 +7,12 @@ import pytest
 
 from mordred_hermes._private_fs import PrivateFSError, open_private_directory
 from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from tests.test_windows_custody import fs, opt_out  # noqa: F401
+from tests.test_windows_custody import enrolled, fs, leased_session, op_count, opt_out  # noqa: F401
+from tests.test_windows_custody_profile import SID
 
 
 def deletes(backend):
-    return [op for op, _ in backend.calls].count("delete")
-
-
-def enrolled(c, home, backend, *roles):
-    leases = {}
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
-        for role in roles:
-            if role == "memory":
-                session.enroll_memory(database_lease=database_lease)
-                leases[role] = session.lease("memory")
-            else:
-                leases[role] = session.enroll_role(role)
-    return leases
+    return op_count(backend, "delete")
 
 
 @pytest.fixture
@@ -57,10 +43,7 @@ def test_memory_reset_preserves_audit_telegram_and_memory_files(stopped, monkeyp
     write_memory(home, "MEMORY.md", b"plaintext memory")
     opt_out(home)
     forbid_unwrap(monkeypatch)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend) as (session, database_lease):
         result = session.reset_role("memory", database_lease=database_lease)
         assert result == c.RoleReset("memory", (leases["memory"].generation,))
         session.validate_lease(leases["audit"])
@@ -82,10 +65,7 @@ def test_memory_reset_preserves_audit_telegram_and_memory_files(stopped, monkeyp
 def test_audit_reset_requires_erasure_and_deletes_retained_before_current(stopped):
     c, _, home, backend, _ = stopped
     leases = enrolled(c, home, backend, "memory", "telegram")
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend) as (session, database_lease):
         old = session.enroll_role("audit")
         new = session.enroll_role("audit", retain_current=True)
         with pytest.raises(c.CustodyError):
@@ -106,11 +86,7 @@ def test_audit_reset_requires_erasure_and_deletes_retained_before_current(stoppe
 def test_telegram_reset_without_erasure_refuses_before_journal(stopped):
     c, _, home, backend, _ = stopped
     lease = enrolled(c, home, backend, "telegram")["telegram"]
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-        pytest.raises(c.CustodyError),
-    ):
+    with leased_session(c, home, backend) as (session, database_lease), pytest.raises(c.CustodyError):
         session.reset_role("telegram", database_lease=database_lease)
     assert deletes(backend) == 0
     assert lease.native_key_id in backend._keys
@@ -119,10 +95,7 @@ def test_telegram_reset_without_erasure_refuses_before_journal(stopped):
 
 def test_reset_refuses_absent_or_empty_ownership(stopped):
     c, _, home, backend, _ = stopped
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend, create=True) as (session, database_lease):
         with pytest.raises(c.CustodyError):
             session.reset_role("memory", erase_authorized=True, database_lease=database_lease)
         session.enroll_role("audit")
@@ -146,10 +119,7 @@ def test_reset_refuses_pending_role_journal_without_native_action(stopped, monke
     journal = home / "mordred" / "windows-audit.pending.json"
     before = journal.read_bytes()
     calls = list(backend.calls)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend) as (session, database_lease):
         assert session.role_status("audit").pending
         with pytest.raises(c.CustodyError):
             session.reset_role("audit", erase_authorized=True, database_lease=database_lease)
@@ -163,60 +133,57 @@ def test_reset_validates_every_role_journal_before_mutation(stopped):
     opt_out(home)
     with open_private_directory(home / "mordred") as directory, directory.transaction() as tx:
         tx.create_bytes("windows-audit.pending.json", b"{not json")
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-        pytest.raises(c.CustodyError),
-    ):
+    with leased_session(c, home, backend) as (session, database_lease), pytest.raises(c.CustodyError):
         session.reset_role("memory", database_lease=database_lease)
     assert deletes(backend) == 0
     assert lease.native_key_id in backend._keys
     assert (home / "mordred" / "memory-key.wrapped").exists()
 
 
-@pytest.mark.parametrize("erase_authorized", [False, True])
-def test_memory_reset_refuses_marker_and_sealed_inventory_without_touching_files(
-    stopped, monkeypatch, erase_authorized
+@pytest.mark.parametrize("erase_authorized", [False, True], ids=["unauthorized", "erase-authorized"])
+@pytest.mark.parametrize("state", ["marker", "sealed", "retained"])
+def test_memory_reset_refuses_retained_memory_state_naming_c6_without_touching_files(
+    stopped, monkeypatch, request, state, erase_authorized
 ):
+    # Even with an explicit opt-out, a vault marker, sealed memory inventory or a
+    # retained memory generation never authorizes crypto-shredding: refuse, name
+    # the C6 ceremony and touch nothing.
     c, _, home, backend, gates = stopped
     from mordred_hermes.keyvault.memory_crypto import seal
 
-    lease = enrolled(c, home, backend, "memory")["memory"]
     sealed = seal(b"sealed memory", key=b"K" * 32, name="MEMORY.md")
-    write_memory(home, "MEMORY.md", sealed)
+    if state == "retained":
+        c, home, backend = request.getfixturevalue("retained_memory")
+    else:
+        enrolled(c, home, backend, "memory")
+        opt_out(home)
+        if state == "marker":
+            with open_private_directory(home / "mordred") as directory, directory.transaction() as tx:
+                tx.create_bytes("memory-vault.marker", b"1\n")
+        else:
+            write_memory(home, "MEMORY.md", sealed)
     forbid_unwrap(monkeypatch)
-    with open_private_directory(home / "mordred") as directory, directory.transaction() as tx:
-        tx.create_bytes("memory-vault.marker", b"1\n")
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-        pytest.raises(c.CustodyError),
-    ):
+    manifest = (home / "mordred" / "windows-custody.json").read_bytes()
+    with c.windows_custody_session(home, backend=backend) as session:
+        lease = session.role_status("memory").current
+    with leased_session(c, home, backend) as (session, database_lease), pytest.raises(c.CustodyError) as refused:
         session.reset_role("memory", erase_authorized=erase_authorized, database_lease=database_lease)
-    assert gates == []  # a marker refuses before even the gateway inventory gate
-    # An opt-out does not authorize crypto-shredding retained seals either.
-    (home / "mordred" / "memory-vault.marker").unlink()
-    opt_out(home)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-        pytest.raises(c.CustodyError),
-    ):
-        session.reset_role("memory", erase_authorized=erase_authorized, database_lease=database_lease)
+    assert "C6" in str(refused.value)
+    assert "erasure authorization" not in str(refused.value)
+    assert gates == []  # retained memory state refuses before even the gateway inventory gate
     assert deletes(backend) == 0
     assert lease.native_key_id in backend._keys
-    assert (home / "memories" / "MEMORY.md").read_bytes() == sealed
+    assert (home / "mordred" / "windows-custody.json").read_bytes() == manifest
+    assert (home / "mordred" / "memory-key.wrapped").exists()
     assert not (home / "mordred" / "windows-memory.pending.json").exists()
+    if state == "sealed":
+        assert (home / "memories" / "MEMORY.md").read_bytes() == sealed
 
 
 def test_memory_reset_requires_explicit_opt_out(stopped):
     c, _, home, backend, _ = stopped
     enrolled(c, home, backend, "memory")
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-        pytest.raises(c.CustodyError),
-    ):
+    with leased_session(c, home, backend) as (session, database_lease), pytest.raises(c.CustodyError):
         session.reset_role("memory", erase_authorized=True, database_lease=database_lease)
     assert deletes(backend) == 0
 
@@ -225,7 +192,6 @@ def test_memory_reset_requires_explicit_opt_out(stopped):
 def retained_memory(stopped):
     c, _, home, backend, _ = stopped
     from mordred_hermes.keyvault import _windows_profile as profile
-    from tests.test_windows_custody_profile import SID
 
     enrolled(c, home, backend, "memory")
     opt_out(home)
@@ -239,20 +205,6 @@ def retained_memory(stopped):
         changed = manifest.with_role("memory", replace(state, retained=(record,)), epoch=manifest.epoch)
         tx.replace_bytes("windows-custody.json", profile.encode_manifest(changed))
     return c, home, backend
-
-
-def test_memory_reset_refuses_retained_memory_generations(retained_memory):
-    c, home, backend = retained_memory
-    before = (home / "mordred" / "windows-custody.json").read_bytes()
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-        pytest.raises(c.CustodyError),
-    ):
-        session.reset_role("memory", erase_authorized=True, database_lease=database_lease)
-    assert deletes(backend) == 0
-    assert (home / "mordred" / "windows-custody.json").read_bytes() == before
-    assert (home / "mordred" / "memory-key.wrapped").exists()
 
 
 def test_ambiguous_native_deletion_stays_unresolved_and_refuses_next_reset(stopped, monkeypatch):
@@ -280,10 +232,7 @@ def test_ambiguous_native_deletion_stays_unresolved_and_refuses_next_reset(stopp
     journal = home / "mordred" / "windows-audit.pending.json"
     before = journal.read_bytes()
     assert json.loads(before)["phase"] == "intent"
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend) as (session, database_lease):
         status = session.role_status("audit")
         assert status.pending
         assert status.current == current and status.retained == (second,)
@@ -316,10 +265,7 @@ def test_crash_between_native_delete_and_journal_commit_is_unresolved_on_reload(
         session.reset_role("telegram", erase_authorized=True, database_lease=database_lease)
     assert failed.value.commit_state == "uncertain"
     monkeypatch.setattr(c.WindowsCustodySession, "_journal", journal)
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-    ):
+    with leased_session(c, home, backend) as (session, database_lease):
         assert session.role_status("telegram").pending
         with pytest.raises(c.CustodyError):
             session.reset_role("telegram", erase_authorized=True, database_lease=database_lease)
@@ -353,8 +299,7 @@ def test_memory_reset_fails_closed_on_lost_wrapper(stopped):
     manifest = (home / "mordred" / "windows-custody.json").read_bytes()
     (home / "mordred" / "memory-key.wrapped").unlink()
     with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
+        leased_session(c, home, backend) as (session, database_lease),
         pytest.raises(c.CustodyError, match="lost its wrapper"),
     ):
         session.reset_role("memory", erase_authorized=True, database_lease=database_lease)
@@ -385,30 +330,4 @@ def test_failure_before_any_journal_is_noted_without_claiming_a_journal(stopped,
     assert not (home / "mordred" / "windows-memory.pending.json").exists()
     with c.windows_custody_session(home, backend=backend) as session:
         session.validate_lease(lease)
-    assert deletes(backend) == 0
-
-
-@pytest.mark.parametrize("state", ["marker", "sealed", "retained"])
-def test_memory_reset_refusals_name_the_c6_ceremony_not_erasure(stopped, state, request):
-    c, _, home, backend, _ = stopped
-    from mordred_hermes.keyvault.memory_crypto import seal
-
-    if state == "retained":
-        c, home, backend = request.getfixturevalue("retained_memory")
-    else:
-        enrolled(c, home, backend, "memory")
-        opt_out(home)
-        if state == "marker":
-            with open_private_directory(home / "mordred") as directory, directory.transaction() as tx:
-                tx.create_bytes("memory-vault.marker", b"1\n")
-        else:
-            write_memory(home, "MEMORY.md", seal(b"sealed memory", key=b"K" * 32, name="MEMORY.md"))
-    with (
-        database_key_mutation(root=home, generation=None) as database_lease,
-        c.windows_custody_session(home, backend=backend) as session,
-        pytest.raises(c.CustodyError) as refused,
-    ):
-        session.reset_role("memory", erase_authorized=True, database_lease=database_lease)
-    assert "C6" in str(refused.value)
-    assert "erasure authorization" not in str(refused.value)
     assert deletes(backend) == 0

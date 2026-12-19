@@ -211,7 +211,12 @@ def test_old_client_on_windows_keeps_the_unsupported_shape_without_side_effects(
 def test_windows_status_lists_each_capability_without_an_aggregate(desktop, monkeypatch):
     from mordred_hermes.wizard import _windows_install
 
+    def spawn(*args, **kwargs):
+        pytest.fail("status must not launch a subprocess")
+
     monkeypatch.setattr(_windows_install, "is_owned", lambda path: pytest.fail("status never locks or hashes"))
+    monkeypatch.setattr(subprocess, "Popen", spawn)
+    monkeypatch.setattr(subprocess, "run", spawn)
     result = get(desktop.http, "/status?client_version=3")
 
     assert result["ok"] is True and result["platform"] == "win32"
@@ -407,6 +412,7 @@ def test_windows_memory_enable_runs_the_c6_sequence_end_to_end(desktop_seeded):
 
     assert result["ok"] is True and result["restart_required"] is True
     assert result["sealed"] == 3 and result["already_sealed"] == 0
+    assert "memory-write-approval-plaintext" not in result["warnings"] and "pending_approvals" not in result
     assert result["enrolled"]["created"] is True and result["enrolled"]["generation"]
     assert result["custody_notice"] == keyvault_windows_cli.CUSTODY_NOTICE
     assert result["runtime"]["python"] == str(env.python)
@@ -541,6 +547,13 @@ def test_windows_memory_disable_is_symmetric_and_keeps_the_key(desktop_seeded, m
     assert post(desktop.http, "/memory/disable", {}) == {"ok": True, "already": True}
     status = get(desktop.http, "/status?client_version=3")
     assert status["memory"]["state"] == "paused"
+    assert get(desktop.http, "/memory/status")["memory"]["state"] == "paused"
+
+    # An opted-out profile with residue is not shown as paused.
+    put(env.home, "memories", ".mordred-memory-open-" + b"MEMORY.md".hex(), b"left behind")
+    memory = get(desktop.http, "/memory/status")["memory"]
+    assert memory["state"] == "disabled-incomplete" and memory["active"] is False
+    assert "seals or staging remain" in memory["detail"]
 
 
 def test_windows_memory_enable_proves_the_desktop_interpreter_end_to_end(desktop_seeded, monkeypatch):
@@ -549,8 +562,12 @@ def test_windows_memory_enable_proves_the_desktop_interpreter_end_to_end(desktop
     env = desktop.env
     monkeypatch.delenv("MORDRED_HERMES_PYTHON")
     monkeypatch.setattr(api, "sys", SimpleNamespace(platform="win32", executable=str(env.python)))
+    # Also: an enabled write-approval queue is surfaced (the default has no warning; see the C6 test).
+    write_private(env.home / "config.yaml", b"memory:\n  write_approval: true\n")
     result = post(desktop.http, "/memory/enable", ACKS)
     assert result["ok"] is True and result["runtime"]["python"] == str(env.python)
+    assert "memory-write-approval-plaintext" in result["warnings"]
+    assert result["pending_approvals"] == str(env.home / "pending" / "memory")
     assert_all_sealed(env)
     assert fresh_process_read(env) == expected_hashes()
 
@@ -563,33 +580,6 @@ def test_windows_memory_enable_refuses_an_unadmitted_desktop_interpreter(desktop
     result = post(desktop.http, "/memory/enable", ACKS)
     assert (result["step"], result["reason"]) == ("proof", "interpreter-invalid"), "no fallback to another runtime"
     assert MARKER not in markers(desktop.env.home)
-
-
-def test_windows_memory_enable_surfaces_the_pending_approval_queue(desktop_seeded):
-    desktop = desktop_seeded
-    write_private(desktop.env.home / "config.yaml", b"memory:\n  write_approval: true\n")
-    result = post(desktop.http, "/memory/enable", ACKS)
-    assert result["ok"] is True
-    assert "memory-write-approval-plaintext" in result["warnings"]
-    assert result["pending_approvals"] == str(desktop.env.home / "pending" / "memory")
-
-
-def test_windows_memory_enable_has_no_approval_warning_by_default(desktop_seeded):
-    result = post(desktop_seeded.http, "/memory/enable", ACKS)
-    assert result["ok"] is True and "memory-write-approval-plaintext" not in result["warnings"]
-    assert "pending_approvals" not in result
-
-
-def test_windows_opted_out_profile_with_residue_is_not_shown_as_paused(desktop_seeded):
-    desktop = desktop_seeded
-    env = desktop.env
-    assert post(desktop.http, "/memory/enable", ACKS)["ok"] is True
-    assert post(desktop.http, "/memory/disable", {})["ok"] is True
-    assert get(desktop.http, "/memory/status")["memory"]["state"] == "paused"
-    put(env.home, "memories", ".mordred-memory-open-" + b"MEMORY.md".hex(), b"left behind")
-    memory = get(desktop.http, "/memory/status")["memory"]
-    assert memory["state"] == "disabled-incomplete" and memory["active"] is False
-    assert "seals or staging remain" in memory["detail"]
 
 
 def test_windows_telegram_guards_report_busy_custody_distinctly(desktop_seeded, monkeypatch):
@@ -982,14 +972,3 @@ def test_windows_routes_are_never_taken_on_macos_or_linux(monkeypatch):
         result = asyncio.run(api.status(client_version=3))
         assert result["hardware_kind"] == {"darwin": "secure_enclave", "linux": "tpm"}[platform]
         assert "capabilities" not in result
-
-
-def test_status_payload_never_spawns_processes(desktop, monkeypatch):
-    def spawn(*args, **kwargs):
-        pytest.fail("status must not launch a subprocess")
-
-    monkeypatch.setattr(subprocess, "Popen", spawn)
-    monkeypatch.setattr(subprocess, "run", spawn)
-    result = get(desktop.http, "/status?client_version=3")
-    assert result["ok"] is True and result["hardware_kind"] == "cng"
-    no_native_unwrap(desktop.env)

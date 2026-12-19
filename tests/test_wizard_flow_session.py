@@ -23,6 +23,7 @@ import functools
 import pickle
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -115,15 +116,7 @@ def _expected_digest_hex(passphrase: str) -> str:
     return kvdigest.compute_digest(norm_seed, api._normalize_passphrase(passphrase), pow_bytes).hex()
 
 
-class _NoopSurface:
-    def banner(self, message: str) -> None:
-        return None
-
-    def show(self, seed: str) -> None:
-        return None
-
-    def clear(self) -> None:
-        return None
+_NOOP_SURFACE = SimpleNamespace(banner=lambda _message: None, show=lambda _seed: None, clear=lambda: None)
 
 
 def _as_macos(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -195,7 +188,7 @@ def make_fresh_host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str
         functools.partial(
             _keyvault_init.init_keyvault,
             backend=kv_backend,
-            surface=_NoopSurface(),
+            surface=_NOOP_SURFACE,
             display_fn=lambda _handle, _surface: None,
             audit_sink=lambda _entry: None,
         ),
@@ -233,9 +226,16 @@ def _vault_key_policy(host: dict[str, Any]) -> bool | None:
     return policy
 
 
-# -----------------------------------------------------------------------------
-# Passphrase prompts
-# -----------------------------------------------------------------------------
+@pytest.fixture
+def plain_host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    """``(home, vault root)`` with a plaintext ``.env`` + memory and runtime probes stubbed."""
+    _stub_runtime_probes(monkeypatch)
+    home = tmp_path / "home"
+    _plaintext_home(home)
+    return home, home / "mordred" / "vault"
+
+
+# --- Passphrase prompts ---
 class TestSetupPassphrase:
     def test_fresh_setup_asks_for_one_passphrase_through_the_real_prompt_layer(
         self, fresh_host: dict[str, Any], monkeypatch: pytest.MonkeyPatch
@@ -291,8 +291,7 @@ class TestSetupPassphrase:
     def test_existing_keyvault_then_vault_creation_prompts_once_plus_confirm(
         self, fresh_host: dict[str, Any], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Resume case: keyvault already done, so the vault's creation is the
-        only thing that needs a passphrase -- chosen and confirmed once."""
+        """Resume case: keyvault already done, so only the vault's creation needs a passphrase."""
         monkeypatch.setattr(setup_cli, "_probe_keyvault", lambda **_kw: ("initialised", "1 key"))
         prompt_io = _CountingPromptIO()
         assert _run_setup(fresh_host, prompt_io) == 0
@@ -305,9 +304,7 @@ class TestSetupPassphrase:
         assert again.password_labels == []
 
 
-# -----------------------------------------------------------------------------
-# Vault unlocks (Secure Enclave ECDH = Touch ID / password dialog)
-# -----------------------------------------------------------------------------
+# --- Vault unlocks (Secure Enclave ECDH = Touch ID / password dialog) ---
 class TestVaultUnlocks:
     def test_setup_with_an_existing_vault_unlocks_once(
         self, fresh_host: dict[str, Any], monkeypatch: pytest.MonkeyPatch
@@ -317,115 +314,83 @@ class TestVaultUnlocks:
         assert _run_setup(fresh_host, _CountingPromptIO()) == 0
         assert _unlocks(fresh_host["backend"]) == 1  # before: 2
 
-    def test_env_then_memory_share_one_unlock(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """The Telegram-setup / Desktop pattern: env then memory in one flow."""
-        _stub_runtime_probes(monkeypatch)
-        home, root = tmp_path / "home", tmp_path / "home" / "mordred" / "vault"
-        _plaintext_home(home)
+    @pytest.mark.parametrize(("in_flow", "unlocks"), [(True, 1), (False, 2)], ids=["one-flow", "separate-commands"])
+    def test_env_then_memory_unlocks(self, plain_host: tuple[Path, Path], in_flow: bool, unlocks: int) -> None:
+        """The Telegram-setup / Desktop pattern shares one unlock (before: 2); standalone
+        `encryption enable env` / `enable memory` still unlock once each."""
+        home, root = plain_host
         backend, store = FakeBackend(), FakeAnchorStore()
         _existing_vault(root, backend, store)
         with FlowSession() as flow:
-            assert (
-                env_decrypt_cli.enable(
-                    home=home, root=root, platform="darwin", backend=backend, store=store, flow_session=flow
-                )
-                == 0
-            )
-            assert (
-                memory_cli.enable(
-                    home=home, root=root, platform="darwin", backend=backend, store=store, flow_session=flow
-                )
-                == 0
-            )
-        assert _unlocks(backend) == 1  # before: 2
+            kwargs: dict[str, Any] = {"flow_session": flow} if in_flow else {}
+            for module in (env_decrypt_cli, memory_cli):
+                rc = module.enable(home=home, root=root, platform="darwin", backend=backend, store=store, **kwargs)
+                assert rc == 0
+        assert _unlocks(backend) == unlocks
 
-    def test_without_a_flow_each_command_still_unlocks_on_its_own(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(
+        ("existing", "labels", "unlocks"),
+        [
+            # Creating the vault: 1 choose + 1 confirm, 0 unlocks (before: 3 -- one per target).
+            (False, ["Choose a vault recovery passphrase", "Re-enter the passphrase"], 0),
+            (True, [], 1),  # before: 3
+        ],
+        ids=["fresh-host", "existing-vault"],
+    )
+    def test_enable_all(
+        self,
+        plain_host: tuple[Path, Path],
+        monkeypatch: pytest.MonkeyPatch,
+        existing: bool,
+        labels: list[str],
+        unlocks: int,
     ) -> None:
-        """Standalone `encryption enable env` / `enable memory` (separate commands)
-        are unchanged: one unlock each."""
-        _stub_runtime_probes(monkeypatch)
-        home, root = tmp_path / "home", tmp_path / "home" / "mordred" / "vault"
-        _plaintext_home(home)
-        backend, store = FakeBackend(), FakeAnchorStore()
-        _existing_vault(root, backend, store)
-        assert env_decrypt_cli.enable(home=home, root=root, platform="darwin", backend=backend, store=store) == 0
-        assert memory_cli.enable(home=home, root=root, platform="darwin", backend=backend, store=store) == 0
-        assert _unlocks(backend) == 2
-
-    def test_enable_all_on_a_fresh_host_prompts_once_and_never_unlocks(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """`encryption enable all` creating the vault: 1 choose + 1 confirm and 0
-        unlocks (before: 3 unlocks -- env, config, memory each opened it)."""
+        home, root = plain_host
         _as_macos(monkeypatch)
-        _stub_runtime_probes(monkeypatch)
-        home = tmp_path / "home"
-        _plaintext_home(home)
         monkeypatch.setattr(encryption_cli, "_hermes_home", lambda: home)
-        monkeypatch.setattr(encryption_cli, "resolve_root", lambda _r: tmp_path / "home" / "mordred" / "vault")
+        monkeypatch.setattr(encryption_cli, "resolve_root", lambda _r: root)
         backend, store = FakeBackend(), FakeAnchorStore()
+        if existing:
+            _existing_vault(root, backend, store)
         prompt_io = _CountingPromptIO()
         for module in (env_decrypt_cli, config_decrypt_cli, memory_cli):
             monkeypatch.setattr(
-                module,
-                "enable",
-                functools.partial(module.enable, backend=backend, store=store, prompt_io=prompt_io),
+                module, "enable", functools.partial(module.enable, backend=backend, store=store, prompt_io=prompt_io)
             )
-        rc = encryption_cli._dispatch_all("enable", platform="darwin", on_path=lambda _n: False)
-        assert rc == 0
-        assert prompt_io.password_labels == ["Choose a vault recovery passphrase", "Re-enter the passphrase"]
-        assert _unlocks(backend) == 0
-
-    def test_enable_all_with_an_existing_vault_unlocks_once(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        _as_macos(monkeypatch)
-        _stub_runtime_probes(monkeypatch)
-        home = tmp_path / "home"
-        _plaintext_home(home)
-        monkeypatch.setattr(encryption_cli, "_hermes_home", lambda: home)
-        monkeypatch.setattr(encryption_cli, "resolve_root", lambda _r: tmp_path / "home" / "mordred" / "vault")
-        backend, store = FakeBackend(), FakeAnchorStore()
-        _existing_vault(tmp_path / "home" / "mordred" / "vault", backend, store)
-        for module in (env_decrypt_cli, config_decrypt_cli, memory_cli):
-            monkeypatch.setattr(module, "enable", functools.partial(module.enable, backend=backend, store=store))
         assert encryption_cli._dispatch_all("enable", platform="darwin", on_path=lambda _n: False) == 0
-        assert _unlocks(backend) == 1  # before: 3
+        assert prompt_io.password_labels == labels
+        assert _unlocks(backend) == unlocks
 
+    @pytest.mark.parametrize("unattended", [None, True], ids=["setup-default", "explicit-unattended"])
     def test_desktop_vault_commit_creates_the_vault_without_an_unlock(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, plain_host: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, unattended: bool | None
     ) -> None:
         """Desktop ``/vault/{flow}/commit`` on a fresh host: the vault is created with the
         prepared passphrase and kept open while ``.env`` is enrolled, so 0 unlocks; with no
-        ``unattended`` in the body the key follows setup's default policy. Memory is a
-        separate, later ceremony (``/memory/enable``): one hot-path open."""
+        ``unattended`` in the body the key follows setup's default policy
+        (MORDRED_SEKEY_UNATTENDED, else attended). Memory is a separate, later ceremony
+        (``/memory/enable``): one hot-path open."""
         pytest.importorskip("fastapi")
         from mordred_hermes.desktop import _vault
         from mordred_hermes.desktop import api as desktop_api
         from mordred_hermes.keyvault._memory_hook import memory_marker_path
 
+        home, root = plain_host
         _as_macos(monkeypatch)
-        _stub_runtime_probes(monkeypatch)
         monkeypatch.delenv("MORDRED_SEKEY_UNATTENDED", raising=False)
-        home, root = tmp_path / "home", tmp_path / "home" / "mordred" / "vault"
-        _plaintext_home(home)
         backend, store = _RecordingBackend(), FakeAnchorStore()
         monkeypatch.setattr(vault_cli, "_resolve_root", lambda _r: root)
-        monkeypatch.setattr(
-            env_decrypt_cli, "enable", functools.partial(env_decrypt_cli.enable, backend=backend, store=store)
-        )
-        monkeypatch.setattr(memory_cli, "enable", functools.partial(memory_cli.enable, backend=backend, store=store))
+        for module in (env_decrypt_cli, memory_cli):
+            monkeypatch.setattr(module, "enable", functools.partial(module.enable, backend=backend, store=store))
 
         flows = _vault.VaultFlows(desktop_api.generate_recovery_passphrase)
         flow = flows.prepare(reuse=False)
         assert flow.passphrase is not None
-        result = _vault.commit(home=home, root=root, platform="darwin", flow=flow, flows=flows, unattended=None)
+        result = _vault.commit(home=home, root=root, platform="darwin", flow=flow, flows=flows, unattended=unattended)
 
         assert result == {"ok": True, "passphrase_reused": False}
         assert _unlocks(backend) == 0
-        # Same default as setup: MORDRED_SEKEY_UNATTENDED, else attended (backend default).
-        assert backend.unattended[_identity.vault_identity(root)] is None
+        assert backend.unattended[_identity.vault_identity(root)] is unattended
         with vault.recover_vault(root, flow.passphrase) as opened:
             assert ".env" in opened.list_files()
 
@@ -434,63 +399,40 @@ class TestVaultUnlocks:
         assert memory == {"ok": True, "restart_required": True}
         assert _unlocks(backend) == 1
 
-    def test_desktop_vault_commit_honours_an_explicit_unattended_request(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        pytest.importorskip("fastapi")
-        from mordred_hermes.desktop import _vault
-        from mordred_hermes.desktop import api as desktop_api
 
-        _as_macos(monkeypatch)
-        _stub_runtime_probes(monkeypatch)
-        home, root = tmp_path / "home", tmp_path / "home" / "mordred" / "vault"
-        _plaintext_home(home)
-        backend, store = _RecordingBackend(), FakeAnchorStore()
-        monkeypatch.setattr(vault_cli, "_resolve_root", lambda _r: root)
-        monkeypatch.setattr(
-            env_decrypt_cli, "enable", functools.partial(env_decrypt_cli.enable, backend=backend, store=store)
-        )
-
-        flows = _vault.VaultFlows(desktop_api.generate_recovery_passphrase)
-        flow = flows.prepare(reuse=False)
-        result = _vault.commit(home=home, root=root, platform="darwin", flow=flow, flows=flows, unattended=True)
-        assert result["ok"] is True
-        assert backend.unattended[_identity.vault_identity(root)] is True
-
-
-# -----------------------------------------------------------------------------
-# The vault device key's unattended policy
-# -----------------------------------------------------------------------------
+# --- The vault device key's unattended policy ---
 class TestVaultKeyPolicy:
-    def test_setup_answer_yes_makes_the_vault_key_unattended(self, fresh_host: dict[str, Any]) -> None:
-        prompt_io = _CountingPromptIO(allow_background=True)
-        assert _run_setup(fresh_host, prompt_io) == 0
-        assert _vault_key_policy(fresh_host) is True
-        # The keyvault's main key got the same answer. (Its audit-log key is only
-        # used to encrypt -- public key, no prompt -- so it keeps the default.)
-        assert True in fresh_host["kv"].unattended.values()
-        assert _background_questions(prompt_io) == 1
-
-    def test_setup_answer_no_keeps_the_vault_key_attended(self, fresh_host: dict[str, Any]) -> None:
-        assert _run_setup(fresh_host, _CountingPromptIO(allow_background=False)) == 0
-        assert _vault_key_policy(fresh_host) is False
-
-    def test_flag_wins_without_asking(self, fresh_host: dict[str, Any]) -> None:
-        prompt_io = _CountingPromptIO(allow_background=False)
-        assert _run_setup(fresh_host, prompt_io, unattended_keys=True) == 0
-        assert _vault_key_policy(fresh_host) is True
-        assert _background_questions(prompt_io) == 0
-
-    def test_resume_asks_before_creating_the_vault_key(
-        self, fresh_host: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(
+        ("allow_background", "flag", "keyvault_done", "policy", "questions"),
+        [
+            pytest.param(True, None, False, True, 1, id="answer-yes"),
+            pytest.param(False, None, False, False, 1, id="answer-no"),
+            pytest.param(False, True, False, True, 0, id="flag-wins-without-asking"),
+            # Keyvault already done (question not asked there): asked once, right
+            # before the vault's device key is created.
+            pytest.param(True, None, True, True, 1, id="resume"),
+        ],
+    )
+    def test_setup_answer_sets_the_vault_key_policy(
+        self,
+        fresh_host: dict[str, Any],
+        monkeypatch: pytest.MonkeyPatch,
+        allow_background: bool,
+        flag: bool | None,
+        keyvault_done: bool,
+        policy: bool,
+        questions: int,
     ) -> None:
-        """Keyvault already done (question not asked there): it is asked once,
-        right before the vault's device key is created."""
-        monkeypatch.setattr(setup_cli, "_probe_keyvault", lambda **_kw: ("initialised", "1 key"))
-        prompt_io = _CountingPromptIO(allow_background=True)
-        assert _run_setup(fresh_host, prompt_io) == 0
-        assert _vault_key_policy(fresh_host) is True
-        assert _background_questions(prompt_io) == 1
+        if keyvault_done:
+            monkeypatch.setattr(setup_cli, "_probe_keyvault", lambda **_kw: ("initialised", "1 key"))
+        prompt_io = _CountingPromptIO(allow_background=allow_background)
+        assert _run_setup(fresh_host, prompt_io, unattended_keys=flag) == 0
+        assert _vault_key_policy(fresh_host) is policy
+        assert _background_questions(prompt_io) == questions
+        if not keyvault_done:
+            # The keyvault's main key got the same answer. (Its audit-log key only
+            # encrypts -- public key, no prompt -- so it keeps the default.)
+            assert policy in fresh_host["kv"].unattended.values()
 
     def test_standalone_vault_init_keeps_the_backend_default(self, tmp_path: Path) -> None:
         backend = _RecordingBackend()
@@ -499,109 +441,89 @@ class TestVaultKeyPolicy:
         assert backend.unattended[_identity.vault_identity(root)] is None
 
 
-# -----------------------------------------------------------------------------
-# vault init with a flow + the FlowSession object itself
-# -----------------------------------------------------------------------------
+# --- vault init with a flow + the FlowSession object itself ---
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    return tmp_path / "home" / "mordred" / "vault"
+
+
+def _init(root: Path, prompt_io: _CountingPromptIO, flow: FlowSession) -> int:
+    return vault_cli.init(
+        root=root, prompt_io=prompt_io, backend=FakeBackend(), store=FakeAnchorStore(), flow_session=flow
+    )
+
+
 class TestVaultInitWithFlow:
-    def test_reuses_a_flow_passphrase_without_prompting(self, tmp_path: Path) -> None:
+    def test_reuses_a_flow_passphrase_without_prompting(self, root: Path) -> None:
         prompt_io = _CountingPromptIO(passphrase="must not be used")
         with FlowSession() as flow:
             flow.remember_passphrase(_PASSPHRASE)
-            rc = vault_cli.init(
-                root=tmp_path / "home" / "mordred" / "vault",
-                prompt_io=prompt_io,
-                backend=FakeBackend(),
-                store=FakeAnchorStore(),
-                flow_session=flow,
-            )
-        assert rc == 0
+            assert _init(root, prompt_io, flow) == 0
         assert prompt_io.password_labels == []
-        vault.recover_vault(tmp_path / "home" / "mordred" / "vault", _PASSPHRASE).close()
+        vault.recover_vault(root, _PASSPHRASE).close()
 
     def test_remembers_a_new_passphrase_and_keeps_the_vault_open(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, root: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         with FlowSession() as flow:
-            rc = vault_cli.init(
-                root=tmp_path / "home" / "mordred" / "vault",
-                prompt_io=_CountingPromptIO(),
-                backend=FakeBackend(),
-                store=FakeAnchorStore(),
-                flow_session=flow,
-            )
-            assert rc == 0
+            assert _init(root, _CountingPromptIO(), flow) == 0
             assert flow.passphrase == _PASSPHRASE
-            lent = flow.lend_vault(tmp_path / "home" / "mordred" / "vault")
+            lent = flow.lend_vault(root)
             assert lent is not None
             with lent:  # a lent handle survives the borrower's `with`
                 pass
             assert lent.list_files() == []
             monkeypatch.setattr(sys, "platform", "linux")
 
-            def forbidden(*args, **kwargs):
+            def forbidden(*args: object, **kwargs: object) -> None:
                 pytest.fail("cached flow resolved a production default")
 
             for module in (_vault_lifecycle, _vault_open):
                 for name in ("resolve_backend", "resolve_store", "resolve_prompt_io"):
                     monkeypatch.setattr(module, name, forbidden)
-            assert vault_cli.ensure_initialised(root=tmp_path / "home" / "mordred" / "vault", flow_session=flow) == 0
-            with _vault_open._open_hot_path_or_report(
-                tmp_path / "home" / "mordred" / "vault", flow_session=flow
-            ) as cached:
+            assert vault_cli.ensure_initialised(root=root, flow_session=flow) == 0
+            with _vault_open._open_hot_path_or_report(root, flow_session=flow) as cached:
                 cached.enroll_file(".env", b"CACHED=1\n")
             assert lent.read_file(".env") == b"CACHED=1\n"
 
-    def test_mismatch_is_not_remembered(self, tmp_path: Path) -> None:
+    def test_mismatch_is_not_remembered(self, root: Path) -> None:
         class _Mismatch(_CountingPromptIO):
             def ask_password(self, label: str, default: str = "", **_: Any) -> str:
                 super().ask_password(label)
                 return "first" if len(self.password_labels) == 1 else "second"
 
         with FlowSession() as flow:
-            rc = vault_cli.init(
-                root=tmp_path / "home" / "mordred" / "vault",
-                prompt_io=_Mismatch(),
-                backend=FakeBackend(),
-                store=FakeAnchorStore(),
-                flow_session=flow,
-            )
-            assert rc == 1
+            assert _init(root, _Mismatch(), flow) == 1
             assert flow.passphrase is None
 
 
 class TestFlowSession:
-    def test_repr_never_contains_the_secret(self) -> None:
+    def test_secret_never_leaks_through_repr_or_pickle(self) -> None:
         flow = FlowSession()
         flow.remember_passphrase(_PASSPHRASE)
         assert _PASSPHRASE not in repr(flow)
         assert "<set>" in repr(flow)
-
-    def test_cannot_be_pickled(self) -> None:
-        flow = FlowSession()
-        flow.remember_passphrase(_PASSPHRASE)
         with pytest.raises(TypeError):
             pickle.dumps(flow)
 
-    def test_close_drops_the_passphrase_and_closes_the_vault(self, tmp_path: Path) -> None:
+    def test_close_drops_the_passphrase_and_closes_the_vault(self, root: Path) -> None:
         backend, store = FakeBackend(), FakeAnchorStore()
-        _existing_vault(tmp_path / "home" / "mordred" / "vault", backend, store)
-        opened = _open(tmp_path / "home" / "mordred" / "vault", backend, store)
+        _existing_vault(root, backend, store)
+        opened = _open(root, backend, store)
         with FlowSession() as flow:
             flow.remember_passphrase(_PASSPHRASE)
-            flow.keep_vault(tmp_path / "home" / "mordred" / "vault", opened)
+            flow.keep_vault(root, opened)
         assert flow.passphrase is None
         with pytest.raises(vault.VaultError):
             opened.list_files()  # the real handle is closed
 
-    def test_lends_only_for_the_same_root(self, tmp_path: Path) -> None:
+    def test_lends_only_for_the_same_root(self, root: Path, tmp_path: Path) -> None:
         backend, store = FakeBackend(), FakeAnchorStore()
-        _existing_vault(tmp_path / "home" / "mordred" / "vault", backend, store)
+        _existing_vault(root, backend, store)
         with FlowSession() as flow:
-            flow.keep_vault(
-                tmp_path / "home" / "mordred" / "vault", _open(tmp_path / "home" / "mordred" / "vault", backend, store)
-            )
+            flow.keep_vault(root, _open(root, backend, store))
             assert flow.lend_vault(tmp_path / "other") is None
-            assert flow.lend_vault(tmp_path / "home" / "mordred" / "vault") is not None
+            assert flow.lend_vault(root) is not None
 
     def test_empty_passphrase_is_ignored(self) -> None:
         flow = FlowSession()

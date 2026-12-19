@@ -117,39 +117,33 @@ def test_vault_opens_refuse_before_backend_resolution(windows, capsys):
     assert trip.calls == []
 
 
-ENV = {
-    "enable": lambda home, t: env_decrypt_cli.enable(home=home, root=home / "v", platform="win32", backend=t, store=t),
-    "disable": lambda home, t: env_decrypt_cli.disable(home=home, root=home / "v", backend=t, store=t),
-    "purge": lambda home, t: env_decrypt_cli.purge(home=home, root=home / "v", backend=t, store=t),
-    "reseal": lambda home, t: env_decrypt_cli.reseal(home=home, root=home / "v", backend=t, store=t),
-}
-CONFIG = {
-    "enable": lambda home, t: config_decrypt_cli.enable(
+SEALS = {
+    ("env", "enable"): lambda home, t: env_decrypt_cli.enable(
         home=home, root=home / "v", platform="win32", backend=t, store=t
     ),
-    "disable": lambda home, t: config_decrypt_cli.disable(home=home, root=home / "v", backend=t, store=t),
-    "purge": lambda home, t: config_decrypt_cli.purge(home=home, root=home / "v", backend=t, store=t),
+    ("env", "disable"): lambda home, t: env_decrypt_cli.disable(home=home, root=home / "v", backend=t, store=t),
+    ("env", "purge"): lambda home, t: env_decrypt_cli.purge(home=home, root=home / "v", backend=t, store=t),
+    ("env", "reseal"): lambda home, t: env_decrypt_cli.reseal(home=home, root=home / "v", backend=t, store=t),
+    ("config", "enable"): lambda home, t: config_decrypt_cli.enable(
+        home=home, root=home / "v", platform="win32", backend=t, store=t
+    ),
+    ("config", "disable"): lambda home, t: config_decrypt_cli.disable(home=home, root=home / "v", backend=t, store=t),
+    ("config", "purge"): lambda home, t: config_decrypt_cli.purge(home=home, root=home / "v", backend=t, store=t),
+}
+#: Retained state each family must leave byte-for-byte unchanged.
+RETAINED = {
+    "env": {".env": "OPENROUTER_API_KEY=sk-test\n", "mordred/env-vault.optout": "opt-out\n"},
+    "config": {"config.yaml": "model: x\n", "mordred/config-vault.marker": "vault-managed\n"},
 }
 
 
-@pytest.mark.parametrize("verb", sorted(ENV))
-def test_env_seal_verbs_refuse_and_preserve_retained_state(windows, capsys, verb):
+@pytest.mark.parametrize(("family", "verb"), sorted(SEALS), ids=["-".join(key) for key in sorted(SEALS)])
+def test_seal_verbs_refuse_and_preserve_retained_state(windows, capsys, family, verb):
     home, trip = windows
-    (home / ".env").write_text("OPENROUTER_API_KEY=sk-test\n", encoding="utf-8")
-    (home / "mordred" / "env-vault.optout").write_text("opt-out\n", encoding="utf-8")
+    for name, text in RETAINED[family].items():
+        (home / name).write_text(text, encoding="utf-8")
     before = tree(home)
-    assert ENV[verb](home, trip) == 1
-    assert "env_config_workspace_seals is excluded on Windows" in capsys.readouterr().err
-    assert trip.calls == [] and tree(home) == before
-
-
-@pytest.mark.parametrize("verb", sorted(CONFIG))
-def test_config_seal_verbs_refuse_and_preserve_the_retained_marker(windows, capsys, verb):
-    home, trip = windows
-    (home / "config.yaml").write_text("model: x\n", encoding="utf-8")
-    (home / "mordred" / "config-vault.marker").write_text("vault-managed\n", encoding="utf-8")
-    before = tree(home)
-    assert CONFIG[verb](home, trip) == 1
+    assert SEALS[family, verb](home, trip) == 1
     assert "env_config_workspace_seals is excluded on Windows" in capsys.readouterr().err
     assert trip.calls == [] and tree(home) == before
 

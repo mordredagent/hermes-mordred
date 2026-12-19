@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 
 from mordred_hermes.keyvault import vault
@@ -111,27 +112,62 @@ class _PromptIO:
         return self._password
 
 
-def _build_vault(root: Path, *, files: dict[str, bytes] | None = None) -> None:
+def _build_vault(
+    root: Path,
+    *,
+    files: dict[str, bytes] | None = None,
+    backend: FakeBackend | None = None,
+    store: FakeAnchorStore | None = None,
+) -> None:
     """Materialize a real vault at ``root`` sealed under ``_PASSPHRASE``.
 
-    Uses the software fakes for init/enroll (the hot path) so the on-disk
-    ``recovery.mrkv`` + ``manifest.<gen>`` the cold path reads back are
-    genuine. The returned vault is closed; callers open it via the CLI.
+    The identity matches what the CLI derives from ``root``. Pass ``backend`` /
+    ``store`` to keep the device hot path usable afterwards (the same instances
+    must be reused so the wrapping key and anchor persist).
     """
     from mordred_hermes.keyvault._identity import vault_identity
+    from mordred_hermes.wizard._vault_lifecycle import _initialization_lease
 
     ident = vault_identity(root)
-    backend = FakeBackend()
+    backend = backend if backend is not None else FakeBackend()
+    store = store if store is not None else FakeAnchorStore()
     backend.generate_enclave_key(ident)
-    store = FakeAnchorStore()
-    opened = vault.init_vault(
-        root, key_id=ident, passphrase=_PASSPHRASE, backend=backend, store=store, anchor_label=ident
-    )
+    with _initialization_lease(root) as lease:
+        opened = vault.init_vault(
+            root,
+            key_id=ident,
+            passphrase=_PASSPHRASE,
+            backend=backend,
+            store=store,
+            anchor_label=ident,
+            database_lease=lease,
+        )
     try:
         for name, plaintext in (files or {}).items():
             opened.enroll_file(name, plaintext)
     finally:
         opened.close()
+
+
+def _init_vault(root: Path, backend: FakeBackend, store: FakeAnchorStore) -> None:
+    """Create an empty vault at ``root`` through the CLI ``init`` command."""
+    from mordred_hermes.wizard import vault_cli
+
+    prompt_io = _PromptIO(passwords=[_PASSPHRASE, _PASSPHRASE])
+    assert vault_cli.init(root=root, prompt_io=prompt_io, backend=backend, store=store) == 0
+
+
+def _snapshot(root: Path) -> dict[str, bytes]:
+    """Every regular file under ``root`` keyed by relative path."""
+    return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def _flip_manifest_tag(path: Path) -> None:
+    """Flip one bit of a manifest's MAC tag, leaving the body untouched."""
+    body, _, b64tag = path.read_bytes().partition(b"\n")
+    raw = bytearray(base64.b64decode(b64tag))
+    raw[-1] ^= 0x01
+    path.write_bytes(body + b"\n" + base64.b64encode(bytes(raw)))
 
 
 def _legacy_env(root: Path, backend: FakeBackend, store: FakeAnchorStore, plaintext: bytes) -> None:

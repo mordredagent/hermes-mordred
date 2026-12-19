@@ -118,19 +118,10 @@ def test_winkey_source_never_searches_arbitrary_ancestors(monkeypatch, tmp_path)
     assert native._locate_winkey_source() is None
 
 
-def test_winkey_build_has_process_only_policy_for_bound_script(monkeypatch, tmp_path):
+def test_winkey_build_has_process_only_policy_and_matching_utf8_child(monkeypatch, tmp_path):
     def run(argv, **kw):
         assert argv[argv.index("-ExecutionPolicy") + 1] == "Bypass"
         assert argv[argv.index("-File") + 1] == str(tmp_path / "build.ps1")
-        return subprocess.CompletedProcess(argv, 0, "", "")
-
-    monkeypatch.setattr("subprocess.run", run)
-    monkeypatch.setattr("shutil.which", lambda name: "/trusted/powershell.exe")
-    assert native._run_winkey_build(tmp_path, install_dir=tmp_path)[0] == 0
-
-
-def test_winkey_build_uses_matching_utf8_child_and_capture(monkeypatch, tmp_path):
-    def run(argv, **kw):
         assert kw["env"]["PYTHONIOENCODING"] == "utf-8"
         assert kw["env"]["PYTHONUTF8"] == "1"
         assert kw["encoding"] == "utf-8"

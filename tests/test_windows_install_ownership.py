@@ -207,8 +207,12 @@ def test_windows_publisher_refuses_without_shared_acl_capability(monkeypatch, tm
     assert not (tmp_path / "bin/hermes-mordred.ps1").exists()
 
 
-@pytest.fixture
-def shared_store(monkeypatch, tmp_path):
+def _in_memory_publisher(monkeypatch, *, failure=None, phase=None):
+    """A checked-directory stand-in recording every namespace operation.
+
+    With ``failure``, it raises at ``phase`` (the receipt create or the scope exit)
+    and any delete fails the test: an uncertain outcome must never guess a rollback.
+    """
     from contextlib import contextmanager
     from types import SimpleNamespace
 
@@ -234,6 +238,8 @@ def shared_store(monkeypatch, tmp_path):
         def create_bytes(self, name, data):
             assert name not in files
             operations.append(("create", name))
+            if phase == "receipt" and name.endswith(".mordred-owner.json"):
+                raise failure
             files[name] = (len(operations), data)
 
         def replace_bytes(self, name, data):
@@ -242,6 +248,8 @@ def shared_store(monkeypatch, tmp_path):
             files[name] = (len(operations), data)
 
         def delete_file(self, name, *, expected_identity):
+            if failure is not None:
+                pytest.fail("must not guess a rollback")
             assert expected_identity == self.stat(name).identity
             operations.append(("delete", name))
             del files[name]
@@ -254,9 +262,16 @@ def shared_store(monkeypatch, tmp_path):
     @contextmanager
     def open_directory(path, *, create=False):
         yield Directory()
+        if phase == "scope_exit":
+            raise failure
 
     monkeypatch.setattr(install, "_confidential_opener", lambda: open_directory)
     return files, operations
+
+
+@pytest.fixture
+def shared_store(monkeypatch):
+    return _in_memory_publisher(monkeypatch)
 
 
 def test_shared_transaction_publishes_verifies_upgrades_and_deletes(shared_store, tmp_path):
@@ -304,53 +319,12 @@ def test_shared_transaction_unclassified_absence_never_creates(monkeypatch, tmp_
 
 @pytest.mark.parametrize("phase", ["receipt", "scope_exit"])
 def test_shared_failure_after_artifact_publication_propagates_without_retry(monkeypatch, tmp_path, phase):
-    from contextlib import contextmanager
-    from types import SimpleNamespace
-
-    files = {}
-    operations = []
-
     class Failure(OSError):
         reason = "io_error"
         commit_state = "uncertain"
 
     failure = Failure(phase)
-
-    class Missing(OSError):
-        reason = "missing"
-        commit_state = "not_committed"
-
-    class Transaction:
-        def stat(self, name):
-            if name not in files:
-                raise Missing(name)
-            return SimpleNamespace(identity=name)
-
-        def read_bytes(self, name, *, max_bytes):
-            self.stat(name)
-            return files[name]
-
-        def create_bytes(self, name, content):
-            operations.append(("create", name))
-            if phase == "receipt" and name.endswith(".mordred-owner.json"):
-                raise failure
-            files[name] = content
-
-        def delete_file(self, name, **kw):
-            pytest.fail("must not guess a rollback")
-
-    class Directory:
-        @contextmanager
-        def transaction(self):
-            yield Transaction()
-
-    @contextmanager
-    def opened(path, *, create=False):
-        yield Directory()
-        if phase == "scope_exit":
-            raise failure
-
-    monkeypatch.setattr(install, "_confidential_opener", lambda: opened)
+    files, operations = _in_memory_publisher(monkeypatch, failure=failure, phase=phase)
     source = tmp_path / "built.exe"
     source.write_bytes(b"MZ retained fresh helper")
     with pytest.raises(Failure) as captured:
@@ -358,6 +332,6 @@ def test_shared_failure_after_artifact_publication_propagates_without_retry(monk
     assert captured.value is failure and captured.value.commit_state == "uncertain"
     artifact = "mordred-hermes-winkey.exe"
     receipt = artifact + ".mordred-owner.json"
-    assert files[artifact] == source.read_bytes()
+    assert files[artifact][1] == source.read_bytes()
     assert operations == [("create", artifact), ("create", receipt)]
     assert (receipt in files) == (phase == "scope_exit")

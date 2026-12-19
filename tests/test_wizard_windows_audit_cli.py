@@ -1,14 +1,22 @@
 """Windows ``hermes-mordred audit {tail,grep,decrypt,purge}`` routing (C7b part 2).
 
-Real checked custody, canonical coordination, C7a sessions, MRKW and MRAL; only
-the native P-256 boundary, the token SID, the Windows optional openers and the
-platform decision are injected (the C5d/C7b host pattern). POSIX symlinks, hard
-links and broad modes stand in for NTFS junctions, hard links and broad ACLs;
-``test_wizard_windows_audit_cli_native.py`` exercises the real objects.
+Simulated cases: real checked custody, canonical coordination, C7a sessions,
+MRKW and MRAL; only the native P-256 boundary, the token SID, the Windows
+optional openers and the platform decision are injected (the C5d/C7b host
+pattern). POSIX symlinks, hard links and broad modes stand in for NTFS
+junctions, hard links and broad ACLs. The per-file stop/continue matrix injects
+checked listing/decrypt results; its public CLI, exception classification,
+messages and continuation remain real.
+
+``TestNative`` exercises the real NTFS objects: real confidential/private
+admission, token SID and ``win32`` decision, with only the CNG backend and C4
+helper presence injected. It is host-skipped off Windows.
 """
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -16,7 +24,7 @@ import subprocess
 import sys
 import textwrap
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -24,13 +32,17 @@ import pytest
 
 from mordred_hermes._core import _config_io as cio
 from mordred_hermes._core._audit_session import AuditSession
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault import _seckey_helper, _storage, _windows_capability
+from mordred_hermes._private_fs import FileIdentity, PrivateFSError, open_private_directory
+from mordred_hermes.keyvault import _seckey_helper, _storage, _windows_capability, _windows_custody
 from mordred_hermes.keyvault import log_encryption as mral
+from mordred_hermes.keyvault._exceptions import WrapAuthCancelled, WrapKeyNotFound, WrapNativeUnavailable
 from mordred_hermes.keyvault._seckey_errors import OPS_AUTH_DENIED, _OpsError
+from mordred_hermes.keyvault._windows_profile import CustodyError
 from mordred_hermes.privacy_check import audit as privacy_audit
 from mordred_hermes.wizard import _windows_gates, audit_cli, cli
+from tests._keyvault_fakes import FakeBackend
 from tests._private_files import write_private
+from tests.test_private_fs_confidential_windows import shared_home as shared_home
 from tests.test_windows_privacy_audit import custody_fixture as custody_fixture
 from tests.test_windows_privacy_audit import windows_fs as windows_fs
 
@@ -124,19 +136,29 @@ def enroll(env, *, retain_current: bool = False):
         return session.enroll_role("audit", retain_current=retain_current)
 
 
-def history(env, monkeypatch, plan: list[tuple[str, list[str]]], *, rotate_bytes: int = 1) -> None:
+def live_writer(env, rotate_bytes: int = 1):
     """Real C5d MRAL writer; ``rotate_bytes=1`` rotates aside before every later append."""
     from mordred_hermes.keyvault import windows_audit
 
-    writer = windows_audit.WindowsAuditProvider(env.home, backend=env.backend).writer(
+    return windows_audit.WindowsAuditProvider(env.home, backend=env.backend).writer(
         env.active, rotate_bytes=rotate_bytes
     )
+
+
+def append_on(monkeypatch, writer, day: str, event: str) -> None:
+    from mordred_hermes.keyvault import windows_audit
+
+    with monkeypatch.context() as patch:
+        patch.setattr(windows_audit, "today_utc_date", lambda: day)
+        writer.append({"event": event})
+
+
+def history(env, monkeypatch, plan: list[tuple[str, list[str]]], *, rotate_bytes: int = 1) -> None:
+    writer = live_writer(env, rotate_bytes)
     try:
-        with monkeypatch.context() as patch:
-            for day, events in plan:
-                patch.setattr(windows_audit, "today_utc_date", lambda day=day: day)
-                for event in events:
-                    writer.append({"event": event})
+        for day, events in plan:
+            for event in events:
+                append_on(monkeypatch, writer, day, event)
     finally:
         writer.close()
 
@@ -235,13 +257,20 @@ def test_tail_and_grep_read_the_checked_plaintext_log_through_one_bounded_snapsh
     assert win.backend.calls == []
 
 
-def test_tail_and_grep_report_a_missing_log(win, capsys):
+def test_tail_and_grep_report_a_missing_log(win, monkeypatch, capsys):
     assert audit_cli.tail(n=5) == 1
     assert f"No audit log at {win.active}" in capsys.readouterr().err
     private_dir(win.mordred)
     assert audit_cli.grep(pattern=".") == 1
     assert f"No audit log at {win.active}" in capsys.readouterr().err
     assert not win.active.exists()
+
+    def missing_ancestor(path, *, max_bytes):
+        raise PrivateFSError("missing", "open", native_code=3)
+
+    monkeypatch.setattr(windows_cli(), "read_audit_snapshot", missing_ancestor)
+    assert audit_cli.tail(n=1) == 1
+    assert f"No audit log at {win.active}" in capsys.readouterr().err
 
 
 def test_mral_log_prints_the_decrypt_hint_without_echoing_ciphertext(win, monkeypatch, capsys):
@@ -318,6 +347,9 @@ def test_read_bound_refuses_instead_of_truncating(win, monkeypatch, capsys):
     assert captured.out == ""
     refused(captured, "audit-unsafe")
     assert "audit_read_limit" in captured.err
+    # The remedy names the bound and waits for rotation: nothing to fix by hand.
+    assert "16-byte read bound" in captured.err and "rotates" in captured.err
+    assert "fix it by hand" not in captured.err
 
 
 @pytest.mark.parametrize(
@@ -327,6 +359,7 @@ def test_read_bound_refuses_instead_of_truncating(win, monkeypatch, capsys):
         (PrivateFSError("busy", "transaction"), "audit-unavailable"),
         (PrivateFSError("access_denied", "open"), "audit-unavailable"),
         (PrivateFSError("unsupported", "open"), "audit-unsafe"),
+        (ValueError("invalid leaf"), "audit-invalid"),
     ],
 )
 def test_read_failures_are_classified_refusals(win, monkeypatch, capsys, error, reason):
@@ -482,13 +515,19 @@ def test_decrypt_never_writes_into_the_audit_log(win, monkeypatch, capsys):
 
 
 @pytest.mark.parametrize(
-    ("limit", "operation"), [("DECRYPT_TOTAL_LIMIT", "audit_total_limit"), ("MAX_ENTRIES", "list_limit")]
+    ("limit", "value", "operation", "bound"),
+    [
+        ("DECRYPT_TOTAL_LIMIT", 64, "audit_total_limit", "64-byte decrypt bound"),
+        ("MAX_ENTRIES", 2, "list_limit", "more than 2 entries"),
+    ],
 )
-def test_decrypt_enumeration_is_bounded_before_any_native_call(win, monkeypatch, capsys, limit, operation):
+def test_decrypt_enumeration_is_bounded_before_any_native_call(
+    win, monkeypatch, capsys, limit, value, operation, bound
+):
     enroll(win)
     opaque_history(win, rotations=3)
     files = audit_files(win.mordred)
-    monkeypatch.setattr(windows_cli(), limit, 2 if limit == "MAX_ENTRIES" else 64)
+    monkeypatch.setattr(windows_cli(), limit, value)
     before = list(win.backend.calls)
     calls = forbid_decrypt(monkeypatch)
     assert audit_cli.decrypt(date=DAY) == 1
@@ -496,6 +535,9 @@ def test_decrypt_enumeration_is_bounded_before_any_native_call(win, monkeypatch,
     assert captured.out == ""
     refused(captured, "audit-unsafe")
     assert operation in captured.err
+    # The refusal names the bound and the workaround (move files out by hand).
+    assert bound in captured.err and "out of the audit directory by hand" in captured.err
+    assert "fix it by hand" not in captured.err
     assert calls == []
     assert win.backend.calls == before
     assert audit_files(win.mordred) == files
@@ -535,35 +577,27 @@ def test_decrypt_reports_corrupt_and_foreign_files_then_continues(win, monkeypat
     refused(captured, "custody-broken")
 
 
-def test_decrypt_missing_native_key_never_regenerates(win, monkeypatch, capsys):
+@pytest.mark.parametrize(("fault", "wording"), [("key-missing", "never regenerat"), ("auth-denied", "denied")])
+def test_decrypt_native_key_failures_never_regenerate_and_use_windows_wording(win, monkeypatch, capsys, fault, wording):
     lease = enroll(win)
     history(win, monkeypatch, [(DAY, ["a"]), (today(), ["b"])])
-    win.backend._keys.pop(lease.native_key_id)
+    if fault == "key-missing":
+        win.backend._keys.pop(lease.native_key_id)
+    else:
+
+        def denied(*_args, **_kwargs):
+            raise _OpsError(-1, "cng", "denied", reason=OPS_AUTH_DENIED)
+
+        monkeypatch.setattr(win.backend._ops, "key_exchange", denied)
     generated = native_calls(win.backend).count("generate")
     assert audit_cli.decrypt(date=DAY) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert "never regenerat" in captured.err
+    assert wording in captured.err
     assert "Secure Enclave" not in captured.err
     assert "keyvault initialised" not in captured.err
     assert "Traceback" not in captured.err
     assert native_calls(win.backend).count("generate") == generated
-
-
-def test_decrypt_auth_denied_uses_windows_wording(win, monkeypatch, capsys):
-    enroll(win)
-    history(win, monkeypatch, [(DAY, ["a"]), (today(), ["b"])])
-
-    def denied(*_args, **_kwargs):
-        raise _OpsError(-1, "cng", "denied", reason=OPS_AUTH_DENIED)
-
-    monkeypatch.setattr(win.backend._ops, "key_exchange", denied)
-    assert audit_cli.decrypt(date=DAY) == 1
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert "denied" in captured.err
-    assert "Secure Enclave" not in captured.err
-    assert "Traceback" not in captured.err
 
 
 def test_decrypt_retained_generation_history_without_creating_keys(win, monkeypatch, capsys):
@@ -758,3 +792,449 @@ def test_windows_module_imports_without_the_crypto_stack():
     )
     proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
+
+
+# --- decrypt: stop / continue per failure ------------------------------------------------
+
+
+def two_targets(env, monkeypatch) -> list[str]:
+    """``DAY`` holds two files: ``.gz`` (``a``) then ``.1.gz`` (``b``)."""
+    enroll(env)
+    history(env, monkeypatch, [(DAY, ["a", "b"]), (today(), ["c"])])
+    return [f"audit.log.{DAY}.gz", f"audit.log.{DAY}.1.gz"]
+
+
+@pytest.fixture
+def listed_targets(monkeypatch, tmp_path):
+    """Only routing/error classification: real custody and rotation are tested elsewhere.
+
+    Keep the public decrypt entry point and its history recheck real. The
+    checked enumeration and decrypt boundaries return explicit synthetic data;
+    no key or encrypted log is needed for each error-table row.
+    """
+    home = tmp_path / "home"
+    directory = home / "mordred"
+    names = [f"audit.log.{DAY}.gz", f"audit.log.{DAY}.1.gz"]
+    selected = {names[0]: FileIdentity(1, b"first"), names[1]: FileIdentity(1, b"second")}
+
+    def admitted(selected_home, selected_directory):
+        assert (selected_home, selected_directory) == (home, directory)
+        return None
+
+    def targets(selected_directory, target):
+        assert (selected_directory, target) == (directory, date(2026, 5, 10))
+        return dict(selected)
+
+    monkeypatch.setattr(_windows_gates, "host_platform", lambda: "win32")
+    monkeypatch.setattr(windows_cli(), "native_audit_refusal", admitted)
+    monkeypatch.setattr(windows_cli(), "decrypt_targets", targets)
+    return home, directory, names
+
+
+def fail_first(monkeypatch, error, expected_home, names) -> list[str]:
+    from mordred_hermes.keyvault import windows_audit
+
+    calls: list[str] = []
+
+    def hook(path, *, home, backend, audit_sink):
+        assert home == expected_home and path.parent == expected_home / "mordred"
+        assert backend is None and callable(audit_sink)
+        assert path.name == names[len(calls)]
+        calls.append(Path(path).name)
+        if len(calls) == 1:
+            raise error(Path(path))
+        return [{"event": "b"}]
+
+    monkeypatch.setattr(windows_audit, "decrypt_windows_log_file", hook)
+    return calls
+
+
+MATRIX = [
+    ("custody-broken", lambda p: CustodyError("native selector is not owned"), False, "custody-broken"),
+    ("corrupt", lambda p: mral.AuditLogDecryptError(f"{p}: header does not match"), False, "header does not match"),
+    ("vanished", lambda p: FileNotFoundError(p), False, "re-run"),
+    ("auth-denied", lambda p: WrapAuthCancelled("auth_failed"), True, "denied the audit custody key"),
+    ("key-missing", lambda p: WrapKeyNotFound("missing"), True, "never regenerates"),
+    ("native-unavailable", lambda p: WrapNativeUnavailable("transient"), True, "native-unavailable"),
+    ("policy-pending", lambda p: cio.PolicyPendingError("pending"), True, "custody-uncertain"),
+    ("storage-unsafe", lambda p: PrivateFSError("unsafe", "audit_snapshot_identity"), True, "audit-unsafe"),
+    ("storage-busy", lambda p: PrivateFSError("busy", "transaction"), True, "audit-unavailable"),
+    ("storage-uncertain", lambda p: PrivateFSError("io", "read", commit_state="uncertain"), True, "audit-uncertain"),
+    ("invalid", lambda p: ValueError("invalid leaf"), True, "audit-invalid"),
+]
+
+
+@pytest.mark.parametrize(("case", "error", "stops", "wording"), MATRIX, ids=[row[0] for row in MATRIX])
+def test_first_file_failure_stops_or_continues_as_documented(
+    listed_targets, monkeypatch, capsys, case, error, stops, wording
+):
+    home, directory, names = listed_targets
+    calls = fail_first(monkeypatch, error, home, names)
+    assert audit_cli.decrypt(date=DAY, audit_dir=directory, keyvault_home=home) == 1
+    captured = capsys.readouterr()
+    assert wording in captured.err
+    assert f"{names[0]}:" in captured.err or names[0] in captured.err
+    assert "Traceback" not in captured.err
+    if stops:
+        assert calls == names[:1]
+        assert decrypted(captured.out) == []
+    else:
+        assert calls == names
+        assert decrypted(captured.out) == ["b"]
+
+
+def test_unexpected_failure_propagates(listed_targets, monkeypatch):
+    home, directory, names = listed_targets
+    fail_first(monkeypatch, lambda p: RuntimeError("bug"), home, names)
+    with pytest.raises(RuntimeError, match="bug"):
+        audit_cli.decrypt(date=DAY, audit_dir=directory, keyvault_home=home)
+
+
+# --- decrypt: rotation between listing and decrypt ------------------------------------------
+
+
+def before_first_decrypt(monkeypatch, action) -> None:
+    from mordred_hermes.keyvault import windows_audit
+
+    real = windows_audit.decrypt_windows_log_file
+    done: list[bool] = []
+
+    def hook(path, **kwargs):
+        if not done:
+            done.append(True)
+            action()
+        return real(path, **kwargs)
+
+    monkeypatch.setattr(windows_audit, "decrypt_windows_log_file", hook)
+
+
+def test_day_change_rotation_during_decrypt_is_reported_not_silently_omitted(win, monkeypatch, capsys):
+    enroll(win)
+    writer = live_writer(win)
+    append_on(monkeypatch, writer, DAY, "a")
+    append_on(monkeypatch, writer, DAY, "b")  # DAY.gz holds a; the active log holds b
+    before_first_decrypt(monkeypatch, lambda: append_on(monkeypatch, writer, "2026-05-11", "c"))
+    assert audit_cli.decrypt(date=DAY) == 1
+    captured = capsys.readouterr()
+    assert decrypted(captured.out) == ["a"]
+    assert "changed during decrypt" in captured.err
+    assert f"added audit.log.{DAY}.1.gz" in captured.err
+    assert "re-run" in captured.err
+    writer.close()
+    assert audit_cli.decrypt(date=DAY) == 0
+    assert decrypted(capsys.readouterr().out) == ["a", "b"]
+
+
+def test_size_rotation_of_todays_active_log_is_reported(win, monkeypatch, capsys):
+    enroll(win)
+    writer = live_writer(win)
+    now = today()
+    append_on(monkeypatch, writer, now, "a")
+    append_on(monkeypatch, writer, now, "b")  # TODAY.gz holds a; the active log holds b
+    with contextlib.ExitStack() as stack:
+        if os.name == "posix":
+            # Keep the old inode allocated across rotation so its replacement
+            # has a different identity. Windows must allow the file's deletion.
+            stack.enter_context(win.active.open("rb"))
+        before_first_decrypt(monkeypatch, lambda: append_on(monkeypatch, writer, now, "c"))
+        assert audit_cli.decrypt(date=now) == 1
+        captured = capsys.readouterr()
+        assert "b" not in decrypted(captured.out)
+        assert f"added audit.log.{now}.1.gz" in captured.err
+        assert "replaced audit.log" in captured.err
+        assert "re-run" in captured.err
+    writer.close()
+    assert audit_cli.decrypt(date=now) == 0
+    assert decrypted(capsys.readouterr().out) == ["a", "b", "c"]
+
+
+def test_appends_without_rotation_are_not_a_change(win, monkeypatch, capsys):
+    enroll(win)
+    writer = live_writer(win, rotate_bytes=10 * 1024 * 1024)
+    now = today()
+    append_on(monkeypatch, writer, now, "a")
+    before_first_decrypt(monkeypatch, lambda: append_on(monkeypatch, writer, now, "b"))
+    assert audit_cli.decrypt(date=now) == 0
+    captured = capsys.readouterr()
+    assert decrypted(captured.out) == ["a", "b"]
+    assert "changed during decrypt" not in captured.err
+    writer.close()
+
+
+@pytest.mark.parametrize(
+    ("error", "wording"),
+    [
+        (PrivateFSError("unsafe", "list_limit"), "could not be re-checked"),
+        (PrivateFSError("missing", "open", native_code=3), f"removed audit.log.{DAY}.gz"),
+    ],
+)
+def test_failed_or_empty_relisting_is_reported(win, monkeypatch, capsys, error, wording):
+    two_targets(win, monkeypatch)
+    module = windows_cli()
+    real = module.decrypt_targets
+    listings: list[int] = []
+
+    def relist(directory, target):
+        listings.append(1)
+        if len(listings) == 2:
+            raise error
+        return real(directory, target)
+
+    monkeypatch.setattr(module, "decrypt_targets", relist)
+    assert audit_cli.decrypt(date=DAY) == 1
+    captured = capsys.readouterr()
+    assert decrypted(captured.out) == ["a", "b"]
+    assert wording in captured.err and "re-run" in captured.err
+
+
+def test_a_target_vanishing_between_listing_and_stat_is_skipped(win, monkeypatch, capsys):
+    names = two_targets(win, monkeypatch)
+    real = AuditSession.stat
+    monkeypatch.setattr(AuditSession, "stat", lambda self, name: None if name == names[0] else real(self, name))
+    assert audit_cli.decrypt(date=DAY) == 0
+    assert decrypted(capsys.readouterr().out) == ["b"]
+
+
+# --- decrypt: unenrolled guidance, gates and absence -----------------------------------------
+
+
+@pytest.mark.parametrize("active", ["plaintext", "mral", "unreadable"])
+def test_not_enrolled_guidance_depends_on_the_active_log(win, monkeypatch, capsys, active):
+    if active == "mral":
+        private_dir(win.mordred)
+        private_write(win.active, b'{"fmt":"MRAL"}\nopaque\n')
+    else:
+        plaintext(win, ["plain"])
+    if active == "unreadable":
+
+        @contextlib.contextmanager
+        def unsafe(path, **kwargs):
+            raise PrivateFSError("unsafe", "validate_object")
+            yield  # pragma: no cover
+
+        monkeypatch.setattr(windows_cli(), "audit_session", unsafe)
+    calls = spy_decrypt(monkeypatch)
+    assert audit_cli.decrypt(date=today()) == 1
+    err = capsys.readouterr().err
+    if active == "plaintext":
+        # A readable plaintext log points to tail/grep, not to an enrollment.
+        assert "not-enrolled" in err and "plaintext" in err
+        assert "hermes-mordred audit tail" in err and "hermes-mordred audit grep" in err
+        assert "keyvault native init" not in err
+    else:
+        assert "keyvault native init --role audit" in err
+        assert "audit tail" not in err
+    assert calls == []
+    assert win.backend.calls == []
+
+
+@pytest.mark.parametrize(
+    ("error", "wording"),
+    [
+        (ValueError("relative"), "not a valid absolute Windows path"),
+        (PrivateFSError("unsafe", "home"), "audit custody could not be read (custody-unsafe)"),
+        (CustodyError("copied"), "audit custody could not be read (custody-broken)"),
+    ],
+)
+def test_capability_read_failures_refuse(win, monkeypatch, capsys, error, wording):
+    def fail(home, name):
+        raise error
+
+    monkeypatch.setattr(_windows_capability, "windows_capability", fail)
+    calls = spy_decrypt(monkeypatch)
+    assert audit_cli.decrypt(date=DAY) == 1
+    err = capsys.readouterr().err
+    assert wording in err and "Traceback" not in err
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("error", "wording"),
+    [
+        (PrivateFSError("missing", "open", native_code=3), f"No audit log file found for {DAY}"),
+        (ValueError("invalid leaf"), "audit-invalid"),
+    ],
+)
+def test_listing_absence_and_invalid_paths(win, monkeypatch, capsys, error, wording):
+    enroll(win)
+
+    def fail(directory, target):
+        raise error
+
+    monkeypatch.setattr(windows_cli(), "decrypt_targets", fail)
+    assert audit_cli.decrypt(date=DAY) == 1
+    assert wording in capsys.readouterr().err
+
+
+# --- decrypt: UTF-8 output on Windows -------------------------------------------------------
+
+
+def test_decrypted_entries_are_written_as_utf8_under_a_legacy_code_page(win, monkeypatch):
+    from mordred_hermes.keyvault import windows_audit
+
+    enroll(win)
+    writer = windows_audit.WindowsAuditProvider(win.home, backend=win.backend).writer(win.active)
+    append_on(monkeypatch, writer, today(), "監査 — ✓")
+    writer.close()
+    raw = io.BytesIO()
+    legacy = io.TextIOWrapper(raw, encoding="cp932", errors="strict", newline="\n")
+    with pytest.raises(UnicodeEncodeError):
+        legacy.write("—")
+    monkeypatch.setattr(sys, "stdout", legacy)
+    assert audit_cli.decrypt(date=today()) == 0
+    legacy.flush()
+    text = raw.getvalue().decode("utf-8")
+    assert "# audit.log — 1 entry" in text
+    assert "監査 — ✓" in text
+    assert legacy.encoding == "cp932", "the stream encoding is restored after the command"
+
+
+def test_utf8_scope_leaves_unknown_or_fixed_streams_alone(monkeypatch):
+    module = windows_cli()
+    assert module._is_utf8("no-such-codec") is False
+
+    class Fixed:
+        encoding = "cp932"
+
+    monkeypatch.setattr(sys, "stdout", Fixed())
+    with module._utf8_stdout():
+        pass
+    assert sys.stdout.encoding == "cp932"
+
+
+# --- purge: races and session failures ------------------------------------------------------
+
+
+def test_purge_skips_entries_that_vanish_after_listing(win, monkeypatch, capsys):
+    seed_purge(win)
+    real = AuditSession.stat
+
+    def racing(self, name):
+        if name == "audit.log.2026-05-01.gz":
+            return None
+        if name == "audit.log.2026-05-02":
+            raise PrivateFSError("missing", "stat", native_code=2)
+        return real(self, name)
+
+    monkeypatch.setattr(AuditSession, "stat", racing)
+    assert audit_cli.purge(before="2026-06-01") == 0
+    out = capsys.readouterr().out
+    assert "purged audit.log.2026-05-02.1.gz" in out
+    assert "1 rotated audit log file(s) purged." in out
+
+
+@pytest.mark.parametrize(
+    ("error", "rc", "wording"),
+    [
+        (PrivateFSError("missing", "open_directory", native_code=3), 0, "0 rotated audit log file(s) purged."),
+        (ValueError("invalid leaf"), 1, "audit-invalid"),
+    ],
+)
+def test_purge_session_absence_and_invalid_paths(win, monkeypatch, capsys, error, rc, wording):
+    @contextlib.contextmanager
+    def fail(path, **kwargs):
+        raise error
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(windows_cli(), "audit_session", fail)
+    assert audit_cli.purge(before="2026-06-01") == rc
+    captured = capsys.readouterr()
+    assert wording in captured.out + captured.err
+
+
+# --- native NTFS ------------------------------------------------------------------------------
+
+NATIVE_ONLY = pytest.mark.skipif(os.name != "nt", reason="actual NTFS ACLs, hard links and junctions")
+VICTIM = b'{"event":"victim"}\n'
+
+
+def acl(path: Path) -> bytes:
+    return subprocess.run(["icacls.exe", str(path)], check=True, capture_output=True).stdout
+
+
+def junction(link: Path, target: Path) -> None:
+    subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+
+
+@pytest.fixture
+def native(shared_home, monkeypatch):
+    """Nothing patches ``_platform`` or the openers; only CNG and helper presence are injected."""
+    from mordred_hermes.privacy_check import _windows_audit
+
+    home = shared_home
+    backend = FakeBackend()
+    monkeypatch.setattr(_seckey_helper, "find_winkey_helper", lambda: str(home.parent / "bin" / "winkey.exe"))
+    monkeypatch.setattr(_windows_custody, "windows_backend", lambda: backend)
+    active = home / "mordred" / "audit.log"
+    monkeypatch.setattr(audit_cli, "_resolve_active_audit_path", lambda: active)
+    _windows_audit._forget_construction_refusals_for_tests()
+    yield SimpleNamespace(custody=_windows_custody, home=home, backend=backend, mordred=home / "mordred", active=active)
+    _windows_audit._forget_construction_refusals_for_tests()
+
+
+@NATIVE_ONLY
+class TestNative:
+    def test_native_plaintext_tail_and_grep_without_acl_repair(self, native, capsys):
+        plaintext(native, ["first", "second"])
+        home_acl = acl(native.home)
+        assert audit_cli.tail(n=1) == 0
+        assert [json.loads(line)["event"] for line in capsys.readouterr().out.splitlines()] == ["second"]
+        assert audit_cli.grep(pattern="first") == 0
+        assert "first" in capsys.readouterr().out
+        assert acl(native.home) == home_acl
+        assert native.backend.calls == []
+
+    @pytest.mark.parametrize("kind", ["broadened-acl", "hardlink"])
+    def test_native_unsafe_active_file_refuses_without_repair(self, native, capsys, kind):
+        active = native.active
+        plaintext(native, ["kept"])
+        if kind == "broadened-acl":
+            subprocess.run(["icacls.exe", str(active), "/grant", "*S-1-1-0:(R)"], check=True, capture_output=True)
+        else:
+            os.link(active, native.home / "audit-link")
+        before, descriptor = active.read_bytes(), acl(active)
+        assert audit_cli.tail(n=5) == 1
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "audit-unsafe" in captured.err and "Traceback" not in captured.err
+        assert b"kept" not in captured.err.encode()
+        assert active.read_bytes() == before
+        assert acl(active) == descriptor
+
+    @pytest.mark.parametrize("verb", ["tail", "purge"])
+    def test_native_junctioned_custom_directory_refuses_without_traversal(
+        self, native, monkeypatch, capsys, tmp_path, verb
+    ):
+        target = private_dir(tmp_path / "junction-target")
+        (target / "audit.log").write_bytes(VICTIM)
+        (target / "audit.log.2026-01-01.gz").write_bytes(VICTIM)
+        link = native.home / "custom-audit"
+        junction(link, target)
+        monkeypatch.setattr(audit_cli, "_resolve_active_audit_path", lambda: link / "audit.log")
+        rc = audit_cli.tail(n=5) if verb == "tail" else audit_cli.purge(before="2026-06-01")
+        captured = capsys.readouterr()
+        assert rc == 1
+        assert "audit-unsafe" in captured.err and "victim" not in captured.out + captured.err
+        assert (target / "audit.log").read_bytes() == VICTIM
+        assert (target / "audit.log.2026-01-01.gz").read_bytes() == VICTIM
+        assert native.backend.calls == []
+
+    def test_native_decrypt_and_purge_through_checked_custody(self, native, monkeypatch, capsys):
+        enroll(native)
+        history(native, monkeypatch, [(DAY, ["a", "b"]), (today(), ["c"])])
+        manifest = (native.mordred / "windows-custody.json").read_bytes()
+        assert audit_cli.decrypt(date=DAY, audit_dir=native.mordred) == 0
+        assert decrypted(capsys.readouterr().out) == ["a", "b"]
+        assert audit_cli.purge(before="2026-06-01") == 0
+        assert "2 rotated audit log file(s) purged." in capsys.readouterr().out
+        assert sorted(p.name for p in native.mordred.glob("audit.log*")) == ["audit.log"]
+        assert (native.mordred / "windows-custody.json").read_bytes() == manifest
+
+    def test_native_decrypt_without_helper_refuses_before_native_calls(self, native, monkeypatch, capsys):
+        enroll(native)
+        calls = list(native.backend.calls)
+        monkeypatch.setattr(_seckey_helper, "find_winkey_helper", lambda: None)
+        assert audit_cli.decrypt(date=DAY, audit_dir=native.mordred) == 1
+        captured = capsys.readouterr()
+        assert "helper-missing" in captured.err and "keyvault enable-winkey" in captured.err
+        assert native.backend.calls == calls

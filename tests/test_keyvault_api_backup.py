@@ -536,10 +536,10 @@ class TestCrossMachineRoundtrip:
         assert isinstance(encrypt_errors[0], _storage.KeyvaultCorruptError)
         assert not any(operation == "get_pub" for operation, _key in destination_backend.calls)
         destination_root = _storage.resolve_keyvault_dir(destination)
-        assert (
-            "delete",
-            _native_key_id.scoped_native_key_id(destination_root, key_id),
-        ) in destination_backend.calls
+        # The rolled-back import generated a provisional native key and destroyed it.
+        scoped = _native_key_id.scoped_native_key_id(destination_root, key_id)
+        assert ("generate", scoped) in destination_backend.calls
+        assert scoped not in destination_backend._keys
         cipher_root = _storage.resolve_keyvault_dir(destination) / "ciphertexts"
         assert not list(cipher_root.rglob("*.gcm"))
 

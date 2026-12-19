@@ -1,10 +1,14 @@
-"""Checked Windows network decisions, exercised above the real coordinator."""
+"""Checked Windows network decisions, exercised above the real coordinator.
+
+``native`` cases change real ACLs, junctions and locks and run only on Windows.
+"""
 
 from __future__ import annotations
 
 import json
 import os
 import re
+import subprocess
 import sys
 import traceback
 from concurrent.futures import ThreadPoolExecutor
@@ -22,8 +26,11 @@ from mordred_hermes.network import settings as settings_mod
 from mordred_hermes.network._exceptions import MordredNetworkError, MordredPathBringupFailed
 from mordred_hermes.network._windows_policy import read_network_decision
 from tests._network_hooks_helpers import _FakeCtx, _FakeRuntime, _reset_api
+from tests.test_private_fs_confidential_windows import descriptor
+from tests.test_private_fs_confidential_windows import shared_home as shared_home
 
 pytestmark = pytest.mark.usefixtures(_reset_api.__name__)
+native = pytest.mark.skipif(os.name != "nt", reason="actual Windows policy ACL, identity and lock admission")
 
 SECRET = "mordred-c8-secret-bytes"
 TOR_CONFIG: dict[str, Any] = {
@@ -147,9 +154,7 @@ def assert_sanitized(error: BaseException, *audits: Audit) -> None:
         assert SECRET not in json.dumps(audit.entries)
 
 
-# --------------------------------------------------------------------------- #
-# The checked reader                                                          #
-# --------------------------------------------------------------------------- #
+# --- The checked reader ---
 
 
 def test_clean_state_reads_one_checked_generation(profile: CanonicalPaths) -> None:
@@ -191,9 +196,7 @@ def test_non_canonical_pair_refuses(profile: CanonicalPaths, policy_leaf: str, c
         read_network_decision(profile.home / policy_leaf, profile.home / config_leaf)
 
 
-# --------------------------------------------------------------------------- #
-# Every decision point refuses unsafe canonical state                         #
-# --------------------------------------------------------------------------- #
+# --- Every decision point refuses unsafe canonical state ---
 
 
 @pytest.mark.parametrize("entrypoint", ENTRYPOINTS)
@@ -370,9 +373,7 @@ def test_valid_values_match_posix_resolvers(
     assert run("runtime_config", profile) == checked
 
 
-# --------------------------------------------------------------------------- #
-# Generations and caches                                                      #
-# --------------------------------------------------------------------------- #
+# --- Generations and caches ---
 
 
 def test_generation_change_withdraws_previous_override_allow(
@@ -473,9 +474,7 @@ def test_configured_provider_comes_from_the_checked_generation(
     assert aborted and set(aborted) == {"bedrock"}
 
 
-# --------------------------------------------------------------------------- #
-# Registration and the Hermes hook boundary                                   #
-# --------------------------------------------------------------------------- #
+# --- Registration and the Hermes hook boundary ---
 
 
 def test_registration_and_session_start_share_one_generation(
@@ -524,24 +523,6 @@ def test_session_start_after_generation_damage_refuses_before_route_reuse(
     assert_sanitized(caught.value, wired.audit)
 
 
-@pytest.mark.parametrize("entrypoint", ["pre_api_request", "pre_tool_call", "on_session_start"])
-def test_unexpected_checked_reader_failure_escapes_hermes_wrapper(
-    profile: CanonicalPaths, tor_runtime: _FakeRuntime, monkeypatch: pytest.MonkeyPatch, entrypoint: str
-) -> None:
-    def broken(paths: CanonicalPaths) -> Any:
-        raise RuntimeError(SECRET)
-
-    monkeypatch.setattr(_windows_policy, "read_canonical_snapshot", broken)
-    swallowed: list[Exception] = []
-    with pytest.raises(MordredPathBringupFailed) as caught:
-        try:
-            run(entrypoint, profile, audit=Audit())
-        except Exception as exc:  # Hermes' hook dispatcher swallows ordinary errors.
-            swallowed.append(exc)
-    assert swallowed == []
-    assert_sanitized(caught.value)
-
-
 def exception_chain(error: BaseException) -> list[BaseException]:
     """Every exception reachable through ``__cause__`` and ``__context__``."""
     seen: list[BaseException] = []
@@ -555,10 +536,11 @@ def exception_chain(error: BaseException) -> list[BaseException]:
     return seen
 
 
-@pytest.mark.parametrize(
-    "entrypoint", ["pre_api_request", "pre_tool_call", "on_session_start", "runtime_config", "default_path_strict"]
-)
-def test_refusal_retains_no_original_exception_object(
+HOOKS = ["pre_api_request", "pre_tool_call", "on_session_start"]
+
+
+@pytest.mark.parametrize("entrypoint", [*HOOKS, "runtime_config", "default_path_strict"])
+def test_reader_failure_refusal_escapes_and_retains_no_original_exception(
     profile: CanonicalPaths, tor_runtime: _FakeRuntime, monkeypatch: pytest.MonkeyPatch, entrypoint: str
 ) -> None:
     original = RuntimeError(SECRET)
@@ -567,11 +549,21 @@ def test_refusal_retains_no_original_exception_object(
         raise original
 
     monkeypatch.setattr(_windows_policy, "read_canonical_snapshot", broken)
+    swallowed: list[Exception] = []
     with pytest.raises((MordredPathBringupFailed, ValueError)) as caught:
         if entrypoint == "default_path_strict":
             settings_mod.read_default_path_strict(config_path(profile))
-        else:
+        elif entrypoint == "runtime_config":
             run(entrypoint, profile, audit=Audit())
+        else:
+            try:
+                run(entrypoint, profile, audit=Audit())
+            except Exception as exc:  # Hermes' hook dispatcher swallows ordinary errors.
+                swallowed.append(exc)
+    assert swallowed == []
+    if entrypoint in HOOKS:
+        assert type(caught.value) is MordredPathBringupFailed
+        assert_sanitized(caught.value)
     chain = exception_chain(caught.value)
     assert all(link is not original for link in chain)
     assert all(isinstance(link, (MordredPathBringupFailed, ValueError)) for link in chain)
@@ -658,3 +650,92 @@ def test_canonical_locks_are_released_before_route_and_network_calls(
     run("pre_api_request", profile, audit=Audit())
     run("pre_tool_call", profile, audit=Audit())
     assert "use:tor" in probes and probes.count("status") >= 3
+
+
+# --- Native Windows: ACL, identity and lock changes cannot preserve an allow ---
+
+NATIVE_CONFIG = b"plugins: {mordred_network: {default_path: clearnet}}\n"
+
+
+def decisions(home: Path) -> None:
+    policy, config = home / "mordred" / "policy.json", home / "config.yaml"
+    hooks.pre_api_request(policy_json_path=policy, config_path=config, provider="bedrock")
+    assert hooks.pre_tool_call(policy_json_path=policy, config_path=config, tool_name="web_search") is None
+
+
+@pytest.fixture
+def warmed(shared_home: Path) -> Path:
+    config = shared_home / "config.yaml"
+    # Overwrite the upstream-style inherited file in place, then publish the
+    # same bytes: the no-op member must keep its inherited descriptor.
+    config.write_bytes(NATIVE_CONFIG)
+    config_before = descriptor(config)
+    publish(CanonicalPaths(shared_home), policy=b'{"policy":"strict"}', config=NATIVE_CONFIG)
+    assert descriptor(config) == config_before
+    runtime = _FakeRuntime()
+    runtime.use("clearnet")
+    api.set_runtime(runtime)
+    decisions(shared_home)
+    return shared_home
+
+
+@native
+@pytest.mark.parametrize("damage", ["config-acl", "policy-acl", "hardlink", "pending"])
+def test_native_warmed_network_allow_refuses_changed_admission(warmed: Path, damage: str) -> None:
+    policy, config = warmed / "mordred" / "policy.json", warmed / "config.yaml"
+    parent_before = descriptor(warmed)
+    before = policy.read_bytes(), config.read_bytes()
+    # The hardlinked member is config; ACL damage names its own member.
+    damaged = policy if damage in ("policy-acl", "pending") else config
+    if damage.endswith("acl"):
+        subprocess.run(["icacls.exe", str(damaged), "/grant", "*S-1-1-0:(R)"], capture_output=True, check=True)
+    elif damage == "hardlink":
+        os.link(config, warmed / "copy.yaml")
+    else:
+        policy.with_name(POLICY_TRANSACTION_MARKER).write_bytes(b"interrupted")
+    damaged_descriptor = descriptor(damaged)
+    for entrypoint in (hooks.pre_api_request, hooks.pre_tool_call):
+        with pytest.raises(MordredPathBringupFailed):
+            entrypoint(policy_json_path=policy, config_path=config, provider="bedrock", tool_name="web_search")
+    assert (policy.read_bytes(), config.read_bytes()) == before
+    assert descriptor(damaged) == damaged_descriptor
+    assert descriptor(warmed) == parent_before
+
+
+@native
+def test_native_policy_directory_junction_refuses(warmed: Path) -> None:
+    held = warmed / "held-policy"
+    (warmed / "mordred").rename(held)
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(warmed / "mordred"), str(held)], check=True, capture_output=True)
+    try:
+        with pytest.raises(MordredPathBringupFailed):
+            decisions(warmed)
+    finally:
+        os.rmdir(warmed / "mordred")
+        held.rename(warmed / "mordred")
+    decisions(warmed)
+
+
+@native
+def test_native_busy_generation_refuses_without_waiting(warmed: Path) -> None:
+    script = """
+import sys
+from pathlib import Path
+from mordred_hermes._core._config_io import CanonicalPaths, canonical_session
+with canonical_session(CanonicalPaths(Path(sys.argv[1])), scope="policy"):
+    print("locked", flush=True)
+    sys.stdin.readline()
+"""
+    process = subprocess.Popen(
+        [sys.executable, "-u", "-c", script, str(warmed)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+    )
+    try:
+        from tests.test_config_io_windows import line
+
+        assert line(process) == "locked"
+        with pytest.raises(MordredPathBringupFailed):
+            decisions(warmed)
+    finally:
+        process.communicate("done\n", timeout=20)
+    assert process.returncode == 0
+    decisions(warmed)

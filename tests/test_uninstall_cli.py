@@ -1147,8 +1147,8 @@ def _encrypted_backup_archives(installed: Installed, databases: list[Path]) -> l
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX database lease")
-@pytest.mark.parametrize("platform", ["darwin", "linux"])
-def test_purge_preserves_database_lock_inode_through_package_teardown(installed: Installed, platform: str) -> None:
+def test_purge_preserves_database_lock_inode_through_package_teardown(installed: Installed) -> None:
+    """The lock-preserving purge is platform-neutral, so it runs on the host's own POSIX platform."""
     lock = installed.home / "mordred" / "db-encryption.lock"
     lock.touch(mode=0o600)
     original_inode = lock.stat().st_ino
@@ -1175,7 +1175,7 @@ finally:
             during_uninstall.append(probe())
         return installed.runner(argv)
 
-    ctx = installed.context(platform=platform, runner=runner, prompt_io=_TypedPrompt(uninstall_cli.PURGE_PHRASE))
+    ctx = installed.context(platform=sys.platform, runner=runner, prompt_io=_TypedPrompt(uninstall_cli.PURGE_PHRASE))
     assert run_uninstall(ctx, UninstallOptions(yes=True, purge_data=True)) == 0
     assert during_uninstall == [75]
     assert lock.stat().st_ino == original_inode
@@ -1379,8 +1379,16 @@ def test_telegram_database_refusal_keeps_original_exception_chain(plain_install,
     assert caught.value.__context__ is context
 
 
-@pytest.mark.parametrize("kind", ["direct", "wrapped", "cause-chain", "context", "masked-context"])
-@pytest.mark.parametrize("platform", ["darwin", "linux"])
+# Every refusal shape runs on darwin, where the signed sekey helper is classified as
+# removable, so "the helper survives" is a real check; linux (no helper classification,
+# TPM memory) runs once with the direct shape.
+@pytest.mark.parametrize(
+    ("kind", "platform"),
+    [
+        *[(kind, "darwin") for kind in ("direct", "wrapped", "cause-chain", "context", "masked-context")],
+        ("direct", "linux"),
+    ],
+)
 @pytest.mark.parametrize("erase", [False, True])
 def test_telegram_database_refusal_stops_full_uninstall_before_later_cleanup(plain_install, kind, platform, erase):
     ctx, runner = plain_install

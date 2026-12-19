@@ -1,6 +1,7 @@
 """Physical-profile schema refuses aliases forged from paths or permissive JSON."""
 
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -66,8 +67,6 @@ def test_corrupt_manifest_never_becomes_fresh(change):
 
 
 def test_record_selector_fingerprint_and_journal_are_bound():
-    from dataclasses import replace
-
     p = module()
     manifest = p.new_manifest(IDENTITY, SID)
     record = p.new_record(manifest, "memory")
@@ -91,8 +90,6 @@ def test_record_selector_fingerprint_and_journal_are_bound():
     ],
 )
 def test_invalid_committed_role_record_refuses(field, value):
-    from dataclasses import replace
-
     p = module()
     manifest = p.new_manifest(IDENTITY, SID)
     record = replace(p.new_record(manifest, "audit"), public_sha256="ab" * 32)
@@ -104,8 +101,6 @@ def test_invalid_committed_role_record_refuses(field, value):
 
 
 def test_delete_journal_cannot_remove_another_memory_generation():
-    from dataclasses import replace
-
     p = module()
     manifest = p.new_manifest(IDENTITY, SID)
     current = replace(p.new_record(manifest, "memory"), public_sha256="ab" * 32)
@@ -117,8 +112,6 @@ def test_delete_journal_cannot_remove_another_memory_generation():
 
 
 def test_retained_record_bound_and_duplicate_generation_refuse():
-    from dataclasses import replace
-
     p = module()
     manifest = p.new_manifest(IDENTITY, SID)
     records = tuple(

@@ -131,36 +131,25 @@ jobs:
             tests/test_windows_custody_profile.py `
             tests/test_windows_custody.py `
             tests/test_windows_encrypted_audit.py `
-            tests/test_windows_encrypted_audit_processes.py `
-            tests/test_windows_encrypted_audit_windows.py `
             tests/test_windows_privacy_policy.py `
             tests/test_windows_privacy_audit.py `
-            tests/test_windows_privacy_audit_windows.py `
             tests/test_wizard_windows_audit_cli.py `
-            tests/test_wizard_windows_audit_cli_native.py `
-            tests/test_wizard_windows_audit_cli_decrypt.py `
             tests/test_llm_windows_policy.py `
-            tests/test_llm_windows_policy_native.py `
             tests/test_network_windows_policy.py `
-            tests/test_network_windows_policy_native.py `
             tests/test_network_windows_tor.py `
             tests/test_network_windows_tor_lifecycle.py `
             tests/test_network_windows_vpn.py `
             tests/test_network_windows_routes_native.py `
             tests/test_windows_memory_storage.py `
             tests/test_windows_memory_hook.py `
-            tests/test_windows_memory_native.py `
             tests/test_windows_capability.py `
-            tests/test_windows_capability_native.py `
             tests/test_windows_custody_reset.py `
             tests/test_windows_excluded_guards.py `
             tests/test_windows_memory_proof.py `
             tests/test_windows_memory_lifecycle.py `
             tests/extension/test_extension_windows_storage.py `
-            tests/extension/test_extension_windows_storage_native.py `
             tests/test_windows_telegram_custody.py `
             tests/test_windows_telegram_archive.py `
-            tests/test_windows_telegram_native.py `
             tests/extension/test_telegram_memory_guard_windows.py `
             tests/extension/test_telegram_windows_flags.py `
             tests/test_wizard_windows_memory.py `
@@ -168,11 +157,8 @@ jobs:
             tests/test_wizard_windows_excluded.py `
             tests/test_wizard_windows_uninstall.py `
             tests/test_windows_database_compat.py `
-            tests/test_wizard_windows_native.py `
             tests/test_wizard_windows_telegram.py `
-            tests/test_wizard_windows_telegram_native.py `
             tests/test_desktop_windows_api.py `
-            tests/test_desktop_windows_native.py `
             tests/test_desktop_windows_page.py `
             tests/test_desktop_windows_logout.py `
             tests/test_desktop_windows_pm_compat.py `

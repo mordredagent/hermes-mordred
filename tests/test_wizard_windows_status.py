@@ -32,7 +32,7 @@ from tests.test_windows_custody import fs as fs
 from tests.test_windows_memory_lifecycle import ORIGINALS, put
 from tests.test_windows_memory_proof import installed_runtime as installed_runtime
 from tests.test_windows_memory_proof import proof_env as proof_env
-from tests.test_wizard_windows_memory import NO_PRESENCE_NO_RECOVERY
+from tests.test_wizard_windows_memory import NO_PRESENCE_NO_RECOVERY, copy_custody
 from tests.test_wizard_windows_memory import seeded as seeded
 from tests.test_wizard_windows_memory import win as win
 
@@ -87,6 +87,33 @@ def quiet_policy_and_network(monkeypatch):
     monkeypatch.setattr(status_cli, "_network_state", lambda home: ("clearnet", False, None, None))
 
 
+def collect(env):
+    return status_cli.collect(
+        home=env.home, root=env.home / "vault", platform="win32", workspace=workspace(env.home.parent)
+    )
+
+
+@contextmanager
+def held_canonical_lock(env):
+    paths = cio.CanonicalPaths(env.home)
+    holding, release = threading.Event(), threading.Event()
+
+    def holder():
+        with cio.canonical_session(paths, scope="policy"):
+            holding.set()
+            release.wait(30)
+
+    thread = threading.Thread(target=holder)
+    thread.start()
+    try:
+        assert holding.wait(30)
+        yield
+    finally:
+        release.set()
+        thread.join(30)
+    assert not thread.is_alive()
+
+
 def report(env, capsys, *, as_json=False):
     status_cli.status(
         home=env.home,
@@ -97,6 +124,10 @@ def report(env, capsys, *, as_json=False):
         helper_finder=lambda platform: "helper",
     )
     return capsys.readouterr().out
+
+
+def home_files(env):
+    return {p.relative_to(env.home): p.read_bytes() for p in env.home.rglob("*") if p.is_file()}
 
 
 def enable(env):
@@ -132,8 +163,6 @@ def test_memory_states_from_fresh_to_purged(seeded, monkeypatch, capsys):
         assert excluded.detail.startswith("excluded on Windows (excluded-on-windows)")
         assert not excluded.active
 
-    from mordred_hermes.wizard import keyvault_windows_cli
-
     assert keyvault_windows_cli.native_init(home=env.home) == 0
     assert "memory custody enrolled (inert)" in memory_line(env)[0].detail
 
@@ -165,16 +194,9 @@ def test_armed_profile_without_helper_is_not_active(seeded, monkeypatch, capsys)
 
 def test_copied_profile_prints_the_classified_reason(win, capsys):
     env = win
-    from mordred_hermes._private_fs import open_private_directory
-    from mordred_hermes.wizard import keyvault_windows_cli
-
     assert keyvault_windows_cli.native_init(home=env.home) == 0
     copied = env.home.parent / "copied"
-    with open_private_directory(copied, create=True):
-        pass
-    with open_private_directory(copied / "mordred", create=True) as directory, directory.transaction() as tx:
-        for name in ("windows-custody.json", "memory-key.wrapped"):
-            tx.create_bytes(name, (env.home / "mordred" / name).read_bytes())
+    copy_custody(env.home, copied)
     env.home = copied
     status = memory_line(env)[0]
     assert status.detail.startswith("UNAVAILABLE (custody-broken)")
@@ -197,25 +219,13 @@ def test_held_lock_is_reported_not_awaited(seeded, monkeypatch, capsys):
 
     for name in ("enroll_role", "enroll_memory", "_publish", "_remove"):
         monkeypatch.setattr(WindowsCustodySession, name, tripwire)
-    before = {p.relative_to(env.home): p.read_bytes() for p in env.home.rglob("*") if p.is_file()}
-    holding, release = threading.Event(), threading.Event()
-
-    def holder():
-        with cio.canonical_session(cio.CanonicalPaths(env.home), scope="policy"):
-            holding.set()
-            release.wait(30)
-
-    thread = threading.Thread(target=holder)
-    thread.start()
-    try:
-        assert holding.wait(30)
+    before = home_files(env)
+    with held_canonical_lock(env):
         lock = RecordingLock(cio._lock)
         monkeypatch.setattr(cio, "_lock", lock)
         start = time.monotonic()
         status = memory_line(env)[0]
-        collected = status_cli.collect(
-            home=env.home, root=env.home / "vault", platform="win32", workspace=workspace(env.home.parent)
-        )
+        collected = collect(env)
         assert (
             encryption_cli.status(
                 home=env.home,
@@ -236,10 +246,6 @@ def test_held_lock_is_reported_not_awaited(seeded, monkeypatch, capsys):
             options=setup_cli.SetupOptions(),
         )
         elapsed = time.monotonic() - start
-    finally:
-        release.set()
-        thread.join(30)
-    assert not thread.is_alive()
     assert setup_result.action == "blocked" and "custody-uncertain" in setup_result.detail
     # Five status surfaces at the one-second budget each; the pre-fix wait took 10.52s.
     # Exact admission arguments below are the precise check; this only catches other waits.
@@ -251,8 +257,7 @@ def test_held_lock_is_reported_not_awaited(seeded, monkeypatch, capsys):
     assert "custody-uncertain" in direct[2]["detail"]
     assert all(not row.available for row in collected.windows_capabilities)
     assert "memory custody: supported, unavailable (custody-uncertain)" in out
-    after = {p.relative_to(env.home): p.read_bytes() for p in env.home.rglob("*") if p.is_file()}
-    assert after == before
+    assert home_files(env) == before
     assert native_attempts == [] and mutations == []
 
 
@@ -278,34 +283,22 @@ def put_config(env, data):
         update.commit()
 
 
-def home_files(env):
-    return {p.relative_to(env.home): p.read_bytes() for p in env.home.rglob("*") if p.is_file()}
-
-
 def policy_writer(env):
     mordred = env.home / "mordred"
     return PolicyWriter(env.home / "config.yaml", mordred / "policy.json", mordred)
 
 
-@contextmanager
-def held_canonical_lock(env):
-    paths = cio.CanonicalPaths(env.home)
-    holding, release = threading.Event(), threading.Event()
+def network_step(env):
+    return setup_cli._resolve_step_network(home=env.home, prompt_io=NoPrompts(), policy_writer=policy_writer(env))
 
-    def holder():
-        with cio.canonical_session(paths, scope="policy"):
-            holding.set()
-            release.wait(30)
 
-    thread = threading.Thread(target=holder)
-    thread.start()
-    try:
-        assert holding.wait(30)
-        yield
-    finally:
-        release.set()
-        thread.join(30)
-    assert not thread.is_alive()
+def network_init(env):
+    return network_cli.run_init(
+        prompt_io=NoPrompts(),
+        policy_writer=policy_writer(env),
+        env_writer=network_cli.DotEnvFileWriter(),
+        credentials_writer=network_cli.JSONCredentialsWriter(),
+    )
 
 
 @pytest.fixture
@@ -327,16 +320,16 @@ def tor_home(checked_readers):
     return checked_readers
 
 
-def test_held_lock_reports_network_unavailable_not_the_clearnet_default(tor_home):
+def test_held_lock_reports_network_unavailable_and_policy_strict_not_the_defaults(tor_home):
     env = tor_home
     assert REAL_NETWORK_STATE(env.home)[0] == "tor"
+    assert REAL_POLICY_MODE(env.home) == "off"
     with held_canonical_lock(env):
-        collected = status_cli.collect(
-            home=env.home, root=env.home / "vault", platform="win32", workspace=workspace(env.home.parent)
-        )
+        collected = collect(env)
     assert collected.network_configured_path == "unavailable"
     rendered = status_cli.render_text(collected)
     assert "network     : unavailable (" in rendered and "clearnet" not in rendered
+    assert collected.policy_mode == "strict", "the policy line fails closed"
 
 
 def test_held_lock_network_status_is_unavailable_not_the_clearnet_default(tor_home, capsys):
@@ -357,11 +350,11 @@ def test_held_lock_blocks_the_setup_network_step_before_prompting(tor_home):
     env = tor_home
     before = home_files(env)
     with held_canonical_lock(env):
-        result = setup_cli._resolve_step_network(home=env.home, prompt_io=NoPrompts(), policy_writer=policy_writer(env))
+        result = network_step(env)
     assert result.action == "blocked"
     assert "could not be safely read" in result.detail and "not configured" not in result.detail
     assert home_files(env) == before
-    released = setup_cli._resolve_step_network(home=env.home, prompt_io=NoPrompts(), policy_writer=policy_writer(env))
+    released = network_step(env)
     assert (released.action, released.detail) == ("done", "default path = tor")
 
 
@@ -378,12 +371,7 @@ def test_held_lock_refuses_network_init_without_replacing_saved_settings(tor_hom
     before = home_files(env)
     with held_canonical_lock(env):
         if mode == "interactive":
-            rc = network_cli.run_init(
-                prompt_io=NoPrompts(),
-                policy_writer=policy_writer(env),
-                env_writer=network_cli.DotEnvFileWriter(),
-                credentials_writer=network_cli.JSONCredentialsWriter(),
-            )
+            rc = network_init(env)
         else:
             rc = network_cli.handle_init(
                 argparse.Namespace(config_path=env.home / "config.yaml", non_interactive=True, clear_mullvad=False)
@@ -424,15 +412,8 @@ def test_checked_shape_damage_refuses_setup_and_network_init(checked_readers, ca
     env = checked_readers
     put_config(env, data)
     before = home_files(env)
-    result = setup_cli._resolve_step_network(home=env.home, prompt_io=NoPrompts(), policy_writer=policy_writer(env))
-    assert result.action == "blocked"
-    rc = network_cli.run_init(
-        prompt_io=NoPrompts(),
-        policy_writer=policy_writer(env),
-        env_writer=network_cli.DotEnvFileWriter(),
-        credentials_writer=network_cli.JSONCredentialsWriter(),
-    )
-    assert rc == 1
+    assert network_step(env).action == "blocked"
+    assert network_init(env) == 1
     assert "invalid or unavailable network configuration" in capsys.readouterr().err
     assert home_files(env) == before
 
@@ -441,7 +422,7 @@ def test_setup_is_not_done_when_the_checked_reader_refuses_the_section(checked_r
     env = checked_readers
     put_config(env, b"plugins:\n  mordred_network:\n    default_path: tor\n    tor_socks_port: bad\n")
     assert REAL_NETWORK_STATE(env.home)[0] == "unavailable"
-    result = setup_cli._resolve_step_network(home=env.home, prompt_io=NoPrompts(), policy_writer=policy_writer(env))
+    result = network_step(env)
     assert result.action == "blocked"
     assert "could not be safely read" in result.detail
 
@@ -453,21 +434,11 @@ def test_checked_blank_keys_seed_network_init_as_unconfigured(checked_readers, d
     assert network_cli._read_network_seed(env.home / "config.yaml") == {}
 
 
-def test_held_lock_policy_line_fails_closed_to_strict(tor_home):
-    env = tor_home
-    assert REAL_POLICY_MODE(env.home) == "off"
-    with held_canonical_lock(env):
-        collected = status_cli.collect(
-            home=env.home, root=env.home / "vault", platform="win32", workspace=workspace(env.home.parent)
-        )
-    assert collected.policy_mode == "strict"
-
-
 def test_retained_secret_store_and_excluded_artifacts_are_reported(win, monkeypatch, capsys):
-    env = win
-    forbid_native(monkeypatch, env)
     from mordred_hermes._private_fs import open_private_directory
 
+    env = win
+    forbid_native(monkeypatch, env)
     put(env.home, "mordred", "env-vault.optout", b"opt-out\n")
     put(env.home, "mordred", "config-vault.marker", b"vault-managed\n")
     with open_private_directory(env.home / "mordred" / "keyvault", create=True):
@@ -498,27 +469,11 @@ def test_encryption_status_cli_routes_windows(seeded, capsys):
 # setup on Windows
 # -----------------------------------------------------------------------------
 def run_steps(env, monkeypatch, *, non_interactive=False):
-    options = setup_cli.SetupOptions(non_interactive=non_interactive)
-    keyvault = setup_cli._resolve_step_keyvault(
-        home=env.home,
-        prompt_io=None,
-        options=options,
-        platform="win32",  # type: ignore[arg-type]
-    )
-    env_step = setup_cli._resolve_step_env_encryption(
-        home=env.home,
-        root=env.home / "vault",
-        platform="win32",
-        prompt_io=None,
-        options=options,  # type: ignore[arg-type]
-    )
-    memory = setup_cli._resolve_step_memory_encryption(
-        home=env.home,
-        root=env.home / "vault",
-        platform="win32",
-        prompt_io=None,
-        options=options,  # type: ignore[arg-type]
-    )
+    common = {"home": env.home, "platform": "win32", "prompt_io": None}
+    common["options"] = setup_cli.SetupOptions(non_interactive=non_interactive)
+    keyvault = setup_cli._resolve_step_keyvault(**common)  # type: ignore[arg-type]
+    env_step = setup_cli._resolve_step_env_encryption(root=env.home / "vault", **common)  # type: ignore[arg-type]
+    memory = setup_cli._resolve_step_memory_encryption(root=env.home / "vault", **common)  # type: ignore[arg-type]
     return keyvault, env_step, memory
 
 
@@ -582,15 +537,14 @@ def test_setup_memory_step_reports_helper_and_broken_custody(win, monkeypatch):
     assert setup_cli._stops_run(memory)
 
 
-@pytest.mark.parametrize("name", sorted(ORIGINALS))
-def test_status_never_changes_memory_files(seeded, monkeypatch, capsys, name):
+def test_status_never_changes_memory_files(seeded, monkeypatch, capsys):
     env = seeded
     enable(env)
-    before = (env.home / "memories" / name).read_bytes()
+    before = {name: (env.home / "memories" / name).read_bytes() for name in sorted(ORIGINALS)}
     forbid_native(monkeypatch, env)
     report(env, capsys)
     memory_line(env)
-    assert (env.home / "memories" / name).read_bytes() == before
+    assert {name: (env.home / "memories" / name).read_bytes() for name in sorted(ORIGINALS)} == before
 
 
 @pytest.mark.parametrize("missing", ["cryptography", "cryptography.hazmat.primitives", "argon2.low_level", "blake3"])

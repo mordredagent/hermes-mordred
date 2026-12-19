@@ -3,7 +3,7 @@
 import os
 import subprocess
 import sys
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -130,29 +130,14 @@ def test_shape_a_stale_snapshot_refuses(windows):
 
 def test_windows_journey_refuses_raw_memory_but_preserves_skills(windows):
     _, home, _ = windows
-    from types import ModuleType
-
-    module = ModuleType("journey_fixture")
-    module.parse_node_kind = lambda value: "memory" if value.startswith("memory:") else "skill"
-    module._memories_dir = lambda: home / "memories"
-    module._MEMORY_FILES = {"memory": "MEMORY.md", "profile": "USER.md"}
-
-    def delete_node(node_id):
-        if node_id.startswith("memory:"):
-            raise AssertionError("raw journey memory mutation")
-        return {"ok": True}
-
-    def edit_node(node_id, content):
-        return delete_node(node_id)
-
-    module.delete_node = delete_node
-    module.edit_node = edit_node
+    module = journey_module(home)
     assert hook.install_journey_guard(module, home=home)
     assert module.delete_node("skill-name") == {"ok": True}
     assert module.edit_node("memory:memory:0", "new")["ok"] is False
     module._MEMORY_FILES["memory"] = "../../other.md"
     with pytest.raises((hook.MemoryEncryptionUnavailable, PrivateFSError)):
         module.delete_node("memory:memory:0")
+    assert module.calls == ["skill-name"], "raw journey memory mutation"
 
 
 def test_managed_unsupported_seam_refuses_even_safe_mode_optout(windows):
@@ -343,34 +328,13 @@ def prepare_register(mp, home, memory_tool, journey=None):
     return lambda: plugin.register(HostContext())
 
 
-@contextmanager
-def _optional(path):
-    with ExitStack() as stack:
-        try:
-            directory = stack.enter_context(open_private_directory(path))
-        except PrivateFSError as exc:
-            if exc.reason != "missing":
-                raise
-            directory = None
-        yield directory
-
-
 def emulate_windows(mp):
     """Child-process copy of the ``fs``/``memory``/``windows`` fixture patches."""
-    from mordred_hermes._core import _config_io as cio
     from mordred_hermes.keyvault import _memory_storage as storage
-    from mordred_hermes.keyvault import _windows_custody as custody
+    from tests import _windows_proof_runtime
     from tests._keyvault_fakes import FakeBackend
-    from tests.test_windows_custody_profile import SID
 
-    backend = FakeBackend()
-    mp.setattr(cio, "open_confidential_directory", open_private_directory)
-    for owner in (cio, custody, storage):
-        mp.setattr(owner, "open_optional_confidential_directory", _optional)
-    mp.setattr(cio, "open_optional_private_directory", _optional)
-    mp.setattr(custody, "current_principal_id", lambda: SID)
-    mp.setattr(custody, "windows_backend", lambda: backend)
-    mp.setattr(storage, "open_confidential_directory", open_private_directory)
+    _windows_proof_runtime.emulate(mp.setattr, FakeBackend())
     mp.setattr(storage, "windows_memory_runtime_admitted", lambda: True)
     mp.setattr(hook, "sys", Win32Sys())
 

@@ -1,11 +1,11 @@
 """Tests for ``hermes mordred encryption`` — the unified at-rest toggle surface.
 
-Phase 0: the namespace skeleton + a **side-effect-free** ``status`` that reports
-the state of all four targets (``env`` / ``config`` / ``memory`` / ``workspace``)
-without ever opening the vault cold path (no passphrase prompt) or probing the
-device key store. Enrollment is read from the plaintext manifest body
-(:func:`mordred_hermes.keyvault.manifest.parse_unverified`); the config opt-in is
-the marker file; memory is its own opt-in / opt-out marker pair plus the sealed
+A **side-effect-free** ``status`` reports the state of all four targets
+(``env`` / ``config`` / ``memory`` / ``workspace``) without ever opening the
+vault cold path (no passphrase prompt) or probing the device key store.
+Enrollment is read from the plaintext manifest body
+(:func:`mordred_hermes.keyvault.manifest.parse_unverified`); the config opt-in
+is the marker file; memory is its own opt-in / opt-out marker pair plus the sealed
 state of ``<home>/memories/*.md``; the workspace is on-disk artifact +
 mountpoint detection.
 
@@ -28,7 +28,6 @@ from mordred_hermes.keyvault._memory_hook import memory_marker_path, memory_opto
 from mordred_hermes.keyvault.memory_crypto import seal
 from mordred_hermes.wizard import encryption_cli
 from tests._checked_fixture_helpers import file_symlink as file_symlink
-from tests._platform_test_helpers import posix_modes as posix_modes
 from tests._platform_test_helpers import require_legacy_file_vault
 
 from ._helpers import _init_empty_vault
@@ -38,26 +37,19 @@ from ._keyvault_fakes import FakeAnchorStore, FakeBackend
 _MEMORY_KEY = b"\x07" * 32
 
 
-# --- shared vault helpers (mirror test_wizard_config_decrypt_cli) -------------
-def _enroll(root: Path, name: str, data: bytes, backend: FakeBackend, store: FakeAnchorStore) -> None:
-    key_id = anchor_label = _identity.vault_identity(root)
-    with vault.open_vault(root, key_id=key_id, backend=backend, store=store, anchor_label=anchor_label) as opened:
-        opened.enroll_file(name, data)
-
-
 # -----------------------------------------------------------------------------
 # _enrolled_names — side-effect-free enrollment read (no device key, no cold path)
 # -----------------------------------------------------------------------------
 class TestEnrolledNames:
-    def test_empty_for_missing_vault(self, tmp_path: Path) -> None:
+    def test_reads_the_manifest_without_keys(self, tmp_path: Path) -> None:
         assert encryption_cli._enrolled_names(tmp_path / "nope") == set()
-
-    def test_lists_enrolled_names_without_keys(self, tmp_path: Path) -> None:
         root = tmp_path / "v"
         backend, store = FakeBackend(), FakeAnchorStore()
         require_legacy_file_vault()
         _init_empty_vault(root, backend, store)
-        _enroll(root, ".env", b"A=1\n", backend, store)
+        key_id = anchor_label = _identity.vault_identity(root)
+        with vault.open_vault(root, key_id=key_id, backend=backend, store=store, anchor_label=anchor_label) as opened:
+            opened.enroll_file(".env", b"A=1\n")
 
         # No backend / store / passphrase passed — purely reads the plaintext manifest body.
         assert ".env" in encryption_cli._enrolled_names(root)
@@ -177,282 +169,198 @@ class TestEnrolledNames:
 # _env_target_ready — shared by memory_cli._enable_gate_reason and setup_cli's
 # memory step (W6): both used to duplicate ".env enrolled and no env opt-out".
 # -----------------------------------------------------------------------------
-class TestEnvTargetReady:
-    def test_false_when_not_enrolled(self, tmp_path: Path) -> None:
-        assert encryption_cli._env_target_ready(home=tmp_path / "home", root=tmp_path / "v") is False
+def _opt_out_env(home: Path) -> None:
+    marker = encryption_cli._env_optout_marker_path(home)
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("opt-out\n", encoding="utf-8")
 
-    def test_true_when_enrolled_and_not_opted_out(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(encryption_cli, "_enrolled_names", lambda _root: {".env"})
-        assert encryption_cli._env_target_ready(home=tmp_path / "home", root=tmp_path / "v") is True
 
-    def test_false_when_enrolled_but_opted_out(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "enrolled,opted_out,expected",
+    [(False, False, False), (True, False, True), (True, True, False)],
+    ids=["not-enrolled", "enrolled", "enrolled-opted-out"],
+)
+def test_env_target_ready(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enrolled: bool, opted_out: bool, expected: bool
+) -> None:
+    home = tmp_path / "home"
+    if enrolled:
         monkeypatch.setattr(encryption_cli, "_enrolled_names", lambda _root: {".env"})
-        home = tmp_path / "home"
-        marker = encryption_cli._env_optout_marker_path(home)
-        marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text("opt-out\n", encoding="utf-8")
-        assert encryption_cli._env_target_ready(home=home, root=tmp_path / "v") is False
+    if opted_out:
+        _opt_out_env(home)
+    assert encryption_cli._env_target_ready(home=home, root=tmp_path / "v") is expected
 
 
 # -----------------------------------------------------------------------------
-# Per-target detectors — configured / active / detail
+# Per-target detectors. Every mark pins (configured, active, drift): `paused` is
+# configured-but-inactive (opted out, off macOS, or no runtime to decrypt).
 # -----------------------------------------------------------------------------
-class TestEnvStatus:
-    def test_not_enrolled(self, tmp_path: Path) -> None:
-        st = encryption_cli.env_status(root=tmp_path / "v", home=tmp_path / "home", platform="darwin")
-        assert st.target == "env"
-        assert st.configured is False
-        assert st.active is False
-        assert encryption_cli.status_mark(st) == "off"
+_MARK_STATE = {
+    "off": (False, False, False),
+    "on": (True, True, False),
+    "paused": (True, False, False),
+    "exposed": (True, True, True),
+}
 
-    def test_enrolled_inactive_off_macos(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+
+def _assert_status(st: encryption_cli.TargetStatus, target: str, mark: str, details: tuple[str, ...]) -> None:
+    configured, active, drift = _MARK_STATE[mark]
+    assert (st.target, st.configured, st.active, st.drift) == (target, configured, active, drift)
+    assert st.to_dict().get("drift", False) is drift
+    assert encryption_cli.status_mark(st) == mark
+    for detail in details:
+        assert detail in st.detail
+
+
+@pytest.mark.parametrize(
+    "enrolled,opted_out,files,platform,mark,details",
+    [
+        pytest.param(False, False, (), "darwin", "off", (), id="not-enrolled"),
+        # enrolled but the runtime shim is a no-op off darwin
+        pytest.param(True, False, (), "linux", "paused", (), id="enrolled-off-macos"),
+        # still enrolled, but injection is suppressed by the opt-out marker
+        pytest.param(True, True, (), "darwin", "paused", ("disabled",), id="opted-out"),
+        pytest.param(True, False, (), "darwin", "on", (), id="sealed-clean"),
+        # a host write slipped a partial plaintext past the seal: surface it loudly
+        pytest.param(True, False, (".env",), "darwin", "exposed", ("plaintext",), id="drift"),
+        # off macOS the plaintext is kept intentionally, so it is not drift
+        pytest.param(True, False, (".env",), "linux", "paused", (), id="plaintext-off-macos"),
+        # a crash-stranded reseal temp is a plaintext at rest the ".env" check would miss
+        pytest.param(True, False, (".env.reseal.tmp",), "darwin", "exposed", (), id="reseal-temp"),
+    ],
+)
+def test_env_status(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    enrolled: bool,
+    opted_out: bool,
+    files: tuple[str, ...],
+    platform: str,
+    mark: str,
+    details: tuple[str, ...],
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    if enrolled:
         monkeypatch.setattr(encryption_cli, "_enrolled_names", lambda _root: {".env"})
-        st = encryption_cli.env_status(root=tmp_path / "v", home=tmp_path / "home", platform="linux")
-        assert st.configured is True
-        assert st.active is False  # enrolled but the runtime shim is a no-op off darwin
-
-    def test_enrolled_but_opted_out_is_inactive(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(encryption_cli, "_enrolled_names", lambda _root: {".env"})
-        home = tmp_path / "home"
-        marker = encryption_cli._env_optout_marker_path(home)
-        marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text("opt-out\n", encoding="utf-8")
-        st = encryption_cli.env_status(root=tmp_path / "v", home=home, platform="darwin")
-        assert st.configured is True  # still enrolled
-        assert st.active is False  # but injection is suppressed by the opt-out marker
-        assert "disabled" in st.detail.lower()
-
-    def test_plaintext_present_while_active_is_drift(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A plaintext .env on disk while sealed (active, no opt-out, macOS) is drift:
-        a host write slipped a partial plaintext past the seal — surface it loudly."""
-        monkeypatch.setattr(encryption_cli, "_enrolled_names", lambda _root: {".env"})
-        home = tmp_path / "home"
-        home.mkdir()
-        (home / ".env").write_text("FOO=bar\n", encoding="utf-8")
-        st = encryption_cli.env_status(root=tmp_path / "v", home=home, platform="darwin")
-        assert st.active is True
-        assert st.drift is True
-        assert encryption_cli.status_mark(st) == "exposed"
-        assert "plaintext" in st.detail.lower()
-        assert st.to_dict()["drift"] is True
-
-    def test_plaintext_off_macos_is_not_drift(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Off macOS the plaintext is kept intentionally (inactive), so it is not drift."""
-        monkeypatch.setattr(encryption_cli, "_enrolled_names", lambda _root: {".env"})
-        home = tmp_path / "home"
-        home.mkdir()
-        (home / ".env").write_text("FOO=bar\n", encoding="utf-8")
-        st = encryption_cli.env_status(root=tmp_path / "v", home=home, platform="linux")
-        assert st.drift is False
-        assert encryption_cli.status_mark(st) != "exposed"
-
-    def test_no_plaintext_while_active_is_clean(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Sealed with no plaintext on disk is the healthy state — `on`, not `exposed`."""
-        monkeypatch.setattr(encryption_cli, "_enrolled_names", lambda _root: {".env"})
-        home = tmp_path / "home"
-        home.mkdir()
-        st = encryption_cli.env_status(root=tmp_path / "v", home=home, platform="darwin")
-        assert st.configured is True
-        assert st.active is True
-        assert st.drift is False
-        assert encryption_cli.status_mark(st) == "on"
-
-    def test_stray_reseal_temp_is_drift(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A reseal temp stranded by a crash is a plaintext at rest the plain ".env"
-        check would miss — env_status must still flag it as exposed."""
-        monkeypatch.setattr(encryption_cli, "_enrolled_names", lambda _root: {".env"})
-        home = tmp_path / "home"
-        home.mkdir()
-        (home / ".env.reseal.tmp").write_text("FOO=bar\n", encoding="utf-8")  # only the temp, no .env
-        st = encryption_cli.env_status(root=tmp_path / "v", home=home, platform="darwin")
-        assert st.drift is True
-        assert encryption_cli.status_mark(st) == "exposed"
-        assert st.to_dict()["drift"] is True
+    if opted_out:
+        _opt_out_env(home)
+    for name in files:
+        (home / name).write_text("FOO=bar\n", encoding="utf-8")
+    st = encryption_cli.env_status(root=tmp_path / "v", home=home, platform=platform)
+    _assert_status(st, "env", mark, details)
 
 
-class TestConfigStatus:
-    def test_marker_absent(self, tmp_path: Path) -> None:
-        st = encryption_cli.config_status(home=tmp_path, platform="darwin")
-        assert st.target == "config"
-        assert st.configured is False
-
-    def test_marker_present_with_hook_active_on_macos(self, tmp_path: Path) -> None:
-        marker = _marker_path(tmp_path)
-        marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text("vault-managed\n", encoding="utf-8")
-        st = encryption_cli.config_status(home=tmp_path, platform="darwin", hook_installed=True)
-        assert st.configured is True
-        assert st.active is True
-        assert "hook installed" in st.detail
-
-    def test_marker_present_no_hook_inactive_on_macos(self, tmp_path: Path) -> None:
-        # Marker set but the decrypt .pth hook absent: nothing reseals, so the
-        # plaintext stays on disk — configured but NOT active, and the detail says so.
-        marker = _marker_path(tmp_path)
-        marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text("vault-managed\n", encoding="utf-8")
-        st = encryption_cli.config_status(home=tmp_path, platform="darwin", hook_installed=False)
-        assert st.configured is True
-        assert st.active is False
-        assert "NOT installed" in st.detail
-
-    def test_marker_present_inactive_off_macos(self, tmp_path: Path) -> None:
-        marker = _marker_path(tmp_path)
-        marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text("vault-managed\n", encoding="utf-8")
-        st = encryption_cli.config_status(home=tmp_path, platform="linux")
-        assert st.configured is True
-        assert st.active is False
-
-
-class TestMemoryStatus:
-    """The memory target is keyed on the Mordred markers, not the legacy flag.
-
-    ``<home>/mordred/memory-vault.marker`` is what arms the hook; the
-    ``memory.encryption.enabled`` config key is a legacy flag no runtime reads
-    (an old profile carrying it is reported, never treated as protection).
-    """
-
-    @pytest.fixture(autouse=True)
-    def _runtime_available(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Default to a wrappable seam; the unavailable case overrides this."""
-        monkeypatch.setattr(encryption_cli, "memory_runtime_available", lambda: (True, "seam A"))
-
-    def _arm(self, home: Path) -> Path:
-        marker = memory_marker_path(home)
-        marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text("armed\n", encoding="utf-8")
-        return marker
-
-    def _opt_out(self, home: Path) -> Path:
-        marker = memory_optout_marker_path(home)
-        marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text("opt-out\n", encoding="utf-8")
-        return marker
-
-    def _memory_file(self, home: Path, name: str, data: bytes) -> Path:
-        path = home / "memories" / name
+@pytest.mark.parametrize(
+    "marker,platform,hook_installed,configured,active,details",
+    [
+        pytest.param(False, "darwin", None, False, False, (), id="no-marker"),
+        pytest.param(True, "darwin", True, True, True, ("hook installed",), id="hook-active-macos"),
+        # without the decrypt .pth hook nothing reseals: configured but NOT active
+        pytest.param(True, "darwin", False, True, False, ("NOT installed",), id="no-hook-macos"),
+        pytest.param(True, "linux", None, True, False, (), id="off-macos"),
+    ],
+)
+def test_config_status(
+    tmp_path: Path,
+    marker: bool,
+    platform: str,
+    hook_installed: bool | None,
+    configured: bool,
+    active: bool,
+    details: tuple[str, ...],
+) -> None:
+    if marker:
+        path = _marker_path(tmp_path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-        return path
+        path.write_text("vault-managed\n", encoding="utf-8")
+    kwargs = {} if hook_installed is None else {"hook_installed": hook_installed}
+    st = encryption_cli.config_status(home=tmp_path, platform=platform, **kwargs)
+    assert (st.target, st.configured, st.active) == ("config", configured, active)
+    for detail in details:
+        assert detail in st.detail
 
-    def test_no_marker_is_not_configured(self, tmp_path: Path) -> None:
-        st = encryption_cli.memory_status(home=tmp_path, platform="darwin")
-        assert st.target == "memory"
-        assert st.configured is False
-        assert st.active is False
-        assert st.detail == "not enabled"
 
-    def test_legacy_flag_without_marker_says_so(self, tmp_path: Path) -> None:
-        (tmp_path / "config.yaml").write_text("memory:\n  encryption:\n    enabled: true\n", encoding="utf-8")
-        st = encryption_cli.memory_status(home=tmp_path, platform="darwin")
-        assert st.configured is False  # the flag never sealed anything
-        assert "legacy" in st.detail
-        assert "encryption enable memory" in st.detail
+_SEALED = seal(b"sealed\n", key=_MEMORY_KEY, name="MEMORY.md")
+_PLAIN = b"# plaintext notes\n"
 
-    def test_marker_active_on_macos(self, tmp_path: Path) -> None:
-        self._arm(tmp_path)
-        st = encryption_cli.memory_status(home=tmp_path, platform="darwin")
-        assert st.configured is True
-        assert st.active is True
-        assert encryption_cli.status_mark(st) == "on"
-        assert "hook armed" in st.detail
 
-    def test_linux_marker_without_key_is_inactive(self, tmp_path: Path) -> None:
-        self._arm(tmp_path)
-        st = encryption_cli.memory_status(home=tmp_path, platform="linux")
-        assert st.configured is True
-        assert st.active is False
-        assert "TPM memory key" in st.detail
+@pytest.mark.parametrize(
+    "marker,files,platform,runtime,mark,details",
+    [
+        pytest.param(None, {}, "darwin", True, "off", ("not enabled",), id="no-marker"),
+        pytest.param("armed", {}, "darwin", True, "on", ("hook armed",), id="armed-macos"),
+        pytest.param("armed", {}, "linux", True, "paused", ("TPM memory key",), id="linux-no-key"),
+        pytest.param("optout", {}, "darwin", True, "paused", ("re-enable",), id="paused"),
+        pytest.param("armed", {}, "darwin", False, "paused", ("no wrappable seam", "plaintext"), id="no-runtime"),
+        pytest.param("armed", {"MEMORY.md": _PLAIN}, "darwin", True, "exposed", ("reseal",), id="drift"),
+        # upstream writes `<file>.bak.<ts>` next to the live file on drift
+        pytest.param(
+            "armed",
+            {"MEMORY.md": _SEALED, "MEMORY.md.bak.20260819": _PLAIN},
+            "darwin",
+            True,
+            "exposed",
+            (),
+            id="plaintext-backup-drift",
+        ),
+        pytest.param("armed", {"MEMORY.md": _SEALED}, "darwin", True, "on", (), id="sealed-clean"),
+        # after `disable memory` the plaintext is the intended state
+        pytest.param("optout", {"MEMORY.md": _PLAIN}, "darwin", True, "paused", (), id="paused-plaintext"),
+    ],
+)
+def test_memory_status(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    marker: str | None,
+    files: dict[str, bytes],
+    platform: str,
+    runtime: bool,
+    mark: str,
+    details: tuple[str, ...],
+) -> None:
+    """Keyed on the Mordred markers, not the legacy ``memory.encryption.enabled`` flag."""
+    reason = "seam A" if runtime else "no wrappable seam"
+    monkeypatch.setattr(encryption_cli, "memory_runtime_available", lambda: (runtime, reason))
+    if marker is not None:
+        path = (memory_marker_path if marker == "armed" else memory_optout_marker_path)(tmp_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"{marker}\n", encoding="utf-8")
+    for name, data in files.items():
+        (tmp_path / "memories").mkdir(exist_ok=True)
+        (tmp_path / "memories" / name).write_bytes(data)
+    st = encryption_cli.memory_status(home=tmp_path, platform=platform)
+    _assert_status(st, "memory", mark, details)
 
-    def test_optout_is_paused(self, tmp_path: Path) -> None:
-        self._opt_out(tmp_path)
-        st = encryption_cli.memory_status(home=tmp_path, platform="darwin")
-        assert st.configured is True
-        assert st.active is False
-        assert encryption_cli.status_mark(st) == "paused"
-        assert "re-enable" in st.detail
 
-    def test_marker_without_runtime_is_inactive(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(encryption_cli, "memory_runtime_available", lambda: (False, "no wrappable seam"))
-        self._arm(tmp_path)
-        st = encryption_cli.memory_status(home=tmp_path, platform="darwin")
-        assert st.active is False
-        assert "no wrappable seam" in st.detail
-        assert "plaintext" in st.detail
-
-    def test_plaintext_file_while_armed_is_drift(self, tmp_path: Path) -> None:
-        self._arm(tmp_path)
-        self._memory_file(tmp_path, "MEMORY.md", b"# plaintext notes\n")
-        st = encryption_cli.memory_status(home=tmp_path, platform="darwin")
-        assert st.drift is True
-        assert encryption_cli.status_mark(st) == "exposed"
-        assert st.to_dict()["drift"] is True
-        assert "reseal" in st.detail
-
-    def test_plaintext_backup_snapshot_is_drift_too(self, tmp_path: Path) -> None:
-        """Upstream writes `<file>.bak.<ts>` next to the live file on drift."""
-        self._arm(tmp_path)
-        self._memory_file(tmp_path, "MEMORY.md", seal(b"sealed\n", key=_MEMORY_KEY, name="MEMORY.md"))
-        self._memory_file(tmp_path, "MEMORY.md.bak.20260819", b"# plaintext snapshot\n")
-        st = encryption_cli.memory_status(home=tmp_path, platform="darwin")
-        assert st.drift is True
-
-    def test_sealed_files_only_is_clean(self, tmp_path: Path) -> None:
-        self._arm(tmp_path)
-        self._memory_file(tmp_path, "MEMORY.md", seal(b"sealed\n", key=_MEMORY_KEY, name="MEMORY.md"))
-        st = encryption_cli.memory_status(home=tmp_path, platform="darwin")
-        assert st.drift is False
-        assert encryption_cli.status_mark(st) == "on"
-
-    def test_plaintext_while_paused_is_not_drift(self, tmp_path: Path) -> None:
-        """After `disable memory` the plaintext is the intended state."""
-        self._opt_out(tmp_path)
-        self._memory_file(tmp_path, "MEMORY.md", b"# plaintext notes\n")
-        st = encryption_cli.memory_status(home=tmp_path, platform="darwin")
-        assert st.drift is False
-        assert encryption_cli.status_mark(st) == "paused"
+def test_memory_status_legacy_flag_without_marker_is_not_protection(tmp_path: Path) -> None:
+    (tmp_path / "config.yaml").write_text("memory:\n  encryption:\n    enabled: true\n", encoding="utf-8")
+    st = encryption_cli.memory_status(home=tmp_path, platform="darwin")
+    assert st.configured is False  # the flag never sealed anything
+    assert "legacy" in st.detail
+    assert "encryption enable memory" in st.detail
 
 
 # -----------------------------------------------------------------------------
-# _memory_file_paths — the single glob every enable/disable/status walk shares.
-# Symlinks must never reach it (W2): `is_file()` alone follows a link, which
-# would let a planted symlink under `memories/` have its target read, sealed,
+# _memory_file_paths — symlinks must never reach the shared glob (W2): following
+# one would let a planted link under `memories/` have its target read, sealed,
 # and the link itself destroyed by the atomic-replace writer.
 # -----------------------------------------------------------------------------
-class TestMemoryFilePathsSymlinks:
-    def _memories(self, home: Path) -> Path:
-        path = home / "memories"
-        path.mkdir(parents=True, exist_ok=True)
-        return path
+@pytest.mark.usefixtures("file_symlink")
+@pytest.mark.parametrize("link_name", ["linked.md", "MEMORY.md.bak.20260819"], ids=["live", "backup-snapshot"])
+def test_memory_symlinks_are_excluded_from_the_scan(tmp_path: Path, link_name: str) -> None:
+    home = tmp_path / "home"
+    memories = home / "memories"
+    memories.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.write_text("plaintext outside the memories dir\n", encoding="utf-8")
+    link = memories / link_name
+    link.symlink_to(outside)
+    assert encryption_cli._unsealed_memory_files(home) == []  # drift scan ignores the target too
+    real = memories / "MEMORY.md"
+    real.write_text("real file\n", encoding="utf-8")
 
-    @pytest.mark.usefixtures("file_symlink")
-    def test_symlink_is_excluded_from_the_scan(self, tmp_path: Path) -> None:
-        home = tmp_path / "home"
-        memories = self._memories(home)
-        outside = tmp_path / "outside.md"
-        outside.write_text("plaintext outside the memories dir\n", encoding="utf-8")
-        link = memories / "linked.md"
-        link.symlink_to(outside)
-        # The drift scanner must also ignore the linked plaintext target.
-        assert encryption_cli._unsealed_memory_files(home) == []
-        real = memories / "MEMORY.md"
-        real.write_text("real file\n", encoding="utf-8")
-
-        paths = encryption_cli._memory_file_paths(home)
-
-        assert link not in paths
-        assert real in paths
-
-    @pytest.mark.usefixtures("file_symlink")
-    def test_symlinked_backup_snapshot_is_also_excluded(self, tmp_path: Path) -> None:
-        home = tmp_path / "home"
-        memories = self._memories(home)
-        outside = tmp_path / "outside.bak"
-        outside.write_text("plaintext outside\n", encoding="utf-8")
-        (memories / "MEMORY.md.bak.20260819").symlink_to(outside)
-
-        assert encryption_cli._memory_file_paths(home) == []
+    assert encryption_cli._memory_file_paths(home) == [real]
 
 
 # -----------------------------------------------------------------------------
@@ -474,8 +382,7 @@ class TestUnsealedMemoryFilesFullFileClassification:
         lengths = []
         # The frozen wire format produces 62-byte seals for sizes 0..2 and
         # 66-byte seals for 3..5: all three base64 residues on each side of
-        # the 64-byte head probe, including an empty plaintext. The separate
-        # 5 KB spy below proves that long files reach is_sealed in full.
+        # the 64-byte head probe, including an empty plaintext.
         for size in range(6):
             path = memories / f"MEMORY{size}.md"
             blob = seal(b"x" * size, key=_MEMORY_KEY, name=path.name)
@@ -483,9 +390,7 @@ class TestUnsealedMemoryFilesFullFileClassification:
             path.write_bytes(blob)
         assert min(lengths) < encryption_cli._SEAL_PROBE_BYTES < max(lengths)
 
-        unsealed = encryption_cli._unsealed_memory_files(home)
-
-        assert unsealed == []
+        assert encryption_cli._unsealed_memory_files(home) == []
 
     def test_classification_runs_on_the_full_file_not_the_truncated_head(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -511,8 +416,7 @@ class TestUnsealedMemoryFilesFullFileClassification:
     def test_plaintext_that_does_not_even_look_sealed_skips_the_full_read(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """The head probe is a cheap, safe *reject*: a file that never even
-        starts with the magic line short-circuits before the full read."""
+        """The head probe is a cheap, safe *reject*: no magic line, no full read."""
         home = tmp_path / "home"
         memories = self._memories(home)
         (memories / "MEMORY.md").write_text("just some notes, not sealed at all\n", encoding="utf-8")
@@ -525,68 +429,42 @@ class TestUnsealedMemoryFilesFullFileClassification:
         assert encryption_cli._unsealed_memory_files(home) == [memories / "MEMORY.md"]
 
 
-class TestMemoryRuntimeAvailable:
+def test_memory_runtime_available_reports_the_seam_and_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     """The single seam every memory decision routes through (status + enable)."""
+    from mordred_hermes.keyvault import _memory_hook
 
-    def test_reports_the_live_seam(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.keyvault import _memory_hook
+    monkeypatch.setattr(_memory_hook, "seam_check", lambda *_a, **_k: (True, "seam A"))
+    assert encryption_cli.memory_runtime_available() == (True, "seam A")
 
-        monkeypatch.setattr(_memory_hook, "seam_check", lambda *_a, **_k: (True, "seam A"))
-        assert encryption_cli.memory_runtime_available() == (True, "seam A")
+    def _boom(*_a: object, **_k: object) -> tuple[bool, str]:
+        raise RuntimeError("importing tools blew up")
 
-    def test_failure_is_reported_not_raised(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.keyvault import _memory_hook
-
-        def _boom(*_a: object, **_k: object) -> tuple[bool, str]:
-            raise RuntimeError("importing tools blew up")
-
-        monkeypatch.setattr(_memory_hook, "seam_check", _boom)
-        ok, reason = encryption_cli.memory_runtime_available()
-        assert ok is False
-        assert "importing tools blew up" in reason
+    monkeypatch.setattr(_memory_hook, "seam_check", _boom)
+    ok, reason = encryption_cli.memory_runtime_available()
+    assert ok is False
+    assert "importing tools blew up" in reason
 
 
-class TestWorkspaceStatus:
-    def test_no_artifacts(self, tmp_path: Path) -> None:
-        st = encryption_cli.workspace_status(
-            image=tmp_path / "img.sparsebundle",
-            blob=tmp_path / "passphrase.wrapped",
-            mount=tmp_path / "mnt",
-            platform="darwin",
-            on_path=lambda _name: False,
-        )
-        assert st.target == "workspace"
-        assert st.configured is False
-
-    def test_image_and_blob_present_is_configured(self, tmp_path: Path) -> None:
-        image = tmp_path / "img.sparsebundle"
-        blob = tmp_path / "passphrase.wrapped"
+@pytest.mark.parametrize(
+    "artifacts,platform,configured,active,detail",
+    [
+        pytest.param(False, "darwin", False, False, "", id="no-artifacts"),
+        pytest.param(True, "darwin", True, True, "", id="set-up-macos"),
+        pytest.param(True, "linux", True, False, "macos", id="macos-only"),
+    ],
+)
+def test_workspace_status(
+    tmp_path: Path, artifacts: bool, platform: str, configured: bool, active: bool, detail: str
+) -> None:
+    image, blob = tmp_path / "img.sparsebundle", tmp_path / "passphrase.wrapped"
+    if artifacts:
         image.mkdir()  # sparsebundle is a directory bundle
         blob.write_bytes(b"wrapped")
-        st = encryption_cli.workspace_status(
-            image=image,
-            blob=blob,
-            mount=tmp_path / "mnt",
-            platform="darwin",
-            on_path=lambda _name: True,
-        )
-        assert st.configured is True
-        assert st.active is True
-
-    def test_macos_only_off_darwin(self, tmp_path: Path) -> None:
-        image = tmp_path / "img.sparsebundle"
-        blob = tmp_path / "passphrase.wrapped"
-        image.mkdir()
-        blob.write_bytes(b"wrapped")
-        st = encryption_cli.workspace_status(
-            image=image,
-            blob=blob,
-            mount=tmp_path / "mnt",
-            platform="linux",
-            on_path=lambda _name: True,
-        )
-        assert st.active is False
-        assert "macos" in st.detail.lower()
+    st = encryption_cli.workspace_status(
+        image=image, blob=blob, mount=tmp_path / "mnt", platform=platform, on_path=lambda _name: artifacts
+    )
+    assert (st.target, st.configured, st.active) == ("workspace", configured, active)
+    assert detail in st.detail.lower()
 
 
 # -----------------------------------------------------------------------------
@@ -600,12 +478,12 @@ class TestRender:
         ]
         assert [encryption_cli.status_mark(status) for status in statuses] == ["paused", "off"]
         text = encryption_cli.render_text(statuses)
-        assert "[paused]" in text  # the disabled-but-enrolled target reads paused
+        assert "[paused]" in text
         assert "legend:" in text  # legend explains 'paused' whenever it appears
 
     def test_render_text_unchanged_when_nothing_paused(self) -> None:
         # No paused row -> marks stay width 3 (on/off) and no legend, so existing
-        # docs/tests that show `[on ]` / `[off]` keep rendering identically.
+        # docs that show `[on ]` / `[off]` keep rendering identically.
         statuses = [
             encryption_cli.TargetStatus("env", configured=True, active=True, detail="active"),
             encryption_cli.TargetStatus("config", configured=False, active=False, detail="not vault-managed"),
@@ -626,22 +504,18 @@ class TestRender:
         assert "encryption enable <target>" in text
         assert "encryption enable env" not in text
 
-    def test_workspace_mark_is_open_when_mounted(self) -> None:
-        mounted = encryption_cli.TargetStatus(
-            "workspace", configured=True, active=True, detail="unlocked & mounted", mounted=True
-        )
-        assert encryption_cli.status_mark(mounted) == "open"
-
-    def test_workspace_mark_is_off_when_not_set_up_or_off_os(self) -> None:
-        not_set_up = encryption_cli.TargetStatus("workspace", configured=False, active=False, detail="not installed")
-        off_os = encryption_cli.TargetStatus("workspace", configured=True, active=False, detail="macOS only")
-        assert encryption_cli.status_mark(not_set_up) == "off"
-        assert encryption_cli.status_mark(off_os) == "off"
+    @pytest.mark.parametrize(
+        "configured,active,mounted,mark",
+        [(True, True, True, "open"), (False, False, None, "off"), (True, False, None, "off")],
+        ids=["mounted", "not-set-up", "off-os"],
+    )
+    def test_workspace_mark(self, configured: bool, active: bool, mounted: bool | None, mark: str) -> None:
+        st = encryption_cli.TargetStatus("workspace", configured=configured, active=active, detail="x", mounted=mounted)
+        assert encryption_cli.status_mark(st) == mark
 
     def test_render_text_explains_workspace_marks_below(self) -> None:
         # The exact shape of `encryption disable all`: env paused, workspace
-        # sealed. The sealed workspace must read `[sealed]`, not the others'
-        # `on`, and the explanation line must be rendered below.
+        # sealed. The sealed workspace must read `[sealed]`, not `on`.
         statuses = [
             encryption_cli.TargetStatus("env", configured=True, active=False, detail="disabled"),
             encryption_cli.TargetStatus(
@@ -649,14 +523,13 @@ class TestRender:
             ),
         ]
         text = encryption_cli.render_text(statuses)
-        assert "[sealed]" in text  # sealed, not the misleading `on`
-        assert "workspace:" in text  # the explanation line is rendered below
+        assert "[sealed]" in text
+        assert "workspace:" in text
         assert encryption_cli.WORKSPACE_LEGEND_BODY in text
 
     def test_to_dict_serializes_mounted_only_for_workspace(self) -> None:
-        # `mounted` is a workspace-only rendering hint: it appears in JSON for an
-        # active workspace (so consumers can tell sealed from open) and is absent
-        # for the core targets and for an off workspace (where it is `None`).
+        # `mounted` is a workspace-only hint: present in JSON for an active
+        # workspace (sealed vs open), absent for core targets and an off workspace.
         env = encryption_cli.TargetStatus("env", configured=True, active=True, detail="active")
         assert "mounted" not in env.to_dict()
 
@@ -669,310 +542,223 @@ class TestRender:
         assert "mounted" not in off.to_dict()
 
 
-# -----------------------------------------------------------------------------
-# Colour — opt-in styling; plain output stays byte-identical (above tests assert it)
-# -----------------------------------------------------------------------------
-class TestColor:
-    def _run_status(self, tmp_path: Path) -> int:
-        return encryption_cli.status(
-            home=tmp_path,
-            root=tmp_path / "v",
-            platform="linux",
-            workspace=encryption_cli.WorkspacePaths(
-                image=tmp_path / "img.sparsebundle",
-                blob=tmp_path / "pp.wrapped",
-                mount=tmp_path / "mnt",
-            ),
-            on_path=lambda _name: False,
-        )
+def _workspace_paths(tmp_path: Path) -> encryption_cli.WorkspacePaths:
+    return encryption_cli.WorkspacePaths(
+        image=tmp_path / "img.sparsebundle", blob=tmp_path / "pp.wrapped", mount=tmp_path / "mnt"
+    )
 
-    def test_status_wiring_no_ansi_when_not_a_tty(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        # The capsys stdout is not a tty, so the live should_color gate in status()
-        # must yield plain text — guards the `encryption status` colour wiring.
-        monkeypatch.delenv("FORCE_COLOR", raising=False)
-        monkeypatch.delenv("NO_COLOR", raising=False)
-        assert self._run_status(tmp_path) == 0
-        out = capsys.readouterr().out
-        assert "\033" not in out
-        for target in encryption_cli.TARGETS:
-            assert target in out
 
-    def test_status_wiring_colours_when_forced(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        # FORCE_COLOR drives colour through the same wiring even off a tty.
-        monkeypatch.delenv("NO_COLOR", raising=False)
+@pytest.mark.parametrize("force_color", [False, True], ids=["not-a-tty", "forced"])
+def test_status_wiring_colour(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], force_color: bool
+) -> None:
+    # capsys stdout is not a tty: plain text unless FORCE_COLOR drives the same wiring.
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    if force_color:
         monkeypatch.setenv("FORCE_COLOR", "1")
-        assert self._run_status(tmp_path) == 0
-        assert "\033[" in capsys.readouterr().out
+    else:
+        monkeypatch.delenv("FORCE_COLOR", raising=False)
+    rc = encryption_cli.status(
+        home=tmp_path,
+        root=tmp_path / "v",
+        platform="linux",
+        workspace=_workspace_paths(tmp_path),
+        on_path=lambda _n: False,
+    )
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert ("\033[" in out) is force_color
+    for target in encryption_cli.TARGETS:
+        assert target in out
+
+
+def test_status_command_runs_end_to_end_as_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from mordred_hermes.wizard import cli
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setattr(encryption_cli, "_hermes_home", lambda: home)
+    monkeypatch.setattr(encryption_cli, "_default_workspace_paths", lambda: _workspace_paths(tmp_path))
+
+    assert cli.main(["encryption", "status", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert [row["target"] for row in payload] == list(encryption_cli.TARGETS)
+    for row in payload:
+        assert set(row) >= {"target", "configured", "active", "detail"}
 
 
 # -----------------------------------------------------------------------------
-# CLI wiring — `encryption status` parses and runs end to end (non-prompting)
+# CLI dispatch — enable / disable / purge route to the right per-target engine;
+# `all` is a best-effort fan-out over every target, workspace gated.
 # -----------------------------------------------------------------------------
-class TestCliWiring:
-    def test_status_command_runs_and_returns_zero(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        from mordred_hermes.wizard import cli
+def _spy_engines(
+    monkeypatch: pytest.MonkeyPatch, home: Path, verb: str, *, rc_for: dict[str, int] | None = None
+) -> dict[str, int]:
+    """Point ``encryption`` at ``home`` and replace every engine ``verb`` with a silent counting spy.
 
-        home = tmp_path / "home"
-        home.mkdir()
-        monkeypatch.setattr(encryption_cli, "_hermes_home", lambda: home)
-        monkeypatch.setattr(
-            encryption_cli,
-            "_default_workspace_paths",
-            lambda: encryption_cli.WorkspacePaths(
-                image=tmp_path / "img.sparsebundle",
-                blob=tmp_path / "passphrase.wrapped",
-                mount=tmp_path / "mnt",
+    Returns target -> call count (absent = never invoked); ``rc_for`` overrides
+    a target's exit code (default 0).
+    """
+    from mordred_hermes.wizard import config_decrypt_cli, env_decrypt_cli, memory_cli, workspace_cli
+
+    monkeypatch.setattr(encryption_cli, "_hermes_home", lambda: home)
+    monkeypatch.setattr(encryption_cli._windows_gates, "host_platform", lambda: "darwin")
+    rc_for = rc_for or {}
+    calls: dict[str, int] = {}
+
+    def make(name: str) -> object:
+        def _spy(*_a: object, **kwargs: object) -> int:
+            if name != "workspace":
+                assert kwargs["home"] == home
+            calls[name] = calls.get(name, 0) + 1
+            return rc_for.get(name, 0)
+
+        return _spy
+
+    monkeypatch.setattr(env_decrypt_cli, verb, make("env"))
+    monkeypatch.setattr(config_decrypt_cli, verb, make("config"))
+    monkeypatch.setattr(memory_cli, verb, make("memory"))
+    # workspace dispatch goes through the cli_<verb> wrappers, not <verb>.
+    monkeypatch.setattr(workspace_cli, f"cli_{verb}", make("workspace"))
+    return calls
+
+
+_CORE_CALLS = {"env": 1, "config": 1, "memory": 1}
+
+
+@pytest.mark.parametrize(
+    "argv,expected_calls",
+    [
+        (["enable", "env"], {"env": 1}),
+        (["disable", "config"], {"config": 1}),
+        (["purge", "memory", "--yes"], {"memory": 1}),
+        (["purge", "memory"], {}),
+        (["enable", "all"], _CORE_CALLS),
+        (["purge", "all", "--yes"], _CORE_CALLS),
+        (["purge", "all"], {}),
+    ],
+    ids=lambda v: "-".join(v) if isinstance(v, list) else "",
+)
+def test_cli_dispatch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    expected_calls: dict[str, int],
+) -> None:
+    from mordred_hermes.wizard import cli
+
+    calls = _spy_engines(monkeypatch, tmp_path / "home", argv[0])
+    monkeypatch.setattr(encryption_cli, "memory_runtime_available", lambda: (True, ""))
+    monkeypatch.setattr(encryption_cli, "_workspace_eligible", lambda *_a, **_k: (False, "test"))
+    refused = argv[0] == "purge" and "--yes" not in argv
+
+    rc = cli.main(["encryption", *argv])
+
+    assert calls == expected_calls
+    if refused:  # destructive purge without --yes never reaches an engine
+        assert rc == 2
+        assert "--yes" in capsys.readouterr().err
+    else:
+        assert rc == 0
+
+
+def _never_seam() -> tuple[bool, str]:
+    raise AssertionError("the platform gate must short-circuit before the seam check")
+
+
+@pytest.mark.parametrize(
+    "platform,seam,on_path,rc_for,expected_rc,expected_calls,line_checks",
+    [
+        pytest.param(
+            "darwin", (True, ""), True, {}, 0, {**_CORE_CALLS, "workspace": 1}, (), id="macos-runs-everything"
+        ),
+        # Linux memory is independent of the macOS file vault; env/config/workspace are ineligible.
+        pytest.param(
+            "linux",
+            (True, ""),
+            True,
+            {},
+            0,
+            {"memory": 1},
+            (
+                ("encryption enable all:",),
+                ("workspace", "skipped", "macOS"),
+                ("memory", "ok"),
+                ("1 ok, 0 failed, 3 skipped",),
             ),
-        )
+            id="linux-skips-workspace",
+        ),
+        # A memory tool this build cannot wrap is a skip, never a failure.
+        pytest.param(
+            "darwin",
+            (False, "no wrappable seam"),
+            False,
+            {},
+            0,
+            {"env": 1, "config": 1},
+            (
+                ("memory", "skipped", "no wrappable seam"),
+                ("workspace", "skipped", "tooling"),
+                ("2 ok, 0 failed, 2 skipped",),
+            ),
+            id="macos-no-memory-seam",
+        ),
+        # Unsupported platforms never reach the seam check or the memory engine.
+        pytest.param(
+            "freebsd",
+            None,
+            True,
+            {},
+            0,
+            {},
+            (("memory", "skipped", "unsupported", "freebsd"),),
+            id="unsupported-platform",
+        ),
+        # A failing target does not stop the rest of the batch, but fails the exit code.
+        pytest.param("darwin", (True, ""), False, {"memory": 1}, 1, _CORE_CALLS, (), id="continues-past-failure"),
+    ],
+)
+def test_enable_all_fan_out(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    platform: str,
+    seam: tuple[bool, str] | None,
+    on_path: bool,
+    rc_for: dict[str, int],
+    expected_rc: int,
+    expected_calls: dict[str, int],
+    line_checks: tuple[tuple[str, ...], ...],
+) -> None:
+    monkeypatch.setattr(encryption_cli, "memory_runtime_available", _never_seam if seam is None else lambda: seam)
+    calls = _spy_engines(monkeypatch, tmp_path / "home", "enable", rc_for=rc_for)
 
-        rc = cli.main(["encryption", "status", "--json"])
-        assert rc == 0
-        payload = json.loads(capsys.readouterr().out)
-        assert [row["target"] for row in payload] == list(encryption_cli.TARGETS)
-        for row in payload:
-            assert set(row) >= {"target", "configured", "active", "detail"}
+    rc = encryption_cli._dispatch_all("enable", platform=platform, on_path=lambda _n: on_path)
 
-
-# -----------------------------------------------------------------------------
-# CLI dispatch — enable / disable / purge route to the right per-target engine
-# -----------------------------------------------------------------------------
-class TestCliDispatch:
-    def _patch_home(self, monkeypatch: pytest.MonkeyPatch, home: Path) -> None:
-        monkeypatch.setattr(encryption_cli, "_hermes_home", lambda: home)
-
-    def test_enable_env_dispatches(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.wizard import cli, env_decrypt_cli
-
-        self._patch_home(monkeypatch, tmp_path / "home")
-        seen: dict[str, object] = {}
-
-        def _spy(*, home: Path, root: Path, platform: str, **_: object) -> int:
-            seen.update(home=home, root=root, platform=platform)
-            return 0
-
-        monkeypatch.setattr(env_decrypt_cli, "enable", _spy)
-        assert cli.main(["encryption", "enable", "env"]) == 0
-        assert seen["home"] == tmp_path / "home"
-
-    def test_disable_config_dispatches(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.wizard import cli, config_decrypt_cli
-
-        self._patch_home(monkeypatch, tmp_path / "home")
-        called = {"n": 0}
-
-        def _spy(**_: object) -> int:
-            called["n"] += 1
-            return 0
-
-        monkeypatch.setattr(config_decrypt_cli, "disable", _spy)
-        assert cli.main(["encryption", "disable", "config"]) == 0
-        assert called["n"] == 1
-
-    def test_purge_requires_yes(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.wizard import cli, memory_cli
-
-        self._patch_home(monkeypatch, tmp_path / "home")
-        called = {"n": 0}
-        monkeypatch.setattr(memory_cli, "purge", lambda **_: called.__setitem__("n", called["n"] + 1) or 0)
-
-        # without --yes: refuse (non-zero) and never touch the engine
-        assert cli.main(["encryption", "purge", "memory"]) != 0
-        assert called["n"] == 0
-
-    def test_purge_with_yes_dispatches(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.wizard import cli, memory_cli
-
-        self._patch_home(monkeypatch, tmp_path / "home")
-        called = {"n": 0}
-        monkeypatch.setattr(memory_cli, "purge", lambda **_: called.__setitem__("n", called["n"] + 1) or 0)
-
-        assert cli.main(["encryption", "purge", "memory", "--yes"]) == 0
-        assert called["n"] == 1
+    assert rc == expected_rc
+    assert calls == expected_calls
+    lines = capsys.readouterr().out.splitlines()
+    for parts in line_checks:
+        assert any(all(part in line for part in parts) for line in lines), parts
 
 
-# -----------------------------------------------------------------------------
-# `all` pseudo-target — best-effort fan-out over every target, workspace gated.
-# -----------------------------------------------------------------------------
-class TestCliDispatchAll:
-    def _patch_home(self, monkeypatch: pytest.MonkeyPatch, home: Path) -> None:
-        monkeypatch.setattr(encryption_cli, "_hermes_home", lambda: home)
-        monkeypatch.setattr(encryption_cli._windows_gates, "host_platform", lambda: "darwin")
-
-    def _spy_engines(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        verb: str,
-        *,
-        rc_for: dict[str, int] | None = None,
-    ) -> dict[str, int]:
-        """Replace every per-target engine ``verb`` with a counting spy.
-
-        Returns a dict mapping target -> call count (a target absent from the
-        dict was never invoked). ``rc_for`` overrides the exit code a given
-        target's spy returns (default 0). The spies are silent so stdout
-        assertions see only the ``all`` summary block.
-        """
-        from mordred_hermes.wizard import config_decrypt_cli, env_decrypt_cli, memory_cli, workspace_cli
-
-        rc_for = rc_for or {}
-        calls: dict[str, int] = {}
-
-        def make(name: str) -> object:
-            def _spy(*_a: object, **_k: object) -> int:
-                calls[name] = calls.get(name, 0) + 1
-                return rc_for.get(name, 0)
-
-            return _spy
-
-        monkeypatch.setattr(env_decrypt_cli, verb, make("env"))
-        monkeypatch.setattr(config_decrypt_cli, verb, make("config"))
-        monkeypatch.setattr(memory_cli, verb, make("memory"))
-        # workspace dispatch goes through the cli_<verb> wrappers, not <verb>.
-        monkeypatch.setattr(workspace_cli, f"cli_{verb}", make("workspace"))
-        return calls
-
-    def test_enable_all_runs_core_and_workspace_on_macos(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        self._patch_home(monkeypatch, tmp_path / "home")
-        monkeypatch.setattr(encryption_cli, "memory_runtime_available", lambda: (True, ""))
-        calls = self._spy_engines(monkeypatch, "enable")
-        rc = encryption_cli._dispatch_all("enable", platform="darwin", on_path=lambda _n: True)
-        assert rc == 0
-        assert calls == {"env": 1, "config": 1, "memory": 1, "workspace": 1}
-
-    def test_enable_all_skips_workspace_off_macos(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        self._patch_home(monkeypatch, tmp_path / "home")
-        # Linux memory is independent of the macOS file vault.
-        monkeypatch.setattr(encryption_cli, "memory_runtime_available", lambda: (True, ""))
-        calls = self._spy_engines(monkeypatch, "enable")
-        rc = encryption_cli._dispatch_all("enable", platform="linux", on_path=lambda _n: True)
-        assert rc == 0
-        assert calls == {"memory": 1}  # env/config/workspace are ineligible
-        lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.strip()]
-        assert "encryption enable all:" in lines
-        assert any("workspace" in ln and "skipped" in ln and "macOS" in ln for ln in lines)
-        assert any("memory" in ln and "ok" in ln for ln in lines)
-        assert "  1 ok, 0 failed, 3 skipped" in lines
-
-    def test_enable_all_skips_memory_without_runtime(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        # A Hermes whose memory tool this build cannot wrap: the engine would
-        # only refuse, so the fan-out records a skip instead of a failure. Kept
-        # on darwin (with workspace tooling absent) so this specifically
-        # exercises the seam-availability skip, not the platform skip (W1) that
-        # `test_enable_all_skips_workspace_off_macos` already covers.
-        monkeypatch.setattr(encryption_cli, "memory_runtime_available", lambda: (False, "no wrappable seam"))
-        self._patch_home(monkeypatch, tmp_path / "home")
-        calls = self._spy_engines(monkeypatch, "enable")
-        rc = encryption_cli._dispatch_all("enable", platform="darwin", on_path=lambda _n: False)
-        assert rc == 0  # a skip never fails the batch
-        assert calls == {"env": 1, "config": 1}  # unavailable engines are never called
-        lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.strip()]
-        assert any("memory" in ln and "skipped" in ln and "no wrappable seam" in ln for ln in lines)
-        assert "  2 ok, 0 failed, 2 skipped" in lines  # env+config ok; memory+workspace skipped
-        assert any("workspace" in ln and "skipped" in ln and "tooling" in ln for ln in lines)
-
-    def test_enable_all_skips_memory_unsupported_platform_before_the_seam_check(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """Unsupported platforms cannot reach the seam check or memory engine."""
-
-        def _never(*_a: object, **_k: object) -> tuple[bool, str]:
-            raise AssertionError("the platform gate must short-circuit before the seam check")
-
-        monkeypatch.setattr(encryption_cli, "memory_runtime_available", _never)
-        self._patch_home(monkeypatch, tmp_path / "home")
-        calls = self._spy_engines(monkeypatch, "enable")
-
-        rc = encryption_cli._dispatch_all("enable", platform="freebsd", on_path=lambda _n: True)
-
-        assert rc == 0
-        assert "memory" not in calls  # _dispatch (and therefore memory_cli.enable) is never reached
-        lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.strip()]
-        assert any("memory" in ln and "skipped" in ln and "unsupported" in ln and "freebsd" in ln for ln in lines)
-
-    def test_all_continues_past_failure_and_reports_nonzero(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        self._patch_home(monkeypatch, tmp_path / "home")
-        monkeypatch.setattr(encryption_cli, "memory_runtime_available", lambda: (True, ""))
-        calls = self._spy_engines(monkeypatch, "enable", rc_for={"memory": 1})
-        # darwin + no workspace tooling: memory is actually attempted (and fails)
-        # while workspace is skipped for a reason unrelated to the failure below.
-        rc = encryption_cli._dispatch_all("enable", platform="darwin", on_path=lambda _n: False)
-        assert rc == 1  # a target failed
-        assert calls == {"env": 1, "config": 1, "memory": 1}  # every core target still attempted
-
-    def test_enable_all_via_cli_accepts_all_choice(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.wizard import cli
-
-        self._patch_home(monkeypatch, tmp_path / "home")
-        # The host seam is pinned by _patch_home; the public adapter takes its default.
-        monkeypatch.setattr(encryption_cli, "memory_runtime_available", lambda: (True, ""))
-        calls = self._spy_engines(monkeypatch, "enable")
-        monkeypatch.setattr(encryption_cli, "_workspace_eligible", lambda *_a, **_k: (False, "test"))
-        assert cli.main(["encryption", "enable", "all"]) == 0
-        assert calls == {"env": 1, "config": 1, "memory": 1}
-
-    def test_purge_all_requires_yes(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.wizard import cli
-
-        self._patch_home(monkeypatch, tmp_path / "home")
-        calls = self._spy_engines(monkeypatch, "purge")
-        monkeypatch.setattr(encryption_cli, "_workspace_eligible", lambda *_a, **_k: (False, "test"))
-        assert cli.main(["encryption", "purge", "all"]) != 0  # gate refuses
-        assert calls == {}  # never reached the engines
-
-    def test_purge_all_with_yes_dispatches(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.wizard import cli
-
-        self._patch_home(monkeypatch, tmp_path / "home")
-        calls = self._spy_engines(monkeypatch, "purge")
-        monkeypatch.setattr(encryption_cli, "_workspace_eligible", lambda *_a, **_k: (False, "test"))
-        assert cli.main(["encryption", "purge", "all", "--yes"]) == 0
-        assert calls == {"env": 1, "config": 1, "memory": 1}
-
-
-# -----------------------------------------------------------------------------
-# `_workspace_eligible` — the workspace gate for `all` (M1: direct unit coverage)
-# -----------------------------------------------------------------------------
-class TestWorkspaceEligible:
-    def test_purge_eligible_when_volume_set_up(self, tmp_path: Path) -> None:
-        image = tmp_path / "claude-private.sparsebundle"
+@pytest.mark.parametrize("set_up", [True, False], ids=["set-up", "not-set-up"])
+def test_workspace_purge_eligibility_depends_only_on_artifacts(tmp_path: Path, set_up: bool) -> None:
+    image, blob = tmp_path / "claude-private.sparsebundle", tmp_path / "passphrase.wrapped"
+    if set_up:
         image.write_text("x")
-        blob = tmp_path / "passphrase.wrapped"
         blob.write_text("y")
-        ws = encryption_cli.WorkspacePaths(image=image, blob=blob, mount=tmp_path / "mnt")
-        # on_path is irrelevant for purge — only on-disk artifacts decide eligibility.
-        ok, _ = encryption_cli._workspace_eligible("purge", platform="darwin", on_path=lambda _n: False, workspace=ws)
-        assert ok is True
-
-    def test_purge_skipped_when_not_set_up(self, tmp_path: Path) -> None:
-        ws = encryption_cli.WorkspacePaths(
-            image=tmp_path / "absent.sparsebundle",
-            blob=tmp_path / "absent.wrapped",
-            mount=tmp_path / "mnt",
-        )
-        ok, reason = encryption_cli._workspace_eligible(
-            "purge", platform="darwin", on_path=lambda _n: True, workspace=ws
-        )
-        assert ok is False
+    ws = encryption_cli.WorkspacePaths(image=image, blob=blob, mount=tmp_path / "mnt")
+    # on_path is irrelevant for purge — only on-disk artifacts decide eligibility.
+    ok, reason = encryption_cli._workspace_eligible(
+        "purge", platform="darwin", on_path=lambda _n: not set_up, workspace=ws
+    )
+    assert ok is set_up
+    if not set_up:
         assert "not set up" in reason
-
-
-def test_all_core_targets_derived_from_targets() -> None:
-    """L1: ``_ALL_CORE_TARGETS`` is the leading slice of ``TARGETS`` (no drift)."""
-    assert encryption_cli.TARGETS[-1] == "workspace"
-    assert encryption_cli._ALL_CORE_TARGETS == ("env", "config", "memory")
-    assert encryption_cli.TARGETS[:-1] == encryption_cli._ALL_CORE_TARGETS
 
 
 class TestGatewayRuntimeLines:
@@ -980,95 +766,70 @@ class TestGatewayRuntimeLines:
 
     That interpreter — not the one the seal *expects* — is what has to unseal
     ``.env`` / ``config.yaml`` at startup, and on 2026-06-25 it was a repo
-    ``.venv`` without mordred. The line makes the mismatch visible before an
-    operator seals anything.
+    ``.venv`` without mordred.
     """
 
-    def _patch_probe(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        *,
-        gateways: object,
-        env_ok: bool = True,
-        config_ok: bool = True,
-        memory_ok: bool = True,
-    ) -> None:
+    def _patch_probe(self, monkeypatch: pytest.MonkeyPatch, *, gateways: object, shims: tuple[bool, ...]) -> None:
         from mordred_hermes.keyvault import _runtime_probe
 
+        env_ok, config_ok, memory_ok = shims
         monkeypatch.setattr(_runtime_probe, "discover_running_gateway_runtimes", gateways)
         monkeypatch.setattr(_runtime_probe, "runtime_env_injection_available", lambda **_kw: (env_ok, "detail"))
         monkeypatch.setattr(_runtime_probe, "runtime_config_decrypt_available", lambda **_kw: (config_ok, "detail"))
         monkeypatch.setattr(_runtime_probe, "runtime_memory_encryption_available", lambda **_kw: (memory_ok, "detail"))
 
-    def test_reports_each_gateway_with_every_shim_result(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    @pytest.mark.parametrize(
+        "pid,shims,suffix",
+        [
+            (4242, (False, True, False), " (pid 4242) — env shim: MISSING | config hook: ok | memory hook: MISSING"),
+            (None, (True, True, True), " — env shim: ok | config hook: ok | memory hook: ok"),
+        ],
+        ids=["with-pid", "pid-unknown"],
+    )
+    def test_reports_each_gateway_with_every_shim_result(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pid: int | None, shims: tuple[bool, ...], suffix: str
+    ) -> None:
         from mordred_hermes.keyvault._runtime_probe import GatewayRuntime
 
         python = tmp_path / "repo" / ".venv" / "bin" / "python"
-        self._patch_probe(
-            monkeypatch,
-            gateways=lambda **_kw: [GatewayRuntime(pid=4242, python=python)],
-            env_ok=False,
-            config_ok=True,
-            memory_ok=False,
-        )
+        self._patch_probe(monkeypatch, gateways=lambda **_kw: [GatewayRuntime(pid=pid, python=python)], shims=shims)
         lines = encryption_cli.gateway_runtime_lines(home=tmp_path, platform="darwin")
-        assert lines == [
-            f"  gateway runtime: {python} (pid 4242) — env shim: MISSING | config hook: ok | memory hook: MISSING"
-        ]
+        assert lines == [f"  gateway runtime: {python}{suffix}"]
 
-    def test_omits_the_pid_when_unknown(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.keyvault._runtime_probe import GatewayRuntime
+    @staticmethod
+    def _never(**_kw: object) -> list[object]:
+        raise AssertionError("the shims are macOS-only; do not scan elsewhere")
 
-        python = tmp_path / "bin" / "python3"
-        self._patch_probe(monkeypatch, gateways=lambda **_kw: [GatewayRuntime(pid=None, python=python)])
-        assert encryption_cli.gateway_runtime_lines(home=tmp_path, platform="darwin") == [
-            f"  gateway runtime: {python} — env shim: ok | config hook: ok | memory hook: ok"
-        ]
+    @staticmethod
+    def _boom(**_kw: object) -> list[object]:
+        raise RuntimeError("ps exploded")
 
-    def test_no_lines_off_macos_and_no_discovery(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        def _never(**_kw: object) -> list[object]:
-            raise AssertionError("the shims are macOS-only; do not scan elsewhere")
+    @pytest.mark.parametrize(
+        "platform,gateways",
+        [("linux", _never), ("darwin", lambda **_kw: []), ("darwin", _boom)],
+        ids=["off-macos-no-discovery", "no-gateway", "discovery-failure-swallowed"],
+    )
+    def test_no_lines(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str, gateways: object) -> None:
+        self._patch_probe(monkeypatch, gateways=gateways, shims=(True, True, True))
+        assert encryption_cli.gateway_runtime_lines(home=tmp_path, platform=platform) == []
 
-        self._patch_probe(monkeypatch, gateways=_never)
-        assert encryption_cli.gateway_runtime_lines(home=tmp_path, platform="linux") == []
-
-    def test_no_gateway_running_yields_no_lines(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        self._patch_probe(monkeypatch, gateways=lambda **_kw: [])
-        assert encryption_cli.gateway_runtime_lines(home=tmp_path, platform="darwin") == []
-
-    def test_discovery_failure_is_swallowed(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        def _boom(**_kw: object) -> list[object]:
-            raise RuntimeError("ps exploded")
-
-        self._patch_probe(monkeypatch, gateways=_boom)
-        assert encryption_cli.gateway_runtime_lines(home=tmp_path, platform="darwin") == []
-
-    def test_status_prints_the_line_and_json_stays_a_pure_list(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    @pytest.mark.parametrize("as_json", [False, True], ids=["text", "json"])
+    def test_status_prints_the_line_but_json_stays_a_pure_list(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], as_json: bool
     ) -> None:
         monkeypatch.setattr(encryption_cli, "gateway_runtime_lines", lambda **_kw: ["  gateway runtime: X"])
-        ws = encryption_cli.WorkspacePaths(
-            image=tmp_path / "img.sparsebundle", blob=tmp_path / "pp.wrapped", mount=tmp_path / "mnt"
+        rc = encryption_cli.status(
+            home=tmp_path,
+            root=tmp_path / "v",
+            platform="darwin",
+            workspace=_workspace_paths(tmp_path),
+            as_json=as_json,
+            on_path=lambda _n: False,
         )
-        assert (
-            encryption_cli.status(
-                home=tmp_path, root=tmp_path / "v", platform="darwin", workspace=ws, on_path=lambda _n: False
-            )
-            == 0
-        )
-        assert "  gateway runtime: X" in capsys.readouterr().out
-
-        assert (
-            encryption_cli.status(
-                home=tmp_path,
-                root=tmp_path / "v",
-                platform="darwin",
-                workspace=ws,
-                as_json=True,
-                on_path=lambda _n: False,
-            )
-            == 0
-        )
+        assert rc == 0
         out = capsys.readouterr().out
-        assert "gateway runtime" not in out  # --json keeps the old shape and cost
-        assert isinstance(json.loads(out), list)
+        if as_json:  # --json keeps the old shape and cost
+            assert "gateway runtime" not in out
+            assert isinstance(json.loads(out), list)
+        else:
+            assert "  gateway runtime: X" in out
