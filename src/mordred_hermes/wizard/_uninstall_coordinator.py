@@ -233,6 +233,8 @@ def execute(  # noqa: C901, PLR0912, PLR0915 - explicit ordered platform lifecyc
 
 
 def _remove_package(ctx: UninstallContext, plan: UninstallPlan, opts: UninstallOptions) -> int:
+    if plan.standalone is not None:
+        return 0  # the package goes with the Mordred.pkg folder (``_uninstall_standalone.finish``)
     farewell = (
         _uninstall_windows.kept_lines(plan)
         if ctx.platform == "win32"
