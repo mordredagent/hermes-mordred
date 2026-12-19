@@ -59,8 +59,8 @@ on:
         default: "0.0.0.dev0"
       skip-ci-gate:
         description: >-
-          TestPyPI-only escape hatch: skip the final CI evidence check
-          gate for an old commit whose retained check-runs have expired.
+          TestPyPI-only escape hatch: skip the full-CI success gate for
+          a commit without a push/schedule/dispatch CI run.
           Production PyPI rejects this input unconditionally.
         required: false
         type: boolean
@@ -82,7 +82,7 @@ jobs:
   # without this job a single workflow_dispatch could build and publish an
   # untested commit straight to production PyPI. This job blocks `build`
   # (and transitively `publish`, via `needs`) unless the exact branch/SHA has
-  # accepted final CI evidence with every required worker and validation pack.
+  # successful full-matrix ci.yml and windows.yml runs (push to main).
   ci-gate:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -141,7 +141,7 @@ jobs:
         run: |
           echo "::warning::skip-ci-gate=true — BYPASSING the ci.yml success gate for TestPyPI at $GITHUB_SHA. Production PyPI rejects this input."
 
-      - name: Require final CI evidence on this exact branch and SHA
+      - name: Require successful full CI on this exact branch and SHA
         if: ${{ !inputs.skip-ci-gate }}
         env:
           # gh CLI reads GH_TOKEN automatically; env indirection (not inline
@@ -154,8 +154,22 @@ jobs:
           BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          python3 tools/check_ci_evidence.py --repo "$REPO" --sha "$SHA" \
-            --branch "$BRANCH" --minimum-mode final
+          # Pull-request runs skip the full matrix, so only push (main),
+          # schedule or workflow_dispatch runs of this exact commit count.
+          # The newest such run of each workflow must have concluded success.
+          for workflow in ci.yml windows.yml; do
+            conclusion="$(gh api --method GET \
+              "repos/$REPO/actions/workflows/$workflow/runs" \
+              -f head_sha="$SHA" -f branch="$BRANCH" -f per_page=100 \
+              --jq '[.workflow_runs[] | select(.event != "pull_request")]
+                    | sort_by(.created_at) | last
+                    | if . == null then "missing" else (.conclusion // .status) end')"
+            if [ "$conclusion" != "success" ]; then
+              echo "::error::$workflow on $BRANCH@$SHA is '$conclusion', not success. Wait for (or re-run) the push run on main before releasing."
+              exit 1
+            fi
+            echo "$workflow on $BRANCH@$SHA: success"
+          done
 
   build:
     needs: ci-gate
