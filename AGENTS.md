@@ -29,6 +29,10 @@ shellcheck scripts/*.sh native/*/build.sh # blocking in CI; brew/apt install she
 uv run pytest --cov=src/mordred_hermes    # coverage; CI floor is 80%
 ```
 
+Run `lefthook install` once per clone: `lefthook.yml` runs ruff on commit and
+the static checks, both mypy lanes and the critical tests on push
+(`docs/dev/setup.md` §"Git hooks (lefthook)").
+
 Full guide: `docs/dev/setup.md`. Always go through `uv run` / `.venv/bin/…`;
 bare `pytest` or `hermes-mordred` may hit a different environment via PATH.
 
