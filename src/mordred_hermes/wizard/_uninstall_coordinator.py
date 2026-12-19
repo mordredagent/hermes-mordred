@@ -318,9 +318,9 @@ def _purge_profile(
 ) -> int:
     """Delete one home's keys and custody.
 
-    ``close_window`` runs after each step's preflight and proof and before
-    anything is deleted: deleting a key never uses a window, and every vault
-    this uninstall needs is already open in the flows.
+    ``close_window`` runs before anything is deleted or revoked (after that
+    step's preflight and proof where it has one): deleting a key never uses a
+    window, and every vault this uninstall needs is already open in the flows.
     """
     from ..keyvault._memory_key import delete_linux_memory_key, memory_key_path
     from . import keyvault_cli, memory_cli

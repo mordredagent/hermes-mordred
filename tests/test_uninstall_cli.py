@@ -1920,7 +1920,7 @@ def test_a_mac_package_folder_leaves_launchers_and_helpers_to_the_folder(install
 # One Touch ID: the uninstall's operation window
 # -----------------------------------------------------------------------------
 _ONCE = "Touch ID is asked once, to open the vault before anything is removed."
-_SEVERAL = "Touch ID is asked each time the vault is opened (several times)."
+_SEVERAL = "If this Mac's keys ask for Touch ID, it is asked each time the vault is opened (several times)."
 _SIGN_IN = " The Telegram or mail sign-in key asks again, separately."
 
 
@@ -2110,3 +2110,81 @@ class TestOneTouchId:
         ctx = installed.context(vault_root=installed.home / "mordred" / "no-vault")
         plan = uninstall_cli.build_plan(ctx, UninstallOptions())
         assert not any("Touch ID" in note for note in plan.notes)
+
+    def test_a_root_and_profile_purge_opens_one_window_and_no_vault_after_it_closes(
+        self, installed: Installed, windows: _Windows, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mordred_hermes.dbcrypt import _migrate
+
+        _attended(installed.home)
+        profile = installed.home / "profiles" / "work"
+        seed_private_directory(profile)
+        profile_root = profile / "mordred" / "vault"
+        _init_empty_vault(profile_root, installed.backend, installed.store)
+        tags = {
+            _application_tag(_identity.vault_identity(root)): name
+            for root, name in ((installed.root, "root"), (profile_root, "profile"))
+        }
+        ops = installed.backend._ops  # shared by every root-bound clone of the backend
+        exchange = ops.key_exchange
+
+        def key_exchange(tag: bytes, peer: bytes) -> bytes:
+            windows.events.append(f"open {tags.get(tag, 'other')} vault")
+            return exchange(tag, peer)
+
+        monkeypatch.setattr(ops, "key_exchange", key_exchange)
+        _record(monkeypatch, _migrate, "_authenticate", windows.events, "database authentication")
+        _record(monkeypatch, uninstall_cli, "_delete_vault_keys", windows.events, "delete")
+        ctx = installed.context(prompt_io=_TypedPrompt(uninstall_cli.PURGE_PHRASE))
+
+        assert run_uninstall(ctx, UninstallOptions(yes=True, purge_data=True)) == 0
+
+        events = windows.events
+        assert windows.opened == [(installed.home, "uninstall")]
+        first_close = events.index("close")
+        assert {"open root vault", "open profile vault"} <= set(events[:first_close])
+        authentications = {"open root vault", "open profile vault", "open other vault", "database authentication"}
+        assert not authentications & set(events[first_close:]), events
+        assert events.count("delete") == 2
+        assert not installed.root.exists() and not profile_root.exists()
+
+    def test_a_profile_vault_alone_gets_the_one_prompt_note(
+        self, plain_install: tuple[UninstallContext, FakeRunner]
+    ) -> None:
+        ctx, _runner = plain_install
+        ctx.platform = "darwin"
+        _attended(ctx.home)
+        (ctx.home / "profiles" / "work" / "mordred" / "vault").mkdir(parents=True)
+        assert not ctx.vault_root.exists()
+
+        plan = uninstall_cli.build_plan(ctx, UninstallOptions())
+
+        assert _ONCE in plan.notes and _SEVERAL not in plan.notes
+
+    def test_more_vaults_than_one_window_holds_get_the_several_times_note(
+        self, plain_install: tuple[UninstallContext, FakeRunner]
+    ) -> None:
+        ctx, _runner = plain_install
+        ctx.platform = "darwin"
+        _attended(ctx.home)
+        ctx.vault_root.mkdir(parents=True)
+        for index in range(8):
+            (ctx.home / "profiles" / f"p{index}" / "mordred" / "vault").mkdir(parents=True)
+
+        plan = uninstall_cli.build_plan(ctx, UninstallOptions())
+
+        assert _SEVERAL in plan.notes and _ONCE not in plan.notes
+
+    def test_a_failed_restore_closes_the_window(
+        self, installed: Installed, windows: _Windows, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mordred_hermes.wizard import _uninstall_coordinator
+
+        _attended(installed.home)
+        monkeypatch.setattr(_uninstall_coordinator.cli, "_restore_all", lambda *_args, **_kwargs: 1)
+
+        assert run_uninstall(installed.context(), UninstallOptions(yes=True)) == 1
+
+        assert windows.opened == [(installed.home, "uninstall")]
+        assert windows.events == ["open", "close"]
+        assert installed.runner.uninstalls == []

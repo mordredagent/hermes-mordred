@@ -361,7 +361,7 @@ def _touch_id_note(ctx: UninstallContext, opts: UninstallOptions, plan: Uninstal
     note = (
         "Touch ID is asked once, to open the vault before anything is removed."
         if one_prompt(ctx, homes)
-        else "Touch ID is asked each time the vault is opened (several times)."
+        else "If this Mac's keys ask for Touch ID, it is asked each time the vault is opened (several times)."
     )
     sign_in = any(item.telegram_configured for item in (plan, *(item for _, item in plan.profiles))) or any(
         (home.home / "mordred/mail/credentials.sealed").exists() for home in homes
