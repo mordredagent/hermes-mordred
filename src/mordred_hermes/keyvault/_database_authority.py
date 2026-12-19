@@ -97,7 +97,10 @@ def resolve_database_domain(home: Path) -> CheckedDatabaseDomain:
             raise DatabaseRefused("database home contains a parent alias")
         absolute = home.absolute()
         if absolute != absolute.resolve(strict=True):
-            raise DatabaseRefused("database home must use its canonical physical path")
+            raise DatabaseRefused(
+                "database home must use its canonical physical path; set HERMES_HOME to the fully "
+                "resolved directory (no symlink or junction anywhere in the path)"
+            )
         paths = _database_domain_paths(absolute)
         root = paths[0]
         before = tuple(_identify_database_home(path) for path in paths)
