@@ -406,15 +406,15 @@ def _add_extension(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> 
     p_agent.set_defaults(func=_handle_extension_agent)
     p_browsers = esub.add_parser(
         "browsers",
-        help="Let the Mordred extension find and connect to this Mac (registers the native host)",
+        help="Let the Mordred extension find and connect to this Mac (registers the native host), or undo it",
     )
-    p_browsers.add_argument("action", choices=("install",))
+    p_browsers.add_argument("action", choices=("install", "uninstall"))
     p_browsers.add_argument(
         "--extension-id",
         action="append",
         default=[],
         metavar="ID",
-        help="Also accept this extension ID (an unpacked development build); repeatable",
+        help="(install) Also accept this extension ID (an unpacked development build); repeatable",
     )
     p_browsers.set_defaults(func=_handle_extension_browsers)
     p_host = esub.add_parser("native-host", help="(started by the browser) the Mordred extension's native host")
@@ -1249,6 +1249,18 @@ def _handle_extension_browsers(args: argparse.Namespace) -> int:
     from mordred_hermes.extension import native_host
 
     home = Path(hermes_home())
+    if args.action == "uninstall":
+        if args.extension_id:
+            print("error: --extension-id is only for install", file=sys.stderr)
+            return 2
+        removed, kept = native_host.uninstall(home)
+        for path in removed:
+            print(f"Unregistered from {path.parent.parent.name}: {path}")
+        for path, reason in kept:
+            print(f"Kept {path}: {reason}")
+        if not removed and not kept:
+            print("No browser has the Mordred native host registered.")
+        return 0
     try:
         ids = native_host.allow_extension_ids(home, [native_host.STORE_EXTENSION_ID, *args.extension_id])
     except ValueError as exc:

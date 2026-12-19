@@ -201,6 +201,49 @@ def install(home: Path, launcher: Path, *, support: Path | None = None) -> list[
     return written
 
 
+def _manifest_owner(path: Path) -> str | None:
+    """The start script a browser manifest names, or ``None`` when it is not a Mordred host manifest."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("name") != HOST_NAME:
+        return None
+    owner = data.get("path")
+    return owner if isinstance(owner, str) else None
+
+
+def uninstall(home: Path, *, support: Path | None = None) -> tuple[list[Path], list[tuple[Path, str]]]:
+    """Remove this home's registration from each browser, and its start script.
+
+    A browser has one ``com.mordred.hermes`` manifest, which another Mordred
+    home may own: only a regular file that names this home's start script is
+    removed. Returns the manifests removed and those kept, each with the reason.
+    """
+    script = home / "bin" / "mordred-native-host"
+    root = support if support is not None else Path.home() / "Library" / "Application Support"
+    removed: list[Path] = []
+    kept: list[tuple[Path, str]] = []
+    for folder, _team in BROWSERS.values():
+        target = root / folder / "NativeMessagingHosts" / f"{HOST_NAME}.json"
+        if not target.exists() and not target.is_symlink():
+            continue
+        if target.is_symlink() or not target.is_file():
+            kept.append((target, "not a regular file"))
+            continue
+        owner = _manifest_owner(target)
+        if owner is None:
+            kept.append((target, "not a Mordred native host manifest"))
+        elif owner != str(script):
+            kept.append((target, f"belongs to another Mordred home ({owner})"))
+        else:
+            target.unlink()
+            removed.append(target)
+    if script.is_file() and not script.is_symlink():
+        script.unlink()
+    return removed, kept
+
+
 # --- the host itself ------------------------------------------------------------------------
 
 
