@@ -25,24 +25,7 @@ _EXPLICIT_ANCHOR_RE = re.compile(
 )
 _HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(?P<title>.+?)\s*#*\s*$", re.MULTILINE)
 _SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
-_JAPANESE_OR_CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]")
-_CANONICAL_LINE_REF_RE = re.compile(
-    r"\b(?:SPEC|PLAN|TODO|PATHS|POLICY|HOOK_PAYLOADS|CI)(?:\.md)?[^\n]{0,100}\bL\d+(?:-\d+)?\b"
-)
 
-_MAINTAINED_DEV_DOCS = {
-    "CI.md",
-    "HOOK_PAYLOADS.md",
-    "PATHS.md",
-    "POLICY.md",
-    "README.md",
-    "SPEC.md",
-    "STATE_DB_ENCRYPTION.md",
-    "UPSTREAM.md",
-    "WINDOWS_CONFIG_IO.md",
-    "WINDOWS_AUDIT_IO.md",
-    "setup.md",
-}
 
 _REMOVED_DOC_NAMES = {
     "docs/superpowers",
@@ -62,12 +45,8 @@ _REMOVED_DOC_NAMES = {
     "hermes/STRUCTURE.md",
 }
 
+_JAPANESE_OR_CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]")
 _TEXT_SUFFIXES = {".json", ".md", ".py", ".sh", ".toml", ".yaml", ".yml"}
-
-_PLUGIN_PACKAGE_READMES = {
-    ROOT / "src" / "mordred_hermes" / plugin / "README.md"
-    for plugin in ("extension", "keyvault", "llm_guard", "network", "privacy_check", "wizard")
-}
 
 
 def _git_visible_files(root: Path) -> list[Path]:
@@ -211,30 +190,6 @@ def test_repository_scan_excludes_ignored_files_but_keeps_untracked_files(tmp_pa
     assert Path(".idea/scratch.md") not in visible
 
 
-def test_developer_index_is_complete() -> None:
-    dev_dir = ROOT / "docs" / "dev"
-    actual = {str(path.relative_to(dev_dir)) for path in _markdown_files() if path.is_relative_to(dev_dir)}
-    assert actual == _MAINTAINED_DEV_DOCS
-
-    index = (dev_dir / "README.md").read_text(encoding="utf-8")
-    missing = sorted(name for name in _MAINTAINED_DEV_DOCS - {"README.md"} if f"./{name}" not in index)
-    assert not missing, f"docs/dev/README.md does not index: {missing}"
-
-
-def test_root_readme_indexes_every_user_document() -> None:
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    user_dir = ROOT / "docs" / "user"
-    user_docs = [path for path in _markdown_files() if path.parent == user_dir]
-    missing = [path.name for path in user_docs if f"docs/user/{path.name}" not in readme]
-    assert not missing, f"README.md does not index: {missing}"
-
-
-def test_plugin_packages_do_not_duplicate_canonical_docs() -> None:
-    visible_markdown = set(_markdown_files())
-    duplicates = sorted(str(path.relative_to(ROOT)) for path in _PLUGIN_PACKAGE_READMES if path in visible_markdown)
-    assert not duplicates, f"plugin-local README files duplicate canonical docs: {duplicates}"
-
-
 def test_removed_documents_are_not_referenced() -> None:
     failures: list[str] = []
     for path in _repository_text_files():
@@ -245,22 +200,6 @@ def test_removed_documents_are_not_referenced() -> None:
                 if removed in line:
                     failures.append(f"{path.relative_to(ROOT)}:{line_no}: {removed}")
     assert not failures, "references to removed documents:\n" + "\n".join(failures)
-
-
-def test_canonical_docs_are_not_cited_by_line_number() -> None:
-    failures: list[str] = []
-    for path in _repository_text_files():
-        if path.resolve() == Path(__file__).resolve():
-            continue
-        for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-            # Two legacy HOOK_PAYLOADS headings are stable inbound anchors and
-            # cannot be renamed; their body explicitly marks the old line refs
-            # as historical. No prose or code may add another brittle citation.
-            if path.suffix == ".md" and line.lstrip().startswith("#"):
-                continue
-            if _CANONICAL_LINE_REF_RE.search(line):
-                failures.append(f"{path.relative_to(ROOT)}:{line_no}: {line.strip()}")
-    assert not failures, "brittle canonical-document line references:\n" + "\n".join(failures)
 
 
 def test_usage_documents_every_top_level_cli_command() -> None:

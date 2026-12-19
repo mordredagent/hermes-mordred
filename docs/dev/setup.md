@@ -13,9 +13,9 @@ development environment. [`SPEC.md`](./SPEC.md) describes supported behavior.
 
 ## Prerequisites
 
-- Python 3.11 or later. Ordinary CI uses Python 3.12; final CI covers Linux
-  3.11/3.13/3.14 plus macOS and scoped Windows 3.11
-  (see [`CI.md`](./CI.md) §`ci.yml` details).
+- Python 3.11 or later. The PR `check` job uses Python 3.12; the full matrix
+  (push to `main`, weekly, manual dispatch) covers Linux 3.11/3.13/3.14 plus
+  macOS and Windows (see [`CI.md`](./CI.md) §`ci.yml` details).
 - [uv](https://docs.astral.sh/uv/) — used to create the dev venv (`.venv/`) and reproduce `uv.lock`
 - git 2.30+
 - macOS / Linux for established workflows; native Windows for scoped component
@@ -124,7 +124,7 @@ The extras defined by `[project.optional-dependencies]` in `pyproject.toml`. `uv
 | `tor-control` | `stem` (Tor ControlPort cookie auth + liveness probe) | Tor liveness in strict mode |
 | `integration` | SOCKS5h client library + provider SDK | `pytest -m integration` network verification suite |
 
-> **CI uses two dependency profiles**: the main strict lane intentionally runs with only `.[dev,keyvault,extension]`, while `feature-extras` installs `ethereum` / `tor-control` / `telegram`, requires their imports, and runs the focused feature suites so `importorskip` cannot hide missing coverage. Use `uv sync --all-extras` when developing those optional features, and also reproduce the main profile before pushing (see `CI.md`).
+> **CI uses two dependency profiles**: the main strict lane intentionally runs with only `.[dev,keyvault,extension]`, while the full-matrix `linux-extras` job installs `ethereum` / `tor-control` / `telegram`, requires their imports, and runs the focused feature suites so `importorskip` cannot hide missing coverage. Use `uv sync --all-extras` when developing those optional features, and also reproduce the main profile before pushing (see `CI.md`).
 
 > **Verifying discovery**: older Hermes releases' `hermes plugins list` does not show entry-point plugins (their `_discover_all_plugins` scanned directory-based plugins only). The loader side (`PluginManager.discover_and_load`) performs discovery + `register()`. To confirm that the Mordred plugin is discovered (`hermes-mordred plugins list` also shows per-component status):
 > ```sh
@@ -242,9 +242,9 @@ Run everything via `uv run` (= uses the repo `.venv`). Invoking `.venv/bin/…` 
 | Integration tests | `uv run pytest -m integration` | Requires Docker / a real Mullvad account / a real network. `integration` extra required |
 | Lint | `uv run ruff check src tests scripts` | Blocking in CI |
 | Format check | `uv run ruff format --check src tests scripts` | Blocking in CI |
-| Shell lint | `shellcheck scripts/*.sh native/*/build.sh` | Blocking in CI (one Linux cell). Not a Python dependency — install via `brew install shellcheck` / `apt install shellcheck` |
+| Shell lint | `shellcheck scripts/*.sh native/*/build.sh` | Blocking in CI (`check` job). Not a Python dependency — install via `brew install shellcheck` / `apt install shellcheck` |
 | Type-check | `uv run mypy --strict src tools scripts/keyvault_offline_digest.py` | The main strict lane omits feature extras; the separate feature lane exercises them at runtime. The digest script ships in the wheel, so it is type-gated; the other `scripts/*.py` are dev-era PoCs and are not |
-| Import layering | `uv run lint-imports` | Blocking in CI (static pack, one Linux cell). Layer order and the baselined legacy inversions live in `[tool.importlinter]` in `pyproject.toml`; never extend `ignore_imports` for new code — fix the import direction instead, and delete an entry once its inversion is gone (unmatched entries fail the run) |
+| Import layering | `uv run lint-imports` | Blocking in CI (`check` job). Layer order and the baselined legacy inversions live in `[tool.importlinter]` in `pyproject.toml`; never extend `ignore_imports` for new code — fix the import direction instead, and delete an entry once its inversion is gone (unmatched entries fail the run) |
 | Mordred initial configuration | `.venv/bin/hermes-mordred configure` | Configures policy / LLM / harness. Does not include network privacy. CI/scripts drive it via flags with `--non-interactive --policy strict --harness codex ...` (unspecified flags keep the existing setting). **Destructive — `HERMES_HOME` isolation recommended** |
 | Network privacy configuration | `.venv/bin/hermes-mordred network init` | Sets up Tor / VPN / clearnet + Mullvad on demand. Re-runnable (seeds existing values as prompt defaults; an empty Mullvad input keeps the existing secret). CI/scripts drive it via `--non-interactive --path tor --mullvad-relay jp ...` (secrets are not passed via CLI flags). Delete a saved secret with `--clear-mullvad`. **Destructive — `HERMES_HOME` isolation recommended** |
 | Select / check network route | `.venv/bin/hermes-mordred network use <tor\|vpn\|clearnet>` / `network status` | Saves the next process route; restart Hermes to activate a changed route. `network status --json` shows the current process state |
@@ -266,11 +266,12 @@ and run `lefthook install` once per clone (worktrees share the hooks).
   reduced extras (`dev,keyvault,extension`; catches the ethereum / tor-control
   / macos leaks described in `CI.md`), the critical test preset, a
   security-core test set (llm_guard, privacy_check, network, keyvault crypto,
-  dbcrypt, plugin wiring), the test files the branch changes relative to `dev`, and the docs link test when Markdown changed.
+  dbcrypt, plugin wiring), the test files the branch changes relative to `dev`, the docs link test when Markdown changed, and the `SKILL.md` drift guard when skills changed.
 
 Skip everything once with `LEFTHOOK=0 git push`, or one command with
-`LEFTHOOK_EXCLUDE=critical-tests git push`. The hooks do not replace CI's
-other Python versions, Windows, or the Linux-only TPM / tor packs.
+`LEFTHOOK_EXCLUDE=critical-tests git push`. The hooks mirror the PR `check`
+job; they do not replace the full matrix's other Python versions, macOS,
+Windows, or the Linux-only floor / TPM / Tor checks.
 
 See `CI.md` §`upstream-check.yml` details for workflow behavior. The scheduled
 check retains PyPI/main AST scans and executes source-selected latest-main
@@ -409,7 +410,7 @@ credentials and archive encryption are real. It never logs into Telegram.
 For hermetic CI, the same suite accepts `TCTI=swtpm:host=127.0.0.1,port=2321`
 against a separately started loopback emulator. Label this result **swtpm**;
 it does not establish device or EC2 support. The native TPM CI job runs this
-suite after building the helper. Live EC2/account tests remain manual only.
+suite after building the helper (`linux-extras`, full matrix only). Live EC2/account tests remain manual only.
 
 For EC2, verify AMI NitroTPM support, UEFI, `/dev/tpmrm0`, and the actual helper
 probe before testing. Retain package paths, source hashes, interpreter versions,

@@ -24,7 +24,7 @@ snapshot hydration, preserving source/account and legacy archive behavior.
 The additional performance work coordinates measured Unix default-suite
 parallelism, audit preflight setup and
 single-snapshot public search hydration. Preserve all selected cases, per-cell
-coverage floors, native Windows shards and live gates. Enable parallel CI only
+coverage floors, native Windows coverage and live gates. Enable parallel CI only
 after controlled outcome/coverage equivalence and at least 25% elapsed reduction.
 Each implementation remains a separate owner-scoped change.
 
@@ -104,7 +104,7 @@ compatibility policy.
 
 ### Platform Support (v1)
 
-- Python 3.11 or newer is required. CI exercises Python 3.11 through 3.13.
+- Python 3.11 or newer is required. CI exercises Python 3.11 through 3.14.
 - macOS and Linux support the policy, network, CLI, and extension layers.
 - On macOS, the preferred native key backend is the installed Secure Enclave
   helper. An entitled in-process Security-framework backend and a
