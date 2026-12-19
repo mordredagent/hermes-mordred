@@ -49,6 +49,9 @@ LARGE_MODEL="ask"
 BACKUP_FILE=""
 BACKUP_FILE_GIVEN=0
 MODEL_DIR=""
+MODEL_DIR_GIVEN=0
+# Models whose copy in the default MODEL_DIR is not used (skip_unusable_default_models).
+SKIPPED_MODELS=()
 KEY_ARGS=()
 DIALOGS=0
 # Five-digit ports below macOS's temporary range (49152-65535) that no service
@@ -441,10 +444,11 @@ Options:
   --with-telegram     Also install the Telegram importer
   --large-model       Download the large model (7 GB) without asking
   --no-large-model    Do not download the large model
-  --model-dir DIR     Use the Bonsai models already in DIR (one folder per model,
+  --model-dir DIR     Use the models already in DIR (one folder per model,
                       as `hf download --local-dir` makes them) instead of
                       downloading them again; they must be the pinned revisions
-                      (default: ~/models/bonsai/models when it exists)
+                      (default: ~/models/bonsai/models when it exists; a model
+                      there that is another revision or unfinished is downloaded)
   --backup-file PATH  Where setup saves the keyvault backup file, which alone
                       restores the keyvault on another Mac
                       (default: ~/Downloads/mordred-keyvault-backup.mrkv)
@@ -478,7 +482,7 @@ parse_args() {
           --bin-dir) BIN_DIR="$2" ;;
           --from-source) SOURCE_DIR="$2" ;;
           --backup-file) BACKUP_FILE="$2"; BACKUP_FILE_GIVEN=1 ;;
-          --model-dir) MODEL_DIR="$2" ;;
+          --model-dir) MODEL_DIR="$2"; MODEL_DIR_GIVEN=1 ;;
           --small-port) SMALL_PORT="$2"; PORTS_GIVEN+=(SMALL_PORT) ;;
           --large-port) LARGE_PORT="$2"; PORTS_GIVEN+=(LARGE_PORT) ;;
           --extension-port) EXTENSION_PORT="$2"; PORTS_GIVEN+=(EXTENSION_PORT) ;;
@@ -711,9 +715,9 @@ model_revision() {
   [[ -f "$record" ]] && head -n 1 "$record"
 }
 
-# A model in --model-dir, if there is one.
+# A model in --model-dir, if there is one (and it is not skipped).
 existing_model() {
-  [[ -n "$MODEL_DIR" && -d "$MODEL_DIR/${1#*/}" ]]
+  [[ -n "$MODEL_DIR" && -d "$MODEL_DIR/${1#*/}" && " ${SKIPPED_MODELS[*]-} " != *" $1 "* ]]
 }
 
 # Where a model lives: its copy in --model-dir when there is one, else the home.
@@ -727,18 +731,46 @@ model_path() {
   fi
 }
 
+# Why the copy of a model in MODEL_DIR cannot stand in for a download, in two
+# lines: what is wrong, and what to do about it. Nothing when it can.
+model_copy_problem() {
+  local repo="$1" revision="$2" src="$MODEL_DIR/${1#*/}"
+  if [[ ! -f "$src/config.json" || ! -f "$src/model.safetensors" ]]; then
+    printf '%s is not a complete copy of %s\n\n' "$src" "$repo"
+  elif [[ "$(model_revision "$src" || true)" != "$revision" ]]; then
+    printf '%s is not revision %s of %s\nupdate it, or leave out --model-dir to download\n' "$src" "${revision:0:12}" "$repo"
+  else
+    case "$src/" in
+      "$HOME/Documents/"* | "$HOME/Desktop/"* | "$HOME/Downloads/"* | "$HOME/Library/Mobile Documents/"*)
+        printf '%s is in a folder macOS keeps from login services\nmove it out of ~/Documents, ~/Desktop, ~/Downloads and iCloud Drive\n' "$src"
+        ;;
+    esac
+  fi
+}
+
+# Nobody chose the default folder (the Mac package cannot pass --model-dir): a
+# copy there that cannot stand in for a download is left as it is, and the model
+# is downloaded into the home instead. A folder given with --model-dir stops the
+# install instead (use_existing_model).
+skip_unusable_default_models() {
+  [[ "$MODEL_DIR_GIVEN" == 0 && -n "$MODEL_DIR" ]] || return 0
+  local models=("$SMALL_MODEL_REPO" "$SMALL_MODEL_REVISION" "$LARGE_MODEL_REPO" "$LARGE_MODEL_REVISION")
+  local i problem
+  for ((i = 0; i < ${#models[@]}; i += 2)); do
+    [[ -d "$MODEL_DIR/${models[i]#*/}" ]] || continue
+    problem=""
+    IFS= read -r problem < <(model_copy_problem "${models[i]}" "${models[i + 1]}") || true
+    [[ -n "$problem" ]] || continue
+    SKIPPED_MODELS+=("${models[i]}")
+    info "$problem; it is left as it is, and the model is downloaded instead"
+  done
+}
+
 # Check an existing copy before using it in place of a download.
 use_existing_model() {
-  local repo="$1" revision="$2" src in_home="$MORDRED_HOME/models/${1#*/}"
-  src="$(model_path "$repo")"
-  [[ -f "$src/config.json" && -f "$src/model.safetensors" ]] || fail "$src is not a complete copy of $repo"
-  [[ "$(model_revision "$src" || true)" == "$revision" ]] \
-    || fail "$src is not revision ${revision:0:12} of $repo; update it, or leave out --model-dir to download"
-  case "$src/" in
-    "$HOME/Documents/"* | "$HOME/Desktop/"* | "$HOME/Downloads/"* | "$HOME/Library/Mobile Documents/"*)
-      fail "$src is in a folder macOS keeps from login services; move it out of ~/Documents, ~/Desktop, ~/Downloads and iCloud Drive"
-      ;;
-  esac
+  local repo="$1" revision="$2" problem hint in_home="$MORDRED_HOME/models/${1#*/}"
+  { IFS= read -r problem || true; IFS= read -r hint || true; } < <(model_copy_problem "$repo" "$revision")
+  [[ -z "$problem" ]] || fail "$problem${hint:+; $hint}"
   if [[ -L "$in_home" ]]; then
     rm "$in_home"  # an earlier installer linked it here
   elif [[ -e "$in_home" ]]; then
@@ -758,6 +790,8 @@ download_model() {
   fi
   say "Downloading $repo (about ${size_mb} MB)"
   progress_window_running || notify "$(msg installer.downloadStarted "Downloading {name} (about {size} MB). The installer keeps going on its own." name "$name" size "$size_mb")"
+  # An earlier installer linked the copy in MODEL_DIR here: never download into that copy.
+  [[ ! -L "$dest" ]] || rm "$dest"
   mkdir -p "$dest"
   HF_HUB_DISABLE_TELEMETRY=1 "$MORDRED_HOME/models/runtime/bin/hf" download "$repo" \
     --revision "$revision" --local-dir "$dest" >/dev/null 2>&1 &
@@ -1249,6 +1283,7 @@ main() {
   if [[ -n "$MODEL_DIR" ]]; then
     [[ -d "$MODEL_DIR" ]] || fail "--model-dir: $MODEL_DIR is not a folder"
     MODEL_DIR="$(cd "$MODEL_DIR" && pwd -P)"
+    skip_unusable_default_models
   fi
   require_wrapper_path_usable mordred-hermes
   require_wrapper_path_usable hermes-mordred

@@ -304,12 +304,77 @@ def test_another_revision_in_model_dir_is_refused(tmp_path: Path) -> None:
     result = _call(
         tmp_path,
         models,
-        'MODEL_DIR="$1"; MORDRED_HOME="$HOME/mordred"',
+        'MODEL_DIR="$1"; MODEL_DIR_GIVEN=1; MORDRED_HOME="$HOME/mordred"',
+        "skip_unusable_default_models",
         'download_model "$SMALL_MODEL_REPO" "$SMALL_MODEL_REVISION" 1100',
     )
     assert result.returncode == 1
     assert "is not revision" in result.stderr
     assert not (tmp_path / "home" / "mordred" / "models" / SMALL[1]).exists()
+
+
+_DOWNLOAD = 'dest="${@: -1}"; mkdir -p "$dest"; echo "{}" >"$dest/config.json"'
+
+
+@pytest.mark.parametrize("damage", ["revision", "incomplete"])
+def test_an_unusable_copy_in_the_default_folder_is_downloaded_instead(tmp_path: Path, damage: str) -> None:
+    # The Mac package cannot pass --model-dir: a copy it finds by itself must not stop it.
+    models = tmp_path / "models"
+    revision = "0" * 40 if damage == "revision" else _revision("SMALL_MODEL_REVISION")
+    src = _model_copy(models, SMALL[1], revision)
+    if damage == "incomplete":
+        (src / "model.safetensors").unlink()
+    before = sorted(p.relative_to(src) for p in src.rglob("*"))
+    _fake_hf(tmp_path, _DOWNLOAD)
+    result = _call(
+        tmp_path,
+        models,
+        'MODEL_DIR="$1"; MORDRED_HOME="$HOME/mordred"',
+        "skip_unusable_default_models",
+        'download_model "$SMALL_MODEL_REPO" "$SMALL_MODEL_REVISION" 1100',
+        'model_path "$SMALL_MODEL_REPO"',
+    )
+    assert result.returncode == 0, result.stderr
+    downloaded = tmp_path / "home" / "mordred" / "models" / SMALL[1]
+    assert f"{src} is not" in result.stdout
+    assert "downloaded instead" in result.stdout
+    assert result.stdout.strip().splitlines()[-1] == str(downloaded)
+    assert (downloaded / "config.json").is_file()
+    assert sorted(p.relative_to(src) for p in src.rglob("*")) == before  # left as it was
+
+
+def test_a_download_never_goes_through_a_link_an_earlier_installer_left(tmp_path: Path) -> None:
+    models = tmp_path / "models"
+    src = _model_copy(models, SMALL[1], "0" * 40)
+    old_link = tmp_path / "home" / "mordred" / "models" / SMALL[1]
+    old_link.parent.mkdir(parents=True)
+    old_link.symlink_to(src)
+    _fake_hf(tmp_path, _DOWNLOAD)
+    (src / "config.json").write_text("mine")
+    result = _call(
+        tmp_path,
+        models,
+        'MODEL_DIR="$1"; MORDRED_HOME="$HOME/mordred"',
+        "skip_unusable_default_models",
+        'download_model "$SMALL_MODEL_REPO" "$SMALL_MODEL_REVISION" 1100',
+    )
+    assert result.returncode == 0, result.stderr
+    assert not old_link.is_symlink() and (old_link / "config.json").read_text() == "{}\n"
+    assert (src / "config.json").read_text() == "mine"
+
+
+def test_another_revision_of_the_large_model_in_the_default_folder_is_asked_for(tmp_path: Path) -> None:
+    models = tmp_path / "models"
+    _model_copy(models, "gemma-4-E4B-it-qat-4bit", "0" * 40)
+    result = _call(
+        tmp_path,
+        models,
+        'MODEL_DIR="$1"; MORDRED_HOME="$HOME/mordred"',
+        "skip_unusable_default_models",
+        "if want_large_model </dev/null; then echo wanted; else echo skipped; fi",
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().splitlines()[-1] == "skipped"  # asked, and no terminal answers
 
 
 def test_a_downloaded_copy_is_left_alone_and_reported(tmp_path: Path) -> None:
