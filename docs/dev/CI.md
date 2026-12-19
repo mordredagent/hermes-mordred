@@ -432,7 +432,7 @@ corrupt wrappers test custody refusal, not physical TPM outage.
 Also explicitly select the existing memory lifecycle test in
 `tests/integration/test_linux_telegram_tpm.py` with `-m integration` and
 `MORDRED_LINUX_TELEGRAM_TEST=1`. Record only actually executed device results
-in the manual log below; until then native acceptance remains not run. Source
+in the PR description; without them, native acceptance counts as not run. Source
 or editable unit evidence must be distinguished from installed-wheel runtime
 and actual-device evidence.
 
@@ -520,7 +520,7 @@ drivers), `--tier standard` (full question set, `--reps 3` on the privacy
 driver), `--tier full` (header A/B across the two styles `per_part_en` and
 `per_part_ja`, both repeated through the Hermes driver). Use the `plan` command
 (`uv run python tools/provenance_eval plan --tier all`) for the call and token
-estimate; `--max-calls` / `--budget-usd` as hard limits arrive with the drivers. A missing cell makes
+estimate; `--max-calls` / `--budget-usd` are hard limits. A missing cell makes
 the result `UNAVAILABLE`; thresholds are in the SPEC section. A live result
 describes the recorded model, prompt digest and Hermes version only.
 
@@ -609,7 +609,7 @@ records no new execution or current-candidate pass.
 
 The WF0–WF5 plan was approved on 2026-10-08. WF0 assumption-probe evidence is
 recorded below;
-foundation execution and acceptance results are tracked in PR #192. Helper PR #190's 16 successful checks at `441083f61`
+foundation execution and acceptance results are in PR #192. Helper PR #190's 16 successful checks at `441083f61`
 are helper/regression evidence, not private-filesystem or whole-Windows acceptance.
 
 The scoped `windows-private-fs` job uses Server 2022 with
@@ -744,9 +744,8 @@ UTF-8; record the behaviour of `audit tail > out.txt` for the same log.
 The owner selected a shared SQLCipher lifecycle for Hermes databases and
 `mordred.db`, with actual Linux and Windows validation on AWS. This
 section defines the acceptance matrix; it is not an execution result. Product code
-merged in #270 on 2026-10-28. The historical heading is retained; unresolved
-source/wheel, Windows 11/Desktop and live-account gates remain open. Dated records below keep their original
-revision and scope; documentation reconciliation does not upgrade those results.
+merged in #270 on 2026-10-28. The historical heading is retained. Dated
+records below keep their original revision and scope; documentation reconciliation does not upgrade those results.
 
 Reuse the retained NitroTPM hosts in `ap-southeast-1`: Linux
 `i-095cbe655c196c749` and Windows Server 2025 `i-00f4db5c3a204906b`.
@@ -764,8 +763,8 @@ key-lifecycle refusal, encrypted backup/restore, and reboot/stop-start retention
 Injected tests do not replace native storage or device evidence. Native Windows
 SQLite filesystem mediation is an early feasibility gate, before a Windows
 support claim: its admission half is satisfied in source (Windows Server x64
-only; workstation editions are refused at runtime), and its acceptance half
-remains pending. Server acceptance does not establish Windows 11 or packaged
+only; workstation editions are refused at runtime); its acceptance half has
+not been run. Server acceptance does not establish Windows 11 or packaged
 Desktop acceptance, and synthetic collectors do not establish live Telegram,
 IMAP or model acceptance. Record executed outcomes only in the PR description;
 missing gates stay not-run or failed.
@@ -964,13 +963,12 @@ Any additional workflow requires an explicit policy update and review.
 
 ## Future expansion
 
-Add a documentation publishing workflow only when the project has a hosted docs
-site. Add broader E2E automation only when it can run without production
-credentials or state. Until then, keep the current workflows small and
-purpose-specific.
+Keep the workflows small and purpose-specific. A new workflow, such as
+documentation publishing or broader E2E automation, must run without
+production credentials or state.
 # Windows completion acceptance matrix
 
-Windows completion is tracked by SPEC.md §Windows product completion contract.
+Windows completion is specified by SPEC.md §Windows product completion contract.
 This matrix is a release
 gate, not a new claim that the existing platform jobs test the entire product.
 
@@ -1075,9 +1073,7 @@ reduced-extras environment (`dev,keyvault,extension,macos`).
 
 Regression development caught missing interfaces, nested nonblocking loan
 acquisition, caught uncertain admission failures and child outcome loss when
-parent security revalidation happened before receipt reporting. Native Server
-source/wheel validation, independent review, Windows 11 and production caller
-adoption remain separate gates controlled by the completion run.
+parent security revalidation happened before receipt reporting.
 
 ### Managed installation image foundation validation (2026-10-08)
 
@@ -1119,9 +1115,7 @@ uses write-data or write-attributes access, and modern Windows documents
 [nonempty-directory reparse behavior](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_open_reparse_list_entry)
 for directory-bit tags; that residual is accepted in SPEC §"Windows supported
 gateway inventory boundary" and probed natively below. No existing OS
-permissions were changed. Final committed source/wheel native acceptance,
-independent review, the ordinary-user known-empty runtime gate and Windows 11
-remain separate.
+permissions were changed.
 
 ### Managed image role-based fix round validation (2026-10-08)
 
@@ -1335,9 +1329,8 @@ Explicit native rerun in the selected source or installed-wheel environment
 python -m pytest -q -o addopts= tests/test_windows_capability.py tests/test_windows_capability_native.py tests/test_windows_custody_reset.py tests/test_windows_excluded_guards.py
 ```
 
-Capability predicates are diagnostics, not product acceptance. Real CNG reset,
-Windows 11 and C6 wizard routing remain separate gates; record native results
-in the PR description.
+Capability predicates are diagnostics, not product acceptance. Record native
+results in the PR description.
 ### Windows installed-runtime memory proof validation (C5c phase 2)
 
 The scoped Windows job runs `test_windows_memory_proof.py`. It builds a real
@@ -1422,8 +1415,7 @@ cases after the Windows default-flags correction. The targeted command
 `.venv/bin/python -m pytest -q tests/extension/test_telegram_windows_flags.py tests/test_windows_telegram_custody.py tests/test_wizard_windows_telegram.py`
 passed all 130 cases on macOS. Checked presence, fresh conservative defaults,
 unchanged files and C6 observation are covered without native unseal or
-enrollment. Scoped Ruff checks and strict mypy passed. Native Windows and the
-final combined full-suite run remain separate controller checks.
+enrollment. Scoped Ruff checks and strict mypy passed.
 
 Explicit native rerun in the selected source or installed-wheel environment
 (after checking `mordred_hermes.__file__`, with a task-local `HERMES_HOME`):
@@ -1440,8 +1432,8 @@ Each run creates a UUID profile, enrolls a fresh CNG `telegram` role, checks
 the presence refusal, seals synthetic credentials, writes a synthetic archive,
 reloads both in a fresh process and runs the forget ceremony. No Telegram
 account, credential, phone number, network or model is used; failure preserves
-the profile/journals and reports only its path. Wizard ceremonies, the live
-account gate and Windows 11 remain separate; record results in the PR description.
+the profile/journals and reports only its path. Record results in the PR
+description.
 
 ### Canonical in-process wait validation (C2b)
 
@@ -1455,7 +1447,7 @@ bound plus 1 s; a holder released within the bound admits the reader;
 lock holder (the `tests/test_private_fs_processes.py` child) still refuses
 immediately. Host result 2026-10-09 (macOS arm64, Python 3.14.7): all pass,
 and C5e held-thread predicates now return within the bound; no native Windows
-rerun is recorded yet.
+rerun is recorded.
 ### Windows wizard routing validation (C6)
 
 The scoped Windows job adds `test_wizard_windows_memory.py`,
@@ -1488,8 +1480,7 @@ with a fresh CNG key), a fresh installed-runtime read, `encryption status
 deletes only that profile's key through the C5a journal. A failure keeps the
 profile and journals and names the path; the root is never removed
 recursively. Record source and sdist-wheel results separately in the PR
-description. A real `hermes gateway` start, Desktop, Telegram
-and Windows 11 installed-product acceptance remain separate gates.
+description.
 
 ### Windows wizard Telegram validation (C6-telegram)
 
@@ -1528,8 +1519,7 @@ the role are kept) and `telegram logout --forget` with the typed confirmation,
 which deletes the credentials, the archive and that profile's telegram
 generation only. No Telegram account,
 phone number, network or model is used; a failure keeps the profile and its
-journals and names the path. The live account gate, Desktop login (C11) and
-Windows 11 remain separate; record results in the PR description.
+journals and names the path. Record results in the PR description.
 ### Windows Desktop and extension shutdown validation (C11)
 
 The scoped Windows job adds `tests/test_desktop_windows_api.py`,
@@ -1664,9 +1654,7 @@ blocking negative controls. These repairs do not change product source.
 
 These host/wheel checks are portable regressions, not native CNG or Windows 11
 acceptance. At this pre-reauthentication snapshot, the AWS session had expired
-before new Server execution. A later dated ordinary-user AWS CNG run (see Git
-history) recorded the subsequent live results and the still-incomplete full
-Server regression. SPEC permits a qualified Windows
+before new Server execution. SPEC permits a qualified Windows
 11 x64 VM or Cloud PC; physical hardware
 is not required, and virtual-TPM evidence must name its provider and limits.
 Azure client-image eligibility has not been established; no Azure resources
@@ -1693,7 +1681,6 @@ python -m pytest -q -o addopts= tests/extension/test_telegram_memory_guard.py te
 Local portable logs and the implementation report are retained under
 `~/.codex/artifacts/mordred-windows-completion-20261008/c10c-*`. These are
 regression evidence, not native Windows source/wheel or Windows 11 acceptance.
-The real-account gate and wizard completion wording remain separate work.
 
 ### Windows native selector green-up validation (2026-10-09)
 
@@ -1812,9 +1799,6 @@ The final frozen full host suite exited successfully with 7,431 passed and
 Its five existing warnings concern FastAPI/Starlette, a Hermes escape sequence
 and POSIX fork use; no test failure was reported.
 
-These are host fixture checks, not new native Windows acceptance. The next
-Unix/floor and three-version Windows CI runs, the previously skipped Windows
-wheel smoke, the ordinary
-native source/wheel reruns, controller-root managed images and Windows 11 remain
-pending. The three audit writers did not time out in the inspected PR #221
+These are host fixture checks, not new native Windows acceptance. The three
+audit writers did not time out in the inspected PR #221
 run; one successful run does not close that intermittent observation.

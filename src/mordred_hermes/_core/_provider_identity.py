@@ -18,7 +18,7 @@ against the wrong identifier.
 rather than imported: ``hermes_cli`` is a private module with no stability
 contract, so importing it would couple Mordred's enforcement to Hermes'
 internal layout. ``tests/test_provider_identity.py`` guards the replica's
-shape; a follow-up registry-drift test keeps it aligned with upstream.
+shape, and its registry-drift test keeps it aligned with upstream.
 
 ``canonicalize_provider`` mirrors Hermes' own application of the table
 (``models.py:1913`` — ``_PROVIDER_ALIASES.get(name_lower, name_lower)``):

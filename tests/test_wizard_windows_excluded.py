@@ -161,7 +161,7 @@ def test_keyvault_init_refuses_before_prompt_or_storage(windows, monkeypatch, ca
     rc = _keyvault_init.init_keyvault(home=home, backend=trip, prompt_io=trip, surface=trip, blackout_assert=trip)  # type: ignore[arg-type]
     assert rc == 1
     err = capsys.readouterr().err
-    assert "keyvault init: secret_store is not yet ported to Windows" in err and "(not-ported-on-windows)" in err
+    assert "keyvault init: secret_store is not ported to Windows" in err and "(not-ported-on-windows)" in err
     assert "keyvault native init" in err
     assert trip.calls == [] and not (home / "mordred" / "keyvault").exists()
 
@@ -185,7 +185,7 @@ def test_keyvault_reset_refuses_before_any_lock_or_storage(windows, monkeypatch,
     assert keyvault_cli.reset_keyvault(home=home, backend=trip, prompt_io=trip, assume_yes=True) == 1  # type: ignore[arg-type]
     assert cli.main(["keyvault", "reset", "--yes"]) == 1
     err = capsys.readouterr().err
-    assert err.count("keyvault reset: secret_store is not yet ported to Windows") == 2
+    assert err.count("keyvault reset: secret_store is not ported to Windows") == 2
     assert "(not-ported-on-windows)" in err and "Traceback" not in err
     assert trip.calls == [] and tree(home) == before
 

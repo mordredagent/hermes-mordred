@@ -5,8 +5,7 @@ Status: phases 0 (feasibility spike), 1 (startup hook under Hermes Desktop)
 an existing home, `hermes-mordred databases encrypt`), 4 (monitor), 5 (status
 line), reverse conversion (`databases decrypt`) and both uninstall modes
 implemented. The Desktop database step is specified by
-[startup conversion](SPEC.md#startup-conversion); that work, its live acceptance,
-log-preview redaction and lifecycle review findings remain open.
+[startup conversion](SPEC.md#startup-conversion).
 
 The selected cross-platform direction is a shared SQLCipher lifecycle for
 Linux and Windows as well as macOS, delivered in PR #270. Its contract is
@@ -15,8 +14,8 @@ Native database storage admission is source-controlled: Linux, and Windows Serve
 x64 with the qualified sqlcipher3-wheels 0.5.7 driver pair and the
 distribution-owned checked-VFS DLL, are admitted; Windows workstation editions
 are refused at runtime. Admission is not acceptance: native platform acceptance
-evidence is recorded separately in the validating PR's description, and
-the Windows native acceptance matrix is still pending.
+evidence is recorded separately in the validating PR's description; the
+Windows native acceptance matrix has not been run.
 
 The qualification-gated Windows backup route requires an existing private
 destination directory separate from the protected home: neither directory may
@@ -131,7 +130,7 @@ SQLite 3.51.1, FTS5 and the `trigram` tokenizer available.
 Opening the encrypted DB **without** the key: `SessionDB()` and the backup
 preflight fail with `database disk image is malformed`; no quarantine and no
 new plaintext file in that run. Hermes's other corruption-recovery paths
-(startup watchdog, `hermes doctor` repair) are not covered yet; phase 4's
+(startup watchdog, `hermes doctor` repair) are not covered; phase 4's
 monitor is the backstop.
 
 Differences to handle in phase 2:

@@ -523,14 +523,14 @@ def _windows_setup(*, input_fn: InputFn, secret_fn: InputFn, acknowledged: bool)
     return 0
 
 
-#: What works on Windows today; agent, extension and Desktop access are separate slices.
+#: What works on Windows; agent, extension and Desktop access are not available there.
 WINDOWS_DONE = (
     "\nDone. What works on Windows now:\n"
     "  • hermes-mordred telegram sync     import new messages into the encrypted archive\n"
     "  • hermes-mordred telegram status   login state and archive counts\n"
     "  • hermes-mordred telegram doctor   health check from metadata only\n"
     "Asking through the Hermes agent (telegram_ask), the browser extension and Hermes Desktop is not available "
-    "on Windows yet: it is pending the extension memory-guard follow-up and the Desktop slice (C11)."
+    "on Windows."
 )
 
 

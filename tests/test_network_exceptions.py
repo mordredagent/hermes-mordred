@@ -8,7 +8,7 @@ Phase 2 PR1 (Codex review H2):
   to surface user-actionable errors without aborting the session.
 
 - ``MordredPathBringupFailed`` and ``MordredPathDropped`` inherit
-  :class:`BaseException` directly. Phase 3 PR2 will raise them from
+  :class:`BaseException` directly. They are raised from
   ``on_session_start`` and the liveness worker / ``pre_tool_call`` hook
   respectively. They must escape the ``except Exception:`` filter inside
   ``hermes_cli.plugins.invoke_hook`` (see

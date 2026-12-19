@@ -190,8 +190,8 @@ class TestMullvadIPv6Behaviour:
 
     ``RuntimeConfig.disable_ipv6`` is **advisory only** in v1: on the Tor
     path it renders ``ClientUseIPv6 0``, but it does not alter host routes or
-    suppress provider transport warnings. Kernel-level IPv6 firewalling is
-    deferred. On a dual-stack host the OS may route IPv6 traffic around
+    suppress provider transport warnings. There is no kernel-level IPv6
+    firewalling. On a dual-stack host the OS may route IPv6 traffic around
     a misconfigured Mullvad tunnel regardless of this setting.
 
     This gate compares the host's IPv6 egress address pre-tunnel against

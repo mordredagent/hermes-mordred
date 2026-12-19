@@ -18,7 +18,7 @@ hardware helper (TPM on Linux, CNG on Windows later) drive the existing
    directly, never a software-Keychain lookup.
 3. ``_default_ops`` is platform-aware: Darwin keeps the Secure-Enclave
    helper/pyobjc path; Linux requires a TPM helper or fails closed with
-   ``WrapNativeUnavailable``; other platforms are not yet supported.
+   ``WrapNativeUnavailable``; other platforms are not supported.
 4. Helper discovery is split per backend: ``find_sekey_helper`` (macOS)
    and ``find_tpmkey_helper`` (Linux TPM), each with its own env override
    and binary name.

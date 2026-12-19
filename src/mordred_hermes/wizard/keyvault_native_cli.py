@@ -222,8 +222,8 @@ def cli_enable_se(args: argparse.Namespace) -> int:
 def _tpm_platform_reason() -> str | None:
     """Return why the TPM helper can't be built here, or ``None`` when it can.
 
-    The ``tss-esapi`` / libtss2 backend is Linux-only (Windows TPM via CNG is a
-    separate future helper). A coarse ``Linux`` guard is enough; true TPM
+    The ``tss-esapi`` / libtss2 backend is Linux-only (Windows TPM via CNG is
+    the separate ``mordred-hermes-winkey`` helper). A coarse ``Linux`` guard is enough; true TPM
     *presence* is confirmed by the post-install probe.
     """
     import platform

@@ -224,9 +224,10 @@ class TestProcessScopedIsolationToken:
     ``isolation_token`` as that credential; the runtime selects at most one
     token before activation and keeps it for the lifetime of the process.
 
-    Per-session isolation is deferred because provider clients snapshot their
-    proxy transport. Per-skill isolation additionally needs ``origin_skill``
-    in the ``pre_tool_call`` payload, which Hermes does not provide yet.
+    Per-session isolation is not supported because provider clients snapshot
+    their proxy transport. Per-skill isolation additionally needs
+    ``origin_skill`` in the ``pre_tool_call`` payload, which Hermes does not
+    provide.
     """
 
     def test_token_injects_socks_userinfo(self) -> None:

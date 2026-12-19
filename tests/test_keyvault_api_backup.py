@@ -1,6 +1,6 @@
-"""Phase 4 PR4 step-E RED — ``api.export_backup`` / ``api.import_backup``.
+"""Phase 4 PR4 step-E — ``api.export_backup`` / ``api.import_backup``.
 
-Implementation lands in step-E GREEN. The ciphertext-rewrap manifest
+The ciphertext-rewrap manifest
 contract is defined in SPEC.md §"export_backup / import_backup
 (ciphertext-rewrap manifest, codex BLOCKER #1)":
 

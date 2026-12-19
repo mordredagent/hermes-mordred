@@ -18,8 +18,8 @@ Two propagation regimes (Codex review H2, Phase 2 PR1):
 Phase 2 PR1 prep verified that Hermes core owns the streaming pipeline
 (``agent/error_classifier.py`` handles ``httpx.RemoteProtocolError``), so a
 plugin-side ``transport.py`` wrapper cannot capture the
-``policy.strict.local_stream_interrupted`` audit fields. The class will be
-reintroduced when a streaming hook lands upstream (a deferred follow-up).
+``policy.strict.local_stream_interrupted`` audit fields, so the class does
+not exist and that reason code has no emit site.
 """
 
 from __future__ import annotations

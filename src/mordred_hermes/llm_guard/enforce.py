@@ -5,12 +5,13 @@ the active provider BEFORE ``on_session_start`` fires
 (``HOOK_PAYLOADS.md`` §5), so a mid-session config patch cannot redirect
 the current turn. The v1 contract is therefore: refuse the session at
 startup when policy says the user shouldn't be reaching the resolved
-provider. Auto-swap (``policy.strict.provider_override_at_session_start``)
-is deferred to v2 (POLICY.md row 11).
+provider. Automatic provider replacement is not implemented
+(``policy.strict.provider_override_at_session_start`` is a reserved code in
+POLICY.md with no emit site).
 
 Cycle A surface: off / lenient → silent no-op; strict + cloud provider in
 ``cloud_provider_allowlist`` with ``allow_cloud_llm: true`` → ``allow``
-audit. Refuse paths and the mordred-local branch land in later cycles.
+audit.
 
 Cloud provider identity/endpoint matching lives in :mod:`._cloud_endpoint`
 and the ``policy.json`` reader lives in :mod:`._policy_settings` (LOC-reduction
@@ -171,7 +172,7 @@ def _refuse_degraded(*, audit: _AuditWriter, settings: _PolicySettings) -> None:
        POLICY.md row 6) — observers can correlate the degradation with
        the resulting refusal.
     2. ``policy.strict.unconditional_override`` (action, POLICY.md row 9)
-       — what v2 auto-swap would have done; in v1 we refuse instead
+       — a legacy name: no provider swap happens; the session is refused
        because the live provider has already been resolved upstream
        (Codex B2).
 

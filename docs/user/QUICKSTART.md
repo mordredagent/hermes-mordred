@@ -58,7 +58,7 @@ Other running Hermes gateways, for example Hermes Desktop, do not block the
 installer. With a custom `--home`, the installer still checks every running
 gateway and may ask you to stop one.
 
-The package is not signed yet: macOS asks you to allow it once in System
+The package is not signed: macOS asks you to allow it once in System
 Settings > Privacy & Security ("Open Anyway").
 
 Developers can run the same installer from a checkout,
@@ -86,7 +86,7 @@ You need:
 - an installed [Hermes Agent](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/getting-started/installation.md).
 
 Linux supports the hardware-backed keyvault, but the transparent env/config
-startup lifecycle is not active there yet. On Linux those encryption targets
+startup lifecycle is not active there. On Linux those encryption targets
 report inactive and plaintext remains the runtime source. Dedicated TPM memory
 and Private Telegram do work: see [`TELEGRAM.md`](./TELEGRAM.md). General
 `setup` and `encryption enable all` enable Linux memory through the dedicated
@@ -97,7 +97,7 @@ Native Windows has scoped installer, CNG memory, Telegram and Desktop code;
 it is not general product or Windows 11 acceptance. Use the native PowerShell
 instructions in [`setup.md`](../dev/setup.md#native-windows-installer-and-helper-validation-c4)
 and the [Windows TPM workflow](./USAGE.md#native-windows-tpm-workflow).
-Capability-specific contracts and remaining gates are in
+Capability-specific contracts are in
 [`SPEC.md`](../dev/SPEC.md#platform-support-v1) and
 [`CI.md`](../dev/CI.md). The shell installer below is for macOS/Linux.
 
@@ -311,7 +311,7 @@ Final `hermes-mordred status` is outside the numbered steps. Linux skips
 step 6 and enables memory without a file vault or recovery-passphrase prompt.
 Windows setup uses `enable-winkey`, skips the
 unported secret-store keyvault ceremony and excluded env target, and uses its
-proof-bound CNG memory flow; the Windows gates remain separate.
+proof-bound CNG memory flow.
 
 On macOS, a successful final status includes an `env [on] enrolled` row. On
 Linux the row is inactive even if enrolled; that is an explicit platform

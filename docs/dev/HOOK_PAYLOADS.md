@@ -86,9 +86,9 @@ runtime guard cannot apply per-skill metadata.
 - Per-skill `metadata.mordred.*` decisions happen at install time through
   `hermes-mordred install`.
 
-Adding `origin_skill` to Hermes would be an additive future capability. Mordred
-must keep treating it as unavailable until the machine contract and enforcement
-tests explicitly adopt it.
+Hermes provides no `origin_skill` field, so Mordred treats per-skill origin as
+unavailable; depending on such a field requires the machine contract and
+enforcement tests to adopt it explicitly.
 
 ## 5. `pre_llm_call` payload and override return shape
 
@@ -137,8 +137,7 @@ policy is split across boundaries that observe the real client/request:
 ### 🔴 Phase 2 design implication (MAJOR)
 
 Strict mode is refuse-only at these boundaries; it does not promise to replace
-a cloud provider with `mordred-local` automatically. Any future auto-swap needs
-a pre-client-construction integration point or an optional vendored layer.
+a cloud provider with `mordred-local` automatically.
 
 ### 5.1 `transform_tool_result` payload and return shape
 
@@ -213,8 +212,8 @@ extension security guarantee from unused Hermes approval hooks.
 
 The heading is retained as a stable anchor; the old TODO line reference is
 historical. Network routing behavior is owned by [`SPEC.md`](./SPEC.md)
-§Plugin: `mordred_network`; co-resident process mitigations remain future
-work.
+§Plugin: `mordred_network`. Mordred provides no co-resident process
+mitigation.
 
 Mordred controls subprocess networking only where the selected Hermes/plugin
 boundary accepts an explicit environment. It never assumes that setting a
@@ -315,7 +314,7 @@ The behavior of the reader allowlist and blocklist is specified in
 
 Real provider DNS behavior, live cloud SDK proxy behavior, Secure Enclave user
 presence, and live VPN state cannot be proven by static hook inspection. Their
-gated tests and last validation dates are tracked in [`CI.md`](./CI.md).
+gated tests are described in [`CI.md`](./CI.md).
 
 ## Maintenance
 

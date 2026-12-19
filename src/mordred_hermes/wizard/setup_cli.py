@@ -695,7 +695,7 @@ def _resolve_step_hardware_helper(*, home: Path, platform: str) -> StepResult:
     return StepResult(
         _STEP_HARDWARE_HELPER,
         "unsupported",
-        f"hardware keyvault requires macOS (Secure Enclave) or Linux (TPM 2.0); {platform!r} is not supported yet",
+        f"hardware keyvault requires macOS (Secure Enclave) or Linux (TPM 2.0); {platform!r} is not supported",
     )
 
 

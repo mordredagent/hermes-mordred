@@ -518,10 +518,10 @@ def _load_runtime_config(
     can refuse before provider construction; lenient/off retain tolerant
     field-level defaults. These semantics match the hook layer.
 
-    ``mullvad_killswitch`` is intentionally NOT wired here yet
+    ``mullvad_killswitch`` is intentionally NOT wired here
     (RuntimeConfig has no field for it; the VPN path derives lockdown
-    from ``policy_mode``). Threading an explicit user override is a
-    follow-up.
+    from ``policy_mode``); registration does not read an explicit user
+    override.
 
     On Windows every field comes from one checked canonical generation
     (``_decision`` when the caller already holds it). Unsafe, pending,

@@ -398,7 +398,7 @@ def test_secret_store_reset_refuses_before_lock_journal_or_native_deletion(
     # memory-key lock or the keyvault lifecycle lock -- never a traceback.
     assert reset_keyvault(home=retained, backend=backend, assume_yes=True) == 1
     err = capsys.readouterr().err
-    assert "keyvault reset: secret_store is not yet ported to Windows" in err and "(not-ported-on-windows)" in err
+    assert "keyvault reset: secret_store is not ported to Windows" in err and "(not-ported-on-windows)" in err
     assert backend.calls == []
     assert snapshot(retained) == before
 

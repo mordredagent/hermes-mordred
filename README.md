@@ -48,7 +48,7 @@ settings sections in `config.yaml` keep their names.
 - Python 3.11 or newer and `hermes-agent>=0.13.0`.
 - macOS or Linux for the established operator workflows. Scoped native Windows
   implementations exist; general Windows product, Windows 11, and live-device
-  acceptance remain incomplete. Mobile support is deferred. See
+  acceptance have not been validated. Mobile platforms are not supported. See
   [Platform Support](docs/dev/SPEC.md#platform-support-v1).
 - Transparent `.env`, configuration, and workspace encryption use macOS
   integrations. Memory uses the macOS file vault, a dedicated Linux TPM-wrapped

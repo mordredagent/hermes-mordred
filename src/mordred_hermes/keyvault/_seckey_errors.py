@@ -168,12 +168,10 @@ _OPS_REASONS: Final = frozenset({OPS_NOT_FOUND, OPS_EXISTS, OPS_UNAVAILABLE, OPS
 # translation, and is not a meaningful ECDH/lookup failure code.
 #
 # ``OPS_UNAVAILABLE`` deliberately collapses to ``auth_failed`` (the
-# conservative default) in Phase 1: the frozen :data:`NativeErrorCode` set
-# has no "hardware went away" member, and no helper emits ``UNAVAILABLE``
-# yet (the TPM helper does not exist until Phase 2). Adding a dedicated
-# ``hardware_unavailable`` code — and routing mid-operation ``UNAVAILABLE``
-# to :class:`WrapNativeUnavailable` instead of :class:`NativeBackendError` —
-# is a SPEC change tracked for Phase 2, when a real helper can exercise it.
+# conservative default): the frozen :data:`NativeErrorCode` set has no
+# "hardware went away" member, so a mid-operation ``UNAVAILABLE`` surfaces as
+# :class:`NativeBackendError`, not :class:`WrapNativeUnavailable`. A dedicated
+# code would be a SPEC change.
 _REASON_ERROR_TABLE: dict[str, NativeErrorCode] = {
     OPS_NOT_FOUND: "key_not_found",
     OPS_AUTH_DENIED: "auth_failed",

@@ -11,7 +11,7 @@ an in-process SOCKS5 inspector. It has cleared the flag on the
 ``anthropic`` / ``openai`` / ``gemini`` /
 ``mordred-local`` entries. ``bedrock`` keeps the flag — only
 ``respects_socks5h=False`` is empirically confirmed; the ``dns_quirk`` /
-IPv6 facts still need a real AWS packet capture. ``vertex`` is untested
+IPv6 facts have no AWS packet capture. ``vertex`` is untested
 (heavy SDK + GCP-side proxy behaviour) and stays flagged.
 
 Severity policy:
@@ -138,7 +138,7 @@ KNOWN_PROVIDERS: Final[Mapping[str, ProviderEntry]] = {
         # respects_socks5h=False is verified: botocore's
         # urllib3 transport has no SOCKS support (test_provider_transport.py
         # TestBedrock). dns_quirk and respects_ipv6_proxy remain unverified
-        # (a real AWS packet capture is needed), so unverified_baseline
+        # (no AWS packet capture), so unverified_baseline
         # stays True for the entry as a whole.
         respects_socks5h=False,
         dns_quirk=True,
@@ -151,7 +151,7 @@ KNOWN_PROVIDERS: Final[Mapping[str, ProviderEntry]] = {
         respects_proxy="partial",
         respects_socks5h=False,
         transport_class="http",
-        # Deferred live evidence: google-cloud-aiplatform is a heavy
+        # No live evidence: google-cloud-aiplatform is a heavy
         # SDK and the "partial" proxy behaviour is GCP-side; not exercised
         # by test_provider_transport.py. unverified_baseline stays True.
         respects_ipv6_proxy=False,
@@ -161,12 +161,12 @@ KNOWN_PROVIDERS: Final[Mapping[str, ProviderEntry]] = {
     # httpx / openai client, the same transport path empirically verified for
     # the ``openai`` / ``anthropic`` entries above — so ``respects_proxy`` and
     # ``respects_socks5h`` are seeded ``True`` with HIGH confidence. They are
-    # NOT yet packet-capture verified, so ``unverified_baseline`` stays ``True``
+    # NOT packet-capture verified, so ``unverified_baseline`` stays ``True``
     # and the lower-confidence IPv6-routing dimension is seeded conservatively
     # (``respects_ipv6_proxy=False``). ``disable_ipv6`` only configures Tor's
     # own client connections, so strict mode still refuses these providers;
-    # lenient surfaces honest unverified/IPv6 warnings until a real capture
-    # flips the entry (mirrors the bedrock/vertex stance). The
+    # lenient surfaces honest unverified/IPv6 warnings (mirrors the
+    # bedrock/vertex stance). The
     # slugs match Hermes' canonical ids (asserted by the drift test).
     "openrouter": ProviderEntry(
         name="openrouter",

@@ -21,7 +21,7 @@
 //! Store outcomes carry the precise neutral reason (`EXISTS` / `NOT_FOUND`); any
 //! `tss-esapi` failure maps conservatively to `UNAVAILABLE`. Because every key is
 //! created with an empty auth value, an `AUTH_DENIED` path does not arise in this
-//! MVP (it is reserved for a future per-use-gate follow-up).
+//! MVP.
 //!
 //! This module is Linux-only (`tss-esapi` links libtss2); non-Linux hosts use
 //! [`crate::ops::UnavailableOps`]. It is exercised against a `swtpm` emulator —

@@ -28,7 +28,7 @@ Linux TPM keys are **Tier 2 (machine-bound)**: the private key cannot leave the
 TPM, so a copied blob is useless on another machine. This is **not** equivalent
 to macOS Touch ID — the MVP does **no per-use user-presence gate** (no PIN/PCR
 prompt); `unattended` is accepted for protocol parity but does not change
-behaviour. Per-use gating is a deferred follow-up.
+behaviour.
 
 ## Wire protocol
 

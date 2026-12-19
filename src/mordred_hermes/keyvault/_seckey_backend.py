@@ -140,7 +140,7 @@ def _default_ops() -> _SecKeyOps:
     - **Windows**: the ``mordred-hermes-winkey`` CNG helper (TPM-backed via
       the Platform Crypto Provider) when installed; otherwise
       :class:`WrapNativeUnavailable` — same fail-closed contract as Linux.
-    - **Other platforms**: not yet supported.
+    - **Other platforms**: not supported.
 
     The import is function-local so importing ``_seckey_backend`` does not pull
     in ``_seckey_helper`` (and its subprocess machinery) at module load. Both

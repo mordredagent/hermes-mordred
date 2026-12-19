@@ -77,7 +77,7 @@ def desired_env(
     ``isolation_token`` (Tor path only) injects an optional process-scoped
     SOCKS5 credential so Tor's ``IsolateSOCKSAuth`` assigns that Hermes
     process its own circuit pool. The runtime must choose it before route
-    activation; per-session/per-skill tokens are deferred. ``None`` / empty
+    activation; per-session/per-skill tokens are not supported. ``None`` / empty
     leaves the URL credential-free. It is a silent no-op on clearnet / vpn,
     which carry no SOCKS proxy.
     """
