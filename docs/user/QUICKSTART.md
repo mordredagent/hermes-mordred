@@ -27,8 +27,9 @@ uses:
 - the local models: the small Bonsai 2B (about 1 GB, translation and
   recommendations) always, the larger Gemma 4 E4B (about 7 GB, headlines and
   topics) after a dialog asks. Models already in `~/models/bonsai/models` (the pinned
-  revisions) are used where they are, never downloaded again. Hermes's own chat
-  model is set to the small one.
+  revisions) are used where they are, never downloaded again; a model there
+  that is another revision or unfinished is left alone and downloaded into
+  `~/.mordred-hermes` instead. Hermes's own chat model is set to the small one.
 
 Then it creates the keys and turns on the encryption of `.env`, memory and the
 databases. The keys confirm with Touch ID when the servers start and for
