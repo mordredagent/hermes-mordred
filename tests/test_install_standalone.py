@@ -322,6 +322,132 @@ def test_the_record_says_whether_the_installer_created_the_folder(tmp_path: Path
     assert "home_created=1\n" in _record_for(tmp_path, empty)
 
 
+def _flaky_curl(failures: int, *, then: str) -> str:
+    """A stand-in ``curl`` that logs each call to ``$HOME/tries``, fails with status 56 (what macOS's curl
+    returns for an HTTP 429 under ``-f``) ``failures`` times, and then runs ``then``."""
+    return (
+        f'curl() {{ echo "$*" >>"$HOME/tries"; [[ "$(wc -l <"$HOME/tries")" -gt {failures} ]] || return 56; {then}; }}'
+    )
+
+
+#: A stand-in ``sleep`` that logs each wait to ``$HOME/sleeps`` and returns at once.
+LOGGED_SLEEP = 'sleep() { echo "$1" >>"$HOME/sleeps"; }'
+
+
+def _lines(path: Path) -> list[str]:
+    return path.read_text().splitlines() if path.exists() else []
+
+
+def test_a_download_that_fails_is_tried_again(tmp_path: Path) -> None:
+    home = tmp_path / "home" / ".hermes-mordred"
+    stand_in = 'dir="$6"; mkdir -p "$dir/.hermes/bin"; touch "$dir/.hermes/bin/hermes"; '
+    stand_in += 'chmod +x "$dir/.hermes/bin/hermes"'
+    (tmp_path / "upstream.sh").write_text(stand_in + "\n")
+    result = _call(
+        tmp_path,
+        tmp_path / "none",
+        'WORK_DIR="$HOME"',
+        _flaky_curl(2, then=f'cp "{tmp_path / "upstream.sh"}" "${{@: -1}}"'),
+        LOGGED_SLEEP,
+        "install_hermes",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(_lines(tmp_path / "home" / "tries")) == 3
+    assert _lines(tmp_path / "home" / "sleeps") == ["2", "4"]
+    assert "trying again in 2 seconds" in result.stdout
+    assert (home / "mordred" / "pinned-hermes").read_text() == _pinned_commit() + "\n"
+
+
+def test_a_download_that_keeps_failing_stops_the_install(tmp_path: Path) -> None:
+    home = tmp_path / "home" / ".hermes-mordred"
+    result = _call(
+        tmp_path,
+        tmp_path / "none",
+        'WORK_DIR="$HOME"',
+        _flaky_curl(99, then="return 0"),
+        LOGGED_SLEEP,
+        "install_hermes",
+    )
+
+    assert result.returncode == 1
+    assert "could not download the Hermes Agent installer" in result.stderr
+    assert len(_lines(tmp_path / "home" / "tries")) == 5
+    assert _lines(tmp_path / "home" / "sleeps") == ["2", "4", "8", "16"]
+    assert not (home / "mordred" / "pinned-hermes").exists()
+
+
+def test_a_repository_file_is_downloaded_with_the_same_retries(tmp_path: Path) -> None:
+    result = _call(
+        tmp_path,
+        tmp_path / "none",
+        'SOURCE_DIR=""',
+        _flaky_curl(1, then='echo downloaded >"${@: -1}"'),
+        LOGGED_SLEEP,
+        'repo_file scripts/install.sh "$HOME/out"',
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    tries = _lines(tmp_path / "home" / "tries")
+    assert len(tries) == 2
+    assert all("https://raw.githubusercontent.com/" in line for line in tries)
+    assert (tmp_path / "home" / "out").read_text() == "downloaded\n"
+
+
+def test_a_folder_this_run_creates_is_recorded_before_anything_is_installed(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    created = home / "new-folder"
+    result = _call(tmp_path, tmp_path / "none", f'MORDRED_HOME="{created}"', "note_home_created", "claim_home")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    record = created / ".mordred-standalone"
+    assert record.read_text() == f"version=1\nbin_dir={home / '.local' / 'bin'}\nhome_created=1\n"
+    if os.name == "posix":
+        assert record.stat().st_mode & 0o777 == 0o600
+        assert created.stat().st_mode & 0o777 == 0o700
+
+    existing = home / "Documents"
+    existing.mkdir()
+    (existing / "letter.txt").write_text("mine\n")
+    empty = home / "empty-target"
+    empty.mkdir()
+    link = home / "link"
+    link.symlink_to(empty)
+    for folder in (existing, link):
+        result = _call(tmp_path, tmp_path / "none", f'MORDRED_HOME="{folder}"', "note_home_created", "claim_home")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert not (folder / ".mordred-standalone").exists()
+    assert sorted(path.name for path in existing.iterdir()) == ["letter.txt"]
+
+
+def test_a_run_that_stops_early_still_records_that_it_created_the_folder(tmp_path: Path) -> None:
+    created = tmp_path / "home" / "new-folder"
+    result = _call(
+        tmp_path,
+        tmp_path / "none",
+        f'MORDRED_HOME="{created}"',
+        'WORK_DIR="$HOME"',
+        "curl() { return 56; }",
+        "sleep() { :; }",
+        "note_home_created",
+        "claim_home",
+        "install_hermes",
+    )
+    assert result.returncode == 1
+    assert (created / "config.yaml").exists()  # the folder is no longer empty
+
+    assert "home_created=1\n" in _record_for(tmp_path, created)
+
+
+def test_the_install_records_its_folder_before_its_first_step(tmp_path: Path) -> None:
+    created = tmp_path / "home" / "new-folder"
+    result = _reinstall_call(tmp_path, 'install_hermes() { fail "no network"; }', args=f'--home "{created}"')
+
+    assert result.returncode == 1
+    assert "no network" in result.stderr
+    assert "home_created=1\n" in (created / ".mordred-standalone").read_text()
+
+
 def test_a_checkout_that_is_not_hermes_mordred_is_refused(tmp_path: Path) -> None:
     result = _run(tmp_path, "--from-source", str(tmp_path))
     assert result.returncode == 1
@@ -887,6 +1013,7 @@ def test_background_starts_a_job_from_its_own_copy_and_returns(tmp_path: Path) -
     result = _background_call(tmp_path)
 
     assert result.returncode == 0, result.stdout + result.stderr
+    assert not (tmp_path / "home" / ".hermes-mordred").exists()  # the job, not this pass, installs
     assert (job / "source" / "marker").read_text() == "new"
     assert not (job / "left-over").exists()
     plist = plistlib.loads((job / "job.plist").read_bytes())

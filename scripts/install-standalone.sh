@@ -550,13 +550,32 @@ check_host() {
   fi
 }
 
+# Download URL to DEST. GitHub answers too many requests with HTTP 429, and a network can drop for a
+# moment: try a few times before giving up. Returns curl's last status.
+readonly DOWNLOAD_ATTEMPTS=5
+download() {
+  local url="$1" dest="$2" attempt status=0 delay=2
+  for ((attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt++)); do
+    if curl -fsSL "$url" -o "$dest"; then
+      return 0
+    else
+      status=$?
+    fi
+    ((attempt < DOWNLOAD_ATTEMPTS)) || break
+    info "could not download $url (curl status $status); trying again in $delay seconds"
+    sleep "$delay"
+    delay=$((delay * 2))
+  done
+  return "$status"
+}
+
 # A file of this repository: from the checkout, or downloaded from MORDRED_REF.
 repo_file() {
   local name="$1" dest="$2"
   if [[ -n "$SOURCE_DIR" ]]; then
     cp "$SOURCE_DIR/$name" "$dest"
   else
-    curl -fsSL "https://raw.githubusercontent.com/${MORDRED_REPO}/${MORDRED_REF}/${name}" -o "$dest" \
+    download "https://raw.githubusercontent.com/${MORDRED_REPO}/${MORDRED_REF}/${name}" "$dest" \
       || fail "could not download $name"
   fi
 }
@@ -589,8 +608,8 @@ install_hermes() {
     chmod 600 "$MORDRED_HOME/config.yaml"
   fi
   local installer="$WORK_DIR/hermes-install.sh"
-  curl -fsSL "https://raw.githubusercontent.com/${HERMES_AGENT_REPO}/${HERMES_AGENT_COMMIT}/scripts/install.sh" \
-    -o "$installer" || fail "could not download the Hermes Agent installer"
+  download "https://raw.githubusercontent.com/${HERMES_AGENT_REPO}/${HERMES_AGENT_COMMIT}/scripts/install.sh" \
+    "$installer" || fail "could not download the Hermes Agent installer"
   local had_env=0 installer_status=0
   [[ ! -e "$MORDRED_HOME/.env" ]] || had_env=1
   bash "$installer" --commit "$HERMES_AGENT_COMMIT" --hermes-home "$MORDRED_HOME" --dir "$checkout" --non-interactive || installer_status=$?
@@ -712,6 +731,15 @@ write_install_record() {
   mkdir -p "$MORDRED_HOME"
   (umask 077 && printf 'version=1\nbin_dir=%s\nhome_created=%s\n' "$BIN_DIR" "$HOME_CREATED" >"$record")
   chmod 600 "$record"
+}
+
+# Record a folder this run creates (or found empty) before anything is put in it: a run that stops
+# early leaves a folder with files, and the next run must still know that this installer created it.
+claim_home() {
+  [[ "$HOME_CREATED" == 1 ]] || return 0
+  mkdir -p "$MORDRED_HOME"
+  chmod 700 "$MORDRED_HOME"
+  write_install_record
 }
 
 install_wrappers() {
@@ -1326,6 +1354,7 @@ main() {
     return 0
   fi
 
+  claim_home
   progress_start || true
   progress_step hermes
   install_hermes

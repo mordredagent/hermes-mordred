@@ -30,7 +30,7 @@ the optional workspace target has user-home paths of its own.
 | `<home>/mordred/tor-data/` | Mordred-launched Tor | Tor runtime state |
 | `<home>/mordred/keyvault/` | keyvault | hardware-wrapped key records and envelopes |
 | `<home>/bin/hermes-mordred-winkey.exe` | Windows helper build script | native CNG keyvault bridge |
-| `<home>/.mordred-standalone` | `scripts/install-standalone.sh` (Mac package); `uninstall` writes it for a folder that has none | private `0600` record, `version=1`, `bin_dir=<folder of the hermes-mordred command>` and `home_created=<0\|1>` (1 when the installer created the folder or found it empty; `uninstall` deletes a folder other than the default one as a whole only then); `uninstall` reads it to recognize a Mordred.pkg folder and remove the whole install |
+| `<home>/.mordred-standalone` | `scripts/install-standalone.sh` (Mac package); `uninstall` writes it for a folder that has none | private `0600` record, `version=1`, `bin_dir=<folder of the hermes-mordred command>` and `home_created=<0\|1>` (1 when the installer created the folder or found it empty, recorded before anything is installed; `uninstall` deletes a folder other than the default one as a whole only then); `uninstall` reads it to recognize a Mordred.pkg folder and remove the whole install |
 | `<home>/mordred/.keyvault.*` | keyvault | lifecycle lock, reset journal, generation epoch |
 | `<home>/mordred/vault/` | vault/encryption CLI | at-rest file vault |
 | `<home>/mordred/env-vault.optout` | encryption CLI | disables runtime `.env` injection |

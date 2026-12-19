@@ -35,8 +35,10 @@ Mordred.pkg
    - the Secure Enclave helper, built on this Mac with Swift;
    - the `hermes-mordred` command in `~/.local/bin` (a launcher from `scripts/install.sh`
      is kept there as `hermes-mordred-previously-installed`; a file Mordred did not make stops
-     the installer before it installs anything), and the record file
-     `~/.hermes-mordred/.mordred-standalone` that `uninstall` reads;
+     the installer before it installs anything), together with the record file
+     `~/.hermes-mordred/.mordred-standalone` that `uninstall` reads (for a folder the
+     installer creates, the record is already written at the start of the install, so a
+     run that stops early still leaves it);
    - the Bonsai runtime and models;
    - the setup (keys and encryption);
    - the login agents;
@@ -137,6 +139,9 @@ works. Rename `~/.local/bin/hermes-mordred-previously-installed` back to
   - the Python package index (Hermes's and Bonsai's packages, through `uv`);
   - Hugging Face (the models, unless `~/models/bonsai/models` already holds
     the pinned revisions).
+
+  The installer tries a GitHub download up to five times (waiting 2, 4, 8 and
+  16 seconds) before it stops; `uv` and `hf` retry and resume on their own.
 
 ### Pinned versions
 
