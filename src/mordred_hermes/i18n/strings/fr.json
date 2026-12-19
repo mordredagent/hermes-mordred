@@ -57,6 +57,7 @@
     "approveBrowser": "Autoriser le navigateur « {label} » à se connecter à Mordred. Code {code}",
     "credentials": "Lire l’identifiant Telegram ou de messagerie de Mordred",
     "setup": "Configurer les clés et le chiffrement de Mordred",
-    "startup": "Ouvrir le coffre et les bases de données de Mordred"
+    "startup": "Ouvrir le coffre et les bases de données de Mordred",
+    "uninstall": "Supprimer Mordred et effacer ses clés et ses données"
   }
 }

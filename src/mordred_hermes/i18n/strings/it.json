@@ -57,6 +57,7 @@
     "approveBrowser": "Consentire al browser “{label}” di connettersi a Mordred. Codice {code}",
     "credentials": "Leggere l’accesso a Telegram o alla posta di Mordred",
     "setup": "Configurare le chiavi e la crittografia di Mordred",
-    "startup": "Aprire la cassaforte e i database di Mordred"
+    "startup": "Aprire la cassaforte e i database di Mordred",
+    "uninstall": "Rimuovere Mordred ed eliminarne le chiavi e i dati"
   }
 }

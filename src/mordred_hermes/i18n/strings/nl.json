@@ -57,6 +57,7 @@
     "approveBrowser": "De browser ‘{label}’ toestaan verbinding te maken met Mordred. Code {code}",
     "credentials": "De Telegram- of mailinloggegevens van Mordred lezen",
     "setup": "De sleutels en versleuteling van Mordred instellen",
-    "startup": "De kluis en databases van Mordred openen"
+    "startup": "De kluis en databases van Mordred openen",
+    "uninstall": "Mordred verwijderen en de sleutels en gegevens ervan wissen"
   }
 }

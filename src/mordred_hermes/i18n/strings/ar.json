@@ -57,6 +57,7 @@
     "approveBrowser": "السماح للمتصفح «{label}» بالاتصال بـ Mordred. الرمز {code}",
     "credentials": "قراءة بيانات تسجيل دخول Mordred إلى Telegram أو البريد",
     "setup": "إعداد مفاتيح Mordred والتشفير",
-    "startup": "فتح خزنة Mordred وقواعد بياناته"
+    "startup": "فتح خزنة Mordred وقواعد بياناته",
+    "uninstall": "إزالة Mordred وحذف مفاتيحه وبياناته"
   }
 }

@@ -57,6 +57,7 @@
     "approveBrowser": "Izinkan browser “{label}” terhubung ke Mordred. Kode {code}",
     "credentials": "Baca info masuk Telegram atau email Mordred",
     "setup": "Siapkan kunci dan enkripsi Mordred",
-    "startup": "Buka brankas dan database Mordred"
+    "startup": "Buka brankas dan database Mordred",
+    "uninstall": "Hapus Mordred beserta kunci dan datanya"
   }
 }

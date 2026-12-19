@@ -57,6 +57,7 @@
     "approveBrowser": "อนุญาตให้เบราว์เซอร์ “{label}” เชื่อมต่อกับ Mordred รหัส {code}",
     "credentials": "อ่านข้อมูลลงชื่อเข้า Telegram หรืออีเมลของ Mordred",
     "setup": "ตั้งค่ากุญแจและการเข้ารหัสของ Mordred",
-    "startup": "เปิดตู้นิรภัยและฐานข้อมูลของ Mordred"
+    "startup": "เปิดตู้นิรภัยและฐานข้อมูลของ Mordred",
+    "uninstall": "ลบ Mordred พร้อมทั้งกุญแจและข้อมูลของ Mordred"
   }
 }

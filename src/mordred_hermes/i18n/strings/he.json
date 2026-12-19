@@ -57,6 +57,7 @@
     "approveBrowser": "לאפשר לדפדפן ״{label}״ להתחבר ל-Mordred. קוד {code}",
     "credentials": "לקרוא את פרטי ההתחברות של Mordred ל-Telegram או לדואר",
     "setup": "להגדיר את המפתחות וההצפנה של Mordred",
-    "startup": "לפתוח את הכספת ומסדי הנתונים של Mordred"
+    "startup": "לפתוח את הכספת ומסדי הנתונים של Mordred",
+    "uninstall": "להסיר את Mordred ולמחוק את המפתחות והנתונים שלו"
   }
 }
