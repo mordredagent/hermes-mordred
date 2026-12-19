@@ -16,7 +16,7 @@ Heuristic only. It tokenizes the single Bash command string, so:
 
 - ``HERMES_HOME`` exported in an *earlier* Bash call is not seen (the inherited
   process environment is). Prefer the one-line form:
-      env HERMES_HOME=$(mktemp -d) .venv/bin/hermes-mordred setup
+      env HERMES_HOME="$(cd "$(mktemp -d)" && pwd -P)" .venv/bin/hermes-mordred setup
 - ``python -c "import mordred_hermes ..."`` and scripts that call the CLI are
   not inspected.
 
@@ -189,7 +189,8 @@ BLOCK_MESSAGE = (
     "Only read-only commands (status, `<group> status`, audit tail/grep, policy "
     "show/explain/dry-run, --help, --version, ...) run against the real profile.\n"
     "Re-run with an isolated home in the same command, e.g.:\n"
-    "  env HERMES_HOME=$(mktemp -d) .venv/bin/hermes-mordred {subcommand}\n"
+    '  env HERMES_HOME="$(cd "$(mktemp -d)" && pwd -P)" .venv/bin/hermes-mordred {subcommand}\n'
+    "(use the physical path: a home reached through a symlink, e.g. macOS /tmp or /var, is refused)\n"
     "(an export in an earlier Bash call is not seen; see docs/dev/setup.md, "
     "'Verifying the local build')\n"
 )

@@ -98,8 +98,8 @@ cd hermes-mordred
 #    - all extras (dev / keyvault / macos / extension / tor-control / ethereum / …)
 uv sync --all-extras
 
-# 3. Isolate the profile before any interpreter starts, then check module origin
-export HERMES_HOME="$(mktemp -d /tmp/mordred-dev.XXXXXX)"
+# 3. Isolate the profile (physical path: pwd -P) before any interpreter starts, then check module origin
+export HERMES_HOME="$(cd "$(mktemp -d /tmp/mordred-dev.XXXXXX)" && pwd -P)"
 .venv/bin/python -c "import mordred_hermes; print(mordred_hermes.__file__)"
 
 # 4. Sanity check that the CLI starts against that isolated profile
@@ -157,11 +157,11 @@ Edit `src/` and the change takes effect immediately, no reinstall needed (editab
 
 ```sh
 # fish requires the `env` prefix (the VAR=val cmd form doesn't work in fish)
-env HERMES_HOME=/tmp/mordred-test-home .venv/bin/hermes-mordred configure
-env HERMES_HOME=/tmp/mordred-test-home .venv/bin/hermes-mordred status
+env HERMES_HOME="$(cd /tmp && pwd -P)/mordred-test-home" .venv/bin/hermes-mordred configure
+env HERMES_HOME="$(cd /tmp && pwd -P)/mordred-test-home" .venv/bin/hermes-mordred status
 ```
 
-An isolated home starts out in a `not initialised` state, so you can safely redo the first-run ceremony as many times as you like. If it gets broken, discard it with `rm -rf /tmp/mordred-test-home`.
+An isolated home starts out in a `not initialised` state, so you can safely redo the first-run ceremony as many times as you like. If it gets broken, discard it with `rm -rf "$(cd /tmp && pwd -P)/mordred-test-home"`. The home must be given by its physical path: Mordred refuses a home whose path passes through a symlink (on macOS `/tmp` and `/var` are symlinks into `/private`), which is why the example resolves `/tmp` with `pwd -P`.
 
 **⚠️ `extension serve` may conflict on port 7788.** Inspect the owner before
 starting a development server. For localhost-page or API testing alongside an

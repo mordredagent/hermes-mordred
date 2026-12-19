@@ -70,9 +70,10 @@ See `docs/dev/CI.md` for exact evidence and rerun rules.
 - **Destructive CLI ceremonies read/write production state.** `configure`,
   `keyvault init`, `network init`, and `setup` (which drives all three) touch
   the real `~/.hermes/` unless isolated:
-  `env HERMES_HOME=/tmp/mordred-test-home .venv/bin/hermes-mordred configure`
-  (fish needs the `env` prefix). Read-only commands (`status`, `audit tail`)
-  are safe.
+  `env HERMES_HOME="$(cd /tmp && pwd -P)/mordred-test-home" .venv/bin/hermes-mordred configure`
+  (fish needs the `env` prefix; the home must be a physical path — a symlinked
+  one such as macOS `/tmp` is refused). Read-only commands (`status`,
+  `audit tail`) are safe.
 - **Port 7788 belongs to the production extension gateway.** For local runs use
   `.venv/bin/hermes-mordred extension serve --port 7799`; check holders with
   `lsof -nP -iTCP:7788 -sTCP:LISTEN`.

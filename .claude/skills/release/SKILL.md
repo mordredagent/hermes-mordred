@@ -21,8 +21,10 @@ skill adds only the rules an agent must keep on top of it.
   `main`; check each run's head SHA against the release merge SHA, and merge
   nothing into `main` until the `github-release` job is green (CI.md step 7).
 - **Isolate every verification probe.** Run entry-point discovery and any
-  `hermes-mordred` command from a fresh install with `HERMES_HOME=$(mktemp -d)`,
-  never against the real `~/.hermes` (CI.md step 5 explains why).
+  `hermes-mordred` command from a fresh install with a physical-path scratch
+  home, `HERMES_HOME="$(cd "$(mktemp -d)" && pwd -P)"` (a home reached through
+  a symlink, such as macOS `/var` or `/tmp`, is refused at startup), never
+  against the real `~/.hermes` (CI.md step 5 explains why).
 - **Never create the tag or GitHub Release by hand.** `release.yml`'s
   `github-release` job does it after the production compat publish. If it
   fails, fix the cause and use **re-run failed jobs** on that run; never
