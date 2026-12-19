@@ -204,14 +204,35 @@ def test_an_install_sh_launcher_is_kept_under_another_name(tmp_path: Path, marke
 
 
 def test_the_wrappers_leave_a_record_for_uninstall(tmp_path: Path) -> None:
-    result = _call(tmp_path, tmp_path / "none", "install_wrappers")
+    result = _call(tmp_path, tmp_path / "none", "note_home_created", "install_wrappers")
 
     assert result.returncode == 0, result.stderr
     home = tmp_path / "home"
     record = home / ".mordred-hermes" / ".mordred-standalone"
-    assert record.read_text() == f"version=1\nbin_dir={home / '.local' / 'bin'}\n"
+    assert record.read_text() == f"version=1\nbin_dir={home / '.local' / 'bin'}\nhome_created=1\n"
     if os.name == "posix":
         assert record.stat().st_mode & 0o777 == 0o600
+
+
+def _record_for(tmp_path: Path, folder: Path) -> str:
+    result = _call(tmp_path, tmp_path / "none", f'MORDRED_HOME="{folder}"', "note_home_created", "install_wrappers")
+    assert result.returncode == 0, result.stderr
+    return (folder / ".mordred-standalone").read_text()
+
+
+def test_the_record_says_whether_the_installer_created_the_folder(tmp_path: Path) -> None:
+    created = tmp_path / "home" / "new-folder"
+    assert "home_created=1\n" in _record_for(tmp_path, created)
+    assert "home_created=1\n" in _record_for(tmp_path, created)  # a re-run over its own folder
+
+    existing = tmp_path / "home" / "Documents"
+    existing.mkdir(parents=True)
+    (existing / "letter.txt").write_text("mine\n")
+    assert "home_created=0\n" in _record_for(tmp_path, existing)
+
+    empty = tmp_path / "home" / "empty"
+    empty.mkdir()
+    assert "home_created=1\n" in _record_for(tmp_path, empty)
 
 
 def test_a_checkout_that_is_not_hermes_mordred_is_refused(tmp_path: Path) -> None:

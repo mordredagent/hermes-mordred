@@ -164,7 +164,8 @@ class UninstallContext:
     sleep: Callable[[float], None] = time.sleep
     #: Where ``/Library`` is looked up (tests point it at a scratch folder).
     system_root: Path = Path("/")
-    #: Set once the Mordred.pkg folder, which holds this very interpreter, was deleted.
+    #: Set just before the Mordred.pkg folder, which holds this very interpreter, is
+    #: deleted: the process must then exit at once, whether or not the deletion completed.
     home_removed: bool = False
 
 
@@ -885,9 +886,11 @@ def _purge_warning(ctx: UninstallContext, plan: UninstallPlan) -> str:
     if ctx.platform == "win32":
         return _uninstall_windows.purge_warning(plan.windows_purge)
     if plan.standalone is not None:
+        install = plan.standalone.install
+        including = f", including {install.home}" if install.whole_home else ""
         return (
             "\nWARNING: this permanently deletes the data listed in step 5, including the device keys, and\n"
-            f"everything listed in step 6, including {plan.standalone.install.home}. It cannot be undone."
+            f"everything listed in step 6{including}. It cannot be undone."
         )
     return (
         "\nWARNING: --purge-data permanently deletes the data listed in step 5, including the device keys.\n"
@@ -1000,26 +1003,42 @@ def _run_standalone(
     standalone: _uninstall_standalone.StandaloneInstall,
 ) -> int:
     """Stop the folder's services, run the guarded steps on a fresh plan, then remove the rest."""
-    assert plan.standalone is not None
-    refusal = _uninstall_standalone.stop_services(ctx, plan.standalone)
+    if plan.standalone is None:
+        raise RuntimeError("standalone plan missing")
+    shown = plan.standalone
+    refusal = _uninstall_standalone.stop_services(ctx, shown)
     if refusal is not None:
-        _term.emit_error(f"uninstall stopped: {refusal}, then run `hermes-mordred uninstall` again. Nothing removed.")
-        return 1
+        _term.emit_error(
+            f"uninstall stopped: {refusal}, then run `hermes-mordred uninstall` again. Nothing was removed."
+        )
+        return _restart_hint(shown)
     # The services wrote to their files until now: the guarded steps compare
     # against a plan made after they stopped, which must stay within the one shown.
     try:
         fresh = build_plan(ctx, opts, standalone=standalone)
     except (OSError, RuntimeError) as exc:
         _term.emit_error(f"Uninstall inventory refused: {exc}. Nothing was removed.")
-        return 1
+        return _restart_hint(shown)
     if not _within_review(plan, fresh):
-        _term.emit_error("the services are stopped now; run `hermes-mordred uninstall` again to review the plan.")
-        return 1
-    fresh.standalone = plan.standalone
+        _term.emit_error(
+            "the plan changed while the services were stopping; nothing was removed. "
+            "Run `hermes-mordred uninstall` again to review the plan."
+        )
+        return _restart_hint(shown)
+    fresh.standalone = shown
     rc = _execute(ctx, fresh, opts)
     if rc != 0:
+        print("The commands, login services and folder of this install were not removed.", file=sys.stderr)
+        _restart_hint(shown)
         return rc
-    return _uninstall_standalone.finish(ctx, plan.standalone)
+    return _uninstall_standalone.finish(ctx, shown)
+
+
+def _restart_hint(shown: _uninstall_standalone.StandalonePlan) -> int:
+    """Print how to start the stopped login services again; returns the failure status 1."""
+    for line in _uninstall_standalone.restart_lines(shown):
+        print(line, file=sys.stderr)
+    return 1
 
 
 def _context_from_environment() -> UninstallContext:
@@ -1044,9 +1063,16 @@ def cli_uninstall(args: argparse.Namespace) -> int:
         keep_backup_file=bool(getattr(args, "keep_backup_file", False)),
     )
     ctx = _context_from_environment()
-    rc = run_uninstall(ctx, opts)
-    if ctx.home_removed:
-        sys.stdout.flush()
-        sys.stderr.flush()
-        os._exit(rc)
+    rc = 1
+    try:
+        rc = run_uninstall(ctx, opts)
+    except KeyboardInterrupt:
+        rc = 130
+        raise
+    finally:
+        if ctx.home_removed:
+            with contextlib.suppress(Exception):
+                sys.stdout.flush()
+                sys.stderr.flush()
+            os._exit(rc)
     return rc
