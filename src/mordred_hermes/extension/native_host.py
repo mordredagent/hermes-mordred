@@ -205,7 +205,7 @@ def _manifest_owner(path: Path) -> str | None:
     """The start script a browser manifest names, or ``None`` when it is not a Mordred host manifest."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, ValueError):
+    except Exception:  # an untrusted file: deeply nested JSON raises RecursionError, not only ValueError
         return None
     if not isinstance(data, dict) or data.get("name") != HOST_NAME:
         return None
@@ -213,16 +213,26 @@ def _manifest_owner(path: Path) -> str | None:
     return owner if isinstance(owner, str) else None
 
 
-def uninstall(home: Path, *, support: Path | None = None) -> tuple[list[Path], list[tuple[Path, str]]]:
-    """Remove this home's registration from each browser, and its start script.
+def _same_script(owner: str, script: Path) -> bool:
+    """Whether a manifest's ``path`` names ``script``, as written or through linked folders."""
+    if owner == str(script):
+        return True
+    try:
+        return Path(owner).is_absolute() and Path(owner).resolve() == script.resolve()
+    except (OSError, RuntimeError):
+        return False
 
-    A browser has one ``com.mordred.hermes`` manifest, which another Mordred
-    home may own: only a regular file that names this home's start script is
-    removed. Returns the manifests removed and those kept, each with the reason.
+
+def plan_uninstall(home: Path, *, support: Path | None = None) -> tuple[list[Path], list[tuple[Path, str]]]:
+    """The browser manifests :func:`uninstall` removes for this home, and those it keeps (with the reason).
+
+    Read-only. A browser has one ``com.mordred.hermes`` manifest, which another
+    Mordred home may own: only a regular file that names this home's start
+    script is this home's.
     """
     script = home / "bin" / "mordred-native-host"
     root = support if support is not None else Path.home() / "Library" / "Application Support"
-    removed: list[Path] = []
+    owned: list[Path] = []
     kept: list[tuple[Path, str]] = []
     for folder, _team in BROWSERS.values():
         target = root / folder / "NativeMessagingHosts" / f"{HOST_NAME}.json"
@@ -234,11 +244,25 @@ def uninstall(home: Path, *, support: Path | None = None) -> tuple[list[Path], l
         owner = _manifest_owner(target)
         if owner is None:
             kept.append((target, "not a Mordred native host manifest"))
-        elif owner != str(script):
+        elif not _same_script(owner, script):
             kept.append((target, f"belongs to another Mordred home ({owner})"))
         else:
-            target.unlink()
-            removed.append(target)
+            owned.append(target)
+    return owned, kept
+
+
+def uninstall(home: Path, *, support: Path | None = None) -> tuple[list[Path], list[tuple[Path, str]]]:
+    """Remove this home's registration from each browser, and its start script.
+
+    Removes what :func:`plan_uninstall` finds owned. Returns the manifests
+    removed and those kept, each with the reason.
+    """
+    owned, kept = plan_uninstall(home, support=support)
+    removed: list[Path] = []
+    for target in owned:
+        target.unlink()
+        removed.append(target)
+    script = home / "bin" / "mordred-native-host"
     if script.is_file() and not script.is_symlink():
         script.unlink()
     return removed, kept

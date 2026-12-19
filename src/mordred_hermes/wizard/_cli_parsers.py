@@ -1240,6 +1240,27 @@ def _handle_extension_agent(args: argparse.Namespace) -> int:
     return cli(args.action, host=args.host, port=args.port, env_script=args.env_script)
 
 
+def _unregister_browsers() -> int:
+    import sys
+    from pathlib import Path
+
+    from mordred_hermes._core._home import hermes_home
+    from mordred_hermes.extension import native_host
+
+    try:
+        removed, kept = native_host.uninstall(Path(hermes_home()))
+    except OSError as exc:
+        print(f"error: could not unregister: {exc.strerror or exc}", file=sys.stderr)
+        return 1
+    for path in removed:
+        print(f"Unregistered from {path.parent.parent.name}: {path}")
+    for path, reason in kept:
+        print(f"Kept {path}: {reason}")
+    if not removed and not kept:
+        print("No browser has the Mordred native host registered.")
+    return 0
+
+
 def _handle_extension_browsers(args: argparse.Namespace) -> int:
     import shutil
     import sys
@@ -1253,14 +1274,7 @@ def _handle_extension_browsers(args: argparse.Namespace) -> int:
         if args.extension_id:
             print("error: --extension-id is only for install", file=sys.stderr)
             return 2
-        removed, kept = native_host.uninstall(home)
-        for path in removed:
-            print(f"Unregistered from {path.parent.parent.name}: {path}")
-        for path, reason in kept:
-            print(f"Kept {path}: {reason}")
-        if not removed and not kept:
-            print("No browser has the Mordred native host registered.")
-        return 0
+        return _unregister_browsers()
     try:
         ids = native_host.allow_extension_ids(home, [native_host.STORE_EXTENSION_ID, *args.extension_id])
     except ValueError as exc:
