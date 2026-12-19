@@ -568,11 +568,17 @@ hermes-mordred extension serve              # run the extension WebSocket server
 hermes-mordred extension serve --port 7799  # bind a non-default port (default: 127.0.0.1:7788)
 hermes-mordred extension devices            # list the approved browsers
 hermes-mordred extension devices --remove ID  # remove one; its connections close
+hermes-mordred extension browsers install    # let the extension find this Mac (native host in Brave, Chrome)
+hermes-mordred extension browsers uninstall  # remove this home's native host from those browsers
 ```
 > There is no pairing code. Choose **Connect** in the extension popup: the popup
 > shows a check code, and the Mac asks for Touch ID (or the login password)
 > once, with the same code in the prompt. Approve only when the codes match.
 > Removing a browser needs no approval.
+>
+> `browsers uninstall` removes a browser's `com.mordred.hermes` manifest only
+> when it names this home's start script; a manifest of another Mordred home is
+> kept and reported.
 >
 > `serve` runs the plugin's own ported server (`mordred_hermes.extension`)
 > standalone. Install the `extension` extra to guarantee its dependencies.
