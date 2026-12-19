@@ -148,6 +148,10 @@ def test_blocks_mutating_commands_on_the_real_profile(command: str) -> None:
         "export HERMES_HOME=$(mktemp -d); hermes-mordred setup && hermes-mordred status",
         'export HERMES_HOME="/tmp/a b"\nhermes-mordred keyvault init',
         "HERMES_HOME=/tmp/x bash -c 'hermes-mordred setup'",
+        # The physical-path forms the docs and the block message recommend.
+        'env HERMES_HOME="$(cd "$(mktemp -d)" && pwd -P)" .venv/bin/hermes-mordred setup',
+        'export HERMES_HOME="$(cd "$(mktemp -d /tmp/mordred-dev.XXXXXX)" && pwd -P)"\nhermes-mordred setup',
+        'env HERMES_HOME="$(cd /tmp && pwd -P)/mordred-test-home" .venv/bin/hermes-mordred configure',
         # Mentions of the repository or package that are not invocations.
         "gh pr create --repo mordredagent/hermes-mordred --base dev",
         "cd ../hermes-mordred && git status",
@@ -183,7 +187,7 @@ def test_hook_process_blocks_with_exit_2_and_guidance() -> None:
     result = _run_hook(json.dumps({"tool_input": {"command": "uv run hermes-mordred setup"}}))
     assert result.returncode == 2
     assert "guard_hermes_home" in result.stderr
-    assert "env HERMES_HOME=$(mktemp -d) .venv/bin/hermes-mordred setup" in result.stderr
+    assert 'env HERMES_HOME="$(cd "$(mktemp -d)" && pwd -P)" .venv/bin/hermes-mordred setup' in result.stderr
 
 
 @pytest.mark.parametrize(

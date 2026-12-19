@@ -900,10 +900,12 @@ add-first with the new repository claim while preserving `release.yml` and the
    ```
 
    Check discovery with the fresh venv's own interpreter, not the repository
-   `.venv` that the `docs/dev/setup.md` snippet uses, and with an isolated home:
+   `.venv` that the `docs/dev/setup.md` snippet uses, and with an isolated home
+   given by its physical path (the database guard refuses a home reached through
+   a symlink, such as macOS `/var` and `/tmp`):
 
    ```sh
-   HERMES_HOME=$(mktemp -d) <fresh-venv>/bin/python -c "import mordred_hermes; print(mordred_hermes.__file__); from hermes_cli.plugins import PluginManager; m=PluginManager(); m.discover_and_load(force=True); print(sorted(k for k,p in m._plugins.items() if p.manifest.source=='entrypoint'))"
+   HERMES_HOME="$(cd "$(mktemp -d)" && pwd -P)" <fresh-venv>/bin/python -c "import mordred_hermes; print(mordred_hermes.__file__); from hermes_cli.plugins import PluginManager; m=PluginManager(); m.discover_and_load(force=True); print(sorted(k for k,p in m._plugins.items() if p.manifest.source=='entrypoint'))"
    # → <fresh-venv>/.../site-packages/mordred_hermes/__init__.py, then ['mordred']
    ```
 

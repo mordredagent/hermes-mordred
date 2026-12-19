@@ -5,6 +5,12 @@ deliberately manages. `<home>` means the active, profile-aware Hermes home
 returned by `hermes_constants.get_hermes_home()`; it defaults to `~/.hermes`
 and honors `HERMES_HOME` when set before plugin discovery.
 
+`<home>` must be given by its canonical physical path. An existing home whose
+path differs from its fully resolved form (a symlinked home, or one reached
+through a symlinked ancestor such as macOS `/tmp` or `/var`) is refused with
+`database home must use its canonical physical path`; for the `hermes` and
+`hermes-mordred` console scripts this refusal happens at interpreter startup.
+
 Most private Mordred state is under `<home>/mordred/`, but that is not an
 absolute containment rule. The extension uses Hermes's established
 `<home>/extension/` directory, the encryption facade manages selected
