@@ -33,6 +33,26 @@
     "unexpected": "एक चरण अचानक रुक गया (पंक्ति {line})। कौन-सा चरण था, यह देखने के लिए लॉग खोलें; फिर Mordred इंस्टॉलर दोबारा खोलें: यह वहीं से जारी रखेगा जहाँ रुका था।",
     "unfinishedKeys": "पिछले अधूरे सेटअप की कुंजियाँ हटाई नहीं जा सकीं। Mordred इंस्टॉलर दोबारा खोलें।"
   },
+  "progress": {
+    "title": "Mordred इंस्टॉल हो रहा है",
+    "step": "{total} में से चरण {index}: {label}",
+    "stepHermes": "Hermes Agent इंस्टॉल हो रहा है",
+    "stepMordred": "Mordred इंस्टॉल हो रहा है",
+    "stepHelper": "Secure Enclave हेल्पर बनाया जा रहा है",
+    "stepRuntime": "लोकल AI रनटाइम इंस्टॉल हो रहा है",
+    "stepSmallModel": "छोटा मॉडल डाउनलोड हो रहा है",
+    "stepLargeModel": "बड़ा मॉडल डाउनलोड हो रहा है",
+    "stepConfigure": "Mordred की सेटिंग्स लागू की जा रही हैं",
+    "stepSetup": "कुंजियाँ और एन्क्रिप्शन सेट अप किए जा रहे हैं",
+    "stepServices": "Mordred शुरू हो रहा है",
+    "takesMinutes": "इसमें कुछ मिनट लग सकते हैं।",
+    "touchId": "पूछे जाने पर Touch ID से पुष्टि करें।",
+    "downloadDetail": "लगभग {size} MB में से {done} ({percent}%)",
+    "elapsed": "बीता समय: {time}",
+    "note": "आप यह विंडो बंद कर सकते हैं: इंस्टॉलेशन जारी रहेगा, और पूरा होने पर एक संदेश आपको बताएगा।",
+    "done": "Mordred इंस्टॉल हो गया है।",
+    "closeWindow": "विंडो बंद करें"
+  },
   "touchId": {
     "approveBrowser": "ब्राउज़र “{label}” को Mordred से कनेक्ट होने की अनुमति दें। कोड {code}",
     "credentials": "Mordred की Telegram या मेल साइन-इन जानकारी पढ़ें",

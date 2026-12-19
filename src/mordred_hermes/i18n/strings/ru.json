@@ -33,6 +33,26 @@
     "unexpected": "Один из шагов неожиданно прервался (строка {line}). Откройте журнал, чтобы увидеть, какой именно; затем снова откройте установщик Mordred: он продолжит с того места, где остановился.",
     "unfinishedKeys": "Не удалось удалить ключи прежней незавершённой настройки. Снова откройте установщик Mordred."
   },
+  "progress": {
+    "title": "Установка Mordred",
+    "step": "Шаг {index} из {total}: {label}",
+    "stepHermes": "Установка Hermes Agent",
+    "stepMordred": "Установка Mordred",
+    "stepHelper": "Сборка вспомогательной программы Secure Enclave",
+    "stepRuntime": "Установка локальной среды выполнения ИИ",
+    "stepSmallModel": "Загрузка малой модели",
+    "stepLargeModel": "Загрузка большой модели",
+    "stepConfigure": "Применение настроек Mordred",
+    "stepSetup": "Настройка ключей и шифрования",
+    "stepServices": "Запуск Mordred",
+    "takesMinutes": "Это может занять несколько минут.",
+    "touchId": "Когда появится запрос, подтвердите действие с помощью Touch ID.",
+    "downloadDetail": "{done} из примерно {size} MB ({percent}%)",
+    "elapsed": "Прошло времени: {time}",
+    "note": "Это окно можно закрыть: установка продолжится, а когда она завершится, появится сообщение.",
+    "done": "Mordred установлен.",
+    "closeWindow": "Закрыть окно"
+  },
   "touchId": {
     "approveBrowser": "Разрешить браузеру «{label}» подключиться к Mordred. Код {code}",
     "credentials": "Прочитать данные входа Mordred в Telegram или почту",

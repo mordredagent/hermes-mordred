@@ -33,6 +33,26 @@
     "unexpected": "ขั้นตอนหนึ่งหยุดลงโดยไม่คาดคิด (บรรทัด {line}) เปิดบันทึกเพื่อดูว่าเป็นขั้นตอนใด แล้วเปิดตัวติดตั้ง Mordred อีกครั้ง ตัวติดตั้งจะทำต่อจากจุดที่หยุดไว้",
     "unfinishedKeys": "ไม่สามารถลบกุญแจของการตั้งค่าครั้งก่อนที่ยังไม่เสร็จได้ โปรดเปิดตัวติดตั้ง Mordred อีกครั้ง"
   },
+  "progress": {
+    "title": "กำลังติดตั้ง Mordred",
+    "step": "ขั้นตอนที่ {index} จาก {total}: {label}",
+    "stepHermes": "กำลังติดตั้ง Hermes Agent",
+    "stepMordred": "กำลังติดตั้ง Mordred",
+    "stepHelper": "กำลังสร้างตัวช่วย Secure Enclave",
+    "stepRuntime": "กำลังติดตั้งรันไทม์ AI ภายในเครื่อง",
+    "stepSmallModel": "กำลังดาวน์โหลดโมเดลขนาดเล็ก",
+    "stepLargeModel": "กำลังดาวน์โหลดโมเดลขนาดใหญ่",
+    "stepConfigure": "กำลังนำการตั้งค่าของ Mordred ไปใช้",
+    "stepSetup": "กำลังตั้งค่ากุญแจและการเข้ารหัส",
+    "stepServices": "กำลังเริ่ม Mordred",
+    "takesMinutes": "ขั้นตอนนี้อาจใช้เวลาสองสามนาที",
+    "touchId": "ยืนยันด้วย Touch ID เมื่อระบบขอ",
+    "downloadDetail": "{done} จากประมาณ {size} MB ({percent}%)",
+    "elapsed": "เวลาที่ผ่านไป: {time}",
+    "note": "คุณปิดหน้าต่างนี้ได้ การติดตั้งจะดำเนินต่อไป และจะมีข้อความแจ้งเมื่อเสร็จสิ้น",
+    "done": "ติดตั้ง Mordred แล้ว",
+    "closeWindow": "ปิดหน้าต่าง"
+  },
   "touchId": {
     "approveBrowser": "อนุญาตให้เบราว์เซอร์ “{label}” เชื่อมต่อกับ Mordred รหัส {code}",
     "credentials": "อ่านข้อมูลลงชื่อเข้า Telegram หรืออีเมลของ Mordred",

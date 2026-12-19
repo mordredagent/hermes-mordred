@@ -69,6 +69,9 @@ BACKGROUND=0
 # The launchd job that --background starts, and the folder that holds its copy of the source and its plist.
 readonly INSTALL_JOB_LABEL="com.mordred.installer.run"
 readonly INSTALL_JOB_DIR="$HOME/Library/Caches/com.mordred.installer"
+# The progress window: its Swift source in the checkout, and how long its build may take (half-second checks: 3 minutes).
+readonly PROGRESS_SOURCE="packaging/macos/progress/MordredProgress.swift"
+readonly PROGRESS_BUILD_CHECKS=360
 # How long a dialog waits for an answer. A result waits longer: nobody may be at the Mac when the install ends.
 DIALOG_SECONDS=1800
 readonly RESULT_DIALOG_SECONDS=604800
@@ -77,6 +80,24 @@ STOPPED_SERVER_LABEL=""
 STOPPED_SERVER_PID=""
 # Half-second checks before a stopped server counts as not started again (20 seconds).
 readonly RESTART_CHECKS=40
+# The progress window (--dialogs): its status file, the steps still to run, and where the install is.
+# The file's path is fixed: two --dialogs installs at once (a scratch run during a pkg job) would share it.
+PROGRESS_FILE=""
+PROGRESS_STEPS=()
+PROGRESS_STEP=""
+PROGRESS_STEP_PERCENT=0
+PROGRESS_DETAIL=""
+PROGRESS_STATE="running"
+PROGRESS_MESSAGE=""
+PROGRESS_PERMILLE=0
+PROGRESS_STARTED=0
+PROGRESS_WINDOW_PID=""
+# The window's fixed texts, in the Mac's language (progress_start).
+PROGRESS_TITLE=""
+PROGRESS_NOTE=""
+PROGRESS_ELAPSED=""
+PROGRESS_SHOW_LOG=""
+PROGRESS_CLOSE=""
 
 say() { printf '\n==> %s\n' "$*"; }
 info() { printf 'mordred: %s\n' "$*"; }
@@ -132,6 +153,8 @@ msg() {
 
 fail() {
   printf 'mordred: error: %s\n' "$*" >&2
+  # The progress window closes; the dialog below says why.
+  progress_finish failed "$*"
   if [[ "$DIALOGS" == 1 ]]; then
     # The Mac installer itself shows only "the installation failed": this
     # dialog says why, and opens the full log (postinstall names it).
@@ -182,6 +205,226 @@ on run argv
   end try
 end run
 EOF
+}
+
+# The progress window (packaging/macos/progress/MordredProgress.swift) shows the
+# status file these functions write. None of them can stop the install: without
+# PROGRESS_FILE they do nothing, and a failure to write only leaves the window behind.
+
+# TEXT as the inside of a JSON string, in REPLY. Other control characters are removed when the file is written.
+json_escape() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  s="${s//$'\n'/\\n}"
+  s="${s//$'\r'/\\r}"
+  s="${s//$'\t'/\\t}"
+  REPLY="$s"
+}
+
+# A step's share of the whole install, in REPLY (the nine weights add up to 100).
+progress_weight() {
+  case "$1" in
+    hermes) REPLY=14 ;;
+    mordred) REPLY=8 ;;
+    helper) REPLY=8 ;;
+    runtime) REPLY=8 ;;
+    smallModel) REPLY=14 ;;
+    largeModel) REPLY=36 ;;
+    configure) REPLY=2 ;;
+    setup) REPLY=6 ;;
+    services) REPLY=4 ;;
+    *) REPLY=0 ;;
+  esac
+}
+
+progress_label() {
+  case "$1" in
+    hermes) msg progress.stepHermes "Installing Hermes Agent" ;;
+    mordred) msg progress.stepMordred "Installing Mordred" ;;
+    helper) msg progress.stepHelper "Building the Secure Enclave helper" ;;
+    runtime) msg progress.stepRuntime "Installing the local AI runtime" ;;
+    smallModel) msg progress.stepSmallModel "Downloading the small model" ;;
+    largeModel) msg progress.stepLargeModel "Downloading the large model" ;;
+    configure) msg progress.stepConfigure "Applying Mordred's settings" ;;
+    setup) msg progress.stepSetup "Setting up keys and encryption" ;;
+    services) msg progress.stepServices "Starting Mordred" ;;
+  esac
+}
+
+# What the window says under the bar while a step gives no numbers.
+progress_hint() {
+  case "$1" in
+    hermes | mordred | helper | runtime) msg progress.takesMinutes "This can take a few minutes." ;;
+    setup) [[ "${KEY_ARGS[*]-}" == *--unattended-keys* ]] || msg progress.touchId "Confirm with Touch ID when asked." ;;
+  esac
+}
+
+progress_write_file() {
+  local key index=0 position=0 total=${#PROGRESS_STEPS[@]} before=0 sum=0 weight=0 seen=0 permille=0 step_line=""
+  for key in ${PROGRESS_STEPS[@]+"${PROGRESS_STEPS[@]}"}; do
+    position=$((position + 1))
+    progress_weight "$key"
+    sum=$((sum + REPLY))
+    if [[ "$key" == "$PROGRESS_STEP" ]]; then
+      seen=1 index=$position weight=$REPLY
+    elif [[ "$seen" == 0 ]]; then
+      before=$((before + REPLY))
+    fi
+  done
+  if [[ "$seen" != 1 ]]; then
+    before=0
+  fi
+  if ((sum > 0)); then
+    permille=$(((before * 1000 + weight * PROGRESS_STEP_PERCENT * 10) / sum))
+  fi
+  if [[ "$PROGRESS_STATE" == "done" ]]; then
+    permille=1000
+  fi
+  # Never backward: a step taken out of the list (progress_skip) only makes the bar jump forward.
+  if ((permille < PROGRESS_PERMILLE)); then
+    permille=$PROGRESS_PERMILLE
+  fi
+  PROGRESS_PERMILLE=$permille
+  if [[ "$PROGRESS_STATE" == "done" ]]; then
+    step_line="$(trap - ERR; msg progress.done "Mordred is installed.")"
+  elif ((index > 0)); then
+    step_line="$(trap - ERR; msg progress.step "Step {index} of {total}: {label}" index "$index" total "$total" label "$(progress_label "$PROGRESS_STEP")")"
+  fi
+  local e_line e_detail e_message e_log e_title e_note e_elapsed e_show e_close
+  json_escape "$step_line"
+  e_line="$REPLY"
+  json_escape "$PROGRESS_DETAIL"
+  e_detail="$REPLY"
+  json_escape "$PROGRESS_MESSAGE"
+  e_message="$REPLY"
+  json_escape "${MORDRED_INSTALL_LOG:-}"
+  e_log="$REPLY"
+  json_escape "$PROGRESS_TITLE"
+  e_title="$REPLY"
+  json_escape "$PROGRESS_NOTE"
+  e_note="$REPLY"
+  json_escape "$PROGRESS_ELAPSED"
+  e_elapsed="$REPLY"
+  json_escape "$PROGRESS_SHOW_LOG"
+  e_show="$REPLY"
+  json_escape "$PROGRESS_CLOSE"
+  e_close="$REPLY"
+  # One line, written whole (mv). tr removes any raw control byte left in a text: in
+  # bash 3.2, ${s//$'\001'/} does nothing, and [[:cntrl:]] in UTF-8 could eat the
+  # zero-width joiners Persian and Arabic need. UTF-8 bytes are all above 0x7f.
+  printf '{"version": 1, "state": "%s", "pid": %d, "started": %d, "permille": %d, "step_key": "%s", "step_index": %d, "step_total": %d, "step_percent": %d, "step_line": "%s", "detail": "%s", "message": "%s", "log": "%s", "title": "%s", "note": "%s", "elapsed": "%s", "show_log": "%s", "close": "%s"}' \
+    "$PROGRESS_STATE" "$$" "$PROGRESS_STARTED" "$permille" "$PROGRESS_STEP" "$index" "$total" "$PROGRESS_STEP_PERCENT" \
+    "$e_line" "$e_detail" "$e_message" "$e_log" "$e_title" "$e_note" "$e_elapsed" "$e_show" "$e_close" \
+    | LC_ALL=C tr -d '\000-\037\177' >"$PROGRESS_FILE.tmp" || return 1
+  mv -f "$PROGRESS_FILE.tmp" "$PROGRESS_FILE"
+}
+
+# Write the status file. Never stops the install: `|| true` keeps errexit and the ERR trap out of
+# its commands. Its command substitutions clear the ERR trap themselves (`trap - ERR;`): with
+# `set -E`, bash 3.2 still runs the inherited trap inside $(...), even under `|| true`.
+progress_write() {
+  [[ -n "$PROGRESS_FILE" ]] || return 0
+  progress_write_file 2>/dev/null || true
+}
+
+# The step KEY starts.
+progress_step() {
+  [[ -n "$PROGRESS_FILE" ]] || return 0
+  PROGRESS_STEP="$1"
+  PROGRESS_STEP_PERCENT=0
+  PROGRESS_DETAIL="$(trap - ERR; progress_hint "$1" || true)"
+  progress_write
+}
+
+# How far the current step is: PERCENT and a line that says it.
+progress_sub() {
+  [[ -n "$PROGRESS_FILE" ]] || return 0
+  PROGRESS_STEP_PERCENT="$1"
+  PROGRESS_DETAIL="$2"
+  progress_write
+}
+
+# A later step KEY will not run: it no longer counts.
+progress_skip() {
+  [[ -n "$PROGRESS_FILE" ]] || return 0
+  local key kept=()
+  for key in ${PROGRESS_STEPS[@]+"${PROGRESS_STEPS[@]}"}; do
+    [[ "$key" == "$1" ]] || kept+=("$key")
+  done
+  PROGRESS_STEPS=(${kept[@]+"${kept[@]}"})
+  progress_write
+}
+
+# The install is over: done, or failed with MESSAGE. The window closes on its own.
+progress_finish() {
+  [[ -n "$PROGRESS_FILE" ]] || return 0
+  PROGRESS_STATE="$1"
+  PROGRESS_MESSAGE="${2:-}"
+  PROGRESS_DETAIL=""
+  progress_write
+}
+
+# Whether the window (or its build) is still there; while it is, it shows what notifications would say.
+progress_window_running() {
+  [[ -n "$PROGRESS_WINDOW_PID" ]] && kill -0 "$PROGRESS_WINDOW_PID" 2>/dev/null
+}
+
+# Build the progress window and show it, in the background: the install does not wait for it,
+# and goes on with notifications alone when it cannot be built or shown.
+start_progress_window() {
+  [[ -n "$PROGRESS_FILE" && "${MORDRED_PROGRESS_WINDOW:-1}" != 0 && -n "$SOURCE_DIR" ]] || return 0
+  local source="$SOURCE_DIR/$PROGRESS_SOURCE" binary direction=()
+  binary="$(dirname "$PROGRESS_FILE")/Mordred Installer"
+  [[ -f "$source" ]] || return 0
+  command -v swiftc >/dev/null 2>&1 || return 0
+  # An unbundled program has no localization of its own: these switches lay it out right to left.
+  case "$UI_LANGUAGE" in
+    ar | he | fa) direction=(-AppleTextDirection YES -NSForceRightToLeftWritingDirection YES) ;;
+  esac
+  (
+    # With `set -E` a failure here would run the installer's ERR trap, and report an install that is still running.
+    trap - ERR
+    set +eE
+    swiftc -swift-version 5 -suppress-warnings -o "$binary.new" "$source" &
+    compile=$!
+    for ((checks = 0; checks < PROGRESS_BUILD_CHECKS; checks++)); do
+      kill -0 "$compile" 2>/dev/null || break
+      sleep 0.5
+    done
+    kill "$compile" 2>/dev/null
+    if wait "$compile" && mv -f "$binary.new" "$binary"; then
+      exec "$binary" "$PROGRESS_FILE" ${direction[@]+"${direction[@]}"}
+    fi
+    echo "mordred: the progress window could not be built; the install goes on without it"
+    exit 0
+  ) </dev/null &
+  PROGRESS_WINDOW_PID=$!
+}
+
+# The Mac installer's job (--dialogs): write the first status and start the window.
+# main calls it with `|| true`, and its substitutions clear the ERR trap (see progress_write).
+progress_start() {
+  [[ "$DIALOGS" == 1 ]] || return 0
+  local dir="$INSTALL_JOB_DIR/progress"
+  mkdir -p "$dir" 2>/dev/null || return 0
+  # Once here: msg in a subshell would ask macOS for the language again on every write.
+  [[ -n "$UI_LANGUAGE" ]] || UI_LANGUAGE="$(trap - ERR; ui_language)"
+  PROGRESS_FILE="$dir/status.json"
+  PROGRESS_STARTED="$(date +%s)"
+  PROGRESS_STEPS=(hermes mordred helper runtime smallModel)
+  [[ "$LARGE_MODEL" == no ]] || PROGRESS_STEPS+=(largeModel)
+  PROGRESS_STEPS+=(configure)
+  [[ "$RUN_SETUP" != 1 ]] || PROGRESS_STEPS+=(setup)
+  [[ "$SERVICES" != 1 ]] || PROGRESS_STEPS+=(services)
+  PROGRESS_TITLE="$(trap - ERR; msg progress.title "Installing Mordred")"
+  PROGRESS_NOTE="$(trap - ERR; msg progress.note "You can close this window: the installation continues, and a message tells you when it is done.")"
+  PROGRESS_ELAPSED="$(trap - ERR; msg progress.elapsed "Elapsed: {time}")"
+  PROGRESS_SHOW_LOG="$(trap - ERR; msg button.showLog "Show Log")"
+  PROGRESS_CLOSE="$(trap - ERR; msg progress.closeWindow "Close Window")"
+  # The file is there before the window starts, so the window always finds one.
+  progress_write
+  start_progress_window || true
 }
 
 usage() {
@@ -503,8 +746,8 @@ use_existing_model() {
   fi
 }
 
-# Download a model, reporting how far it got: with the Mac installer, these
-# notifications are all the user sees of the download.
+# Download a model, reporting how far it got: with the Mac installer, the
+# progress window shows it, and notifications do when there is no window.
 download_model() {
   local repo="$1" revision="$2" size_mb="$3" dest="$MORDRED_HOME/models/${1#*/}"
   local name="${1#*/}" pid status=0 done_mb percent reported=0 last_print=0
@@ -514,7 +757,7 @@ download_model() {
     return
   fi
   say "Downloading $repo (about ${size_mb} MB)"
-  notify "$(msg installer.downloadStarted "Downloading {name} (about {size} MB). The installer keeps going on its own." name "$name" size "$size_mb")"
+  progress_window_running || notify "$(msg installer.downloadStarted "Downloading {name} (about {size} MB). The installer keeps going on its own." name "$name" size "$size_mb")"
   mkdir -p "$dest"
   HF_HUB_DISABLE_TELEMETRY=1 "$MORDRED_HOME/models/runtime/bin/hf" download "$repo" \
     --revision "$revision" --local-dir "$dest" >/dev/null 2>&1 &
@@ -524,13 +767,14 @@ download_model() {
     done_mb=$(($(du -sk "$dest" 2>/dev/null | awk '{ print $1 }') / 1024))
     percent=$((done_mb * 100 / size_mb))
     ((percent > 99)) && percent=99
+    [[ -z "$PROGRESS_FILE" ]] || progress_sub "$percent" "$(msg progress.downloadDetail "{done} of about {size} MB ({percent}%)" "done" "$done_mb" size "$size_mb" percent "$percent")"
     if ((SECONDS - last_print >= 10)); then
       info "downloaded ${done_mb} of about ${size_mb} MB (${percent}%)"
       last_print=$SECONDS
     fi
     if ((percent / 25 > reported)); then
       reported=$((percent / 25))
-      notify "$(msg installer.downloadProgress "Downloading {name}: {percent}% done." name "$name" percent "$percent")"
+      progress_window_running || notify "$(msg installer.downloadProgress "Downloading {name}: {percent}% done." name "$name" percent "$percent")"
     fi
   done
   wait "$pid" || status=$?
@@ -784,6 +1028,8 @@ restore_extension_server() {
 clean_up() {
   trap - ERR
   set +e
+  # An exit that did not go through fail: the window must not wait for a step that never ends.
+  [[ "$PROGRESS_STATE" != running ]] || progress_finish failed
   restore_extension_server
   rm -rf "$WORK_DIR"
 }
@@ -1015,23 +1261,35 @@ main() {
     return 0
   fi
 
+  progress_start || true
+  progress_step hermes
   install_hermes
+  progress_step mordred
   install_mordred
+  progress_step helper
   install_helper
   install_wrappers
+  progress_step runtime
   install_runtime
+  progress_step smallModel
   download_model "$SMALL_MODEL_REPO" "$SMALL_MODEL_REVISION" 1100
   if want_large_model; then
+    progress_step largeModel
     download_model "$LARGE_MODEL_REPO" "$LARGE_MODEL_REVISION" 6600
+  else
+    progress_skip largeModel
   fi
+  progress_step configure
   configure_models
   configure_mordred
   if [[ "$RUN_SETUP" == 1 ]]; then
+    progress_step setup
     stop_own_extension_agent
     run_setup
     [[ "$SERVICES" == 1 ]] || restore_extension_server
   fi
   if [[ "$SERVICES" == 1 ]]; then
+    progress_step services
     install_small_model_agent
     say "Starting the extension server at login"
     hermes-mordred extension agent install --port "$EXTENSION_PORT"
@@ -1042,6 +1300,7 @@ main() {
   fi
 
   say "Done"
+  progress_finish "done"
   if [[ "$DIALOGS" == 1 && "$RUN_SETUP" == 1 ]]; then
     show_result "$(msg installer.done "Mordred is installed and starts when you log in. Its backup file is {path}: that file alone restores your keys on another Mac, so keep a copy somewhere safe and private." path "$BACKUP_FILE")"
   fi
