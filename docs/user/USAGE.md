@@ -2163,6 +2163,13 @@ removed, renamed or kept. The command asks you to type `delete my data`, then:
    command, and the folder itself. A `hermes-mordred-previously-installed` launcher of an
    earlier `install.sh` install gets its name back when that name is free.
 
+On a Mac set up by the Mordred package (`setup --no-prompts`) with keys that
+ask for Touch ID, Touch ID is asked once, to open the vault before anything is
+removed (one approval lasts at most 300 seconds; a vault opened after that asks
+again); the Telegram or mail sign-in key and the administrator password are
+asked for separately. On other homes, Touch ID is asked each time the vault is
+opened.
+
 The backup file is the one this folder's setup wrote (its path is in
 `<home>/mordred/backup-file-location`; default
 `~/Downloads/mordred-keyvault-backup.mrkv`). It alone restores the keyvault on
