@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.activity._gate import ActivityRefused
-from mordred_hermes.activity.config import ActivityConfig
-from mordred_hermes.activity.store import ActivityStore
-from mordred_hermes.wizard import activity_store_cli, cli
+from hermes_mordred.activity._gate import ActivityRefused
+from hermes_mordred.activity.config import ActivityConfig
+from hermes_mordred.activity.store import ActivityStore
+from hermes_mordred.wizard import activity_store_cli, cli
 from tests._activity_episode_helpers import RAW_SECRET, make_store, rows, seed_episode
 from tests._activity_protection import native_root as native_root
 from tests._activity_protection import protected_runtime as protected_runtime
@@ -150,7 +150,7 @@ def test_retention_json_has_only_raw_event_fields(store: ActivityStore, capsys: 
 
 
 def test_gate_refusal_prints_only_the_code(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    from mordred_hermes.activity._gate import refusal
+    from hermes_mordred.activity._gate import refusal
 
     def refuse(_home: Path) -> Any:
         raise ActivityRefused(refusal("not_armed"))
@@ -164,8 +164,8 @@ def test_gate_refusal_prints_only_the_code(monkeypatch: pytest.MonkeyPatch, caps
 
 
 def _protected_restore_setup(protected_runtime, monkeypatch, profile: str = ""):
-    from mordred_hermes.activity._gate import open_store
-    from mordred_hermes.dbcrypt import _migrate
+    from hermes_mordred.activity._gate import open_store
+    from hermes_mordred.dbcrypt import _migrate
     from tests.test_activity_store import PEER, PRODUCER, event
 
     root, provider, _ = protected_runtime
@@ -181,9 +181,9 @@ def _protected_restore_setup(protected_runtime, monkeypatch, profile: str = ""):
 
 
 def _count_events(home: Path, protected_runtime) -> int:
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.activity._gate import open_store
-    from mordred_hermes.dbcrypt._key import KeyProvider
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.activity._gate import open_store
+    from hermes_mordred.dbcrypt._key import KeyProvider
 
     fresh = KeyProvider(home=protected_runtime[0])
     dbcrypt._runtime._PROVIDER = fresh
@@ -229,7 +229,7 @@ def test_real_restore_accepts_a_noncanonical_home_spelling(protected_runtime, mo
 
 
 def test_real_restore_refuses_another_profiles_backup(protected_runtime, monkeypatch, capsys) -> None:
-    from mordred_hermes.activity._gate import open_store
+    from hermes_mordred.activity._gate import open_store
     from tests.test_activity_store import PEER, PRODUCER, event
 
     root, _, _ = protected_runtime
@@ -281,8 +281,8 @@ def test_real_restore_of_a_deleted_store_reports_store_missing(protected_runtime
 
 
 def test_real_restore_refuses_busy_while_a_runtime_lease_is_live(protected_runtime, monkeypatch, capsys) -> None:
-    from mordred_hermes._core._database_lifecycle import acquire_runtime
-    from mordred_hermes.keyvault._database_authority import resolve_database_domain
+    from hermes_mordred._core._database_lifecycle import acquire_runtime
+    from hermes_mordred.keyvault._database_authority import resolve_database_domain
 
     _, home, backup = _protected_restore_setup(protected_runtime, monkeypatch)
     monkeypatch.setenv("HERMES_HOME", str(home))
@@ -298,8 +298,8 @@ def test_real_restore_refuses_busy_while_a_runtime_lease_is_live(protected_runti
 
 
 def test_real_restore_preview_refuses_a_store_bound_to_another_home(protected_runtime, monkeypatch, capsys) -> None:
-    from mordred_hermes.activity._gate import open_store
-    from mordred_hermes.dbcrypt import _migrate
+    from hermes_mordred.activity._gate import open_store
+    from hermes_mordred.dbcrypt import _migrate
 
     root, provider, _ = protected_runtime
     live = open_store(root)
@@ -338,7 +338,7 @@ def test_real_restore_of_an_unregistered_copy_is_refused(protected_runtime, monk
 
 
 def test_activity_backup_reports_backup_recovery_required(protected_runtime, monkeypatch, capsys) -> None:
-    from mordred_hermes.activity._gate import open_store
+    from hermes_mordred.activity._gate import open_store
 
     root, _, _ = protected_runtime
     monkeypatch.setenv("HERMES_HOME", str(root))
@@ -359,8 +359,8 @@ def test_activity_backup_reports_backup_recovery_required(protected_runtime, mon
 
 
 def test_restore_preview_scope_refusal_keeps_the_backup_recovery_code():
-    from mordred_hermes._core._database_contracts import BackupRecoveryRequired, DatabaseRefused
-    from mordred_hermes.wizard.activity_store_cli import _refusal_code
+    from hermes_mordred._core._database_contracts import BackupRecoveryRequired, DatabaseRefused
+    from hermes_mordred.wizard.activity_store_cli import _refusal_code
 
     assert _refusal_code(BackupRecoveryRequired("x")) == "backup_recovery_required"
     assert _refusal_code(DatabaseRefused("x")) == "store_unavailable"

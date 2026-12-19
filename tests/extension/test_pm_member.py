@@ -23,7 +23,7 @@ from urllib.request import url2pathname
 
 import pytest
 
-from mordred_hermes.desktop import install, member
+from hermes_mordred.desktop import install, member
 from tests._checked_fixture_helpers import file_symlink as file_symlink
 from tests._helpers import PlatformSys
 from tests._platform_test_helpers import directory_redirect as directory_redirect
@@ -32,7 +32,7 @@ from tests._platform_test_helpers import directory_redirect as directory_redirec
 @pytest.fixture
 def posix_member_model(monkeypatch, tmp_path):
     """Model POSIX orchestration/locking and synthetic URI paths on the host filesystem."""
-    from mordred_hermes._core import _file_lock
+    from hermes_mordred._core import _file_lock
 
     monkeypatch.setattr(member, "_platform", lambda: "linux")
     monkeypatch.setattr(install, "_platform", lambda: "linux")
@@ -76,7 +76,7 @@ def posix_member_model(monkeypatch, tmp_path):
 DIST = metadata.distribution("hermes-mordred")
 SHIM = Path(install.__file__).parent / "assets" / "dashboard" / "plugin_api.py"
 PTH_SOURCE = Path(__file__).resolve().parents[2] / "packaging" / "pth"
-BOOTSTRAPS = ("mordred_hermes_config_decrypt.pth", "mordred_hermes_runtime.pth")
+BOOTSTRAPS = ("hermes_mordred_config_decrypt.pth", "hermes_mordred_runtime.pth")
 
 
 def _dist(
@@ -96,7 +96,7 @@ def _dist(
 
 
 def _package(root: Path, body: str = "x = 1\n") -> Path:
-    pkg = root / "src" / "mordred_hermes"
+    pkg = root / "src" / "hermes_mordred"
     (pkg / "sub").mkdir(parents=True)
     (pkg / "__init__.py").write_text(body)
     (pkg / "sub" / "data.json").write_text("{}")
@@ -132,12 +132,12 @@ def test_ensure_member_writes_a_buildable_member_once(tmp_path: Path) -> None:
     project = data["project"]
     assert project["name"] == "hermes-mordred" and project["version"] == DIST.version
     assert not any(d.startswith("hermes-agent") for d in project["dependencies"])
-    assert project["entry-points"]["hermes_agent.plugins"]["mordred"] == "mordred_hermes.plugin"
-    assert project["scripts"]["hermes-mordred"] == "mordred_hermes.wizard.cli:main"
+    assert project["entry-points"]["hermes_agent.plugins"]["mordred"] == "hermes_mordred.plugin"
+    assert project["scripts"]["hermes-mordred"] == "hermes_mordred.wizard.cli:main"
     assert data["build-system"]["build-backend"] == "hatchling.build"
-    assert data["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == ["mordred_hermes"]
-    assert (plugin_dir / "mordred_hermes" / "sub" / "data.json").is_file()
-    assert not (plugin_dir / "mordred_hermes" / "__pycache__").exists()
+    assert data["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == ["hermes_mordred"]
+    assert (plugin_dir / "hermes_mordred" / "sub" / "data.json").is_file()
+    assert not (plugin_dir / "hermes_mordred" / "__pycache__").exists()
     assert not (plugin_dir / "plugin.yaml").exists()  # never shadows the entry point
     # The lock lives outside the member folder (pm hashes every byte inside it).
     assert (tmp_path / "home" / "mordred" / ".pm-member.lock").is_file()
@@ -158,8 +158,8 @@ def test_ensure_member_refreshes_changed_and_stale_files(tmp_path: Path) -> None
     (pkg / "__init__.py").write_text("x = 2\n")
     (pkg / "sub" / "data.json").unlink()
     assert member.ensure_member(plugin_dir, package_root=pkg, dist=_dist(pkg)) is True
-    assert (plugin_dir / "mordred_hermes" / "__init__.py").read_text() == "x = 2\n"
-    assert not (plugin_dir / "mordred_hermes" / "sub" / "data.json").exists()
+    assert (plugin_dir / "hermes_mordred" / "__init__.py").read_text() == "x = 2\n"
+    assert not (plugin_dir / "hermes_mordred" / "sub" / "data.json").exists()
     # A bootstrap-only change must refresh even when the package tree matches.
     updated = {name: (PTH_SOURCE / name).read_bytes() + b"# updated canonical bootstrap\n" for name in BOOTSTRAPS}
     for name, content in updated.items():
@@ -226,7 +226,7 @@ def test_built_member_wheel_preserves_and_executes_both_startup_bootstraps(tmp_p
     if uv is None:
         pytest.skip("uv not available to build and install the member wheel")
     source = tmp_path / "source"
-    pkg = source / "site-packages" / "mordred_hermes"
+    pkg = source / "site-packages" / "hermes_mordred"
     shutil.copytree(member._package_root(), pkg, ignore=shutil.ignore_patterns("__pycache__"))
     pth_dir = pkg.parent
     pth_dir.mkdir(parents=True, exist_ok=True)
@@ -265,12 +265,12 @@ def test_built_member_wheel_preserves_and_executes_both_startup_bootstraps(tmp_p
     probe = tmp_path / "hermes"
     probe.write_text(
         "import os, sys\n"
-        "assert 'mordred_hermes._runtime_bootstrap' in sys.modules\n"
-        "assert 'mordred_hermes.keyvault._config_bootstrap' in sys.modules\n"
-        "assert 'mordred_hermes.dbcrypt' in sys.modules\n"
+        "assert 'hermes_mordred._runtime_bootstrap' in sys.modules\n"
+        "assert 'hermes_mordred.keyvault._config_bootstrap' in sys.modules\n"
+        "assert 'hermes_mordred.dbcrypt' in sys.modules\n"
         "assert any(type(f).__name__ == '_PostImportFinder' for f in sys.meta_path)\n"
-        "import mordred_hermes\n"
-        "assert os.path.commonpath([sys.prefix, mordred_hermes.__file__]) == sys.prefix\n"
+        "import hermes_mordred\n"
+        "assert os.path.commonpath([sys.prefix, hermes_mordred.__file__]) == sys.prefix\n"
         "print('member startup guards active')\n"
     )
     started = subprocess.run(
@@ -314,6 +314,84 @@ def test_member_status_and_remove(tmp_path: Path) -> None:
     assert member.remove_member(plugin_dir) is True
     assert not (plugin_dir / "pyproject.toml").exists() and (plugin_dir / "dashboard").is_dir()
     assert not any((plugin_dir / name).exists() for name in BOOTSTRAPS)
+
+
+LEGACY_PACKAGE = "mordred_hermes"
+LEGACY_BOOTSTRAPS = ("mordred_hermes_config_decrypt.pth", "mordred_hermes_runtime.pth")
+LEGACY_STAGING = (".mordred_hermes.new", ".mordred_hermes.old")
+
+
+def _seed_legacy(plugin_dir: Path) -> None:
+    """What releases before the package rename left in the member folder."""
+    (plugin_dir / LEGACY_PACKAGE / "sub").mkdir(parents=True)
+    (plugin_dir / LEGACY_PACKAGE / "__init__.py").write_text("old = 1\n")
+    (plugin_dir / LEGACY_PACKAGE / "sub" / "data.json").write_text("{}")
+    for name in LEGACY_BOOTSTRAPS:
+        (plugin_dir / name).write_text("import mordred_hermes\n")
+    for name in LEGACY_STAGING:
+        (plugin_dir / name).mkdir()
+        (plugin_dir / name / "__init__.py").write_text("stale = 1\n")
+
+
+def _legacy_left(plugin_dir: Path) -> list[str]:
+    names = (LEGACY_PACKAGE, *LEGACY_BOOTSTRAPS, *LEGACY_STAGING)
+    return [name for name in names if os.path.lexists(plugin_dir / name)]
+
+
+@pytest.mark.usefixtures("posix_member_model")
+def test_ensure_member_drops_a_pre_rename_member_once(tmp_path: Path) -> None:
+    pkg = _package(tmp_path)
+    plugin_dir = tmp_path / "home" / "plugins" / "mordred"
+    _seed_legacy(plugin_dir)
+    (plugin_dir / "dashboard").mkdir()
+    (plugin_dir / "dashboard" / "plugin_api.py").write_text("shim")
+    assert member.ensure_member(plugin_dir, package_root=pkg, dist=_dist(pkg)) is True
+    assert _legacy_left(plugin_dir) == []
+    assert sorted(p.name for p in plugin_dir.iterdir()) == sorted(
+        ["dashboard", "hermes_mordred", "pyproject.toml", *BOOTSTRAPS]
+    )
+    assert (plugin_dir / "dashboard" / "plugin_api.py").read_text() == "shim"
+    # Nothing left to change: no second write, so the caller re-stamps exactly once.
+    assert member.ensure_member(plugin_dir, package_root=pkg, dist=_dist(pkg)) is False
+
+
+@pytest.mark.usefixtures("posix_member_model")
+def test_ensure_member_drops_legacy_leftovers_beside_a_current_member(tmp_path: Path) -> None:
+    pkg = _package(tmp_path)
+    plugin_dir = tmp_path / "plugins" / "mordred"
+    assert member.ensure_member(plugin_dir, package_root=pkg, dist=_dist(pkg)) is True
+    _seed_legacy(plugin_dir)
+    assert member.ensure_member(plugin_dir, package_root=pkg, dist=_dist(pkg)) is True
+    assert _legacy_left(plugin_dir) == []
+    assert member.ensure_member(plugin_dir, package_root=pkg, dist=_dist(pkg)) is False
+
+
+@pytest.mark.usefixtures("posix_member_model")
+def test_remove_member_drops_legacy_leftovers(tmp_path: Path) -> None:
+    plugin_dir = tmp_path / "plugins" / "mordred"
+    _seed_legacy(plugin_dir)
+    (plugin_dir / "dashboard").mkdir()
+    assert member.remove_member(plugin_dir) is True
+    assert _legacy_left(plugin_dir) == [] and (plugin_dir / "dashboard").is_dir()
+    assert member.remove_member(plugin_dir) is False
+
+
+@pytest.mark.usefixtures("posix_member_model", "file_symlink")
+def test_a_symlinked_legacy_package_loses_only_the_link(tmp_path: Path) -> None:
+    pkg = _package(tmp_path)
+    plugin_dir = tmp_path / "plugins" / "mordred"
+    plugin_dir.mkdir(parents=True)
+    target = tmp_path / "elsewhere" / LEGACY_PACKAGE
+    target.mkdir(parents=True)
+    (target / "__init__.py").write_text("keep = 1\n")
+    (plugin_dir / LEGACY_PACKAGE).symlink_to(target, target_is_directory=True)
+    assert member.ensure_member(plugin_dir, package_root=pkg, dist=_dist(pkg)) is True
+    assert not os.path.lexists(plugin_dir / LEGACY_PACKAGE)
+    assert (target / "__init__.py").read_text() == "keep = 1\n"
+    (plugin_dir / LEGACY_PACKAGE).symlink_to(target, target_is_directory=True)
+    assert member.remove_member(plugin_dir) is True
+    assert not os.path.lexists(plugin_dir / LEGACY_PACKAGE)
+    assert (target / "__init__.py").read_text() == "keep = 1\n"
 
 
 @pytest.mark.usefixtures("posix_member_model")
@@ -442,7 +520,7 @@ def _load_shim(monkeypatch: pytest.MonkeyPatch, plugin_dir: Path) -> ModuleType:
     target = plugin_dir / "dashboard" / "plugin_api.py"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(SHIM.read_bytes())
-    monkeypatch.setitem(sys.modules, "mordred_hermes.desktop.api", None)  # import -> ImportError
+    monkeypatch.setitem(sys.modules, "hermes_mordred.desktop.api", None)  # import -> ImportError
     spec = importlib.util.spec_from_file_location("hermes_dashboard_plugin_mordred_test", target)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -467,7 +545,7 @@ def test_shim_reports_missing_mordred_and_refuses_repair_without_member(
     client = _client(_load_shim(monkeypatch, plugin_dir))
     body = client.get("/api/plugins/mordred/status").json()
     assert body["ok"] is False and body["error"] == "mordred_not_installed" and body["installed"] is False
-    assert "mordred_hermes" in body["reason"] and body["member"] == {"present": False}
+    assert "hermes_mordred" in body["reason"] and body["member"] == {"present": False}
     assert body["environment"]["python"]
     assert client.post("/api/plugins/mordred/repair", json={}).json()["error"] == "member_missing"
 
@@ -510,7 +588,7 @@ def test_shim_uses_the_real_router_when_mordred_is_installed() -> None:
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    from mordred_hermes.desktop import api
+    from hermes_mordred.desktop import api
 
     assert module.router is api.router
 
@@ -518,8 +596,8 @@ def test_shim_uses_the_real_router_when_mordred_is_installed() -> None:
 @pytest.mark.usefixtures("posix_member_model")
 def test_health_reports_version_environment_and_member(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("fastapi")
-    from mordred_hermes import __version__
-    from mordred_hermes.desktop import api
+    from hermes_mordred import __version__
+    from hermes_mordred.desktop import api
 
     monkeypatch.setattr(install, "_home", lambda: tmp_path)
     from fastapi import FastAPI
@@ -544,7 +622,7 @@ def test_a_pm_built_install_never_rewrites_the_member(tmp_path: Path, editable: 
     site, _ = _venv(env_dir / "venv")
     source = env_dir / "workspace" / "plugin-sources" / "mordred-579d"
     source.mkdir(parents=True)
-    pm_package = (source if editable else site) / "mordred_hermes"
+    pm_package = (source if editable else site) / "hermes_mordred"
     shutil.copytree(pkg, pm_package)
     dist = _dist(pm_package, source=source, site=site, editable=editable)
     assert member.install_source(dist).path == str(source)
@@ -573,7 +651,7 @@ def test_source_named_plugin_sources_still_records_member(tmp_path: Path, editab
     dist = _dist(pkg, source=source, site=site, editable=editable)
     assert member.install_source(dist).path == str(source)
     if not editable:
-        installed = site / "mordred_hermes"
+        installed = site / "hermes_mordred"
         shutil.copytree(pkg, installed)
         for name in BOOTSTRAPS:
             shutil.copyfile(PTH_SOURCE / name, site / name)
@@ -582,7 +660,7 @@ def test_source_named_plugin_sources_still_records_member(tmp_path: Path, editab
     assert member.ensure_member(plugin_dir, package_root=pkg, dist=dist) is True
     status = member.member_status(plugin_dir)
     assert status["valid"] is True and status["source"] == "path"
-    assert (plugin_dir / "mordred_hermes" / "__init__.py").read_text() == "x = 1\n"
+    assert (plugin_dir / "hermes_mordred" / "__init__.py").read_text() == "x = 1\n"
 
 
 # -- environment / foreign source -------------------------------------------------------------
@@ -787,14 +865,14 @@ def test_distribution_prefers_the_venv_resident_copy(tmp_path: Path, monkeypatch
 def test_foreign_source(tmp_path: Path) -> None:
     site = tmp_path / "pm" / "site-packages"
     checkout = tmp_path / "checkout"
-    elsewhere = tmp_path / "stray" / "mordred_hermes"
-    for d in (site / "mordred_hermes", checkout / "src" / "mordred_hermes", elsewhere):
+    elsewhere = tmp_path / "stray" / "hermes_mordred"
+    for d in (site / "hermes_mordred", checkout / "src" / "hermes_mordred", elsewhere):
         d.mkdir(parents=True)
     pypi = member.InstallSource("0.2.0a1", "pypi", None, False, (), str(site))
-    assert member.foreign_source(pypi, site / "mordred_hermes") is None
+    assert member.foreign_source(pypi, site / "hermes_mordred") is None
     assert member.foreign_source(pypi, elsewhere) == str(elsewhere.resolve())
     path_install = member.InstallSource("0.2.0a1", "path", str(checkout), True, (), str(site))
-    assert member.foreign_source(path_install, checkout / "src" / "mordred_hermes") is None
+    assert member.foreign_source(path_install, checkout / "src" / "hermes_mordred") is None
     assert member.foreign_source(member.InstallSource("0.2.0a1", "pypi", None, False, ()), elsewhere) is None
 
 
@@ -802,10 +880,10 @@ def test_foreign_source_owns_the_managed_environment(tmp_path: Path) -> None:
     """An editable pm member updated to a wheel still runs from plugin-sources until the restart."""
     env_dir = tmp_path / "environments" / "abc123"
     site, _ = _venv(env_dir / "venv")
-    old_build = env_dir / "workspace" / "plugin-sources" / "mordred-579d" / "mordred_hermes"
-    stray = tmp_path / "tools" / "python-3.14" / "lib" / "python3.14" / "site-packages" / "mordred_hermes"
-    checkout = tmp_path / "dev" / "checkout" / "src" / "mordred_hermes"
-    sibling = env_dir / "mordred-checkout" / "src" / "mordred_hermes"  # beside the venv, not a member build
+    old_build = env_dir / "workspace" / "plugin-sources" / "mordred-579d" / "hermes_mordred"
+    stray = tmp_path / "tools" / "python-3.14" / "lib" / "python3.14" / "site-packages" / "hermes_mordred"
+    checkout = tmp_path / "dev" / "checkout" / "src" / "hermes_mordred"
+    sibling = env_dir / "mordred-checkout" / "src" / "hermes_mordred"  # beside the venv, not a member build
     for d in (old_build, stray, checkout, sibling):
         d.mkdir(parents=True)
     wheel = member.InstallSource("0.3.0a2", "pypi", None, False, (), str(site))
@@ -827,8 +905,8 @@ def test_foreign_source_is_stale_not_foreign_when_a_fresh_interpreter_imports_th
     """An editable checkout replaced by a wheel: this process still runs the checkout, a restart loads the wheel."""
     env_dir = tmp_path / "environments" / "abc123"
     site, _ = _venv(env_dir / "venv")
-    checkout = tmp_path / "dev" / "checkout" / "src" / "mordred_hermes"
-    installed = site / "mordred_hermes"
+    checkout = tmp_path / "dev" / "checkout" / "src" / "hermes_mordred"
+    installed = site / "hermes_mordred"
     for d in (checkout, installed):
         d.mkdir(parents=True)
     wheel = member.InstallSource("0.3.0a2", "pypi", None, False, (), str(site))

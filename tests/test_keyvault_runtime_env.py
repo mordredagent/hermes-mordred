@@ -11,7 +11,7 @@ real P-256 ECDH; :class:`FakeAnchorStore` is an in-memory keychain), so the
 whole init → enroll → hot-path-open → read path runs for real on any platform.
 
 The fail-closed contract shared with the ``config.yaml`` bootstrap
-(:mod:`mordred_hermes.keyvault._config_bootstrap`) is one parametrized set here.
+(:mod:`hermes_mordred.keyvault._config_bootstrap`) is one parametrized set here.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import (
+from hermes_mordred.keyvault import (
     _config_bootstrap,
     _identity,
     _memory_key_holder,
@@ -34,11 +34,11 @@ from mordred_hermes.keyvault import (
     manifest,
     vault,
 )
-from mordred_hermes.keyvault._anchor_keychain import KeychainAnchorError
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from mordred_hermes.keyvault._memory_key import resolve_memory_key
-from mordred_hermes.keyvault._memory_key_holder import evict_ambient_memory_key, memory_key_value
-from mordred_hermes.wizard import vault_cli
+from hermes_mordred.keyvault._anchor_keychain import KeychainAnchorError
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._memory_key import resolve_memory_key
+from hermes_mordred.keyvault._memory_key_holder import evict_ambient_memory_key, memory_key_value
+from hermes_mordred.wizard import vault_cli
 from tests._upstream_canary import import_target
 
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend
@@ -86,7 +86,7 @@ def _init_vault_with_env(
 
 def _memory_key_vault(home: Path) -> tuple[Path, FakeBackend, FakeAnchorStore]:
     """A real vault under ``home`` whose ``.env`` holds the memory key and ``FOO``."""
-    from mordred_hermes.wizard._vault_lifecycle import _initialization_lease
+    from hermes_mordred.wizard._vault_lifecycle import _initialization_lease
 
     root = home / "mordred/vault"
     backend, store = FakeBackend(), FakeAnchorStore()
@@ -103,7 +103,7 @@ def _memory_key_vault(home: Path) -> tuple[Path, FakeBackend, FakeAnchorStore]:
 
 @pytest.fixture
 def _audit_sink(monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.keyvault import kek, vault_master
+    from hermes_mordred.keyvault import kek, vault_master
 
     audit: list[object] = []
     monkeypatch.setattr(kek, "_noop_audit", audit.append)
@@ -181,7 +181,7 @@ class TestInjectVaultEnv:
         # fail closed for already-existing invalid vault contents.
         import hashlib
 
-        from mordred_hermes.keyvault import anchor, file_container, manifest
+        from hermes_mordred.keyvault import anchor, file_container, manifest
 
         selector = _identity.vault_identity(root)
         with vault.open_vault(root, key_id=selector, backend=backend, store=store, anchor_label=selector) as opened:
@@ -328,7 +328,7 @@ class TestRegister:
     """The mordred_keyvault plugin entry point installs the shim at discovery."""
 
     def test_register_installs_env_decrypt(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes import keyvault
+        from hermes_mordred import keyvault
 
         class FakeCtx:
             def register_hook(self, _name: str, _callback: object) -> None:
@@ -358,8 +358,8 @@ class _RecordingCtx:
 
 
 def _register_keyvault(monkeypatch: pytest.MonkeyPatch, ctx: _RecordingCtx) -> None:
-    from mordred_hermes import keyvault
-    from mordred_hermes.keyvault import _memory_hook
+    from hermes_mordred import keyvault
+    from hermes_mordred.keyvault import _memory_hook
 
     monkeypatch.setattr(_runtime_env, "install_vault_env_decrypt", lambda **_: 0)
     monkeypatch.setattr(_memory_hook, "install_memory_hook", lambda **_: False)
@@ -448,7 +448,7 @@ class TestMemoryKeyNeverObservable:
 
     @pytest.mark.usefixtures("_fresh_install")
     def test_maintenance_process_evicts_without_opening_a_vault(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.dbcrypt import _cli
+        from hermes_mordred.dbcrypt import _cli
 
         opened: list[object] = []
         monkeypatch.setattr(_cli, "maintenance_process", lambda: True)
@@ -462,7 +462,7 @@ class TestMemoryKeyNeverObservable:
         assert _runtime_env._INJECTED_INTO_OS_ENVIRON is False
 
     def test_maintenance_with_explicit_mapping_leaves_os_environ_alone(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.dbcrypt import _cli
+        from hermes_mordred.dbcrypt import _cli
 
         monkeypatch.setattr(_cli, "maintenance_process", lambda: True)
         monkeypatch.setenv(_KEY_NAME, _STALE_KEY)
@@ -473,7 +473,7 @@ class TestMemoryKeyNeverObservable:
     def test_pre_llm_call_hook_evicts_reloaded_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
         ctx = _RecordingCtx()
         _register_keyvault(monkeypatch, ctx)
-        from mordred_hermes import keyvault
+        from hermes_mordred import keyvault
 
         callbacks = [callback for name, callback in ctx.hooks if name == "pre_llm_call"]
         assert callbacks == [keyvault._on_hook_evict]
@@ -487,7 +487,7 @@ class TestMemoryKeyNeverObservable:
     def test_pre_tool_call_hook_evicts_reloaded_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
         ctx = _RecordingCtx()
         _register_keyvault(monkeypatch, ctx)
-        from mordred_hermes import keyvault
+        from hermes_mordred import keyvault
 
         callbacks = [callback for name, callback in ctx.hooks if name == "pre_tool_call"]
         assert callbacks == [keyvault._on_hook_evict]
@@ -508,8 +508,8 @@ class TestMemoryKeyNeverObservable:
         assert {name for name, _callback in ctx.hooks} >= {"on_session_start", "on_session_end", kept}
 
     def test_session_boundary_evicts_even_if_reseal_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes import keyvault
-        from mordred_hermes.keyvault import _env_write_guard
+        from hermes_mordred import keyvault
+        from hermes_mordred.keyvault import _env_write_guard
 
         def _boom() -> None:
             raise RuntimeError("reseal failed")

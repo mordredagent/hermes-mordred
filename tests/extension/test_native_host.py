@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.extension import api as extension_api
-from mordred_hermes.extension import native_host
+from hermes_mordred.extension import api as extension_api
+from hermes_mordred.extension import native_host
 
 STORE = native_host.STORE_EXTENSION_ID
 DEV = "bglmcglbgfdookbdidoopgcpghdclpki"
@@ -198,7 +198,7 @@ def test_plan_uninstall_changes_nothing_and_matches_uninstall(home, tmp_path):
 
 
 def test_browsers_uninstall_command_reports_an_error(home, monkeypatch, capsys):
-    from mordred_hermes.wizard import _cli_parsers
+    from hermes_mordred.wizard import _cli_parsers
 
     def refuse(_home, **_kwargs):
         raise PermissionError(13, "Permission denied")
@@ -210,7 +210,7 @@ def test_browsers_uninstall_command_reports_an_error(home, monkeypatch, capsys):
 
 
 def test_browsers_uninstall_command(home, tmp_path, monkeypatch, capsys):
-    from mordred_hermes.wizard import _cli_parsers
+    from hermes_mordred.wizard import _cli_parsers
 
     support = tmp_path / "support"
     brave, _chrome = _browsers(support)

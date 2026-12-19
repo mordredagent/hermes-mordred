@@ -29,8 +29,8 @@ from typing import Any
 import pytest
 from ruamel.yaml import YAML
 
-from mordred_hermes.wizard import network_cli as nc
-from mordred_hermes.wizard._network_init import (
+from hermes_mordred.wizard import network_cli as nc
+from hermes_mordred.wizard._network_init import (
     _MULLVAD_ACCOUNT_DESCRIPTION,
     _MULLVAD_KILLSWITCH_DESCRIPTION,
     _MULLVAD_RELAY_DESCRIPTION,
@@ -38,9 +38,9 @@ from mordred_hermes.wizard._network_init import (
     _TOR_BINARY_DESCRIPTION,
     _TOR_SOCKS_PORT_DESCRIPTION,
 )
-from mordred_hermes.wizard.credentials_writer import JSONCredentialsWriter
-from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
-from mordred_hermes.wizard.network_cli import (
+from hermes_mordred.wizard.credentials_writer import JSONCredentialsWriter
+from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
+from hermes_mordred.wizard.network_cli import (
     _VALID_PATHS,
     NetworkAnswers,
     _init_summary,
@@ -65,7 +65,7 @@ def _network_path_admission(request, monkeypatch):
     if request.param == "windows-path-admission":
         from types import SimpleNamespace
 
-        from mordred_hermes.wizard import policy_writer
+        from hermes_mordred.wizard import policy_writer
 
         monkeypatch.setattr(
             nc,
@@ -529,7 +529,7 @@ _CUSTOM = dict(
 )
 def test_init_summary_shows_only_the_selected_route(monkeypatch, na, written, cleared, installed, present, absent):
     resolved = "/usr/local/bin/dependency" if installed else None
-    monkeypatch.setattr("mordred_hermes.network.guidance.shutil.which", lambda _name: resolved)
+    monkeypatch.setattr("hermes_mordred.network.guidance.shutil.which", lambda _name: resolved)
     if not installed:
         monkeypatch.setattr("pathlib.Path.exists", lambda _self: False)
     out = _init_summary(na, secret_written=written, secret_cleared=cleared).lower()
@@ -629,7 +629,7 @@ class TestRunInitPersistence:
 
     @pytest.mark.parametrize("clear", [False, True])
     def test_omitted_paths_follow_policy_writer_home(self, tmp_path, monkeypatch, clear):
-        from mordred_hermes._private_fs import open_private_directory
+        from hermes_mordred._private_fs import open_private_directory
 
         selected = tmp_path / "selected home 日本語"
         other = tmp_path / "import-time home"
@@ -687,7 +687,7 @@ def test_explicit_paths_reach_writers_under_posix_admission(tmp_path, monkeypatc
     """Model only POSIX adapter admission; host storage guards stay real."""
     from types import SimpleNamespace
 
-    from mordred_hermes.wizard import policy_writer
+    from hermes_mordred.wizard import policy_writer
 
     monkeypatch.setattr(
         nc, "_policy_writer", SimpleNamespace(_windows=lambda: False, _canonical_paths=policy_writer._canonical_paths)

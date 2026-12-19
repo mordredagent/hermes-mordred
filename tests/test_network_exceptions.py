@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.network._exceptions``.
+"""Tests for ``hermes_mordred.network._exceptions``.
 
 Two propagation regimes, mirroring the ``llm_guard`` design verified in
 Phase 2 PR1 (Codex review H2):
@@ -27,7 +27,7 @@ import pytest
 
 def test_subclasses_caught_by_except_network_error() -> None:
     """``api.use(path)`` callers should be able to catch the base class."""
-    from mordred_hermes.network._exceptions import (
+    from hermes_mordred.network._exceptions import (
         AlreadySwitching,
         BringupFailed,
         MordredNetworkError,
@@ -45,7 +45,7 @@ def test_subclasses_caught_by_except_network_error() -> None:
 
 def test_path_bringup_failed_propagates_past_exception_wrapper() -> None:
     """Simulate Hermes ``invoke_hook`` ``except Exception:`` wrapper."""
-    from mordred_hermes.network._exceptions import MordredPathBringupFailed
+    from hermes_mordred.network._exceptions import MordredPathBringupFailed
 
     def hermes_invoke_hook(callback: object) -> None:
         try:
@@ -63,7 +63,7 @@ def test_path_bringup_failed_propagates_past_exception_wrapper() -> None:
 
 def test_path_dropped_propagates_past_exception_wrapper() -> None:
     """Symmetric propagation test for the liveness-drop class."""
-    from mordred_hermes.network._exceptions import MordredPathDropped
+    from hermes_mordred.network._exceptions import MordredPathDropped
 
     def hermes_invoke_hook(callback: object) -> None:
         try:
@@ -81,7 +81,7 @@ def test_path_dropped_propagates_past_exception_wrapper() -> None:
 
 def test_refusal_classes_distinguishable_from_systemexit() -> None:
     """Strict refusals must not be caught by generic ``except SystemExit:``."""
-    from mordred_hermes.network._exceptions import (
+    from hermes_mordred.network._exceptions import (
         MordredPathBringupFailed,
         MordredPathDropped,
     )
@@ -97,7 +97,7 @@ def test_bringup_failed_is_not_base_exception_refusal() -> None:
     A Python caller doing ``except MordredNetworkError`` should NOT
     accidentally catch the hook-level refusal.
     """
-    from mordred_hermes.network._exceptions import (
+    from hermes_mordred.network._exceptions import (
         BringupFailed,
         MordredNetworkError,
         MordredPathBringupFailed,
@@ -110,7 +110,7 @@ def test_bringup_failed_is_not_base_exception_refusal() -> None:
 def test_path_dropped_separate_from_bringup() -> None:
     """``MordredPathDropped`` and ``MordredPathBringupFailed`` are siblings,
     not subclasses, so the audit reason emitted by each is unambiguous."""
-    from mordred_hermes.network._exceptions import (
+    from hermes_mordred.network._exceptions import (
         MordredPathBringupFailed,
         MordredPathDropped,
     )

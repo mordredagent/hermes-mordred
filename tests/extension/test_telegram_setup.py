@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.extension.telegram import hermes_tools
-from mordred_hermes.wizard import telegram_setup_cli as setup_cli
+from hermes_mordred.extension.telegram import hermes_tools
+from hermes_mordred.wizard import telegram_setup_cli as setup_cli
 
 
 def test_skill_file_ships_and_forbids_other_paths():
@@ -54,7 +54,7 @@ def _patch_checks(monkeypatch, *, enclave=True, flags=None, archive=True, hermes
         setup_cli, "_check_archive", lambda: setup_cli.Check("archive", archive, "x", "" if archive else "fix")
     )
     monkeypatch.setattr(setup_cli, "_check_hermes", lambda: setup_cli.Check("hermes_integration", hermes, "x"))
-    monkeypatch.setattr("mordred_hermes.extension.telegram.tee.TeeSecretStore.flags", lambda self: flags)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.tee.TeeSecretStore.flags", lambda self: flags)
 
 
 def test_doctor_reports_metadata_only(monkeypatch, capsys):
@@ -81,7 +81,7 @@ def test_doctor_fails_with_fixes(monkeypatch, capsys):
 
 
 def test_archive_check_never_decrypts(tmp_path, monkeypatch):
-    monkeypatch.setattr("mordred_hermes.extension.telegram.store.telegram_dir", lambda: tmp_path)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.store.telegram_dir", lambda: tmp_path)
     assert setup_cli._check_archive().ok is False
     (tmp_path / "dialogs").mkdir()
     (tmp_path / "index.enc").write_bytes(b"MTG1 not decryptable")
@@ -95,16 +95,16 @@ def test_setup_skips_done_steps_and_runs_recommended_sync(monkeypatch):
     calls: list[Any] = []
     monkeypatch.setattr(setup_cli, "_ensure_enclave", lambda _i: True)
     monkeypatch.setattr(
-        "mordred_hermes.extension.telegram.tee.TeeSecretStore.flags",
+        "hermes_mordred.extension.telegram.tee.TeeSecretStore.flags",
         lambda self: {"logged_in": True, "llm_backend": "venice", "llm_model": "m"},
     )
-    monkeypatch.setattr("mordred_hermes.wizard.telegram_cli.telegram_login", lambda **kw: calls.append("login") or 0)
+    monkeypatch.setattr("hermes_mordred.wizard.telegram_cli.telegram_login", lambda **kw: calls.append("login") or 0)
     monkeypatch.setattr(
-        "mordred_hermes.wizard.telegram_cli.telegram_sync", lambda **kw: calls.append(("sync", kw)) or 0
+        "hermes_mordred.wizard.telegram_cli.telegram_sync", lambda **kw: calls.append(("sync", kw)) or 0
     )
     saved: list[Any] = []
     monkeypatch.setattr(
-        "mordred_hermes.extension.telegram.tee.TeeSecretStore.save_sync_scope", lambda self, scope: saved.append(scope)
+        "hermes_mordred.extension.telegram.tee.TeeSecretStore.save_sync_scope", lambda self, scope: saved.append(scope)
     )
     assert setup_cli.telegram_setup(input_fn=lambda _p: "", secret_fn=lambda _p: "") == 0
     assert saved == [
@@ -129,7 +129,7 @@ def test_yes_prompt(answer, expected):
 
 
 def test_linux_cli_remediation_uses_tpm_and_memory_only(monkeypatch, capsys):
-    from mordred_hermes.wizard import telegram_cli
+    from hermes_mordred.wizard import telegram_cli
 
     monkeypatch.setattr(telegram_cli, "sys", SimpleNamespace(platform="linux", stderr=__import__("sys").stderr))
     telegram_cli._report("tee_unavailable")

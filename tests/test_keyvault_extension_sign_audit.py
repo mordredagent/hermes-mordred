@@ -22,8 +22,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import extension_sign
-from mordred_hermes.keyvault.ethereum import EthereumSignature
+from hermes_mordred.keyvault import extension_sign
+from hermes_mordred.keyvault.ethereum import EthereumSignature
 
 
 class _FakeWriter:
@@ -105,7 +105,7 @@ class TestSignHashWiresAuditSink:
             return fake_writer
 
         monkeypatch.setattr(hermes_constants, "get_hermes_home", lambda: tmp_path)
-        monkeypatch.setattr("mordred_hermes._core._audit_support.build_audit_writer", build_writer)
+        monkeypatch.setattr("hermes_mordred._core._audit_support.build_audit_writer", build_writer)
         monkeypatch.setattr(
             extension_sign,
             "_resolve_account",

@@ -5,7 +5,7 @@ from contextlib import ExitStack, contextmanager
 
 import pytest
 
-from mordred_hermes._private_fs import open_private_directory
+from hermes_mordred._private_fs import open_private_directory
 from tests.test_windows_custody import enrolled
 from tests.test_windows_custody import fs as fs
 
@@ -20,8 +20,8 @@ def _populated(fs):
 @pytest.fixture
 def held_authority(fs, monkeypatch):
     """Populate v1 custody and observe its database source through checked custody."""
-    from mordred_hermes.dbcrypt import _authority as runtime
-    from mordred_hermes.keyvault import _database_authority as source
+    from hermes_mordred.dbcrypt import _authority as runtime
+    from hermes_mordred.keyvault import _database_authority as source
 
     c, _, home, _ = fs
     before = _populated(fs)
@@ -37,10 +37,10 @@ def held_authority(fs, monkeypatch):
 
 @contextmanager
 def runtime_authority(home, domain, snapshot, monkeypatch):
-    from mordred_hermes._core._database_lifecycle import acquire_runtime
-    from mordred_hermes.dbcrypt import _authority as runtime
-    from mordred_hermes.dbcrypt._key import derive
-    from mordred_hermes.dbcrypt._marker import Marker
+    from hermes_mordred._core._database_lifecycle import acquire_runtime
+    from hermes_mordred.dbcrypt import _authority as runtime
+    from hermes_mordred.dbcrypt._key import derive
+    from hermes_mordred.dbcrypt._marker import Marker
 
     monkeypatch.setattr(runtime, "read_marker", lambda root: Marker(snapshot))
     with ExitStack() as resources:
@@ -260,7 +260,7 @@ def test_missing_manifest_with_retained_state_never_becomes_fresh(fs, artifact):
 
 
 def test_fresh_schema_refuses_lost_ownership_with_sealed_memory(fs):
-    from mordred_hermes.keyvault.memory_crypto import seal
+    from hermes_mordred.keyvault.memory_crypto import seal
 
     c, _, home, backend = fs
     with open_private_directory(home / "memories", create=True) as directory, directory.transaction() as tx:

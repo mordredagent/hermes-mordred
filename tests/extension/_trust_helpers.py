@@ -11,7 +11,7 @@ from typing import Any
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils, x25519
 
-from mordred_hermes.extension import trust
+from hermes_mordred.extension import trust
 
 DEVICE_ID = "test-device"
 GENERATION = b"g" * 32

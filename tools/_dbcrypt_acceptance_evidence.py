@@ -87,7 +87,7 @@ def validate_import_provenance(path: Path, *, checkout: Path, environment: Path,
         if origin.is_relative_to(checkout) or not origin.is_relative_to(environment):
             raise AcceptanceRefused("wheel_import_outside_installed_environment")
     elif mode == "source":
-        if not origin.is_relative_to(checkout / "src/mordred_hermes"):
+        if not origin.is_relative_to(checkout / "src/hermes_mordred"):
             raise AcceptanceRefused("source_import_outside_checkout")
     else:
         raise AcceptanceRefused("unknown_import_mode")
@@ -162,7 +162,7 @@ def _validate_probe(value: Any, *, mode: Mode, checkout: Path, root: Path) -> di
     interpreter = _absolute(probe["interpreter"])
     _require(interpreter.is_file() and interpreter == _python(environment, probe["platform"]).resolve(strict=True))
     origin = _absolute(probe["product_file"])
-    _require(origin.name == "__init__.py" and origin.parent.name == "mordred_hermes")
+    _require(origin.name == "__init__.py" and origin.parent.name == "hermes_mordred")
     validate_import_provenance(origin, checkout=checkout, environment=root / "wheel-env", mode=mode)
     if mode == "wheel":
         _require(origin.parent.parent.name == "site-packages")
@@ -310,7 +310,7 @@ def _validate_manifest(value: Any, root: Path, *, _api: EvidenceAPI) -> dict[str
 
 def validate_bundle(root: Path, *, _api: EvidenceAPI) -> dict[str, Any]:
     root = root.resolve(strict=True)
-    if (root / "src").exists() or (root / "mordred_hermes").exists():
+    if (root / "src").exists() or (root / "hermes_mordred").exists():
         raise AcceptanceRefused("product_source_on_test_path")
     try:
         manifest = _validate_manifest(json.loads(_input_file(root / "manifest.json").read_text()), root, _api=_api)
@@ -703,7 +703,7 @@ def validate_reopen_continuity(before: dict[str, Any], after: dict[str, Any], ob
 def _validate_exported_import(path: str, *, mode: str, platform: str, bundle: dict[str, Any], bundle_path: str) -> None:
     origin = _guest_path(path, platform)
     checkout, installed = (_guest_path(value, platform) for value in (bundle["checkout"], bundle_path))
-    expected = checkout / "src/mordred_hermes" if mode == "source" else installed / "wheel-env"
+    expected = checkout / "src/hermes_mordred" if mode == "source" else installed / "wheel-env"
     _require(origin.is_relative_to(expected) and (mode == "source" or not origin.is_relative_to(checkout)))
     _require(path == bundle[mode + "_probe"]["product_file"])
 

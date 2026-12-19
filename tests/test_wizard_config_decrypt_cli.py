@@ -19,9 +19,9 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import _identity, vault
-from mordred_hermes.keyvault._config_bootstrap import _marker_path
-from mordred_hermes.wizard import _runtime_gate, config_decrypt_cli
+from hermes_mordred.keyvault import _identity, vault
+from hermes_mordred.keyvault._config_bootstrap import _marker_path
+from hermes_mordred.wizard import _runtime_gate, config_decrypt_cli
 
 from ._helpers import _init_empty_vault
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend, FixedPassphrasePromptIO

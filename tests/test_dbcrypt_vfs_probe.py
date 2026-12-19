@@ -69,7 +69,7 @@ def test_optional_module_inventory_does_not_require_memory_maps(monkeypatch: pyt
 
 def test_failed_connection_setup_closes_handle(tmp_path: Path) -> None:
     driver = pytest.importorskip("sqlcipher3.dbapi2")
-    from mordred_hermes.dbcrypt._key import derive
+    from hermes_mordred.dbcrypt._key import derive
 
     module = acceptance_tool("dbcrypt_vfs_probe")
     connection = driver.connect(":memory:")

@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.network._exceptions import (
+from hermes_mordred.network._exceptions import (
     BringupFailed,
     MordredPathBringupFailed,
     PathSwitchRequiresRestart,
@@ -32,7 +32,7 @@ pytestmark = pytest.mark.usefixtures(_reset_api.__name__)
 
 class TestOnSessionStart:
     def test_off_reuses_ready_default_clearnet(self, tmp_path: Path) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         rt.use("clearnet")
@@ -54,7 +54,7 @@ class TestOnSessionStart:
         tmp_path: Path,
         policy_mode: str,
     ) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         rt.use_raises = PathSwitchRequiresRestart("provider clients captured the first route")
@@ -86,8 +86,8 @@ class TestOnSessionStart:
         configured_path: str,
         effective_path: str,
     ) -> None:
-        import mordred_hermes.network as network
-        from mordred_hermes.network import api, hooks
+        import hermes_mordred.network as network
+        from hermes_mordred.network import api, hooks
 
         policy = _write_policy(tmp_path, "lenient")
         config = _write_config(tmp_path, configured_path)
@@ -116,7 +116,7 @@ class TestOnSessionStart:
 
     def test_session_id_does_not_overwrite_process_isolation_token(self, tmp_path: Path) -> None:
         """Gateway session ids must not mutate process-global proxy credentials."""
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         rt.isolation_token = "process-token"
@@ -135,7 +135,7 @@ class TestOnSessionStart:
         assert rt.use_calls == ["tor"]
 
     def test_strict_default_tor_brings_up_tor(self, tmp_path: Path) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -150,7 +150,7 @@ class TestOnSessionStart:
         assert rt.use_calls == ["tor"]
 
     def test_lenient_default_vpn_brings_up_vpn(self, tmp_path: Path) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -166,7 +166,7 @@ class TestOnSessionStart:
 
     def test_missing_config_defaults_to_clearnet_in_strict(self, tmp_path: Path) -> None:
         """A missing config.yaml behaves like clearnet (safe default)."""
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -183,7 +183,7 @@ class TestOnSessionStart:
     def test_strict_bringup_failure_audits_bringup_failed(self, tmp_path: Path) -> None:
         """Strict-path escalation emits ``network.bringup_failed`` audit
         before raising :class:`MordredPathBringupFailed`."""
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         rt.use_raises = BringupFailed("tor timeout")
@@ -222,7 +222,7 @@ class TestTransportCompatibilityGate:
         return [e for e in audit.entries if e.get("reason") == self._TRANSPORT_REASON]
 
     def test_strict_tor_socks5h_ignoring_provider_aborts(self, tmp_path: Path) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -245,7 +245,7 @@ class TestTransportCompatibilityGate:
         assert blocks[0]["severity"] == "abort"
 
     def test_strict_tor_compatible_provider_does_not_abort(self, tmp_path: Path) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -260,7 +260,7 @@ class TestTransportCompatibilityGate:
 
     def test_strict_tor_unknown_provider_aborts_without_stopping_route(self, tmp_path: Path) -> None:
         """No compatibility evidence is not safe enough for strict Tor."""
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -278,7 +278,7 @@ class TestTransportCompatibilityGate:
         assert all(e.get("severity") == "abort" for e in entries)
 
     def test_strict_tor_unverified_provider_aborts_without_stopping_route(self, tmp_path: Path) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -295,7 +295,7 @@ class TestTransportCompatibilityGate:
         assert all(e.get("decision") == "block" for e in entries)
 
     def test_lenient_tor_socks5h_ignoring_provider_audits_warning_no_abort(self, tmp_path: Path) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -312,7 +312,7 @@ class TestTransportCompatibilityGate:
         assert all(e.get("severity") == "warning" for e in entries)
 
     def test_off_emits_no_transport_flags(self, tmp_path: Path) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -328,7 +328,7 @@ class TestTransportCompatibilityGate:
     def test_provider_resolved_from_auth_json_when_config_absent(self, tmp_path: Path) -> None:
         """When config.yaml has no ``model.provider`` the gate falls back to
         ``auth.json active_provider`` (canonicalised: ``aws`` → ``bedrock``)."""
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -350,7 +350,7 @@ class TestTransportCompatibilityGate:
 
     def test_strict_tor_no_provider_configured_aborts_without_stopping_route(self, tmp_path: Path) -> None:
         """Missing provider evidence is an unknown transport under strict Tor."""
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -368,7 +368,7 @@ class TestTransportCompatibilityGate:
         assert entries[0]["decision"] == "block"
 
     def test_strict_tor_auto_provider_with_malformed_auth_aborts_as_unresolved(self, tmp_path: Path) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -392,7 +392,7 @@ class TestTransportCompatibilityGate:
         assert entries[0]["decision"] == "block"
 
     def test_lenient_tor_unresolved_provider_warns_and_continues(self, tmp_path: Path) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -415,7 +415,7 @@ class TestTransportCompatibilityGate:
         monkeypatch: pytest.MonkeyPatch,
         stage: str,
     ) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -465,7 +465,7 @@ class TestTransportCompatibilityGate:
         policy_mode: str,
         stage: str,
     ) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -506,7 +506,7 @@ class TestTransportCompatibilityGate:
     def test_strict_tor_gate_refusal_survives_audit_failure(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         class _ExplodingAudit:
             def append(self, _entry: Mapping[str, Any]) -> None:
@@ -529,7 +529,7 @@ class TestTransportCompatibilityGate:
     def test_strict_tor_gate_refusal_never_calls_process_stop(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -554,7 +554,7 @@ class TestTransportCompatibilityGate:
         assert entries and entries[0]["decision"] == "block"
 
     def test_strict_tor_additive_provider_override_is_applied(self, tmp_path: Path) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         override = {
             "my-internal": {
@@ -577,7 +577,7 @@ class TestTransportCompatibilityGate:
         assert self._transport_entries(audit) == []
 
     def test_strict_tor_override_cannot_replace_baseline(self, tmp_path: Path) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         override = {
             "anthropic": {
@@ -617,7 +617,7 @@ class TestTransportCompatibilityGate:
         tmp_path: Path,
         malformed: Any,
     ) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -639,7 +639,7 @@ class TestTransportCompatibilityGate:
         tmp_path: Path,
         policy_mode: str,
     ) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -662,7 +662,7 @@ class TestTransportCompatibilityGate:
 
 class TestOnSessionEnd:
     def test_keeps_runtime_active_for_continuation_turn(self) -> None:
-        from mordred_hermes.network import api, hooks
+        from hermes_mordred.network import api, hooks
 
         rt = _FakeRuntime()
         rt.use("tor")
@@ -672,6 +672,6 @@ class TestOnSessionEnd:
         assert rt.status().active_path == "tor"
 
     def test_idempotent_when_no_runtime_registered(self) -> None:
-        from mordred_hermes.network import hooks
+        from hermes_mordred.network import hooks
 
         hooks.on_session_end()  # no exception expected

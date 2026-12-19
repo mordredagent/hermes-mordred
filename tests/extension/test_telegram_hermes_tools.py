@@ -11,11 +11,11 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.extension.telegram import hermes_tools, venice
-from mordred_hermes.extension.telegram.service import AskResult
-from mordred_hermes.imports.evidence import EvidenceCard
-from mordred_hermes.imports.records import OwnerClass, PartKind, ProvenanceQuality
-from mordred_hermes.privacy_check import egress
+from hermes_mordred.extension.telegram import hermes_tools, venice
+from hermes_mordred.extension.telegram.service import AskResult
+from hermes_mordred.imports.evidence import EvidenceCard
+from hermes_mordred.imports.records import OwnerClass, PartKind, ProvenanceQuality
+from hermes_mordred.privacy_check import egress
 
 _CARD = EvidenceCard(
     evidence_id="tg:-5:7#f1",
@@ -114,9 +114,9 @@ def test_ask_refused_for_anonymized_venice_model(fake_service, monkeypatch, sid)
         async def close(self) -> None:
             return None
 
-    monkeypatch.setattr("mordred_hermes.extension.telegram.service._default_http_session", lambda _r, _t: _Raw())
+    monkeypatch.setattr("hermes_mordred.extension.telegram.service._default_http_session", lambda _r, _t: _Raw())
     monkeypatch.setattr(
-        "mordred_hermes.extension.egress.resolve_route",
+        "hermes_mordred.extension.egress.resolve_route",
         lambda _h: SimpleNamespace(http_proxy_url=None),
     )
     out = _ask({"question": "q"}, _agent("https://api.venice.ai/api/v1", "claude-opus-5"), sid)
@@ -207,7 +207,7 @@ def test_reader_mode_check_runs_before_argument_errors_and_the_endpoint_gate(fak
 
 
 def test_tools_hidden_unless_logged_in_and_model_allowed(monkeypatch):
-    monkeypatch.setattr("mordred_hermes.extension.telegram.client.telethon_available", lambda: True)
+    monkeypatch.setattr("hermes_mordred.extension.telegram.client.telethon_available", lambda: True)
     monkeypatch.setattr(hermes_tools, "_telegram_logged_in", lambda: True)
     monkeypatch.setattr(hermes_tools, "_configured_model", lambda: ("m", "https://api.openai.com/v1"))
     assert hermes_tools.tools_available() is False
@@ -229,7 +229,7 @@ def test_register_tools_uses_the_check_fn():
     checks = {c["name"]: c["check_fn"] for c in calls}
     assert checks["telegram_ask"] is checks["telegram_chats"] is hermes_tools.tools_available
     assert checks["mordred_history_search"] is hermes_tools.history_search_available
-    from mordred_hermes.extension.telegram import mail_tool
+    from hermes_mordred.extension.telegram import mail_tool
 
     assert checks["mordred_mail_sync"] is mail_tool.mail_sync_available
     assert all(c["is_async"] for c in calls)
@@ -237,7 +237,7 @@ def test_register_tools_uses_the_check_fn():
 
 
 def test_search_report_flags_partial_searches():
-    from mordred_hermes.extension.telegram.hermes_tools import search_report
+    from hermes_mordred.extension.telegram.hermes_tools import search_report
 
     keyword = SimpleNamespace(
         mode="keyword", candidates=12, chats_searched=40, message_count=12, dialog_count=3, truncated=False
@@ -285,7 +285,7 @@ def test_mail_prompt_section_is_registered_within_budget():
 
 @pytest.mark.parametrize("telegram", [False, True])
 def test_mail_prompt_section_follows_mail_availability_only(monkeypatch, telegram):
-    from mordred_hermes.extension.telegram import mail_tool
+    from hermes_mordred.extension.telegram import mail_tool
 
     monkeypatch.setattr(hermes_tools, "tools_available", lambda: telegram)
     monkeypatch.setattr(mail_tool, "mail_sync_available", lambda: False)
@@ -318,7 +318,7 @@ def _schema_ok(schema: dict[str, Any], arguments: Any) -> bool:
 
 
 def test_prompt_json_examples_parse_and_match_the_tool_schemas():
-    from mordred_hermes.extension.telegram import mail_tool
+    from hermes_mordred.extension.telegram import mail_tool
 
     schemas = {
         s["name"]: s

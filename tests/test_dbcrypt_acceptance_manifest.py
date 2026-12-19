@@ -27,8 +27,8 @@ from tests._dbcrypt_support import acceptance_tool
 
 @pytest.fixture(autouse=True)
 def _native_unit_tripwires(monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.keyvault import _memory_key, _seckey_helper, _windows_custody, wrap
-    from mordred_hermes.wizard import memory_cli
+    from hermes_mordred.keyvault import _memory_key, _seckey_helper, _windows_custody, wrap
+    from hermes_mordred.wizard import memory_cli
 
     def forbidden(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("native entrypoint invoked by a unit contract test")
@@ -55,21 +55,21 @@ def bundle_fixture(tmp_path: Path) -> tuple[object, Path, dict]:
     tool = acceptance_tool("dbcrypt_acceptance")
     checkout, root = tmp_path / "checkout", tmp_path / "bundle"
     root.mkdir()
-    source = checkout / "src/mordred_hermes/__init__.py"
-    wheel = root / "wheel-env/lib/site-packages/mordred_hermes/__init__.py"
+    source = checkout / "src/hermes_mordred/__init__.py"
+    wheel = root / "wheel-env/lib/site-packages/hermes_mordred/__init__.py"
     relative_files = (
         "tests/test_dbcrypt.py",
         "tests/conftest.py",
         "tools/dbcrypt_acceptance.py",
-        "packaging/pth/mordred_hermes_config_decrypt.pth",
-        "packaging/pth/mordred_hermes_runtime.pth",
+        "packaging/pth/hermes_mordred_config_decrypt.pth",
+        "packaging/pth/hermes_mordred_runtime.pth",
         "artifacts/hermes_mordred-0.3.0a4.tar.gz",
         "artifacts/hermes_mordred-0.3.0a4-py3-none-any.whl",
         "extracted-sdist/hermes_mordred-0.3.0a4/pyproject.toml",
-        "extracted-sdist/hermes_mordred-0.3.0a4/src/mordred_hermes/__init__.py",
+        "extracted-sdist/hermes_mordred-0.3.0a4/src/hermes_mordred/__init__.py",
         "wheel-env/pyvenv.cfg",
-        "wheel-env/lib/site-packages/mordred_hermes/__init__.py",
-        "wheel-env/lib/site-packages/mordred_hermes_runtime.pth",
+        "wheel-env/lib/site-packages/hermes_mordred/__init__.py",
+        "wheel-env/lib/site-packages/hermes_mordred_runtime.pth",
     )
     for relative in relative_files:
         path = root / relative
@@ -182,14 +182,14 @@ def test_copied_bundle_preserves_real_pth_gate_test_inputs(tmp_path: Path) -> No
     bundle.mkdir()
     tool._copy_inputs(checkout, bundle)
     assert not (bundle / "src").exists()
-    assert not (bundle / "mordred_hermes").exists()
+    assert not (bundle / "hermes_mordred").exists()
     for name in ("test_pth_bootstrap.py", "test_runtime_bootstrap.py"):
         copied = runpy.run_path(str(bundle / "tests" / name))
         assert copied["_eval_pth_engages"]("/opt/venv/bin/hermes") is True
         assert copied["_eval_pth_engages"]("/opt/venv/bin/pytest") is False
 
 
-@pytest.mark.parametrize("name", ["mordred_hermes_runtime.pth", "mordred_hermes_config_decrypt.pth"])
+@pytest.mark.parametrize("name", ["hermes_mordred_runtime.pth", "hermes_mordred_config_decrypt.pth"])
 def test_bundle_pth_gate_inputs_are_required_hash_bound_and_exported(tmp_path: Path, name: str) -> None:
     tool, bundle, manifest = bundle_fixture(tmp_path)
     relative = "packaging/pth/" + name
@@ -218,10 +218,10 @@ def test_bundle_pth_gate_inputs_are_required_hash_bound_and_exported(tmp_path: P
 def test_import_requires_actual_wheel_environment_and_source_tree(tmp_path: Path) -> None:
     tool = acceptance_tool("dbcrypt_acceptance")
     checkout = tmp_path / "checkout"
-    source = checkout / "src/mordred_hermes/__init__.py"
+    source = checkout / "src/hermes_mordred/__init__.py"
     source.parent.mkdir(parents=True)
     source.touch()
-    wheel = tmp_path / "bundle/wheel-env/lib/site-packages/mordred_hermes/__init__.py"
+    wheel = tmp_path / "bundle/wheel-env/lib/site-packages/hermes_mordred/__init__.py"
     wheel.parent.mkdir(parents=True)
     wheel.touch()
     tool.validate_import_provenance(wheel, checkout=checkout, environment=wheel.parents[3], mode="wheel")
@@ -235,12 +235,12 @@ def test_import_requires_actual_wheel_environment_and_source_tree(tmp_path: Path
 @pytest.mark.skipif(os.name == "nt", reason="symlink setup requires host privilege on Windows")
 def test_import_provenance_resolves_symlink_escape(tmp_path: Path) -> None:
     tool = acceptance_tool("dbcrypt_acceptance")
-    source = tmp_path / "checkout/src/mordred_hermes/__init__.py"
+    source = tmp_path / "checkout/src/hermes_mordred/__init__.py"
     source.parent.mkdir(parents=True)
     source.touch()
     environment = tmp_path / "wheel-env"
     environment.mkdir()
-    link = environment / "mordred_hermes"
+    link = environment / "hermes_mordred"
     link.symlink_to(source.parent, target_is_directory=True)
     with pytest.raises(tool.AcceptanceRefused, match="wheel_import"):
         tool.validate_import_provenance(
@@ -299,7 +299,7 @@ def test_source_commands_preload_copied_plugin_outside_checkout(tmp_path: Path, 
         "from pathlib import Path\n"
         f"Path({str(observation)!r}).write_text(json.dumps({{\n"
         "    'plugin': __file__, 'cwd': os.getcwd(), 'interpreter': sys.executable, 'environment': sys.prefix,\n"
-        "    'product': importlib.util.find_spec('mordred_hermes').origin,\n"
+        "    'product': importlib.util.find_spec('hermes_mordred').origin,\n"
         "    'pythonpath': os.environ.get('PYTHONPATH'), 'pythonhome': os.environ.get('PYTHONHOME'),\n"
         "}))\n"
     )
@@ -371,7 +371,7 @@ def test_source_commands_preload_copied_plugin_outside_checkout(tmp_path: Path, 
     assert Path(observed["cwd"]).resolve() == bundle.resolve()
     assert Path(observed["interpreter"]).samefile(sys.executable)
     assert Path(observed["environment"]).resolve() == Path(sys.prefix).resolve()
-    assert Path(observed["product"]).resolve() == checkout / "src/mordred_hermes/__init__.py"
+    assert Path(observed["product"]).resolve() == checkout / "src/hermes_mordred/__init__.py"
     assert observed["pythonpath"] is None and observed["pythonhome"] is None
     assert not (tmp_path / "unused-hermes-home").exists()
 
@@ -637,7 +637,7 @@ def test_bundle_rejects_single_arbitrary_file_as_provenance(tmp_path: Path) -> N
 @pytest.mark.parametrize(
     "relative",
     [
-        "mordred_hermes.py",
+        "hermes_mordred.py",
         "sitecustomize.py",
         "conftest.py",
         "pytest.ini",
@@ -647,7 +647,7 @@ def test_bundle_rejects_single_arbitrary_file_as_provenance(tmp_path: Path) -> N
         "tests/nested/conftest.py",
         "tools/added.py",
         "extracted-sdist/hermes_mordred-0.3.0a4/added.py",
-        "wheel-env/lib/site-packages/mordred_hermes/added.py",
+        "wheel-env/lib/site-packages/hermes_mordred/added.py",
         "wheel-env/lib/site-packages/sitecustomize.py",
         "wheel-env/lib/site-packages/sitecustomize.cpython-313-x86_64-linux-gnu.so",
         "wheel-env/lib/site-packages/added.pth",
@@ -857,7 +857,7 @@ def test_native_collector_module_exists_and_has_explicit_integration_optin() -> 
 
 
 def test_missing_native_interface_refuses_before_provider_or_memory_calls(tmp_path: Path, monkeypatch) -> None:
-    from mordred_hermes.keyvault import _database_authority
+    from hermes_mordred.keyvault import _database_authority
 
     helper = runpy.run_path(str(Path(__file__).parent / "_dbcrypt_acceptance_native.py"))
     monkeypatch.setattr(_database_authority, "require_database_memory_enabled", None)
@@ -985,7 +985,7 @@ class Capture:
                         root=str(session.config.rootpath), configuration=str(session.config.inipath),
                         xfail_strict=session.config.getini('xfail_strict'))
 result = pytest.main(sys.argv[3:], plugins=[Capture()])
-assert not any(name == 'mordred_hermes' or name.startswith('mordred_hermes.') for name in sys.modules)
+assert not any(name == 'hermes_mordred' or name.startswith('hermes_mordred.') for name in sys.modules)
 pathlib.Path(sys.argv[2]).write_text(json.dumps(observed))
 raise SystemExit(result)
 """
@@ -1522,8 +1522,8 @@ def test_safe_native_report_exports_only_reviewed_skip_code_not_raw_reason() -> 
     ],
 )
 def test_original_private_credential_oracle_rejects_different_valid_fields(component, field, value) -> None:
-    from mordred_hermes.extension.telegram.secrets import TelegramSecrets
-    from mordred_hermes.imports.mail.secrets import MailCredentials
+    from hermes_mordred.extension.telegram.secrets import TelegramSecrets
+    from hermes_mordred.imports.mail.secrets import MailCredentials
 
     helper = runpy.run_path(str(Path(__file__).parent / "_dbcrypt_acceptance_native.py"))
     telegram = TelegramSecrets(12345, "a" * 32, b"a" * 32, "original-session")
@@ -2007,10 +2007,10 @@ _WINDOWS_OWNER_SID = "S-1-5-21-128634620-2103407742-3662938906-1010"
 def test_package_collector_preserves_binary_owner_and_emits_canonical_sid(tmp_path, monkeypatch, damage):
     import sqlcipher3.dbapi2 as driver
 
-    from mordred_hermes import _private_fs
-    from mordred_hermes._core import _database_locking_windows
-    from mordred_hermes._core._database_contracts import RootIdentity
-    from mordred_hermes.keyvault import kek
+    from hermes_mordred import _private_fs
+    from hermes_mordred._core import _database_locking_windows
+    from hermes_mordred._core._database_contracts import RootIdentity
+    from hermes_mordred.keyvault import kek
     from tests import _dbcrypt_acceptance_native as collector
 
     monkeypatch.setattr(kek, "_noop_audit", kek._noop_audit)
@@ -2348,7 +2348,7 @@ def test_candidate_windows_consumes_prerequisite_instead_of_executing_vfs_again(
 
 
 def test_qualification_plugin_never_enters_custody_or_candidate_branch(tmp_path, monkeypatch) -> None:
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     helper = runpy.run_path(str(Path(__file__).parent / "_dbcrypt_acceptance_native.py"))
     configure = helper["pytest_configure"]
@@ -2436,7 +2436,7 @@ def test_packaged_producer_reaches_only_fixed_children_without_custody_and_retai
 def test_bundle_build_windows_receipt_constructor(tmp_path: Path, monkeypatch, existing, native_failure) -> None:
     """Python 3.11's observed OW ACL must never reach the strict build hook."""
 
-    from mordred_hermes import _private_fs
+    from hermes_mordred import _private_fs
 
     tool = acceptance_tool("dbcrypt_acceptance")
     # Load only the pure admission predicate, without requiring the build-time
@@ -2620,7 +2620,7 @@ def test_offline_bundle_refuses_consistently_omitted_pth_inputs(tmp_path: Path, 
     tool.validate_bundle_evidence(proof, directory=proof_path.parent)
     names = ("runtime", "config_decrypt") if removed == "both" else (removed,)
     for name in names:
-        relative = f"packaging/pth/mordred_hermes_{name}.pth"
+        relative = f"packaging/pth/hermes_mordred_{name}.pth"
         del manifest["files"][relative]
         del proof["inputs"][relative]
     manifest_path.write_text(json.dumps(manifest))
@@ -2674,8 +2674,8 @@ def test_full8_reused_source_builds_bind_actual_artifacts_and_all_critical_input
     critical = {
         key: digest
         for key, digest in provenance["source_hashes"].items()
-        if key.startswith(("native/dbcrypt-vfs/", "src/mordred_hermes/_private_fs/"))
-        or key == "src/mordred_hermes/dbcrypt/_windows_vfs.py"
+        if key.startswith(("native/dbcrypt-vfs/", "src/hermes_mordred/_private_fs/"))
+        or key == "src/hermes_mordred/dbcrypt/_windows_vfs.py"
     }
     run = json.loads((root / manifest["rows"]["checkedtest_source"]["run"]["path"]).read_text())
     provenance["reused_builds"] = {
@@ -2717,8 +2717,8 @@ def test_production_vfs_plans_execute_both_owned_release_selections():
 
 
 def test_activated_qualification_never_assigns_runtime_eligibility(monkeypatch):
-    import mordred_hermes.dbcrypt as package
-    from mordred_hermes.dbcrypt import _windows_vfs
+    import hermes_mordred.dbcrypt as package
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     class NoEligibilityAssignment(ModuleType):
         def __setattr__(self, name, value):
@@ -2801,7 +2801,7 @@ def test_production_qualification_refuses_candidate_or_untyped_package_rows(mode
 
 @pytest.mark.parametrize("declared,observed", [(True, False), (False, True)])
 def test_qualification_rejects_handpatched_initial_eligibility(tmp_path, monkeypatch, declared, observed):
-    from mordred_hermes.dbcrypt import _windows_vfs
+    from hermes_mordred.dbcrypt import _windows_vfs
 
     loader = tmp_path / "_windows_vfs.py"
     loader.write_text(f"NATIVE_QUALIFIED: bool = {declared!r}\n")

@@ -4,13 +4,13 @@ A **side-effect-free** ``status`` reports the state of all four targets
 (``env`` / ``config`` / ``memory`` / ``workspace``) without ever opening the
 vault cold path (no passphrase prompt) or probing the device key store.
 Enrollment is read from the plaintext manifest body
-(:func:`mordred_hermes.keyvault.manifest.parse_unverified`); the config opt-in
+(:func:`hermes_mordred.keyvault.manifest.parse_unverified`); the config opt-in
 is the marker file; memory is its own opt-in / opt-out marker pair plus the sealed
 state of ``<home>/memories/*.md``; the workspace is on-disk artifact +
 mountpoint detection.
 
 ``active`` is the *effective* state on this OS: the runtime decrypt shims are
-macOS-only (see :mod:`mordred_hermes.keyvault._runtime_env`), so an enrolled
+macOS-only (see :mod:`hermes_mordred.keyvault._runtime_env`), so an enrolled
 target is reported inactive off ``darwin`` rather than implying protection that
 is not actually wired.
 """
@@ -22,11 +22,11 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import _identity, memory_crypto, vault
-from mordred_hermes.keyvault._config_bootstrap import _marker_path
-from mordred_hermes.keyvault._memory_hook import memory_marker_path, memory_optout_marker_path
-from mordred_hermes.keyvault.memory_crypto import seal
-from mordred_hermes.wizard import encryption_cli
+from hermes_mordred.keyvault import _identity, memory_crypto, vault
+from hermes_mordred.keyvault._config_bootstrap import _marker_path
+from hermes_mordred.keyvault._memory_hook import memory_marker_path, memory_optout_marker_path
+from hermes_mordred.keyvault.memory_crypto import seal
+from hermes_mordred.wizard import encryption_cli
 from tests._checked_fixture_helpers import file_symlink as file_symlink
 from tests._platform_test_helpers import require_legacy_file_vault
 
@@ -103,7 +103,7 @@ class TestEnrolledNames:
             retained = home / "config.yaml"
             retained.write_bytes(b"# retained config\\nprofile: default\\n")
             if os.name == "nt":
-                from mordred_hermes._private_fs import open_confidential_directory
+                from hermes_mordred._private_fs import open_confidential_directory
                 with open_confidential_directory(home) as directory:
                     with directory.transaction():
                         pass
@@ -124,15 +124,15 @@ class TestEnrolledNames:
             subprocess.Popen = no_process
 
             if sys.argv[2] == "win32":
-                from mordred_hermes.keyvault import _windows_capability
-                from mordred_hermes.wizard import _windows_gates
+                from hermes_mordred.keyvault import _windows_capability
+                from hermes_mordred.wizard import _windows_gates
                 _windows_capability._platform = lambda: "win32"
                 _windows_gates.host_platform = lambda: "win32"
 
-            from mordred_hermes.wizard import encryption_cli
+            from hermes_mordred.wizard import encryption_cli
             assert encryption_cli._enrolled_names(Path("/nonexistent/vault")) == set()
 
-            from mordred_hermes.wizard import cli
+            from hermes_mordred.wizard import cli
             command = json.loads(sys.argv[3])
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
@@ -431,7 +431,7 @@ class TestUnsealedMemoryFilesFullFileClassification:
 
 def test_memory_runtime_available_reports_the_seam_and_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     """The single seam every memory decision routes through (status + enable)."""
-    from mordred_hermes.keyvault import _memory_hook
+    from hermes_mordred.keyvault import _memory_hook
 
     monkeypatch.setattr(_memory_hook, "seam_check", lambda *_a, **_k: (True, "seam A"))
     assert encryption_cli.memory_runtime_available() == (True, "seam A")
@@ -575,7 +575,7 @@ def test_status_wiring_colour(
 def test_status_command_runs_end_to_end_as_json(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.wizard import cli
+    from hermes_mordred.wizard import cli
 
     home = tmp_path / "home"
     home.mkdir()
@@ -601,7 +601,7 @@ def _spy_engines(
     Returns target -> call count (absent = never invoked); ``rc_for`` overrides
     a target's exit code (default 0).
     """
-    from mordred_hermes.wizard import config_decrypt_cli, env_decrypt_cli, memory_cli, workspace_cli
+    from hermes_mordred.wizard import config_decrypt_cli, env_decrypt_cli, memory_cli, workspace_cli
 
     monkeypatch.setattr(encryption_cli, "_hermes_home", lambda: home)
     monkeypatch.setattr(encryption_cli._windows_gates, "host_platform", lambda: "darwin")
@@ -648,7 +648,7 @@ def test_cli_dispatch(
     argv: list[str],
     expected_calls: dict[str, int],
 ) -> None:
-    from mordred_hermes.wizard import cli
+    from hermes_mordred.wizard import cli
 
     calls = _spy_engines(monkeypatch, tmp_path / "home", argv[0])
     monkeypatch.setattr(encryption_cli, "memory_runtime_available", lambda: (True, ""))
@@ -770,7 +770,7 @@ class TestGatewayRuntimeLines:
     """
 
     def _patch_probe(self, monkeypatch: pytest.MonkeyPatch, *, gateways: object, shims: tuple[bool, ...]) -> None:
-        from mordred_hermes.keyvault import _runtime_probe
+        from hermes_mordred.keyvault import _runtime_probe
 
         env_ok, config_ok, memory_ok = shims
         monkeypatch.setattr(_runtime_probe, "discover_running_gateway_runtimes", gateways)
@@ -789,7 +789,7 @@ class TestGatewayRuntimeLines:
     def test_reports_each_gateway_with_every_shim_result(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pid: int | None, shims: tuple[bool, ...], suffix: str
     ) -> None:
-        from mordred_hermes.keyvault._runtime_probe import GatewayRuntime
+        from hermes_mordred.keyvault._runtime_probe import GatewayRuntime
 
         python = tmp_path / "repo" / ".venv" / "bin" / "python"
         self._patch_probe(monkeypatch, gateways=lambda **_kw: [GatewayRuntime(pid=pid, python=python)], shims=shims)

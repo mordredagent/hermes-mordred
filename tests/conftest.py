@@ -1,16 +1,16 @@
 """Root pytest conftest: make the suite self-isolating against the developer's
 real Hermes home.
 
-``src/mordred_hermes/_core/_home.py`` resolves ``HERMES_BASE`` **at import time**
+``src/hermes_mordred/_core/_home.py`` resolves ``HERMES_BASE`` **at import time**
 (``HERMES_BASE: Final = hermes_home()``), and several plugins derive their
 ``DEFAULT_*`` path constants from that frozen value. That means the very first
-import of ``mordred_hermes`` (or any of its plugins) anywhere in the process —
+import of ``hermes_mordred`` (or any of its plugins) anywhere in the process —
 including pytest's own test collection — permanently decides which Hermes
 home the whole run operates against.
 
 The serial fallback happens here at **module import time**. Real xdist workers
 replace the inherited home in early ``pytest_configure``, before test-module
-collection; fixtures run too late. This module itself must NOT import ``mordred_hermes`` or
+collection; fixtures run too late. This module itself must NOT import ``hermes_mordred`` or
 ``hermes`` — doing either would freeze ``HERMES_BASE`` against whatever
 ``HERMES_HOME`` happens to be set (or unset, falling back to ``~/.hermes``)
 at that point, before we get a chance to set it below.
@@ -61,7 +61,7 @@ def pytest_configure(config: pytest.Config) -> None:
     """
     if getattr(config, "workerinput", None) is None:
         return
-    imported = sorted(name for name in sys.modules if name == "mordred_hermes" or name.startswith("mordred_hermes."))
+    imported = sorted(name for name in sys.modules if name == "hermes_mordred" or name.startswith("hermes_mordred."))
     if imported:
         raise pytest.UsageError("product modules imported before worker home isolation: " + ", ".join(imported))
     home = tempfile.mkdtemp(prefix="mordred-tests-worker-home-")
@@ -83,7 +83,7 @@ def _memory_key_holder_isolation() -> Iterator[None]:
 
     Imported here, not at module scope: see the module docstring.
     """
-    from mordred_hermes.keyvault import _memory_key_holder
+    from hermes_mordred.keyvault import _memory_key_holder
 
     _memory_key_holder._reset_for_tests()
     os.environ.pop(_memory_key_holder.MEMORY_KEY_ENV, None)

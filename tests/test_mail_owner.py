@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.imports.mail.headers import MailHeaders, parse_headers
-from mordred_hermes.imports.mail.normalize import parse_mail
-from mordred_hermes.imports.mail.owner import OwnAddresses, canonical_address, classify, dmarc_failed
-from mordred_hermes.imports.records import OwnerClass, ProvenanceQuality, SenderKind
+from hermes_mordred.imports.mail.headers import MailHeaders, parse_headers
+from hermes_mordred.imports.mail.normalize import parse_mail
+from hermes_mordred.imports.mail.owner import OwnAddresses, canonical_address, classify, dmarc_failed
+from hermes_mordred.imports.records import OwnerClass, ProvenanceQuality, SenderKind
 
 FIXTURES = Path(__file__).parent / "fixtures" / "mail"
 OWN = OwnAddresses.of(["owner@example.com", "owner.alias@example.org"])

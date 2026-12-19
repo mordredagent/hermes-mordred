@@ -6,7 +6,7 @@ truth for everything else.
 
 **hermes-mordred** is a plugin package for
 [hermes-agent](https://pypi.org/project/hermes-agent/) with one entry-point
-plugin, `mordred` (`src/mordred_hermes/plugin.py`). It is not a fork of Hermes:
+plugin, `mordred` (`src/hermes_mordred/plugin.py`). It is not a fork of Hermes:
 never send PRs upstream.
 
 ## Commands
@@ -35,7 +35,7 @@ uv run pytest                              # full default suite, once before fin
   refused.
 - **Two venvs coexist.** The repo `.venv/` runs `src/` (editable);
   `~/.hermes/hermes-agent/venv` runs the released wheel. Version strings cannot
-  tell them apart: check `mordred_hermes.__file__`. After editing
+  tell them apart: check `hermes_mordred.__file__`. After editing
   `pyproject.toml` or the version, run
   `uv sync --all-extras --reinstall-package hermes-mordred`.
 - **CI type-checks with fewer extras** (`.[dev,keyvault,extension]`). Code using

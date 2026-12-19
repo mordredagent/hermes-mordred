@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes._private_fs import (
+from hermes_mordred._private_fs import (
     PrivateFSError,
     open_confidential_directory,
     open_optional_confidential_directory,
@@ -49,7 +49,7 @@ def shared_home(tmp_path):
     target.write_bytes(b"old")
     # An elevated token may default new-file ownership to Administrators.
     # Set only the fixture's owner; retain the profile-style inherited DACL.
-    from mordred_hermes._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_api import get_api
 
     api = get_api()
     with api.open(str(target)) as handle:
@@ -91,8 +91,8 @@ def test_native_inherited_safe_update_keeps_shared_parent(shared_home):
             assert tx.read_bytes("config.yaml", max_bytes=3) == b"new"
         assert directory.directory_identity() == identity
     assert descriptor(root) == parent_before
-    from mordred_hermes._private_fs._windows_api import get_api
-    from mordred_hermes._private_fs._windows_security import validate_private
+    from hermes_mordred._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_security import validate_private
 
     for name in ("config.yaml", "backup.yaml", ".mordred-fs.lock"):
         with get_api().open(str(root / name)) as handle:
@@ -131,8 +131,8 @@ def test_native_explicit_file_dacl_cases(shared_home, acl):
 def test_native_administrators_owned_file_is_refused_unchanged(shared_home):
     import ctypes
 
-    from mordred_hermes._private_fs._windows_api import get_api
-    from mordred_hermes._private_fs._windows_security import ADMINISTRATORS
+    from hermes_mordred._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_security import ADMINISTRATORS
 
     if not ctypes.windll.shell32.IsUserAnAdmin():
         pytest.skip("setting an Administrators file owner requires an elevated token")
@@ -223,8 +223,8 @@ def test_native_confidential_inventory_is_bounded_and_keeps_inherited_parent(sha
 def test_native_principal_matches_token_and_is_stable_across_processes(shared_home):
     import sys
 
-    from mordred_hermes._private_fs import current_principal_id
-    from mordred_hermes._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs import current_principal_id
+    from hermes_mordred._private_fs._windows_api import get_api
 
     principal = current_principal_id()
     assert type(principal) is bytes
@@ -235,7 +235,7 @@ def test_native_principal_matches_token_and_is_stable_across_processes(shared_ho
         [
             sys.executable,
             "-c",
-            "from mordred_hermes._private_fs import current_principal_id; print(current_principal_id().hex())",
+            "from hermes_mordred._private_fs import current_principal_id; print(current_principal_id().hex())",
         ],
         capture_output=True,
         text=True,

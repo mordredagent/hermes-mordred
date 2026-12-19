@@ -8,16 +8,16 @@ from dataclasses import replace
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes.keyvault import _memory_key as memory
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred.keyvault import _memory_key as memory
 from tests._keyvault_fakes import FakeBackend
 from tests.test_windows_custody import fs  # noqa: F401
 
 
 @pytest.fixture
 def source(tmp_path, monkeypatch):
-    from mordred_hermes.keyvault import _database_authority as authority
+    from hermes_mordred.keyvault import _database_authority as authority
 
     monkeypatch.setattr(authority.sys, "platform", "linux")
     backend = FakeBackend()
@@ -142,7 +142,7 @@ def test_changed_wrapper_requires_reconciliation(source):
     authority, root, backend, _ = source
     expected = enroll(authority, root)
     old_binding = (root / "mordred/db-key-source.json").read_bytes()
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
 
     memory.memory_key_path(root).write_bytes(wrap.wrap_dek(b"z" * 32, memory.memory_key_id(root), backend=backend))
     with pytest.raises(DatabaseRefused):
@@ -191,7 +191,7 @@ def test_unrelated_vault_update_preserves_database_source_binding(source):
 
 @pytest.mark.skipif(os.name != "posix", reason="creating a symlink needs a Windows privilege")
 def test_aliased_home_is_refused_with_actionable_message(tmp_path):
-    from mordred_hermes.keyvault._database_authority import resolve_database_domain
+    from hermes_mordred.keyvault._database_authority import resolve_database_domain
 
     real = tmp_path / "real"
     (real / "home").mkdir(parents=True, mode=0o700)
@@ -220,9 +220,9 @@ def test_explicit_child_home_is_rejected_before_native_access(source):
 def mac_source(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from mordred_hermes._core import _database_locking_posix
-    from mordred_hermes.keyvault import _database_authority as authority
-    from mordred_hermes.keyvault import _identity, _seckey_backend, vault
+    from hermes_mordred._core import _database_locking_posix
+    from hermes_mordred.keyvault import _database_authority as authority
+    from hermes_mordred.keyvault import _identity, _seckey_backend, vault
     from tests._keyvault_fakes import FakeAnchorStore
 
     monkeypatch.setattr(authority, "sys", SimpleNamespace(platform="darwin"))
@@ -233,7 +233,7 @@ def mac_source(tmp_path, monkeypatch):
     vault_root = tmp_path / "mordred/vault"
     key_id = _identity.vault_identity(vault_root)
     backend.generate_enclave_key(key_id)
-    from mordred_hermes.keyvault._database_mutation import database_key_mutation
+    from hermes_mordred.keyvault._database_mutation import database_key_mutation
 
     with (
         database_key_mutation(root=tmp_path, generation=None) as lease,
@@ -261,7 +261,7 @@ def mac_source(tmp_path, monkeypatch):
 
 
 def test_unrelated_macos_vault_update_preserves_database_source_binding(mac_source):
-    from mordred_hermes.keyvault import vault
+    from hermes_mordred.keyvault import vault
 
     authority, root, backend, store, key_id = mac_source
     snapshot = enroll(authority, root)
@@ -278,7 +278,7 @@ def test_unrelated_macos_vault_update_preserves_database_source_binding(mac_sour
 
 
 def test_macos_source_load_rejects_legacy_malformed_dotenv(mac_source, monkeypatch):
-    from mordred_hermes.keyvault import vault
+    from hermes_mordred.keyvault import vault
 
     authority, root, _, _, _ = mac_source
     snapshot = enroll(authority, root)
@@ -296,8 +296,8 @@ def test_macos_source_load_rejects_legacy_malformed_dotenv(mac_source, monkeypat
 
 
 def test_macos_uncommitted_wrapping_header_cannot_be_enrolled(mac_source):
-    from mordred_hermes.keyvault import manifest, wrap
-    from mordred_hermes.keyvault.kek import MasterKey
+    from hermes_mordred.keyvault import manifest, wrap
+    from hermes_mordred.keyvault.kek import MasterKey
 
     authority, root, backend, _, key_id = mac_source
     vault_root = root / "mordred/vault"
@@ -334,7 +334,7 @@ class NoSQL(importlib.abc.MetaPathFinder):
         if "dbcrypt" in fullname or fullname.startswith(("sqlcipher", "pysqlcipher")):
             raise AssertionError("SQL imported by custody: " + fullname)
 sys.meta_path.insert(0, NoSQL())
-from mordred_hermes.keyvault._database_authority import observe_database_source
+from hermes_mordred.keyvault._database_authority import observe_database_source
 assert callable(observe_database_source)
 """
     environ = os.environ.copy()
@@ -347,10 +347,10 @@ assert callable(observe_database_source)
 def windows_source(fs, monkeypatch):  # noqa: F811
     from types import SimpleNamespace
 
-    from mordred_hermes._core import _database_locking_windows as locking
-    from mordred_hermes._core._database_contracts import RootIdentity
-    from mordred_hermes.keyvault import _database_authority as authority
-    from mordred_hermes.keyvault._database_mutation import database_key_mutation
+    from hermes_mordred._core import _database_locking_windows as locking
+    from hermes_mordred._core._database_contracts import RootIdentity
+    from hermes_mordred.keyvault import _database_authority as authority
+    from hermes_mordred.keyvault._database_mutation import database_key_mutation
     from tests.test_windows_custody_profile import SID
 
     custody, _, root, backend = fs
@@ -396,7 +396,7 @@ def test_windows_unrelated_role_epochs_do_not_revoke_source(windows_source):
 
 @pytest.mark.parametrize("damage", ["missing", "malformed", "foreign"])
 def test_windows_bad_wrapper_refuses_without_native_calls(windows_source, damage):
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
 
     authority, _, root, backend, _ = windows_source
     snapshot = enroll(authority, root)
@@ -475,7 +475,7 @@ def test_hook_arming_does_not_replace_committed_native_source(source):
 
 
 def test_enrollment_refuses_forged_exclusive_subclass(source):
-    from mordred_hermes._core._database_lifecycle import ExclusiveLease
+    from hermes_mordred._core._database_lifecycle import ExclusiveLease
 
     authority, root, _, _ = source
 
@@ -549,7 +549,7 @@ def test_retirement_refuses_missing_wrong_or_expired_authority(source):
 
 
 def test_retirement_refuses_binding_replaced_before_unlink(source, monkeypatch):
-    from mordred_hermes._private_fs import _posix
+    from hermes_mordred._private_fs import _posix
 
     authority, root, _, _ = source
     snapshot = enroll(authority, root)
@@ -581,8 +581,8 @@ def test_retirement_preserves_malformed_binding(source):
 
 
 def test_retirement_guard_includes_other_known_generations(source, monkeypatch):
-    from mordred_hermes._core import _database_inventory as inventory
-    from mordred_hermes._core._database_contracts import Dependency, Inventory
+    from hermes_mordred._core import _database_inventory as inventory
+    from hermes_mordred._core._database_contracts import Dependency, Inventory
 
     authority, root, _, _ = source
     snapshot = enroll(authority, root)

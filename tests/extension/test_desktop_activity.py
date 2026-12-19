@@ -19,8 +19,8 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from mordred_hermes.activity.config import ActivityConfig
-from mordred_hermes.desktop import _seams, _status_v4, api
+from hermes_mordred.activity.config import ActivityConfig
+from hermes_mordred.desktop import _seams, _status_v4, api
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX paths (macOS fixture)")
 
@@ -218,14 +218,14 @@ def test_no_store_gate_or_touch_id_seam_is_touched(configured: Any, monkeypatch:
         return tripped
 
     for target in (
-        "mordred_hermes.activity._gate.check_protection",
-        "mordred_hermes.activity._gate.open_store",
-        "mordred_hermes.activity._gate.keyed_opener",
-        "mordred_hermes.activity._history_access.reader",
-        "mordred_hermes.dbcrypt._key.KeyProvider",
-        "mordred_hermes.dbcrypt._key._inject_vault_env",
-        "mordred_hermes.extension.telegram.tee.hardware_backend",
-        "mordred_hermes.keyvault._anchor_keychain.default_anchor_store",
+        "hermes_mordred.activity._gate.check_protection",
+        "hermes_mordred.activity._gate.open_store",
+        "hermes_mordred.activity._gate.keyed_opener",
+        "hermes_mordred.activity._history_access.reader",
+        "hermes_mordred.dbcrypt._key.KeyProvider",
+        "hermes_mordred.dbcrypt._key._inject_vault_env",
+        "hermes_mordred.extension.telegram.tee.hardware_backend",
+        "hermes_mordred.keyvault._anchor_keychain.default_anchor_store",
     ):
         monkeypatch.setattr(target, wire(target))
     monkeypatch.setattr(_seams, "run_ceremony", wire("run_ceremony"))

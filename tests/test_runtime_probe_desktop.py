@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import _runtime_probe
+from hermes_mordred.keyvault import _runtime_probe
 
 
 def _launcher(home: Path, site_line: str) -> None:

@@ -27,13 +27,13 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.extension import _windows_storage as storage
-from mordred_hermes.extension import api as extension_api
-from mordred_hermes.extension import crypto as xc
-from mordred_hermes.extension import errors as extension_errors
-from mordred_hermes.extension import history, pairing
-from mordred_hermes.extension import wallet as extension_wallet
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.extension import _windows_storage as storage
+from hermes_mordred.extension import api as extension_api
+from hermes_mordred.extension import crypto as xc
+from hermes_mordred.extension import errors as extension_errors
+from hermes_mordred.extension import history, pairing
+from hermes_mordred.extension import wallet as extension_wallet
 from tests._child_env import with_package_under_test
 from tests.extension._trust_helpers import authenticate
 from tests.extension._windows_storage_support import REPO_ROOT, enable_checked_storage
@@ -588,7 +588,7 @@ def test_chat_and_wallet_wire_codes_classify_storage_refusals() -> None:
 
 
 def test_wallet_snapshot_cache_revalidates_checked_wallet_storage(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.keyvault import extension_sign
+    from hermes_mordred.keyvault import extension_sign
 
     monkeypatch.setattr(extension_sign, "_WINDOWS_WALLET_STORAGE", True, raising=False)
     extension_sign.set_wallet({"kind": "raw", "key_id": "synthetic", "envelope_id": "test-envelope", "chain_id": 1})
@@ -629,7 +629,7 @@ _PRELUDE = """
 import json, sys
 from tests.extension._windows_storage_support import enable_checked_storage
 enable_checked_storage()
-from mordred_hermes.extension import pairing
+from hermes_mordred.extension import pairing
 pairing.se_available = lambda: False
 print("ready", flush=True)
 """

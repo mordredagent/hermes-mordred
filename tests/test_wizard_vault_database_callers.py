@@ -7,10 +7,10 @@ import sys
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from mordred_hermes.wizard import _vault_entries, _vault_lifecycle, env_decrypt_cli, uninstall_cli, vault_memory_key
-from mordred_hermes.wizard._flow_session import FlowSession
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.wizard import _vault_entries, _vault_lifecycle, env_decrypt_cli, uninstall_cli, vault_memory_key
+from hermes_mordred.wizard._flow_session import FlowSession
 from tests._keyvault_fakes import FakeAnchorStore, FakeBackend, FixedPassphrasePromptIO
 from tests.test_keyvault_vault_database_guard import ENV, durable, enrolled_source, source  # noqa: F401
 
@@ -122,8 +122,8 @@ def test_source_only_binding_retires_under_authenticated_native_teardown(enrolle
 
 
 def test_default_native_teardown_resolves_backend_once_before_open(source, monkeypatch):
-    from mordred_hermes.keyvault import _identity
-    from mordred_hermes.wizard import _vault_open
+    from hermes_mordred.keyvault import _identity
+    from hermes_mordred.wizard import _vault_open
 
     home, opened, backend, store, _ = source
     calls = []
@@ -142,8 +142,8 @@ def test_default_native_teardown_resolves_backend_once_before_open(source, monke
     sys.platform == "linux", reason="Linux purge follows the TPM memory-key route (tests/test_wizard_linux_memory.py)"
 )
 def test_memory_purge_authenticates_once_before_source_change(source):
-    from mordred_hermes.keyvault.memory_crypto import seal
-    from mordred_hermes.wizard import memory_cli
+    from hermes_mordred.keyvault.memory_crypto import seal
+    from hermes_mordred.wizard import memory_cli
 
     home, opened, backend, store, ops = source
     _seal_env(home, opened)

@@ -16,9 +16,9 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _storage
-from mordred_hermes.keyvault.ethereum import store_seed_phrase
-from mordred_hermes.wizard import keyvault_eth_cli
+from hermes_mordred.keyvault import _storage
+from hermes_mordred.keyvault.ethereum import store_seed_phrase
+from hermes_mordred.wizard import keyvault_eth_cli
 from tests._keyvault_fakes import FakeBackend
 
 pytest.importorskip("eth_keys")
@@ -47,7 +47,7 @@ def kw(tmp_path: Path) -> dict[str, Any]:
 
 def _mordred_parser() -> argparse.ArgumentParser:
     """Build an isolated ``hermes mordred`` parser the same way Hermes would."""
-    from mordred_hermes.wizard.cli import _setup_subparser
+    from hermes_mordred.wizard.cli import _setup_subparser
 
     root = argparse.ArgumentParser(prog="hermes")
     sub = root.add_subparsers(dest="command")
@@ -157,8 +157,8 @@ def test_enclave_failure_returns_1_without_traceback(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from mordred_hermes.keyvault import ethereum
-    from mordred_hermes.keyvault._exceptions import WrapError
+    from hermes_mordred.keyvault import ethereum
+    from hermes_mordred.keyvault._exceptions import WrapError
 
     def boom(*_a: object, **_k: object) -> tuple[str, str]:
         raise WrapError("enclave unavailable")

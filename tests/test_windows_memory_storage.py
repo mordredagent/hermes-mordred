@@ -11,11 +11,11 @@ from dataclasses import replace
 
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault import _memory_storage as storage
-from mordred_hermes.keyvault import _windows_custody as custody
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from mordred_hermes.keyvault.memory_crypto import is_sealed, seal, unseal
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.keyvault import _memory_storage as storage
+from hermes_mordred.keyvault import _windows_custody as custody
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault.memory_crypto import is_sealed, seal, unseal
 from tests._child_env import with_package_under_test
 from tests._keyvault_fakes import FakeBackend
 from tests.test_private_fs_confidential_windows import descriptor, powershell
@@ -478,7 +478,7 @@ def test_native_inherited_memory_seal_keeps_parents_and_casing_aad(native_memory
     ):
         key = owner.enroll_memory(database_lease=database_lease)
     # Fixture publication creates an existing seal, without an arming ceremony.
-    from mordred_hermes._private_fs import open_confidential_directory
+    from hermes_mordred._private_fs import open_confidential_directory
 
     with open_confidential_directory(home / "memories") as d, d.transaction() as tx:
         tx.replace_bytes("MEMORY.md", seal(b"synthetic memory", key=key, name="MEMORY.md"))
@@ -543,13 +543,13 @@ def test_native_memory_process_lock_serializes_unmanaged_write(native_memory):
     script = """
 import sys
 from pathlib import Path
-from mordred_hermes.keyvault._memory_storage import windows_memory_session
+from hermes_mordred.keyvault._memory_storage import windows_memory_session
 print('ready', flush=True)
 with windows_memory_session(Path(sys.argv[1]), create=True) as session:
     session.write_entries('MEMORY.md', ['child'], delimiter='\\n§\\n')
 print('done', flush=True)
 """
-    from mordred_hermes._core._windows_runtime import scrubbed_environment
+    from hermes_mordred._core._windows_runtime import scrubbed_environment
 
     env = with_package_under_test(scrubbed_environment(os.environ))
     env.update(HERMES_HOME=str(home), HERMES_SAFE_MODE="1", PYTHONUTF8="1")

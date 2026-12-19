@@ -15,9 +15,9 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.extension import api as extension_api
-from mordred_hermes.extension.crypto import decrypt_message, encrypt_message_v2, hkdf_subkey, key_id
-from mordred_hermes.extension.imports_api import ImportsApi, ImportsRefusal
+from hermes_mordred.extension import api as extension_api
+from hermes_mordred.extension.crypto import decrypt_message, encrypt_message_v2, hkdf_subkey, key_id
+from hermes_mordred.extension.imports_api import ImportsApi, ImportsRefusal
 from tests.extension._trust_helpers import authenticate
 
 _AES = b"\x03" * 32
@@ -134,8 +134,8 @@ def _api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ImportsApi:
 def test_local_import_runs_once_and_reports_counts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import threading
 
-    from mordred_hermes.imports import local
-    from mordred_hermes.imports.local.runner import LocalImportResult
+    from hermes_mordred.imports import local
+    from hermes_mordred.imports.local.runner import LocalImportResult
 
     release = threading.Event()
     runs: list[str] = []
@@ -167,7 +167,7 @@ def test_local_import_runs_once_and_reports_counts(tmp_path: Path, monkeypatch: 
 
 
 def test_local_import_refusals(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.imports import local
+    from hermes_mordred.imports import local
 
     def missing(source: str, *, home: Path, progress: Any) -> Any:
         raise local.LocalImportError("source_not_found")
@@ -191,7 +191,7 @@ def test_local_import_refusals(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_a_logged_in_telegram_refuses_a_second_login(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.extension.telegram.login_flow import LoginError
+    from hermes_mordred.extension.telegram.login_flow import LoginError
 
     class Flows:
         async def start(self, **_kwargs: Any) -> Any:
@@ -205,7 +205,7 @@ def test_a_logged_in_telegram_refuses_a_second_login(tmp_path: Path, monkeypatch
 
 
 def test_configured_mail_refuses_a_second_setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.imports.mail.setup_flow import MailSetupError
+    from hermes_mordred.imports.mail.setup_flow import MailSetupError
 
     class Flows:
         def start(self, **_kwargs: Any) -> Any:
@@ -244,9 +244,9 @@ def test_non_darwin_refuses_mail_and_local_imports(tmp_path: Path, monkeypatch: 
 
 def test_status_merges_the_desktop_sections_with_local_counts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("fastapi")  # the Desktop status sections need the desktop extra
-    from mordred_hermes.desktop import _status_v4
-    from mordred_hermes.extension import imports_api
-    from mordred_hermes.imports import local
+    from hermes_mordred.desktop import _status_v4
+    from hermes_mordred.extension import imports_api
+    from hermes_mordred.imports import local
 
     monkeypatch.setattr(
         _status_v4,
@@ -271,7 +271,7 @@ def test_status_merges_the_desktop_sections_with_local_counts(tmp_path: Path, mo
 
 
 def test_gmail_sign_in_needs_a_google_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.imports.mail import oauth
+    from hermes_mordred.imports.mail import oauth
 
     api = _api(tmp_path, monkeypatch)
     monkeypatch.setattr(oauth, "client_from_config", lambda *_a, **_k: None)
@@ -283,8 +283,8 @@ def test_gmail_sign_in_needs_a_google_client(tmp_path: Path, monkeypatch: pytest
 
 
 def test_a_finished_import_job_reports_its_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.imports import local
-    from mordred_hermes.imports.local.runner import LocalImportResult
+    from hermes_mordred.imports import local
+    from hermes_mordred.imports.local.runner import LocalImportResult
 
     def fake_run(source: str, *, home: Path, progress: Any) -> LocalImportResult:
         return LocalImportResult(source=source, files_seen=1, files_changed=1, inserted=1)

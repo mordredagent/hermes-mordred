@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes.privacy_check._exceptions import MordredIntegrityRefused
+from hermes_mordred.privacy_check._exceptions import MordredIntegrityRefused
 
 
 def test_integrity_refusal_is_not_system_exit() -> None:

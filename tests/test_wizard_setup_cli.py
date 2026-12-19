@@ -20,12 +20,12 @@ from typing import Any
 import pytest
 from ruamel.yaml.error import YAMLError
 
-from mordred_hermes.keyvault import _identity, _native_key_id, _storage
-from mordred_hermes.keyvault._memory_hook import memory_marker_path, memory_optout_marker_path
-from mordred_hermes.wizard import cli, configure, encryption_cli, network_cli, setup_cli
-from mordred_hermes.wizard._prompt_io import NonInteractiveAbort, _RefusingPromptIO
-from mordred_hermes.wizard.encryption_cli import WorkspacePaths
-from mordred_hermes.wizard.policy_writer import PolicyWriter
+from hermes_mordred.keyvault import _identity, _native_key_id, _storage
+from hermes_mordred.keyvault._memory_hook import memory_marker_path, memory_optout_marker_path
+from hermes_mordred.wizard import cli, configure, encryption_cli, network_cli, setup_cli
+from hermes_mordred.wizard._prompt_io import NonInteractiveAbort, _RefusingPromptIO
+from hermes_mordred.wizard.encryption_cli import WorkspacePaths
+from hermes_mordred.wizard.policy_writer import PolicyWriter
 from tests._checked_fixture_helpers import file_symlink as file_symlink
 from tests._checked_fixture_helpers import seed_private_file, seed_private_text
 from tests._checked_fixture_helpers import tmp_path as tmp_path
@@ -635,7 +635,7 @@ class TestHardwareHelperStep:
     @pytest.mark.parametrize("helper,finder", [("se", "_find_helper"), ("tpm", "find_tpmkey_helper")])
     def test_helper_probe_raising_is_false(self, monkeypatch: pytest.MonkeyPatch, helper: str, finder: str) -> None:
         """F12: Path.home() can raise RuntimeError in a container with no passwd entry."""
-        from mordred_hermes.keyvault import _seckey_helper
+        from hermes_mordred.keyvault import _seckey_helper
 
         def _boom() -> str | None:
             raise RuntimeError("no passwd entry")
@@ -896,7 +896,7 @@ def test_no_plaintext_env_is_benign_not_failed(tmp_path: Path, non_interactive: 
 def test_recall_settings_are_saved_although_env_is_already_sealed(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    from mordred_hermes.wizard import env_decrypt_cli
+    from hermes_mordred.wizard import env_decrypt_cli
 
     saved: list[object] = []
     monkeypatch.setattr(setup_cli, "_probe_env_encryption", lambda **kw: (True, "env ready"))
@@ -1008,7 +1008,7 @@ class TestCliWiring:
         argv: list[str],
         expected: bool,
     ) -> None:
-        from mordred_hermes.wizard import env_decrypt_cli, memory_cli
+        from hermes_mordred.wizard import env_decrypt_cli, memory_cli
 
         assert setup_cli.cli_setup(setup_parser.parse_args(["setup", *argv])) == 0
 
@@ -1028,8 +1028,8 @@ class TestCliWiring:
 def test_a_missed_first_touch_id_stops_setup_before_any_step(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.keyvault import _presence
-    from mordred_hermes.keyvault._seckey_errors import _OpsError
+    from hermes_mordred.keyvault import _presence
+    from hermes_mordred.keyvault._seckey_errors import _OpsError
 
     if sys.platform != "darwin":
         pytest.skip("macOS Touch ID window")
@@ -1047,7 +1047,7 @@ def test_a_missed_first_touch_id_stops_setup_before_any_step(
 
 
 def test_unattended_keys_skip_the_first_touch_id(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.keyvault import _presence
+    from hermes_mordred.keyvault import _presence
 
     monkeypatch.setattr(_presence, "confirm_window", lambda: pytest.fail("no Touch ID for unattended keys"))
     options = setup_cli.SetupOptions(no_prompts=True, unattended_keys=True, backup_file=tmp_path / "b.mrkv")

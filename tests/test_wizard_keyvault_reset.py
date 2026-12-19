@@ -20,11 +20,11 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _native_key_id, _reset_journal, _storage
-from mordred_hermes.keyvault._exceptions import WrapError
-from mordred_hermes.keyvault.api import _DEFAULT_KEY_ID
-from mordred_hermes.keyvault.log_encryption import AUDIT_LOG_KEY_ID, EncryptedWriter
-from mordred_hermes.wizard import _keyvault_reset, keyvault_cli
+from hermes_mordred.keyvault import _native_key_id, _reset_journal, _storage
+from hermes_mordred.keyvault._exceptions import WrapError
+from hermes_mordred.keyvault.api import _DEFAULT_KEY_ID
+from hermes_mordred.keyvault.log_encryption import AUDIT_LOG_KEY_ID, EncryptedWriter
+from hermes_mordred.wizard import _keyvault_reset, keyvault_cli
 from tests._keyvault_fakes import FakeBackend
 
 
@@ -112,7 +112,7 @@ def _reset(home: Path, backend: FakeBackend | None, **kwargs: Any) -> int:
 
 def _run_parsed(monkeypatch: pytest.MonkeyPatch, argv: list[str], **bound: Any) -> int:
     """Dispatch ``hermes-mordred <argv>`` with ``reset_keyvault`` bound to test seams."""
-    from mordred_hermes.wizard.cli import _setup_subparser
+    from hermes_mordred.wizard.cli import _setup_subparser
 
     monkeypatch.setattr(keyvault_cli, "reset_keyvault", partial(keyvault_cli.reset_keyvault, **bound))
     parser = argparse.ArgumentParser(prog="hermes-mordred")

@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.privacy_check import egress
-from mordred_hermes.recall import plugin, tools, turn_context
-from mordred_hermes.recall.service import RecallError, RecallService
+from hermes_mordred.privacy_check import egress
+from hermes_mordred.recall import plugin, tools, turn_context
+from hermes_mordred.recall.service import RecallError, RecallService
 
 DAY = 86400
 START = 1_790_000_000
@@ -50,7 +50,7 @@ def found(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, int, bool]]:
     monkeypatch.setattr(RecallService, "events", events)
     monkeypatch.setattr(turn_context, "model_may_read", lambda: True)
     monkeypatch.setattr(turn_context, "_settings", lambda: (True, turn_context.DEFAULT_PLATFORMS))
-    monkeypatch.setattr("mordred_hermes.privacy_check.hooks.enter_reader_mode_for_context", lambda _sid, _src: True)
+    monkeypatch.setattr("hermes_mordred.privacy_check.hooks.enter_reader_mode_for_context", lambda _sid, _src: True)
     turn_context._shown.clear()
     return calls
 
@@ -83,7 +83,7 @@ def test_nothing_is_added_without_a_reading_model_or_reader_mode(
     monkeypatch.setattr(turn_context, "model_may_read", lambda: False)
     assert turn_context.pre_llm_call(user_message="量子化", session_id="s", platform="extension") is None
     monkeypatch.setattr(turn_context, "model_may_read", lambda: True)
-    monkeypatch.setattr("mordred_hermes.privacy_check.hooks.enter_reader_mode_for_context", lambda _sid, _src: False)
+    monkeypatch.setattr("hermes_mordred.privacy_check.hooks.enter_reader_mode_for_context", lambda _sid, _src: False)
     assert turn_context.pre_llm_call(user_message="量子化", session_id="s", platform="extension") is None
 
 
@@ -110,7 +110,7 @@ def test_a_search_screen_message_is_searched_by_its_words_and_the_question() -> 
 
 
 def test_settings_follow_config_yaml(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("mordred_hermes._core._home.hermes_home", lambda: tmp_path)
+    monkeypatch.setattr("hermes_mordred._core._home.hermes_home", lambda: tmp_path)
     assert turn_context._settings() == (True, frozenset({"extension"}))
     (tmp_path / "config.yaml").write_text(
         "plugins:\n  mordred_recall:\n    turn_context: false\n    turn_context_platforms: [extension, CLI, cron]\n"

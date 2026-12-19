@@ -31,7 +31,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import kek, manifest
+from hermes_mordred.keyvault import kek, manifest
 
 from ._keyvault_fakes import FakeBackend
 
@@ -301,7 +301,7 @@ from pathlib import Path
 if sys.platform != "win32":
     import resource
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-from mordred_hermes.keyvault import kek, manifest
+from hermes_mordred.keyvault import kek, manifest
 assert Path(manifest.__file__).resolve() == Path(sys.argv[2])
 sys.setrecursionlimit(100000)
 body = b"[" * 100000 + b"]" * 100000

@@ -14,11 +14,11 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
 
 _CHILD = """
 import sys, time, subprocess
-from mordred_hermes._private_fs import open_private_directory, PrivateFSError
+from hermes_mordred._private_fs import open_private_directory, PrivateFSError
 with open_private_directory(sys.argv[1]) as d:
     mode = sys.argv[2]
     try:
@@ -229,7 +229,7 @@ def test_reserved_case_alias_cannot_replace_live_lock(root: Path) -> None:
 def test_concurrent_checked_append_preserves_every_record(root: Path) -> None:
     program = """
 import sys
-from mordred_hermes._private_fs import open_private_directory
+from hermes_mordred._private_fs import open_private_directory
 with open_private_directory(sys.argv[1]) as d:
     for _ in range(10):
         with d.transaction() as tx:

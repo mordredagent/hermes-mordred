@@ -10,11 +10,11 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes import i18n
-from mordred_hermes.keyvault import _presence
+from hermes_mordred import i18n
+from hermes_mordred.keyvault import _presence
 
 ROOT = Path(__file__).resolve().parents[1]
-STRINGS = ROOT / "src" / "mordred_hermes" / "i18n" / "strings"
+STRINGS = ROOT / "src" / "hermes_mordred" / "i18n" / "strings"
 INSTALLER = ROOT / "scripts" / "install-standalone.sh"
 EN = json.loads((STRINGS / "en.json").read_text(encoding="utf-8"))
 
@@ -43,7 +43,7 @@ def test_the_touch_id_english_is_en_json() -> None:
     flat = _flat(EN)
     for purpose, english in _presence._REASONS.items():
         assert flat[f"touchId.{purpose}"] == english
-    trust = (ROOT / "src" / "mordred_hermes" / "extension" / "trust.py").read_text(encoding="utf-8")
+    trust = (ROOT / "src" / "hermes_mordred" / "extension" / "trust.py").read_text(encoding="utf-8")
     assert f'"{flat["touchId.approveBrowser"]}"' in trust
 
 

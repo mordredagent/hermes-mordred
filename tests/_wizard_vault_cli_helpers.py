@@ -5,10 +5,10 @@ from __future__ import annotations
 import base64
 from pathlib import Path
 
-from mordred_hermes.keyvault import vault
-from mordred_hermes.keyvault._anchor_keychain import KeychainAnchorError
-from mordred_hermes.keyvault._exceptions import WrapError
-from mordred_hermes.keyvault._storage import KeyvaultPermissionError
+from hermes_mordred.keyvault import vault
+from hermes_mordred.keyvault._anchor_keychain import KeychainAnchorError
+from hermes_mordred.keyvault._exceptions import WrapError
+from hermes_mordred.keyvault._storage import KeyvaultPermissionError
 
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend
 
@@ -92,7 +92,7 @@ _PASSPHRASE = "correct horse battery staple"
 
 
 class _PromptIO:
-    """Minimal scripted :class:`~mordred_hermes.wizard.configure.PromptIO`.
+    """Minimal scripted :class:`~hermes_mordred.wizard.configure.PromptIO`.
 
     ``password`` gives a single fixed answer to every ``ask_password`` call;
     ``passwords`` gives a queue popped in order (``init`` asks for the
@@ -125,8 +125,8 @@ def _build_vault(
     ``store`` to keep the device hot path usable afterwards (the same instances
     must be reused so the wrapping key and anchor persist).
     """
-    from mordred_hermes.keyvault._identity import vault_identity
-    from mordred_hermes.wizard._vault_lifecycle import _initialization_lease
+    from hermes_mordred.keyvault._identity import vault_identity
+    from hermes_mordred.wizard._vault_lifecycle import _initialization_lease
 
     ident = vault_identity(root)
     backend = backend if backend is not None else FakeBackend()
@@ -151,7 +151,7 @@ def _build_vault(
 
 def _init_vault(root: Path, backend: FakeBackend, store: FakeAnchorStore) -> None:
     """Create an empty vault at ``root`` through the CLI ``init`` command."""
-    from mordred_hermes.wizard import vault_cli
+    from hermes_mordred.wizard import vault_cli
 
     prompt_io = _PromptIO(passwords=[_PASSPHRASE, _PASSPHRASE])
     assert vault_cli.init(root=root, prompt_io=prompt_io, backend=backend, store=store) == 0
@@ -174,8 +174,8 @@ def _legacy_env(root: Path, backend: FakeBackend, store: FakeAnchorStore, plaint
     """Manufacture an authenticated legacy source rejected by current writers."""
     import hashlib
 
-    from mordred_hermes.keyvault import anchor, file_container, manifest
-    from mordred_hermes.keyvault._identity import vault_identity
+    from hermes_mordred.keyvault import anchor, file_container, manifest
+    from hermes_mordred.keyvault._identity import vault_identity
 
     selector = vault_identity(root)
     with vault.open_vault(root, key_id=selector, backend=backend, store=store, anchor_label=selector) as opened:
@@ -192,7 +192,7 @@ def _legacy_env(root: Path, backend: FakeBackend, store: FakeAnchorStore, plaint
 
 def _native_backend():
     """Genuine production capability backend with native I/O replaced below it."""
-    from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
+    from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
     from tests.test_keyvault_seckey_backend import _FakeOps
 
     class RecordingOps(_FakeOps):

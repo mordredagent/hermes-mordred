@@ -13,7 +13,7 @@ Three invariants are pinned here:
 
 3. **Single-source version consistency.** The real package does not
    hardcode its version in pyproject. The version is sourced only from
-   ``src/mordred_hermes/__about__.py`` (Hatch ``[tool.hatch.version] path``),
+   ``src/hermes_mordred/__about__.py`` (Hatch ``[tool.hatch.version] path``),
    which lives inside the importable package so sdist->wheel builds resolve
    it. ``tools/bump_version.py`` rewrites it. The top-level README is
    intentionally version-agnostic and relies on the PyPI badge.
@@ -42,7 +42,7 @@ _RELEASE_PROJECTS = _PKG_ROOT / "packaging" / "release-projects.toml"
 _REAL_PYPROJECT = _PKG_ROOT / "pyproject.toml"
 
 #: The importable package's single source of version truth (Hatch reads this).
-_ABOUT = _PKG_ROOT / "src" / "mordred_hermes" / "__about__.py"
+_ABOUT = _PKG_ROOT / "src" / "hermes_mordred" / "__about__.py"
 
 
 def _read(pyproject: Path) -> dict[str, object]:
@@ -72,7 +72,7 @@ def _real_version() -> str:
 
 def _plugin_manifests() -> list[Path]:
     """Every plugin manifest shipped in the package (expected: none)."""
-    return sorted(_PKG_ROOT.glob("src/mordred_hermes/**/plugin.yaml"))
+    return sorted(_PKG_ROOT.glob("src/hermes_mordred/**/plugin.yaml"))
 
 
 def test_distribution_names_follow_the_cutover_contract() -> None:

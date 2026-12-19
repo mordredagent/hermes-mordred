@@ -5,7 +5,7 @@ says ``win32`` and the real descriptor-relative ``_private_fs`` backend stands
 beneath the same calls. Only the two Windows-only openers are host stand-ins:
 the optional private opener (absence only for a missing final directory below an
 existing parent) and the Hermes-owned shared-parent admission (created only when
-missing). A frame-filtered spy proves that no ``mordred_hermes.desktop`` frame
+missing). A frame-filtered spy proves that no ``hermes_mordred.desktop`` frame
 performs raw profile I/O (no ``mkdir``/``write``/``replace``/``unlink``/``rmtree``).
 Paths contain spaces and non-ASCII characters.
 
@@ -35,8 +35,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes._private_fs import PrivateDirectory, PrivateFSError, open_private_directory
-from mordred_hermes.desktop import install
+from hermes_mordred._private_fs import PrivateDirectory, PrivateFSError, open_private_directory
+from hermes_mordred.desktop import install
 from tests.test_private_fs_confidential_windows import descriptor, powershell
 from tests.test_private_fs_confidential_windows import shared_home as shared_home
 
@@ -45,7 +45,7 @@ from tests.test_private_fs_confidential_windows import shared_home as shared_hom
 posix_standin = pytest.mark.skipif(os.name == "nt", reason="POSIX stand-in for the private DACL; see the native tests")
 native = pytest.mark.skipif(os.name != "nt", reason="actual NTFS Desktop placement")
 
-ASSETS = resources.files("mordred_hermes.desktop").joinpath("assets")
+ASSETS = resources.files("hermes_mordred.desktop").joinpath("assets")
 
 
 def asset(rel: str) -> bytes:
@@ -53,7 +53,7 @@ def asset(rel: str) -> bytes:
 
 
 def windows_assets():
-    from mordred_hermes.desktop import _windows_assets
+    from hermes_mordred.desktop import _windows_assets
 
     return _windows_assets
 
@@ -74,7 +74,7 @@ def host_admit_shared(path: Path) -> None:
 
 
 class RawIOSpy:
-    """Record raw filesystem calls made directly by a ``mordred_hermes.desktop`` frame under ``home``."""
+    """Record raw filesystem calls made directly by a ``hermes_mordred.desktop`` frame under ``home``."""
 
     _PATH_METHODS = ("mkdir", "write_bytes", "write_text", "replace", "rename", "unlink", "rmdir", "touch", "open")
     _PATH_READS = ("read_bytes", "read_text", "is_file", "is_dir", "exists", "is_symlink", "iterdir", "stat")
@@ -97,7 +97,7 @@ class RawIOSpy:
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             module = sys._getframe(1).f_globals.get("__name__", "")
             target = os.fspath(args[0]) if args and isinstance(args[0], (str, os.PathLike)) else ""
-            if module.startswith("mordred_hermes.desktop") and target.startswith(spy.home):
+            if module.startswith("hermes_mordred.desktop") and target.startswith(spy.home):
                 spy.calls.append((label, module))
             return original(*args, **kwargs)
 
@@ -159,8 +159,8 @@ def test_windows_install_places_assets_through_checked_primitives(windows_instal
 def test_windows_install_migrates_only_the_explicit_home(windows_install, monkeypatch):
     from ruamel.yaml import YAML
 
-    from mordred_hermes._core import _config_io, _config_text_io
-    from mordred_hermes.wizard import policy_writer
+    from hermes_mordred._core import _config_io, _config_text_io
+    from hermes_mordred.wizard import policy_writer
 
     home = windows_install.home
     ambient = policy_writer.PolicyWriter().mordred_dir.parent
@@ -321,7 +321,7 @@ def test_windows_refused_placement_logs_the_exact_path(windows_install, caplog):
     unsafe = page(home).parent
     unsafe.mkdir(parents=True)
     os.chmod(unsafe, 0o755)
-    with caplog.at_level(logging.WARNING, logger="mordred_hermes.desktop.install"), pytest.raises(OSError):
+    with caplog.at_level(logging.WARNING, logger="hermes_mordred.desktop.install"), pytest.raises(OSError):
         install.ensure_page(home)
     logged = " ".join(record.getMessage() for record in caplog.records)
     assert f'"{unsafe}"' in logged and "(unsafe)" in logged
@@ -398,7 +398,7 @@ def test_native_broadened_shared_parent_refuses_before_any_mordred_write(desktop
 @native
 def test_native_desktop_status_reads_real_predicates_without_a_subprocess(shared_home, monkeypatch):
     pytest.importorskip("fastapi")
-    from mordred_hermes.desktop import api
+    from hermes_mordred.desktop import api
 
     monkeypatch.setattr(api, "_home", lambda: shared_home)
 

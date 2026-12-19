@@ -18,11 +18,11 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _bip39, _native_key_id, _storage, api
-from mordred_hermes.keyvault import digest as kvdigest
-from mordred_hermes.keyvault import pow as kvpow
-from mordred_hermes.keyvault.network_fallback import BlackoutNotAsserted
-from mordred_hermes.wizard import _keyvault_init, keyvault_cli
+from hermes_mordred.keyvault import _bip39, _native_key_id, _storage, api
+from hermes_mordred.keyvault import digest as kvdigest
+from hermes_mordred.keyvault import pow as kvpow
+from hermes_mordred.keyvault.network_fallback import BlackoutNotAsserted
+from hermes_mordred.wizard import _keyvault_init, keyvault_cli
 from tests._keyvault_fakes import FakeBackend
 
 pytestmark = pytest.mark.usefixtures("fake_native_creation_receipts")
@@ -36,7 +36,7 @@ def _legacy_owned_deletion_adapter(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _parse_keyvault(*args: str) -> argparse.Namespace:
-    from mordred_hermes.wizard.cli import _setup_subparser
+    from hermes_mordred.wizard.cli import _setup_subparser
 
     parser = argparse.ArgumentParser(prog="hermes-mordred")
     _setup_subparser(parser)
@@ -93,7 +93,7 @@ def _track_safe_reads(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
 
 
 class ScriptedPromptIO:
-    """No-TTY :class:`~mordred_hermes.wizard.configure.PromptIO` that records prompts.
+    """No-TTY :class:`~hermes_mordred.wizard.configure.PromptIO` that records prompts.
 
     ``text`` / ``password`` answer every call; ``texts`` / ``passwords`` are
     queues popped in order. ``calls`` records ``(kind, label)`` so tests can
@@ -127,7 +127,7 @@ class ScriptedPromptIO:
 
 
 class FakeSurface:
-    """No-op :class:`~mordred_hermes.keyvault.seed_display.SeedDisplaySurface`."""
+    """No-op :class:`~hermes_mordred.keyvault.seed_display.SeedDisplaySurface`."""
 
     def banner(self, message: str) -> None:
         return None
@@ -163,7 +163,7 @@ def _fast_pow(monkeypatch: pytest.MonkeyPatch) -> None:
 def _offline_init(monkeypatch: pytest.MonkeyPatch, _fast_pow: None) -> None:
     """Pin the mnemonic and report the host offline so init tests exercise their own concern."""
     monkeypatch.setattr(_bip39, "generate_mnemonic", lambda: INIT_SEED)
-    monkeypatch.setattr("mordred_hermes.keyvault.network_fallback.resolve_blackout_assert", lambda: lambda **_kw: None)
+    monkeypatch.setattr("hermes_mordred.keyvault.network_fallback.resolve_blackout_assert", lambda: lambda **_kw: None)
 
 
 def _make_backup_blob(home: Path, backend: FakeBackend) -> bytes:
@@ -641,7 +641,7 @@ class TestRecover:
     def test_recovers_legacy_blob_with_separate_backup_passphrase(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str], _fast_pow: None
     ) -> None:
-        from mordred_hermes.keyvault import backup
+        from hermes_mordred.keyvault import backup
 
         parsed = backup.parse_header(_make_backup_blob(tmp_path / "a", FakeBackend()))
         legacy_backup_passphrase = "legacy-export-typo"
@@ -812,7 +812,7 @@ class TestInit:
         unattended: bool | None,
         seed_stored: bool,
     ) -> None:
-        from mordred_hermes.keyvault.log_encryption import AUDIT_LOG_KEY_ID
+        from hermes_mordred.keyvault.log_encryption import AUDIT_LOG_KEY_ID
 
         backend = FakeBackend()
         captured: dict[str, Any] = {}
@@ -854,8 +854,8 @@ class TestInit:
         pytest.importorskip("eth_keys")  # the optional `ethereum` extra
         from eth_keys import keys
 
-        from mordred_hermes.keyvault import _bip32
-        from mordred_hermes.keyvault.ethereum import derive_ethereum_key
+        from hermes_mordred.keyvault import _bip32
+        from hermes_mordred.keyvault.ethereum import derive_ethereum_key
 
         backend = FakeBackend()
         assert keyvault_cli.init_keyvault(**_init_kwargs(tmp_path, _valid_init_prompt(), backend=backend)) == 0

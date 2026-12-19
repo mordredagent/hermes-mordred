@@ -31,8 +31,8 @@ def tree(tmp_path: Path) -> Path:
         (suite / f"test_{name}.py").write_text(
             "import json, os\n"
             "from pathlib import Path\n"
-            "from mordred_hermes._core._home import HERMES_BASE\n"
-            "from mordred_hermes.llm_guard.local_adapter import DEFAULT_POLICY_JSON_PATH\n"
+            "from hermes_mordred._core._home import HERMES_BASE\n"
+            "from hermes_mordred.llm_guard.local_adapter import DEFAULT_POLICY_JSON_PATH\n"
             "worker = os.environ.get('PYTEST_XDIST_WORKER', 'serial')\n"
             f"Path({str(tmp_path)!r}, worker + '-{name}.json').write_text(json.dumps(dict(\n"
             "    home=str(HERMES_BASE), policy=str(DEFAULT_POLICY_JSON_PATH))))\n"
@@ -141,7 +141,7 @@ def test_real_worker_can_launch_nested_serial_with_explicit_home(tmp_path: Path)
     caller.mkdir()
     (nested / "test_nested.py").write_text(
         "import os\nfrom pathlib import Path\n"
-        "from mordred_hermes._core._home import HERMES_BASE\n"
+        "from hermes_mordred._core._home import HERMES_BASE\n"
         f"assert HERMES_BASE == Path({str(caller)!r})\n"
         "def test_nested():\n"
         "    assert os.environ['PYTEST_XDIST_WORKER'].startswith('gw')\n",
@@ -167,7 +167,7 @@ def test_real_worker_can_launch_nested_serial_with_explicit_home(tmp_path: Path)
 
 def test_worker_refuses_product_import_before_configure(tmp_path: Path) -> None:
     suite = tree(tmp_path)
-    (suite / "frozen.py").write_text("from mordred_hermes._core._home import HERMES_BASE\n", encoding="utf-8")
+    (suite / "frozen.py").write_text("from hermes_mordred._core._home import HERMES_BASE\n", encoding="utf-8")
     caller = tmp_path / "caller"
     caller.mkdir()
     result = run(suite, ["-p", "frozen", *PARALLEL], caller)

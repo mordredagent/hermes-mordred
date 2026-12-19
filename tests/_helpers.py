@@ -18,8 +18,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mordred_hermes.keyvault import _identity, vault
-from mordred_hermes.wizard.policy_writer import PolicyWriter
+from hermes_mordred.keyvault import _identity, vault
+from hermes_mordred.wizard.policy_writer import PolicyWriter
 
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend
 
@@ -29,7 +29,7 @@ _PASSPHRASE = "correct horse battery staple"
 def _init_empty_vault(root: Path, backend: FakeBackend, store: FakeAnchorStore) -> None:
     key_id = anchor_label = _identity.vault_identity(root)
     backend.generate_enclave_key(key_id)
-    from mordred_hermes.wizard._vault_lifecycle import _initialization_lease
+    from hermes_mordred.wizard._vault_lifecycle import _initialization_lease
 
     with _initialization_lease(root) as lease:
         vault.init_vault(

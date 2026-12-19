@@ -8,7 +8,7 @@ Protocol. It owns:
   ``DEGRADED``).
 - Path-specific subprocess handles (Tor / Mullvad / clearnet no-op),
   reached through injectable callables matching the PR1 path modules.
-- ``os.environ`` mutation per :mod:`mordred_hermes.network.proxy_env`,
+- ``os.environ`` mutation per :mod:`hermes_mordred.network.proxy_env`,
   with snapshot/restore on :meth:`Runtime.stop`.
 - M9 liveness worker thread - tests run with sub-second interval and a
   configurable failure threshold so they stay hermetic.
@@ -28,8 +28,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from mordred_hermes.network.paths import vpn as vpn_mod
-from mordred_hermes.network.vpn_providers import VpnCapabilities
+from hermes_mordred.network.paths import vpn as vpn_mod
+from hermes_mordred.network.vpn_providers import VpnCapabilities
 
 # --------------------------------------------------------------------------- #
 # Fakes                                                                       #
@@ -250,7 +250,7 @@ def _make_runtime(
     isolation_token: str | None = None,
 ) -> Any:
     """Build a Runtime with fakes wired in. Used by every test below."""
-    from mordred_hermes.network.runtime import Runtime, RuntimeConfig
+    from hermes_mordred.network.runtime import Runtime, RuntimeConfig
 
     tor = tor_fakes or _TorFakes()
     vpn = vpn_fakes or _VpnFakes()

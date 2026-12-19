@@ -15,8 +15,8 @@ import pytest
 
 pytest.importorskip("sqlcipher3")
 
-from mordred_hermes import dbcrypt
-from mordred_hermes.dbcrypt import _key, _migrate, _shim
+from hermes_mordred import dbcrypt
+from hermes_mordred.dbcrypt import _key, _migrate, _shim
 from tests._dbcrypt_platform_support import policy_sys
 
 KEY = _key.derive(bytes(range(32)))
@@ -26,7 +26,7 @@ APP_ID = 682968903
 @pytest.fixture(autouse=True)
 def explicit_raw_key_seam(monkeypatch):
     """Legacy portable SQL tests explicitly replace custody, never production policy."""
-    from mordred_hermes.dbcrypt import _locking
+    from hermes_mordred.dbcrypt import _locking
 
     previous = set(_locking._LEASES)
     monkeypatch.setattr(
@@ -218,7 +218,7 @@ def test_a_scheduled_conversion_runs_at_startup_then_the_shim_is_installed(
 
 
 def _private_file(home: Path, name: str, raw: bytes) -> Path:
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     with open_private_directory(home / "mordred") as directory, directory.transaction() as tx:
         tx.create_bytes(name, raw)
@@ -226,7 +226,7 @@ def _private_file(home: Path, name: str, raw: bytes) -> Path:
 
 
 def test_unschedule_removes_only_the_schedule_and_its_record(home: Path) -> None:
-    from mordred_hermes.dbcrypt._startup import RECORD_NAME
+    from hermes_mordred.dbcrypt._startup import RECORD_NAME
 
     before = (home / "state.db").read_bytes()
     _migrate.schedule(home)
@@ -246,7 +246,7 @@ def test_unschedule_without_a_mordred_directory_creates_nothing(tmp_path: Path) 
 
 @pytest.mark.parametrize("name", ["journal", "marker"])
 def test_unschedule_refuses_when_a_journal_or_marker_exists(home: Path, name: str) -> None:
-    from mordred_hermes.dbcrypt._startup import RECORD_NAME
+    from hermes_mordred.dbcrypt._startup import RECORD_NAME
 
     _migrate.schedule(home)
     record = _private_file(home, RECORD_NAME, b'{"version":1,"outcome":"busy"}')
@@ -351,7 +351,7 @@ def test_conversion_keeps_each_files_permissions(home: Path) -> None:
 def test_encrypt_with_another_key_does_not_claim_everything_is_encrypted(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.wizard import databases_cli
+    from hermes_mordred.wizard import databases_cli
 
     monkeypatch.setattr(_migrate, "holders", _no_holders)
     _migrate.migrate(home, KEY, arm=dbcrypt.arm, holders_of=_no_holders)
@@ -408,7 +408,7 @@ import os, sys
 keyed, paths = sys.argv[1] == "keyed", sys.argv[2:]
 if keyed:
     import sqlcipher3.dbapi2 as sqlite3
-    from mordred_hermes.dbcrypt import _key, _shim
+    from hermes_mordred.dbcrypt import _key, _shim
 else:
     import sqlite3
 held = []

@@ -30,12 +30,12 @@ def test_connected_reset_native_helper(monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(home))
     for name in ("MORDRED_SEKEY_STORE", "MORDRED_TPMKEY_STORE", "HERMES_MEMORY_KEY"):
         monkeypatch.delenv(name, raising=False)
-    from mordred_hermes.extension.telegram.secrets import TelegramSecrets
-    from mordred_hermes.extension.telegram.tee import TeeSecretStore
-    from mordred_hermes.imports.mail.secrets import MailCredentials, MailSecretStore
-    from mordred_hermes.keyvault import _storage, api
-    from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
-    from mordred_hermes.wizard.keyvault_cli import reset_keyvault
+    from hermes_mordred.extension.telegram.secrets import TelegramSecrets
+    from hermes_mordred.extension.telegram.tee import TeeSecretStore
+    from hermes_mordred.imports.mail.secrets import MailCredentials, MailSecretStore
+    from hermes_mordred.keyvault import _storage, api
+    from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
+    from hermes_mordred.wizard.keyvault_cli import reset_keyvault
 
     print(f"Retained native reset fixture: {home}")
     mail = MailSecretStore(home / "mordred/mail", audit_sink=lambda _e: None)

@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import _storage
-from mordred_hermes.privacy_check._keyvault_probe import (
+from hermes_mordred.keyvault import _storage
+from hermes_mordred.privacy_check._keyvault_probe import (
     KeyvaultProbeError,
     keyvault_initialized,
 )

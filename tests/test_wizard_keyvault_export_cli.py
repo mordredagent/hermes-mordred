@@ -20,12 +20,12 @@ from typing import Any
 import pytest
 from cryptography.exceptions import InvalidTag
 
-from mordred_hermes.keyvault import _bip39, _native_key_id, _storage, api, backup, ethereum
-from mordred_hermes.keyvault import pow as keyvault_pow
-from mordred_hermes.keyvault._exceptions import WrapError
-from mordred_hermes.wizard import configure, keyvault_cli, keyvault_export_cli
-from mordred_hermes.wizard._prompt_io import NonInteractiveAbort, _RefusingPromptIO
-from mordred_hermes.wizard.cli import _setup_subparser, dispatch, main
+from hermes_mordred.keyvault import _bip39, _native_key_id, _storage, api, backup, ethereum
+from hermes_mordred.keyvault import pow as keyvault_pow
+from hermes_mordred.keyvault._exceptions import WrapError
+from hermes_mordred.wizard import configure, keyvault_cli, keyvault_export_cli
+from hermes_mordred.wizard._prompt_io import NonInteractiveAbort, _RefusingPromptIO
+from hermes_mordred.wizard.cli import _setup_subparser, dispatch, main
 from tests._keyvault_fakes import FakeBackend
 
 pytestmark = pytest.mark.usefixtures("fake_native_creation_receipts")

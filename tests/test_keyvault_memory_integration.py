@@ -16,13 +16,13 @@ from typing import TYPE_CHECKING
 import pytest
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from mordred_hermes.keyvault import _identity, _memory_key_holder, _runtime_env, vault
-from mordred_hermes.wizard import vault_memory_key
+from hermes_mordred.keyvault import _identity, _memory_key_holder, _runtime_env, vault
+from hermes_mordred.wizard import vault_memory_key
 
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend
 
 if TYPE_CHECKING:
-    from mordred_hermes._core._database_lifecycle import ExclusiveLease
+    from hermes_mordred._core._database_lifecycle import ExclusiveLease
 
 _PASSPHRASE = "correct horse battery staple"
 # Matches Mordred memory_crypto filename-bound AAD: "hermes-memory-v1:<name>".
@@ -37,7 +37,7 @@ def _isolate_ambient_memory_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.delenv("HERMES_MEMORY_KEY", raising=False)
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr(vault_memory_key, "_hermes_home", lambda: tmp_path)
-    from mordred_hermes.keyvault import kek, vault_master
+    from hermes_mordred.keyvault import kek, vault_master
 
     audit = []
     monkeypatch.setattr(kek, "_noop_audit", audit.append)
@@ -47,7 +47,7 @@ def _isolate_ambient_memory_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 def _init_vault(root: Path, backend: FakeBackend, store: FakeAnchorStore) -> None:
     """Materialize a real (empty) vault at ``root`` under the software fakes."""
     key_id = anchor_label = _identity.vault_identity(root)
-    from mordred_hermes.wizard._vault_lifecycle import _initialization_lease
+    from hermes_mordred.wizard._vault_lifecycle import _initialization_lease
 
     with _initialization_lease(root) as lease:
         backend.generate_enclave_key(key_id)
@@ -109,7 +109,7 @@ class TestVaultEnvToMemoryKey:
         backend, store = FakeBackend(), FakeAnchorStore()
         _init_vault(root, backend, store)
         memory_key = base64.urlsafe_b64encode(b"\x11" * 32).decode("ascii")
-        from mordred_hermes.keyvault._database_mutation import database_key_mutation
+        from hermes_mordred.keyvault._database_mutation import database_key_mutation
 
         with database_key_mutation(root=tmp_path, generation=None) as lease:
             _enroll_env(
@@ -162,8 +162,8 @@ class TestVaultEnvToMemoryKey:
 
 def test_custom_vault_memory_source_refuses_even_with_real_home_lease(tmp_path: Path) -> None:
     """A genuine lease cannot establish an arbitrary custom source's independence."""
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes.keyvault._database_mutation import database_key_mutation
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred.keyvault._database_mutation import database_key_mutation
 
     root = tmp_path / "custom-vault"
     backend, store = FakeBackend(), FakeAnchorStore()

@@ -166,7 +166,7 @@ packaging/macos/build-pkg.sh              # → dist/Mordred.pkg
 packaging/macos/build-pkg.sh /path/out.pkg
 ```
 
-- The version is `__version__` in `src/mordred_hermes/__about__.py`.
+- The version is `__version__` in `src/hermes_mordred/__about__.py`.
 - **The payload is the working tree, not a commit.** It is every tracked file
   plus every untracked file that `.gitignore` does not exclude
   (`git ls-files -co --exclude-standard`). Edits that are not committed go into
@@ -246,7 +246,7 @@ shows English.
 
 | Text | Files |
 | --- | --- |
-| Dialogs and notifications (`msg KEY "English"` in `install-standalone.sh`), the progress window's texts (the same `msg` calls), Touch ID reasons | `src/mordred_hermes/i18n/strings/<lang>.json` |
+| Dialogs and notifications (`msg KEY "English"` in `install-standalone.sh`), the progress window's texts (the same `msg` calls), Touch ID reasons | `src/hermes_mordred/i18n/strings/<lang>.json` |
 | Welcome and conclusion pages | `resources/<lang>.lproj/{welcome,conclusion}.html` |
 
 - The English text lives in the code that shows it, so a missing file or key

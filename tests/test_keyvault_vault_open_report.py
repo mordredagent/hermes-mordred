@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import anchor
-from mordred_hermes.keyvault._exceptions import WrapError
-from mordred_hermes.keyvault._vault_open_report import report_hot_open_failure
+from hermes_mordred.keyvault import anchor
+from hermes_mordred.keyvault._exceptions import WrapError
+from hermes_mordred.keyvault._vault_open_report import report_hot_open_failure
 
 
 @pytest.mark.parametrize("exc_type", [anchor.AnchorMismatch, anchor.AnchorCorrupt])

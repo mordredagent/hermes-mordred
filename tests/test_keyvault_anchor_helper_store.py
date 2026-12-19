@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _anchor_keychain, _seckey_helper, anchor
-from mordred_hermes.keyvault._anchor_keychain import (
+from hermes_mordred.keyvault import _anchor_keychain, _seckey_helper, anchor
+from hermes_mordred.keyvault._anchor_keychain import (
     DEFAULT_SERVICE,
     HELPER_SERVICE,
     HelperAnchorStore,
@@ -25,7 +25,7 @@ from mordred_hermes.keyvault._anchor_keychain import (
     _HelperAnchorOps,
     default_anchor_store,
 )
-from mordred_hermes.keyvault._seckey_errors import _OpsError as _SeOpsError
+from hermes_mordred.keyvault._seckey_errors import _OpsError as _SeOpsError
 
 from ._keychain_sim import SimHelperRunner, SimKeychain, SimPyobjcOps
 
@@ -253,7 +253,7 @@ def test_discard_swallows_a_refused_delete(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 def test_vault_identity_uses_the_hermes_mordred_namespace(tmp_path: Any) -> None:
-    from mordred_hermes.keyvault._identity import vault_identity
+    from hermes_mordred.keyvault._identity import vault_identity
 
     identity = vault_identity(tmp_path)
     assert identity.startswith("hermes-mordred.vault.")

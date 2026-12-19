@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.network._exceptions import (
+from hermes_mordred.network._exceptions import (
     PathSwitchRequiresRestart,
 )
 
@@ -53,7 +53,7 @@ class _FakeRuntime:
         self._ready = True
 
     def status(self) -> Any:
-        from mordred_hermes.network.api import NetworkStatus
+        from hermes_mordred.network.api import NetworkStatus
 
         return NetworkStatus(
             active_path=self._active_path,
@@ -93,7 +93,7 @@ class _FakeRuntime:
     def assert_route_config(self, config: Any) -> None:
         if self.frozen_route_config is None:
             return
-        from mordred_hermes.network.runtime import route_config_fingerprint
+        from hermes_mordred.network.runtime import route_config_fingerprint
 
         if route_config_fingerprint(config) != self.frozen_route_config:
             raise PathSwitchRequiresRestart("activation configuration changed; restart Hermes")
@@ -164,7 +164,7 @@ def _write_config_with_provider(tmp_path: Path, default_path: str, provider: str
 @pytest.fixture
 def _reset_api() -> Any:
     """Make sure the global api runtime is empty before each test."""
-    from mordred_hermes.network import api
+    from hermes_mordred.network import api
 
     api.reset_runtime_for_tests()
     yield
@@ -176,6 +176,6 @@ def _reset_api() -> Any:
 def _skip_process_route_activation(monkeypatch: pytest.MonkeyPatch) -> None:
     """Config-reader tests should not start real Tor/VPN subprocesses."""
     monkeypatch.setattr(
-        "mordred_hermes.network._registration._activate_process_route",
+        "hermes_mordred.network._registration._activate_process_route",
         lambda **_kwargs: None,
     )

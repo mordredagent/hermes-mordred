@@ -67,13 +67,13 @@ def test_static_wheel_record_payload_is_preserved(built_wheel, tmp_path):
         members = {
             name: archive.read(name)
             for name in archive.namelist()
-            if name.startswith("mordred_hermes/") and not name.endswith("/")
+            if name.startswith("hermes_mordred/") and not name.endswith("/")
         }
-    _copy_static_package(source / "mordred_hermes", destination)
+    _copy_static_package(source / "hermes_mordred", destination)
     copied = {p.relative_to(destination).as_posix(): p.read_bytes() for p in destination.rglob("*") if p.is_file()}
-    assert set(copied) == {name.removeprefix("mordred_hermes/") for name in members}
+    assert set(copied) == {name.removeprefix("hermes_mordred/") for name in members}
     for name, payload in members.items():
-        actual = copied[name.removeprefix("mordred_hermes/")]
+        actual = copied[name.removeprefix("hermes_mordred/")]
         assert actual == payload, name
         digest = base64.urlsafe_b64encode(hashlib.sha256(actual).digest()).rstrip(b"=").decode()
         assert records[name] == ["sha256=" + digest, str(len(actual))], name

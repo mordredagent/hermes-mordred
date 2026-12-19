@@ -6,8 +6,8 @@ import sqlite3
 
 import pytest
 
-from mordred_hermes.activity import _history_access
-from mordred_hermes.activity._gate import ActivityRefused, open_store
+from hermes_mordred.activity import _history_access
+from hermes_mordred.activity._gate import ActivityRefused, open_store
 from tests._activity_protection import native_root as native_root
 from tests._activity_protection import protected_runtime as protected_runtime
 
@@ -15,7 +15,7 @@ from tests._activity_protection import protected_runtime as protected_runtime
 def test_history_reads_reuse_guarded_runtime_without_raw_probe(protected_runtime, monkeypatch):
     home, provider, backend = protected_runtime
     open_store(home)
-    from mordred_hermes.dbcrypt import _monitor
+    from hermes_mordred.dbcrypt import _monitor
 
     def forbidden(*args, **kwargs):
         raise AssertionError("raw DB probe")
@@ -42,8 +42,8 @@ def test_history_guarded_admission_rejects_plaintext(protected_runtime):
 
 
 def test_existing_history_store_never_retargets_replaced_provider(protected_runtime, monkeypatch):
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt._key import KeyProvider
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt._key import KeyProvider
 
     home, provider, _ = protected_runtime
     open_store(home)

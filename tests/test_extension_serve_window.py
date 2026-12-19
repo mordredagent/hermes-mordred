@@ -14,10 +14,10 @@ from typing import ClassVar
 
 import pytest
 
-from mordred_hermes.extension import __main__ as extension_main
-from mordred_hermes.extension.vault_gate import VaultGate
-from mordred_hermes.keyvault import _presence
-from mordred_hermes.keyvault._exceptions import WrapAuthCancelled
+from hermes_mordred.extension import __main__ as extension_main
+from hermes_mordred.extension.vault_gate import VaultGate
+from hermes_mordred.keyvault import _presence
+from hermes_mordred.keyvault._exceptions import WrapAuthCancelled
 
 
 class _Timer:

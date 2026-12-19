@@ -35,7 +35,7 @@ def _violation(command: str, inherited: dict[str, str] | None = None) -> str | N
 
 
 def _leaf_paths() -> set[tuple[str, ...]]:
-    from mordred_hermes.wizard.cli import _setup_subparser
+    from hermes_mordred.wizard.cli import _setup_subparser
 
     parser = argparse.ArgumentParser(prog="hermes-mordred")
     _setup_subparser(parser, required=False)
@@ -93,8 +93,8 @@ def test_every_cli_leaf_is_classified() -> None:
         "hermes-mordred update",
         "hermes-mordred update --yes",
         "hermes-mordred unknown-new-command",
-        "python -m mordred_hermes.extension",
-        "uv run python -m mordred_hermes.wizard.cli setup",
+        "python -m hermes_mordred.extension",
+        "uv run python -m hermes_mordred.wizard.cli setup",
         "nohup hermes-mordred extension serve --port 7799",
         "bash -c 'hermes-mordred setup'",
         'echo "$(hermes-mordred keyvault reset)"',

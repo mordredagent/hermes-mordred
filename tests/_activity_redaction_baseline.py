@@ -2,7 +2,7 @@
 redactions" tests, and the value spans it replaced in the contracts corpus.
 
 The definitions between the markers are copied from ``efe9bb27d``'s
-``src/mordred_hermes/activity/contracts.py`` (the keyword-value part of ``redact_text_secrets`` and
+``src/hermes_mordred/activity/contracts.py`` (the keyword-value part of ``redact_text_secrets`` and
 ``redact_secret_tokens``), unchanged but for formatting; :func:`base_spans` is that revision's
 ``_redact_keyword_values`` loop returning
 spans instead of text. ``BASE_SPANS`` was produced by running that revision's own module, so a test can check

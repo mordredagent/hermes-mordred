@@ -30,16 +30,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._core._audit_session import AuditSession
-from mordred_hermes._private_fs import FileIdentity, PrivateFSError, open_private_directory
-from mordred_hermes.keyvault import _seckey_helper, _storage, _windows_capability, _windows_custody
-from mordred_hermes.keyvault import log_encryption as mral
-from mordred_hermes.keyvault._exceptions import WrapAuthCancelled, WrapKeyNotFound, WrapNativeUnavailable
-from mordred_hermes.keyvault._seckey_errors import OPS_AUTH_DENIED, _OpsError
-from mordred_hermes.keyvault._windows_profile import CustodyError
-from mordred_hermes.privacy_check import audit as privacy_audit
-from mordred_hermes.wizard import _windows_gates, audit_cli, cli
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._core._audit_session import AuditSession
+from hermes_mordred._private_fs import FileIdentity, PrivateFSError, open_private_directory
+from hermes_mordred.keyvault import _seckey_helper, _storage, _windows_capability, _windows_custody
+from hermes_mordred.keyvault import log_encryption as mral
+from hermes_mordred.keyvault._exceptions import WrapAuthCancelled, WrapKeyNotFound, WrapNativeUnavailable
+from hermes_mordred.keyvault._seckey_errors import OPS_AUTH_DENIED, _OpsError
+from hermes_mordred.keyvault._windows_profile import CustodyError
+from hermes_mordred.privacy_check import audit as privacy_audit
+from hermes_mordred.wizard import _windows_gates, audit_cli, cli
 from tests._keyvault_fakes import FakeBackend
 from tests._private_files import write_private
 from tests.test_private_fs_confidential_windows import shared_home as shared_home
@@ -93,7 +93,7 @@ def win(fs, monkeypatch):
 
 
 def windows_cli():
-    from mordred_hermes.wizard import _windows_audit_cli
+    from hermes_mordred.wizard import _windows_audit_cli
 
     return _windows_audit_cli
 
@@ -138,7 +138,7 @@ def enroll(env, *, retain_current: bool = False):
 
 def live_writer(env, rotate_bytes: int = 1):
     """Real C5d MRAL writer; ``rotate_bytes=1`` rotates aside before every later append."""
-    from mordred_hermes.keyvault import windows_audit
+    from hermes_mordred.keyvault import windows_audit
 
     return windows_audit.WindowsAuditProvider(env.home, backend=env.backend).writer(
         env.active, rotate_bytes=rotate_bytes
@@ -146,7 +146,7 @@ def live_writer(env, rotate_bytes: int = 1):
 
 
 def append_on(monkeypatch, writer, day: str, event: str) -> None:
-    from mordred_hermes.keyvault import windows_audit
+    from hermes_mordred.keyvault import windows_audit
 
     with monkeypatch.context() as patch:
         patch.setattr(windows_audit, "today_utc_date", lambda: day)
@@ -176,7 +176,7 @@ def opaque_history(env, *, rotations: int) -> None:
 
 
 def forbid_decrypt(monkeypatch) -> list[tuple[str, dict[str, object]]]:
-    from mordred_hermes.keyvault import windows_audit
+    from hermes_mordred.keyvault import windows_audit
 
     calls: list[tuple[str, dict[str, object]]] = []
 
@@ -193,7 +193,7 @@ def headers(out: str) -> list[str]:
 
 
 def spy_decrypt(monkeypatch) -> list[tuple[str, dict[str, object]]]:
-    from mordred_hermes.keyvault import windows_audit
+    from hermes_mordred.keyvault import windows_audit
 
     calls: list[tuple[str, dict[str, object]]] = []
     real = windows_audit.decrypt_windows_log_file
@@ -215,7 +215,7 @@ def forbid_posix_keyvault(monkeypatch) -> None:
 
 
 def forbid_mutations(monkeypatch) -> None:
-    from mordred_hermes.keyvault import windows_audit
+    from hermes_mordred.keyvault import windows_audit
 
     for name in MUTATIONS:
         monkeypatch.setattr(AuditSession, name, tripwire(f"an audit-session {name}"))
@@ -233,7 +233,7 @@ def refused(captured, reason: str) -> None:
 
 
 def test_tail_and_grep_read_the_checked_plaintext_log_through_one_bounded_snapshot(win, monkeypatch, capsys):
-    from mordred_hermes._core import _audit_session
+    from hermes_mordred._core import _audit_session
 
     plaintext(win, ["alpha", "beta", "gamma"])
     reads: list[tuple[str, int]] = []
@@ -786,8 +786,8 @@ def test_windows_module_imports_without_the_crypto_stack():
                 return None
 
         sys.meta_path.insert(0, _Blocker())
-        import mordred_hermes.wizard._windows_audit_cli  # noqa: F401
-        import mordred_hermes.wizard.audit_cli  # noqa: F401
+        import hermes_mordred.wizard._windows_audit_cli  # noqa: F401
+        import hermes_mordred.wizard.audit_cli  # noqa: F401
         """
     )
     proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60, check=False)
@@ -832,7 +832,7 @@ def listed_targets(monkeypatch, tmp_path):
 
 
 def fail_first(monkeypatch, error, expected_home, names) -> list[str]:
-    from mordred_hermes.keyvault import windows_audit
+    from hermes_mordred.keyvault import windows_audit
 
     calls: list[str] = []
 
@@ -894,7 +894,7 @@ def test_unexpected_failure_propagates(listed_targets, monkeypatch):
 
 
 def before_first_decrypt(monkeypatch, action) -> None:
-    from mordred_hermes.keyvault import windows_audit
+    from hermes_mordred.keyvault import windows_audit
 
     real = windows_audit.decrypt_windows_log_file
     done: list[bool] = []
@@ -1070,7 +1070,7 @@ def test_listing_absence_and_invalid_paths(win, monkeypatch, capsys, error, word
 
 
 def test_decrypted_entries_are_written_as_utf8_under_a_legacy_code_page(win, monkeypatch):
-    from mordred_hermes.keyvault import windows_audit
+    from hermes_mordred.keyvault import windows_audit
 
     enroll(win)
     writer = windows_audit.WindowsAuditProvider(win.home, backend=win.backend).writer(win.active)
@@ -1159,7 +1159,7 @@ def junction(link: Path, target: Path) -> None:
 @pytest.fixture
 def native(shared_home, monkeypatch):
     """Nothing patches ``_platform`` or the openers; only CNG and helper presence are injected."""
-    from mordred_hermes.privacy_check import _windows_audit
+    from hermes_mordred.privacy_check import _windows_audit
 
     home = shared_home
     backend = FakeBackend()

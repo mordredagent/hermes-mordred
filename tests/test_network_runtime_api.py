@@ -7,7 +7,7 @@ from tests._network_runtime_fakes import _make_runtime
 
 class TestApiIntegration:
     def test_runtime_implements_api_protocol(self) -> None:
-        from mordred_hermes.network import api
+        from hermes_mordred.network import api
 
         rt = _make_runtime()
         api.set_runtime(rt)

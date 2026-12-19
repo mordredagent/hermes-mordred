@@ -22,21 +22,21 @@ from typing import Any
 import psutil
 import pytest
 
-import mordred_hermes.network as network
-from mordred_hermes._core._config_io import CanonicalPaths
-from mordred_hermes._private_fs import FileIdentity, FileMetadata, PrivateFSError
-from mordred_hermes.network import _windows_exec as wexec
-from mordred_hermes.network import api, hooks
-from mordred_hermes.network import runtime as runtime_mod
-from mordred_hermes.network._exceptions import BringupFailed, MordredPathDropped, UnknownVpnProvider
-from mordred_hermes.network.paths import vpn as vpn_mod
-from mordred_hermes.network.runtime import Runtime, RuntimeConfig, State
-from mordred_hermes.network.vpn_providers import (
+import hermes_mordred.network as network
+from hermes_mordred._core._config_io import CanonicalPaths
+from hermes_mordred._private_fs import FileIdentity, FileMetadata, PrivateFSError
+from hermes_mordred.network import _windows_exec as wexec
+from hermes_mordred.network import api, hooks
+from hermes_mordred.network import runtime as runtime_mod
+from hermes_mordred.network._exceptions import BringupFailed, MordredPathDropped, UnknownVpnProvider
+from hermes_mordred.network.paths import vpn as vpn_mod
+from hermes_mordred.network.runtime import Runtime, RuntimeConfig, State
+from hermes_mordred.network.vpn_providers import (
     CustomCommandProvider,
     WireGuardProvider,
     provider_capability,
 )
-from mordred_hermes.network.vpn_providers.registry import NOT_PORTED_ON_WINDOWS, ProviderCapability
+from hermes_mordred.network.vpn_providers.registry import NOT_PORTED_ON_WINDOWS, ProviderCapability
 from tests._network_hooks_helpers import _reset_api
 from tests._network_runtime_fakes import _FakeAudit, _FakeTorProcess, _make_runtime, _TorFakes, _VpnFakes
 from tests.test_network_windows_policy import profile as profile
@@ -205,7 +205,7 @@ def test_windows_wireguard_provider_refuses_before_any_subprocess(windows: None)
         provider.detect_cli(which=lambda name: r"C:\Program Files\WireGuard\wireguard.exe")
     with pytest.raises(BringupFailed, match=NOT_PORTED_ON_WINDOWS):
         provider.bring_up(cli_path="wg-quick", region="auto", policy_mode="lenient", runner=runner)
-    from mordred_hermes.network.vpn_providers.wireguard import WireGuardHandle
+    from hermes_mordred.network.vpn_providers.wireguard import WireGuardHandle
 
     handle = WireGuardHandle(wg_quick_path="wg-quick", config_path=r"C:\wg\wg0.conf")
     with pytest.raises(BringupFailed, match=NOT_PORTED_ON_WINDOWS):

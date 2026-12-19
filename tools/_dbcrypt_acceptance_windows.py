@@ -204,10 +204,10 @@ def _qualification_source(
     critical = [
         *(checkout / "native/dbcrypt-vfs").glob("*.c"),
         *(checkout / "native/dbcrypt-vfs").glob("*.h"),
-        *(checkout / "src/mordred_hermes/_private_fs").glob("*.py"),
+        *(checkout / "src/hermes_mordred/_private_fs").glob("*.py"),
         checkout / "native/dbcrypt-vfs/build.ps1",
         checkout / "pyproject.toml",
-        checkout / "src/mordred_hermes/dbcrypt/_windows_vfs.py",
+        checkout / "src/hermes_mordred/dbcrypt/_windows_vfs.py",
         checkout / "tests/integration/test_dbcrypt_windows_vfs.py",
     ]
     _require(
@@ -235,12 +235,12 @@ def _qualified_package_artifacts(
 ) -> None:
     wheel_path = _artifact_ref(directory, proof["artifacts"]["wheel"])
     sdist_path = _artifact_ref(directory, proof["artifacts"]["sdist"])
-    native_name = "mordred_hermes/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"
+    native_name = "hermes_mordred/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"
     critical = {
         name: digest
         for name, digest in provenance["source_hashes"].items()
-        if name.startswith(("native/dbcrypt-vfs/", "src/mordred_hermes/_private_fs/"))
-        or name == "src/mordred_hermes/dbcrypt/_windows_vfs.py"
+        if name.startswith(("native/dbcrypt-vfs/", "src/hermes_mordred/_private_fs/"))
+        or name == "src/hermes_mordred/dbcrypt/_windows_vfs.py"
     }
     with tarfile.open(sdist_path, "r:gz") as archive:
         members = {member.name: member for member in archive.getmembers()}
@@ -488,7 +488,7 @@ def validate_windows_diagnostic(directory: Path, *, checkout: Path, _api: Qualif
     _require(PureWindowsPath(raw["dll"]).parent.parent == PureWindowsPath(plan["test_root"]))
     _require(
         PureWindowsPath(raw["product_module"]).is_relative_to(
-            PureWindowsPath(provenance["source"]) / "src/mordred_hermes"
+            PureWindowsPath(provenance["source"]) / "src/hermes_mordred"
         )
     )
     if "reused_builds" in provenance:
@@ -496,8 +496,8 @@ def validate_windows_diagnostic(directory: Path, *, checkout: Path, _api: Qualif
         critical = {
             key: digest
             for key, digest in provenance["source_hashes"].items()
-            if key.startswith(("native/dbcrypt-vfs/", "src/mordred_hermes/_private_fs/"))
-            or key == "src/mordred_hermes/dbcrypt/_windows_vfs.py"
+            if key.startswith(("native/dbcrypt-vfs/", "src/hermes_mordred/_private_fs/"))
+            or key == "src/hermes_mordred/dbcrypt/_windows_vfs.py"
         }
         _require(reused["critical_inputs"] == critical and reused["headers"] == provenance["headers"])
         _require(reused["dll_sha256"] == raw["dll_sha256"])
@@ -647,7 +647,7 @@ def _validate_package_eligibility(
     observed: dict[str, Any], *, bundle: dict[str, Any], proof: dict[str, Any], directory: Path
 ) -> None:
     path = _artifact_ref(directory, proof["artifacts"]["sdist"])
-    member_name = Path(bundle["sdist"]).name.removesuffix(".tar.gz") + "/src/mordred_hermes/dbcrypt/_windows_vfs.py"
+    member_name = Path(bundle["sdist"]).name.removesuffix(".tar.gz") + "/src/hermes_mordred/dbcrypt/_windows_vfs.py"
     with tarfile.open(path, "r:gz") as archive:
         members = [member for member in archive.getmembers() if member.name == member_name]
         _require(len(members) == 1 and members[0].isfile())
@@ -841,7 +841,7 @@ def _validate_packaged_result(
     ):
         _require(sha256_file(paths[key]) == after[digest])
     _require(after["record_size"] == paths["record"].stat().st_size)
-    asset = "mordred_hermes/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"
+    asset = "hermes_mordred/_native/dbcrypt-vfs/mordred_dbcrypt_vfs.dll"
     rows = [row for row in csv.reader(io.StringIO(paths["record"].read_text())) if row[0] == asset]
     encoded = base64.urlsafe_b64encode(bytes.fromhex(after["dll_sha256"])).rstrip(b"=").decode()
     _require(len(rows) == 1 and rows[0][1:] == ["sha256=" + encoded, str(paths["dll"].stat().st_size)])

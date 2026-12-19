@@ -19,8 +19,8 @@ from types import ModuleType
 
 import pytest
 
-from mordred_hermes.imports.mail import MboxBytes, plan_import
-from mordred_hermes.imports.records import OwnerClass, PartKind
+from hermes_mordred.imports.mail import MboxBytes, plan_import
+from hermes_mordred.imports.records import OwnerClass, PartKind
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "tools" / "provenance_eval"

@@ -28,11 +28,11 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _bip39, _identity, _runtime_probe, api, vault
-from mordred_hermes.keyvault import digest as kvdigest
-from mordred_hermes.keyvault import pow as kvpow
-from mordred_hermes.keyvault.memory_crypto import is_sealed
-from mordred_hermes.wizard import (
+from hermes_mordred.keyvault import _bip39, _identity, _runtime_probe, api, vault
+from hermes_mordred.keyvault import digest as kvdigest
+from hermes_mordred.keyvault import pow as kvpow
+from hermes_mordred.keyvault.memory_crypto import is_sealed
+from hermes_mordred.wizard import (
     _keyvault_init,
     _vault_lifecycle,
     _vault_open,
@@ -45,7 +45,7 @@ from mordred_hermes.wizard import (
     status_cli,
     vault_cli,
 )
-from mordred_hermes.wizard._flow_session import FlowSession
+from hermes_mordred.wizard._flow_session import FlowSession
 
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend
 from ._wizard_vault_cli_helpers import _native_backend
@@ -180,7 +180,7 @@ def make_fresh_host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str
     monkeypatch.setattr(kvpow, "POW_DIFFICULTY_BITS", 4)
     monkeypatch.setattr(_bip39, "generate_mnemonic", lambda: _FIXED_SEED)
     monkeypatch.setattr(setup_cli, "_keyvault_preflight", lambda **_kw: None)
-    monkeypatch.setattr("mordred_hermes.keyvault.network_fallback.resolve_blackout_assert", lambda: lambda **_kw: None)
+    monkeypatch.setattr("hermes_mordred.keyvault.network_fallback.resolve_blackout_assert", lambda: lambda **_kw: None)
     kv_backend = _native_backend()
     monkeypatch.setattr(
         _keyvault_init,
@@ -371,9 +371,9 @@ class TestVaultUnlocks:
         (MORDRED_SEKEY_UNATTENDED, else attended). Memory is a separate, later ceremony
         (``/memory/enable``): one hot-path open."""
         pytest.importorskip("fastapi")
-        from mordred_hermes.desktop import _vault
-        from mordred_hermes.desktop import api as desktop_api
-        from mordred_hermes.keyvault._memory_hook import memory_marker_path
+        from hermes_mordred.desktop import _vault
+        from hermes_mordred.desktop import api as desktop_api
+        from hermes_mordred.keyvault._memory_hook import memory_marker_path
 
         home, root = plain_host
         _as_macos(monkeypatch)

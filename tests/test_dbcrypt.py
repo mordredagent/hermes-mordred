@@ -1,4 +1,4 @@
-"""SQLCipher database encryption (mordred_hermes.dbcrypt)."""
+"""SQLCipher database encryption (hermes_mordred.dbcrypt)."""
 
 from __future__ import annotations
 
@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes import dbcrypt
-from mordred_hermes.dbcrypt import _key, _policy, _shim
-from mordred_hermes.keyvault import _memory_key_holder
+from hermes_mordred import dbcrypt
+from hermes_mordred.dbcrypt import _key, _policy, _shim
+from hermes_mordred.keyvault import _memory_key_holder
 
 MEMORY_KEY = bytes(range(32))
 
@@ -306,7 +306,7 @@ def test_a_process_started_in_a_profile_home_uses_the_roots_marker(
 ) -> None:
     """Hermes starts gateways, Desktop chats and kanban workers with HERMES_HOME=<root>/profiles/<name>."""
     pytest.importorskip("sqlcipher3")
-    from mordred_hermes._core import _home
+    from hermes_mordred._core import _home
 
     monkeypatch.setitem(sys.modules, "sqlite3", stdlib_sqlite3)
     monkeypatch.setitem(sys.modules, "sqlite3.dbapi2", sys.modules.get("sqlite3.dbapi2", stdlib_sqlite3))
@@ -337,7 +337,7 @@ def test_install_is_a_noop_off_macos(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
 
 def test_vault_env_injection_runs_once_per_process(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from mordred_hermes.keyvault import _runtime_env
+    from hermes_mordred.keyvault import _runtime_env
 
     calls: list[int] = []
     monkeypatch.setattr(sys, "platform", "darwin")

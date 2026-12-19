@@ -1,9 +1,9 @@
 """Portable real-backend fixture with software native operations only."""
 
-from mordred_hermes.keyvault._exceptions import WrapKeyNotFound
-from mordred_hermes.keyvault._native_deletion import _assert_native_tag_delete
-from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
-from mordred_hermes.keyvault._seckey_errors import OPS_NOT_FOUND, _application_tag, _OpsError
+from hermes_mordred.keyvault._exceptions import WrapKeyNotFound
+from hermes_mordred.keyvault._native_deletion import _assert_native_tag_delete
+from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
+from hermes_mordred.keyvault._seckey_errors import OPS_NOT_FOUND, _application_tag, _OpsError
 from tests._keyvault_fakes import FakeBackend
 
 

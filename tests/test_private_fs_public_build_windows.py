@@ -10,13 +10,13 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes._private_fs import (
+from hermes_mordred._private_fs import (
     PrivateFSError,
     open_confidential_directory,
     open_private_directory,
     read_public_build_output,
 )
-from mordred_hermes.wizard import _windows_install as install
+from hermes_mordred.wizard import _windows_install as install
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="actual Win32 filesystem")
 

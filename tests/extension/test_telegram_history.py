@@ -12,10 +12,10 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.extension.telegram import client, history, secrets, service, store
-from mordred_hermes.imports.records import OwnerClass, Participant, ProvenanceQuality, SenderKind
-from mordred_hermes.imports.store import TELEGRAM_RETIRED_ACCOUNT, ImportRefused, ImportStore
-from mordred_hermes.keyvault import _storage as keyvault_storage
+from hermes_mordred.extension.telegram import client, history, secrets, service, store
+from hermes_mordred.imports.records import OwnerClass, Participant, ProvenanceQuality, SenderKind
+from hermes_mordred.imports.store import TELEGRAM_RETIRED_ACCOUNT, ImportRefused, ImportStore
+from hermes_mordred.keyvault import _storage as keyvault_storage
 
 OWNER = 7
 KEY = b"\x01" * 32

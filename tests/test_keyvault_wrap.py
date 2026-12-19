@@ -30,7 +30,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault.wrap import NativeBackendError
+from hermes_mordred.keyvault.wrap import NativeBackendError
 from tests._keyvault_fakes import FakeBackend
 from tests.test_keyvault_native_deletion import checked_audit_permit
 
@@ -66,7 +66,7 @@ class TestWireFormat:
         """Codex BLOCKER-2 follow-up: wrap MUST generate a fresh ephemeral
         keypair every call. Two calls with the same DEK and key_id produce
         different blobs."""
-        from mordred_hermes.keyvault.wrap import generate_wrapping_key, wrap_dek
+        from hermes_mordred.keyvault.wrap import generate_wrapping_key, wrap_dek
 
         generate_wrapping_key("k1", backend=backend)
         dek = secrets.token_bytes(32)
@@ -88,7 +88,7 @@ class TestRoundTrip:
         backend: FakeBackend,
         captured_audit: tuple[list[dict[str, Any]], AuditSink],
     ) -> None:
-        from mordred_hermes.keyvault.wrap import (
+        from hermes_mordred.keyvault.wrap import (
             generate_wrapping_key,
             unwrap_dek,
             wrap_dek,
@@ -123,7 +123,7 @@ class TestParseRejections:
     prompt (UX + privacy)."""
 
     def _good_blob(self, backend: FakeBackend, key_id: str = "k1") -> bytes:
-        from mordred_hermes.keyvault.wrap import generate_wrapping_key, wrap_dek
+        from hermes_mordred.keyvault.wrap import generate_wrapping_key, wrap_dek
 
         generate_wrapping_key(key_id, backend=backend)
         return wrap_dek(secrets.token_bytes(32), key_id, backend=backend)
@@ -133,8 +133,8 @@ class TestParseRejections:
         backend: FakeBackend,
         captured_audit: tuple[list[dict[str, Any]], AuditSink],
     ) -> None:
-        from mordred_hermes.keyvault._exceptions import WrapParseError
-        from mordred_hermes.keyvault.wrap import unwrap_dek
+        from hermes_mordred.keyvault._exceptions import WrapParseError
+        from hermes_mordred.keyvault.wrap import unwrap_dek
 
         _, sink = captured_audit
         with pytest.raises(WrapParseError):
@@ -158,8 +158,8 @@ class TestParseRejections:
         replacement: bytes,
         assert_no_ecdh: bool,
     ) -> None:
-        from mordred_hermes.keyvault._exceptions import WrapParseError
-        from mordred_hermes.keyvault.wrap import unwrap_dek
+        from hermes_mordred.keyvault._exceptions import WrapParseError
+        from hermes_mordred.keyvault.wrap import unwrap_dek
 
         _, sink = captured_audit
         blob = self._good_blob(backend)
@@ -179,8 +179,8 @@ class TestParseRejections:
         is for ``"k2"``, parser rejects with WrapParseError BEFORE any
         Enclave lookup (codex MEDIUM-4: integrity binding catches this
         but parse-level check surfaces it as a clearer error)."""
-        from mordred_hermes.keyvault._exceptions import WrapParseError
-        from mordred_hermes.keyvault.wrap import unwrap_dek
+        from hermes_mordred.keyvault._exceptions import WrapParseError
+        from hermes_mordred.keyvault.wrap import unwrap_dek
 
         _, sink = captured_audit
         blob = self._good_blob(backend, key_id="k2")
@@ -206,11 +206,11 @@ class TestIntegrity:
         check fails (WrapIntegrityError). We test path (b) by flipping
         a byte in the Y coordinate (which usually stays on-curve enough
         for SEC1 to accept it but produces a different ECDH output)."""
-        from mordred_hermes.keyvault._exceptions import (
+        from hermes_mordred.keyvault._exceptions import (
             WrapIntegrityError,
             WrapParseError,
         )
-        from mordred_hermes.keyvault.wrap import (
+        from hermes_mordred.keyvault.wrap import (
             generate_wrapping_key,
             unwrap_dek,
             wrap_dek,
@@ -233,8 +233,8 @@ class TestIntegrity:
     ) -> None:
         """A flipped byte in wrapped_dek changes the AES-KW input; the
         AIV check at unwrap detects it."""
-        from mordred_hermes.keyvault._exceptions import WrapIntegrityError
-        from mordred_hermes.keyvault.wrap import (
+        from hermes_mordred.keyvault._exceptions import WrapIntegrityError
+        from hermes_mordred.keyvault.wrap import (
             generate_wrapping_key,
             unwrap_dek,
             wrap_dek,
@@ -265,8 +265,8 @@ class TestAuthorization:
         backend: FakeBackend,
         captured_audit: tuple[list[dict[str, Any]], AuditSink],
     ) -> None:
-        from mordred_hermes.keyvault._exceptions import WrapAuthCancelled
-        from mordred_hermes.keyvault.wrap import (
+        from hermes_mordred.keyvault._exceptions import WrapAuthCancelled
+        from hermes_mordred.keyvault.wrap import (
             generate_wrapping_key,
             unwrap_dek,
             wrap_dek,
@@ -300,7 +300,7 @@ class TestKeychainManagement:
         """review LOW-3: ``generate_wrapping_key`` returns the SEC1
         uncompressed public key so PR4's ``api.generate`` need not issue a
         second ``get_wrapping_key_public`` round-trip just to display it."""
-        from mordred_hermes.keyvault.wrap import (
+        from hermes_mordred.keyvault.wrap import (
             generate_wrapping_key,
             get_wrapping_key_public,
         )
@@ -313,9 +313,9 @@ class TestKeychainManagement:
         assert pub == get_wrapping_key_public("k1", backend=backend)
 
     def test_delete_then_lookup_raises_key_not_found(self, backend: FakeBackend) -> None:
-        from mordred_hermes.keyvault._exceptions import WrapKeyNotFound
-        from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
-        from mordred_hermes.keyvault.wrap import (
+        from hermes_mordred.keyvault._exceptions import WrapKeyNotFound
+        from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
+        from hermes_mordred.keyvault.wrap import (
             delete_wrapping_key,
             generate_wrapping_key,
             get_wrapping_key_public,
@@ -331,8 +331,8 @@ class TestKeychainManagement:
             get_wrapping_key_public("k1", backend=backend)
 
     def test_delete_is_idempotent(self, backend: FakeBackend) -> None:
-        from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
-        from mordred_hermes.keyvault.wrap import delete_wrapping_key
+        from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
+        from hermes_mordred.keyvault.wrap import delete_wrapping_key
         from tests.test_keyvault_seckey_backend import _FakeOps
 
         backend = _SecKeyBackend(ops=_FakeOps(), sw_ops=None)
@@ -340,8 +340,8 @@ class TestKeychainManagement:
             delete_wrapping_key("never-existed", backend=backend, deletion=permit)
 
     def test_wrap_for_unknown_key_raises_key_not_found(self, backend: FakeBackend) -> None:
-        from mordred_hermes.keyvault._exceptions import WrapKeyNotFound
-        from mordred_hermes.keyvault.wrap import wrap_dek
+        from hermes_mordred.keyvault._exceptions import WrapKeyNotFound
+        from hermes_mordred.keyvault.wrap import wrap_dek
 
         with pytest.raises(WrapKeyNotFound):
             wrap_dek(secrets.token_bytes(32), "unknown", backend=backend)
@@ -354,8 +354,8 @@ class TestKeychainManagement:
         """After ``generate_wrapping_key("k1")`` + wrap, deleting k1 means
         unwrap can't find the private key. The error happens at the
         Enclave-lookup boundary, AFTER parse but BEFORE successful ECDH."""
-        from mordred_hermes.keyvault._exceptions import WrapKeyNotFound
-        from mordred_hermes.keyvault.wrap import (
+        from hermes_mordred.keyvault._exceptions import WrapKeyNotFound
+        from hermes_mordred.keyvault.wrap import (
             generate_wrapping_key,
             unwrap_dek,
             wrap_dek,
@@ -377,7 +377,7 @@ class TestKeychainManagement:
 
 class TestInputValidation:
     def test_dek_must_be_32_bytes(self, backend: FakeBackend) -> None:
-        from mordred_hermes.keyvault.wrap import generate_wrapping_key, wrap_dek
+        from hermes_mordred.keyvault.wrap import generate_wrapping_key, wrap_dek
 
         generate_wrapping_key("k1", backend=backend)
         with pytest.raises(ValueError):
@@ -399,8 +399,8 @@ class TestAuditSinkExceptions:
         sink exception is chained as ``__context__`` on the surface
         :class:`WrapAuthCancelled` so callers' denial-handlers stay
         correct (mirrors PR2 ``recovery.py`` code-reviewer HIGH-1)."""
-        from mordred_hermes.keyvault._exceptions import WrapAuthCancelled
-        from mordred_hermes.keyvault.wrap import (
+        from hermes_mordred.keyvault._exceptions import WrapAuthCancelled
+        from hermes_mordred.keyvault.wrap import (
             NativeBackendError,
             generate_wrapping_key,
             unwrap_dek,
@@ -454,8 +454,8 @@ class TestKeyNotFoundIsPreAuthorization:
         backend: FakeBackend,
         captured_audit: tuple[list[dict[str, Any]], AuditSink],
     ) -> None:
-        from mordred_hermes.keyvault._exceptions import WrapAuthCancelled, WrapKeyNotFound
-        from mordred_hermes.keyvault.wrap import (
+        from hermes_mordred.keyvault._exceptions import WrapAuthCancelled, WrapKeyNotFound
+        from hermes_mordred.keyvault.wrap import (
             generate_wrapping_key,
             unwrap_dek,
             wrap_dek,
@@ -490,12 +490,12 @@ class TestNativeBackendProtocolRuntimeCheckable:
     """
 
     def test_fake_backend_passes_isinstance_native_backend(self, backend: FakeBackend) -> None:
-        from mordred_hermes.keyvault.wrap import NativeBackend
+        from hermes_mordred.keyvault.wrap import NativeBackend
 
         assert isinstance(backend, NativeBackend)
 
     def test_object_without_methods_fails_isinstance_native_backend(self) -> None:
-        from mordred_hermes.keyvault.wrap import NativeBackend
+        from hermes_mordred.keyvault.wrap import NativeBackend
 
         class NotABackend:
             """Bare object missing every ``NativeBackend`` method — must be rejected."""
@@ -526,7 +526,7 @@ class TestNativeBackendErrorClosedSet:
     """
 
     def test_construct_rejects_unknown_string(self) -> None:
-        from mordred_hermes.keyvault.wrap import NativeBackendError
+        from hermes_mordred.keyvault.wrap import NativeBackendError
 
         with pytest.raises(ValueError, match="must be one of"):
             NativeBackendError("not_a_real_code")
@@ -537,7 +537,7 @@ class TestNativeBackendErrorClosedSet:
         (e.g. ``str(-25293)`` for ``errSecAuthFailed``) and passes it
         unchanged. The closed-set check must reject any non-translated
         form so the raw int never reaches the audit log."""
-        from mordred_hermes.keyvault.wrap import NativeBackendError
+        from hermes_mordred.keyvault.wrap import NativeBackendError
 
         with pytest.raises(ValueError):
             NativeBackendError("-25293")  # errSecAuthFailed
@@ -545,7 +545,7 @@ class TestNativeBackendErrorClosedSet:
             NativeBackendError("-128")  # errSecUserCancelled
 
     def test_construct_rejects_empty_string(self) -> None:
-        from mordred_hermes.keyvault.wrap import NativeBackendError
+        from hermes_mordred.keyvault.wrap import NativeBackendError
 
         with pytest.raises(ValueError):
             NativeBackendError("")
@@ -554,7 +554,7 @@ class TestNativeBackendErrorClosedSet:
         """Catch typos that look plausible — ``user_canceled`` (US
         spelling), ``auth_fail`` (truncated), ``BIOMETRY_LOCKOUT``
         (wrong case). The frozen set is canonical and case-sensitive."""
-        from mordred_hermes.keyvault.wrap import NativeBackendError
+        from hermes_mordred.keyvault.wrap import NativeBackendError
 
         for bogus in ("user_canceled", "auth_fail", "BIOMETRY_LOCKOUT", "userCancelled"):
             with pytest.raises(ValueError):
@@ -576,7 +576,7 @@ class TestAuthorizedAuditSinkResilience:
     """
 
     def test_authorized_audit_sink_failure_still_returns_dek(self, backend: FakeBackend) -> None:
-        from mordred_hermes.keyvault.wrap import (
+        from hermes_mordred.keyvault.wrap import (
             generate_wrapping_key,
             unwrap_dek,
             wrap_dek,
@@ -598,7 +598,7 @@ class TestAuthorizedAuditSinkResilience:
 
 
 def test_mrkw_v1_wire_layout(backend: FakeBackend) -> None:
-    from mordred_hermes.keyvault.wrap import generate_wrapping_key, wrap_dek
+    from hermes_mordred.keyvault.wrap import generate_wrapping_key, wrap_dek
 
     generate_wrapping_key("k1", backend=backend)
     blob = wrap_dek(secrets.token_bytes(32), "k1", backend=backend)

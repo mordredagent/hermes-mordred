@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.wizard.credentials_writer`` (Phase 3 PR3a Task #6b).
+"""Tests for ``hermes_mordred.wizard.credentials_writer`` (Phase 3 PR3a Task #6b).
 
 JSONCredentialsWriter persists ``~/.hermes/mordred/credentials/network.json``
 with env-var REFERENCES (not the secrets themselves). The dir is 0700 + the
@@ -28,7 +28,7 @@ from tests._checked_fixture_helpers import tmp_path as tmp_path
 
 class TestJSONCredentialsWriter:
     def test_creates_dir_at_0700_and_file_at_0600(self, tmp_path: Path) -> None:
-        from mordred_hermes.wizard.credentials_writer import JSONCredentialsWriter
+        from hermes_mordred.wizard.credentials_writer import JSONCredentialsWriter
 
         credentials_path = tmp_path / "mordred" / "credentials" / "network.json"
         w = JSONCredentialsWriter()
@@ -43,7 +43,7 @@ class TestJSONCredentialsWriter:
         assert_private(credentials_path)
 
     def test_json_shape_matches_contract(self, tmp_path: Path) -> None:
-        from mordred_hermes.wizard.credentials_writer import JSONCredentialsWriter
+        from hermes_mordred.wizard.credentials_writer import JSONCredentialsWriter
 
         path = tmp_path / "mordred" / "credentials" / "network.json"
         JSONCredentialsWriter().write_network(
@@ -62,7 +62,7 @@ class TestJSONCredentialsWriter:
         }
 
     def test_idempotent(self, tmp_path: Path) -> None:
-        from mordred_hermes.wizard.credentials_writer import JSONCredentialsWriter
+        from hermes_mordred.wizard.credentials_writer import JSONCredentialsWriter
 
         path = tmp_path / "mordred" / "credentials" / "network.json"
         w = JSONCredentialsWriter()
@@ -85,7 +85,7 @@ class TestJSONCredentialsWriter:
         """The contract is env-var-ref-only. Passing an actual secret-shaped
         value (no MORDRED_ prefix? trailing digits? — anything that doesn't
         look like an env-var name) must be refused."""
-        from mordred_hermes.wizard.credentials_writer import JSONCredentialsWriter
+        from hermes_mordred.wizard.credentials_writer import JSONCredentialsWriter
 
         path = tmp_path / "mordred" / "credentials" / "network.json"
         w = JSONCredentialsWriter()
@@ -103,7 +103,7 @@ class TestJSONCredentialsWriter:
                 )
 
     def test_atomic_write_no_lingering_tmp(self, tmp_path: Path) -> None:
-        from mordred_hermes.wizard.credentials_writer import JSONCredentialsWriter
+        from hermes_mordred.wizard.credentials_writer import JSONCredentialsWriter
 
         path = tmp_path / "mordred" / "credentials" / "network.json"
         JSONCredentialsWriter().write_network(
@@ -118,7 +118,7 @@ class TestJSONCredentialsWriter:
 
 class TestCredentialsWriterProtocol:
     def test_json_writer_satisfies_protocol(self) -> None:
-        from mordred_hermes.wizard.credentials_writer import (
+        from hermes_mordred.wizard.credentials_writer import (
             CredentialsWriter,
             JSONCredentialsWriter,
         )

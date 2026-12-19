@@ -13,12 +13,12 @@ from dataclasses import replace
 
 import pytest
 
-from mordred_hermes._core._audit_session import AuditSession, audit_session
-from mordred_hermes._core._config_io import PublicationReceipt
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault import log_encryption as log
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from mordred_hermes.keyvault._exceptions import WrapKeyNotFound, WrapNativeUnavailable
+from hermes_mordred._core._audit_session import AuditSession, audit_session
+from hermes_mordred._core._config_io import PublicationReceipt
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.keyvault import log_encryption as log
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._exceptions import WrapKeyNotFound, WrapNativeUnavailable
 from tests import test_windows_custody
 from tests._private_files import write_private
 from tests._windows_audit_process_fakes import ProcessBackend
@@ -43,14 +43,14 @@ def assert_wiped(buffer):
 
 
 def adapter():
-    from mordred_hermes.keyvault import windows_audit
+    from hermes_mordred.keyvault import windows_audit
 
     return windows_audit
 
 
 @pytest.fixture(autouse=True)
 def checked_audit_boundary(fs, monkeypatch):
-    from mordred_hermes._core import _audit_session, _config_io
+    from hermes_mordred._core import _audit_session, _config_io
 
     a = adapter()
     monkeypatch.setattr(a, "open_optional_private_directory", _config_io.open_optional_private_directory)
@@ -865,8 +865,8 @@ import sys
 faulthandler.dump_traceback_later({STACK_DUMP_SECONDS})
 from pathlib import Path
 from tests._windows_audit_process_fakes import ProcessBackend, install_boundaries
-from mordred_hermes.keyvault._windows_custody import windows_custody_session
-from mordred_hermes.keyvault.windows_audit import WindowsAuditProvider
+from hermes_mordred.keyvault._windows_custody import windows_custody_session
+from hermes_mordred.keyvault.windows_audit import WindowsAuditProvider
 install_boundaries()
 home=Path(sys.argv[1]); backend=ProcessBackend()
 with windows_custody_session(home, backend=backend) as custody:
@@ -924,7 +924,7 @@ def test_multiprocess_append_rotation_format_and_custody_serialization(fs):
 _LOCK_HOLDER = """
 import sys
 from pathlib import Path
-from mordred_hermes._private_fs import open_private_directory
+from hermes_mordred._private_fs import open_private_directory
 with open_private_directory(Path(sys.argv[1])) as directory, directory.transaction() as tx:
     print('ready', flush=True)
     sys.stdin.readline()

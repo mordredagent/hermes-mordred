@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bump the hermes-mordred version.
 
-The version lives only in ``src/mordred_hermes/__about__.py`` — Hatch reads
+The version lives only in ``src/hermes_mordred/__about__.py`` — Hatch reads
 ``__version__`` from it (``[tool.hatch.version] path``), and nothing else
 hardcodes it. This rewrites that assignment after checking the new value is
 a valid PEP 440 version greater than the current one.
@@ -26,7 +26,7 @@ from pathlib import Path
 from packaging.version import InvalidVersion, Version
 
 _PKG_ROOT = Path(__file__).resolve().parent.parent
-_ABOUT = _PKG_ROOT / "src" / "mordred_hermes" / "__about__.py"
+_ABOUT = _PKG_ROOT / "src" / "hermes_mordred" / "__about__.py"
 
 _ABOUT_VALUE_RE = re.compile(r"""(?m)^__version__\s*=\s*["']([^"']+)["']\s*$""")
 _ABOUT_LINE_RE = re.compile(r"""(?m)^__version__\s*=\s*["'][^"']+["'][^\n]*$""")

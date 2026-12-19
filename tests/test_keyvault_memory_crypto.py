@@ -12,7 +12,7 @@ import base64
 
 import pytest
 
-from mordred_hermes.keyvault.memory_crypto import (
+from hermes_mordred.keyvault.memory_crypto import (
     MAGIC,
     MemoryCryptoError,
     MemoryKeyError,

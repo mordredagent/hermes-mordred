@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.llm_guard.register``.
+"""Tests for ``hermes_mordred.llm_guard.register``.
 
 PR1 plugin wiring:
 
@@ -68,19 +68,19 @@ class TestReadPolicyModeFailClosed:
     """
 
     def test_absent_file_stays_lenient(self, tmp_path: Any) -> None:
-        from mordred_hermes.llm_guard._registration import _read_policy_mode
+        from hermes_mordred.llm_guard._registration import _read_policy_mode
 
         assert _read_policy_mode(tmp_path / "absent.json") == "lenient"
 
     def test_corrupt_file_is_strict(self, tmp_path: Any) -> None:
-        from mordred_hermes.llm_guard._registration import _read_policy_mode
+        from hermes_mordred.llm_guard._registration import _read_policy_mode
 
         p = tmp_path / "policy.json"
         p.write_text("{not json", encoding="utf-8")
         assert _read_policy_mode(p) == "strict"
 
     def test_invalid_mode_is_strict(self, tmp_path: Any) -> None:
-        from mordred_hermes.llm_guard._registration import _read_policy_mode
+        from hermes_mordred.llm_guard._registration import _read_policy_mode
 
         p = tmp_path / "policy.json"
         p.write_text('{"policy": "garbage"}', encoding="utf-8")
@@ -89,7 +89,7 @@ class TestReadPolicyModeFailClosed:
 
 class TestRegisterEntryPoint:
     def test_register_places_mordred_local_in_provider_registry(self) -> None:
-        from mordred_hermes.llm_guard import register
+        from hermes_mordred.llm_guard import register
 
         ctx = _FakeCtx()
         register(ctx)
@@ -114,7 +114,7 @@ class TestRegisterEntryPoint:
         import json
         from pathlib import Path
 
-        import mordred_hermes.llm_guard as guard
+        import hermes_mordred.llm_guard as guard
         from tests.integration._http_target import http_target
 
         for key in (
@@ -168,13 +168,13 @@ class TestRegisterEntryPoint:
         primary aborts the session even when the active provider would
         otherwise pass enforce's allowlist check.
         """
-        from mordred_hermes.llm_guard import register
-        from mordred_hermes.llm_guard._registration import (
+        from hermes_mordred.llm_guard import register
+        from hermes_mordred.llm_guard._registration import (
             _on_session_start_auxiliary,
             _on_session_start_enforce,
             _on_session_start_harness,
         )
-        from mordred_hermes.privacy_check.hooks import check_plugin_integrity
+        from hermes_mordred.privacy_check.hooks import check_plugin_integrity
 
         ctx = _FakeCtx()
         register(ctx)
@@ -201,8 +201,8 @@ class TestRegisterEntryPoint:
         makes strict-mode policy authoritative against the live request,
         not just the persisted files.
         """
-        from mordred_hermes.llm_guard import register
-        from mordred_hermes.llm_guard._registration import _on_pre_api_request_enforce
+        from hermes_mordred.llm_guard import register
+        from hermes_mordred.llm_guard._registration import _on_pre_api_request_enforce
 
         ctx = _FakeCtx()
         register(ctx)
@@ -232,8 +232,8 @@ class TestSessionStartEnforceIsAuditOnly:
         import json
         from pathlib import Path
 
-        import mordred_hermes.llm_guard as guard
-        from mordred_hermes.llm_guard._registration import _on_session_start_enforce
+        import hermes_mordred.llm_guard as guard
+        from hermes_mordred.llm_guard._registration import _on_session_start_enforce
 
         tmp = Path(str(tmp_path))
         policy = tmp / "policy.json"
@@ -276,8 +276,8 @@ class TestSessionStartEnforceIsAuditOnly:
         import json
         from pathlib import Path
 
-        import mordred_hermes.llm_guard as guard
-        from mordred_hermes.llm_guard._registration import _on_session_start_enforce
+        import hermes_mordred.llm_guard as guard
+        from hermes_mordred.llm_guard._registration import _on_session_start_enforce
 
         tmp = Path(str(tmp_path))
         policy = tmp / "policy.json"
@@ -346,7 +346,7 @@ class TestResolveActiveProvider:
         """Stale auth.json must NOT override a concrete model.provider."""
         from pathlib import Path
 
-        from mordred_hermes.llm_guard._registration import _resolve_active_provider
+        from hermes_mordred.llm_guard._registration import _resolve_active_provider
 
         auth = Path(str(tmp_path)) / "auth.json"
         cfg = Path(str(tmp_path)) / "config.yaml"
@@ -358,7 +358,7 @@ class TestResolveActiveProvider:
     def test_config_auto_falls_back_to_auth_json(self, tmp_path: object) -> None:
         from pathlib import Path
 
-        from mordred_hermes.llm_guard._registration import _resolve_active_provider
+        from hermes_mordred.llm_guard._registration import _resolve_active_provider
 
         auth = Path(str(tmp_path)) / "auth.json"
         cfg = Path(str(tmp_path)) / "config.yaml"
@@ -370,7 +370,7 @@ class TestResolveActiveProvider:
     def test_config_missing_falls_back_to_auth_json(self, tmp_path: object) -> None:
         from pathlib import Path
 
-        from mordred_hermes.llm_guard._registration import _resolve_active_provider
+        from hermes_mordred.llm_guard._registration import _resolve_active_provider
 
         auth = Path(str(tmp_path)) / "auth.json"
         cfg = Path(str(tmp_path)) / "config.yaml"  # never created
@@ -381,7 +381,7 @@ class TestResolveActiveProvider:
     def test_both_missing_returns_none(self, tmp_path: object) -> None:
         from pathlib import Path
 
-        from mordred_hermes.llm_guard._registration import _resolve_active_provider
+        from hermes_mordred.llm_guard._registration import _resolve_active_provider
 
         auth = Path(str(tmp_path)) / "auth.json"  # absent
         cfg = Path(str(tmp_path)) / "config.yaml"  # absent
@@ -392,7 +392,7 @@ class TestResolveActiveProvider:
         """``model.provider: ""`` is unusable — fall back to auth.json."""
         from pathlib import Path
 
-        from mordred_hermes.llm_guard._registration import _resolve_active_provider
+        from hermes_mordred.llm_guard._registration import _resolve_active_provider
 
         auth = Path(str(tmp_path)) / "auth.json"
         cfg = Path(str(tmp_path)) / "config.yaml"
@@ -406,7 +406,7 @@ class TestResolveActiveProvider:
         the strict gate / flagger key off the registry slug, not the alias."""
         from pathlib import Path
 
-        from mordred_hermes.llm_guard._registration import _resolve_active_provider
+        from hermes_mordred.llm_guard._registration import _resolve_active_provider
 
         auth = Path(str(tmp_path)) / "auth.json"
         cfg = Path(str(tmp_path)) / "config.yaml"
@@ -418,7 +418,7 @@ class TestResolveActiveProvider:
         """An aliased ``auth.json active_provider`` (``google``) resolves to ``gemini``."""
         from pathlib import Path
 
-        from mordred_hermes.llm_guard._registration import _resolve_active_provider
+        from hermes_mordred.llm_guard._registration import _resolve_active_provider
 
         auth = Path(str(tmp_path)) / "auth.json"
         cfg = Path(str(tmp_path)) / "config.yaml"
@@ -441,7 +441,7 @@ class TestReadAuthActiveProvider:
     def test_missing_file_returns_none(self, tmp_path: object) -> None:
         from pathlib import Path
 
-        from mordred_hermes.llm_guard._registration import _read_auth_active_provider
+        from hermes_mordred.llm_guard._registration import _read_auth_active_provider
 
         auth = Path(str(tmp_path)) / "auth.json"  # never created
 
@@ -450,7 +450,7 @@ class TestReadAuthActiveProvider:
     def test_malformed_json_returns_none(self, tmp_path: object) -> None:
         from pathlib import Path
 
-        from mordred_hermes.llm_guard._registration import _read_auth_active_provider
+        from hermes_mordred.llm_guard._registration import _read_auth_active_provider
 
         auth = Path(str(tmp_path)) / "auth.json"
         auth.write_text("{not valid json", encoding="utf-8")
@@ -461,7 +461,7 @@ class TestReadAuthActiveProvider:
         import json
         from pathlib import Path
 
-        from mordred_hermes.llm_guard._registration import _read_auth_active_provider
+        from hermes_mordred.llm_guard._registration import _read_auth_active_provider
 
         auth = Path(str(tmp_path)) / "auth.json"
         auth.write_text(json.dumps(["not", "a", "dict"]), encoding="utf-8")
@@ -472,7 +472,7 @@ class TestReadAuthActiveProvider:
         import json
         from pathlib import Path
 
-        from mordred_hermes.llm_guard._registration import _read_auth_active_provider
+        from hermes_mordred.llm_guard._registration import _read_auth_active_provider
 
         auth = Path(str(tmp_path)) / "auth.json"
         auth.write_text(json.dumps({"active_provider": 123}), encoding="utf-8")
@@ -483,7 +483,7 @@ class TestReadAuthActiveProvider:
         import json
         from pathlib import Path
 
-        from mordred_hermes.llm_guard._registration import _read_auth_active_provider
+        from hermes_mordred.llm_guard._registration import _read_auth_active_provider
 
         auth = Path(str(tmp_path)) / "auth.json"
         auth.write_text(json.dumps({"active_provider": "   "}), encoding="utf-8")
@@ -494,7 +494,7 @@ class TestReadAuthActiveProvider:
         import json
         from pathlib import Path
 
-        from mordred_hermes.llm_guard._registration import _read_auth_active_provider
+        from hermes_mordred.llm_guard._registration import _read_auth_active_provider
 
         auth = Path(str(tmp_path)) / "auth.json"
         auth.write_text(json.dumps({"active_provider": "  Anthropic  "}), encoding="utf-8")
@@ -511,7 +511,7 @@ class TestRegisterIsIdempotent:
         PR2: each ``register()`` call wires 2 callbacks
         (harness_detect + enforce) on ``on_session_start``.
         """
-        from mordred_hermes.llm_guard import register
+        from hermes_mordred.llm_guard import register
 
         ctx1 = _FakeCtx()
         ctx2 = _FakeCtx()

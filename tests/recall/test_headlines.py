@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.extension.telegram.llm import LlmConfigError
-from mordred_hermes.recall.headlines import (
+from hermes_mordred.extension.telegram.llm import LlmConfigError
+from hermes_mordred.recall.headlines import (
     ENDPOINT_ENV,
     MODEL_ENV,
     PROMPTS,

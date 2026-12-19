@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.imports.mail import body as body_mod
-from mordred_hermes.imports.mail.body import MAX_OPEN_TAGS, HtmlToText, extract_body, html_to_text
-from mordred_hermes.imports.mail.normalize import parse_mail
-from mordred_hermes.imports.mail.segment import segment_body
-from mordred_hermes.imports.records import PartKind
+from hermes_mordred.imports.mail import body as body_mod
+from hermes_mordred.imports.mail.body import MAX_OPEN_TAGS, HtmlToText, extract_body, html_to_text
+from hermes_mordred.imports.mail.normalize import parse_mail
+from hermes_mordred.imports.mail.segment import segment_body
+from hermes_mordred.imports.records import PartKind
 
 FIXTURES = Path(__file__).parent / "fixtures" / "mail"
 

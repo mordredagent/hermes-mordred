@@ -2,11 +2,11 @@
 
 This is where the pieces compose into the actual on-disk vault:
 
-- :mod:`mordred_hermes.keyvault.vault_master` seals ONE master (SE wmk +
+- :mod:`hermes_mordred.keyvault.vault_master` seals ONE master (SE wmk +
   passphrase recovery),
-- :mod:`mordred_hermes.keyvault.manifest` is the authenticated registry,
-- :mod:`mordred_hermes.keyvault.anchor` is the device-bound freshness pin,
-- :mod:`mordred_hermes.keyvault.file_container` encrypts each file's bytes.
+- :mod:`hermes_mordred.keyvault.manifest` is the authenticated registry,
+- :mod:`hermes_mordred.keyvault.anchor` is the device-bound freshness pin,
+- :mod:`hermes_mordred.keyvault.file_container` encrypts each file's bytes.
 
 On-disk layout under the vault ``root/``::
 
@@ -36,8 +36,8 @@ from pathlib import Path
 import pytest
 from cryptography.exceptions import InvalidTag
 
-from mordred_hermes.keyvault import anchor, manifest, recovery, vault
-from mordred_hermes.keyvault._identity import vault_identity
+from hermes_mordred.keyvault import anchor, manifest, recovery, vault
+from hermes_mordred.keyvault._identity import vault_identity
 from tests._platform_test_helpers import require_legacy_file_vault
 
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend
@@ -68,7 +68,7 @@ def _init(root: Path, backend: FakeBackend, store: FakeAnchorStore) -> vault.Ope
     if _KEY_ID not in backend._keys:
         backend.generate_enclave_key(_KEY_ID)
     if root.name == "vault" and root.parent.name == "mordred":
-        from mordred_hermes.keyvault._database_mutation import database_key_mutation
+        from hermes_mordred.keyvault._database_mutation import database_key_mutation
 
         with database_key_mutation(root=root.parent.parent, generation=None) as lease:
             return vault.init_vault(
@@ -235,7 +235,7 @@ def test_wmk_substitution_rejected(tmp_path: Path, backend: FakeBackend, store: 
 
     # Attacker mints a second master under the SAME (public) SE key and writes
     # a validly-MAC'd manifest for it at the authoritative generation path.
-    from mordred_hermes.keyvault import kek
+    from hermes_mordred.keyvault import kek
 
     wmk_evil = kek.seal_master_key(_KEY_ID, backend=backend)
     master_evil = kek.open_master_key(wmk_evil, _KEY_ID, backend=backend)
@@ -356,7 +356,7 @@ def test_recover_wmk_substitution_raises(tmp_path: Path, backend: FakeBackend, s
     v.enroll_file(".env", b"value")  # gen 1
     v.close()
 
-    from mordred_hermes.keyvault import kek
+    from hermes_mordred.keyvault import kek
 
     wmk_evil = kek.seal_master_key(_KEY_ID, backend=backend)
     master_evil = kek.open_master_key(wmk_evil, _KEY_ID, backend=backend)
@@ -501,7 +501,7 @@ def test_init_rejects_symlinked_root(tmp_path: Path, backend: FakeBackend, store
     root = tmp_path / "vault"
     root.symlink_to(target, target_is_directory=True)
 
-    from mordred_hermes._core._database_contracts import DatabaseRefused
+    from hermes_mordred._core._database_contracts import DatabaseRefused
 
     with pytest.raises(DatabaseRefused):
         _init(root, backend, store)
@@ -595,7 +595,7 @@ def _fresh_machine() -> tuple[FakeBackend, FakeAnchorStore]:
 
 def _recover_to_device(root: Path, passphrase: str, **kwargs: object) -> vault.OpenVault:
     """Model an unlocked rekey caller that acquires database exclusion first."""
-    from mordred_hermes.keyvault._database_mutation import database_key_mutation
+    from hermes_mordred.keyvault._database_mutation import database_key_mutation
 
     with database_key_mutation(root=root.parent.parent, generation=None) as lease:
         return vault.recover_to_device(root, passphrase, database_lease=lease, **kwargs)
@@ -774,7 +774,7 @@ def test_recover_to_device_wmk_substitution_raises(
     v.enroll_file(".env", b"value")  # gen 1
     v.close()
 
-    from mordred_hermes.keyvault import kek
+    from hermes_mordred.keyvault import kek
 
     wmk_evil = kek.seal_master_key(_KEY_ID, backend=backend)
     master_evil = kek.open_master_key(wmk_evil, _KEY_ID, backend=backend)

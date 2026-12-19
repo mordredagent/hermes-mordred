@@ -10,11 +10,11 @@ from unittest.mock import patch
 
 import pytest
 
-from mordred_hermes._core import _home
-from mordred_hermes.keyvault import _seckey_helper as helper
-from mordred_hermes.keyvault._exceptions import WrapError
-from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
-from mordred_hermes.keyvault._seckey_errors import _OpsError
+from hermes_mordred._core import _home
+from hermes_mordred.keyvault import _seckey_helper as helper
+from hermes_mordred.keyvault._exceptions import WrapError
+from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
+from hermes_mordred.keyvault._seckey_errors import _OpsError
 from tests.test_keyvault_native_deletion import checked_audit_permit
 
 

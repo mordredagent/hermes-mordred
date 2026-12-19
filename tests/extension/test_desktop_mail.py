@@ -13,9 +13,9 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from mordred_hermes.desktop import _mail_routes, _projections, _seams, api
-from mordred_hermes.desktop._jobs import JobBusy
-from mordred_hermes.imports.mail.imap_sync import ERROR_CODES, FetchResult
+from hermes_mordred.desktop import _mail_routes, _projections, _seams, api
+from hermes_mordred.desktop._jobs import JobBusy
+from hermes_mordred.imports.mail.imap_sync import ERROR_CODES, FetchResult
 
 from ._desktop_support import (
     ADDRESS,
@@ -39,7 +39,7 @@ def _start_body(**extra: Any) -> dict[str, Any]:
 
 def _memory_off(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "mordred_hermes.extension.telegram.memory_guard.memory_encryption_active", lambda home=None: False
+        "hermes_mordred.extension.telegram.memory_guard.memory_encryption_active", lambda home=None: False
     )
 
 
@@ -510,8 +510,8 @@ def test_library_imports_relative_to_the_package() -> None:
 
 
 def test_fetch_and_status_seams_call_the_library(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from mordred_hermes.imports.mail import imap_sync
-    from mordred_hermes.wizard import mail_sync_cli
+    from hermes_mordred.imports.mail import imap_sync
+    from hermes_mordred.wizard import mail_sync_cli
 
     monkeypatch.setattr(imap_sync, "run_fetch", lambda options, env: ("ran", options, env))
     monkeypatch.setattr(imap_sync, "default_env", lambda home: ("env", home))
@@ -527,9 +527,9 @@ def test_mail_audit_writes_the_shared_event(monkeypatch: pytest.MonkeyPatch, tmp
     monkeypatch.setattr(
         _seams, "library", lambda module, name: lambda done, *, rows: {"event": "mail.forget", "rows": rows}
     )
-    monkeypatch.setattr("mordred_hermes._core._audit_support.build_audit_writer", lambda path: ("writer", path))
+    monkeypatch.setattr("hermes_mordred._core._audit_support.build_audit_writer", lambda path: ("writer", path))
     monkeypatch.setattr(
-        "mordred_hermes._core._audit_support.safe_audit_append",
+        "hermes_mordred._core._audit_support.safe_audit_append",
         lambda writer, entry, logger: written.append((writer, entry)),
     )
     REAL_MAIL_AUDIT(object(), rows=True, home=tmp_path)
@@ -587,12 +587,12 @@ def test_a_real_fetch_job_prints_logs_and_answers_counts_only(
 @pytest.fixture
 def real_flows(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Any:
     """D2's MailSetupFlows on a scripted server without a Sent folder (so a flow stays pending)."""
-    from mordred_hermes.imports.mail.imap_sync import fetch_lock
+    from hermes_mordred.imports.mail.imap_sync import fetch_lock
     from tests._fake_imap import FakeImapServer, FakeMailbox
     from tests._mail_sync_helpers import Clock
     from tests.test_mail_secrets import FakeEnclave, sealed_store
 
-    setup_flow = pytest.importorskip("mordred_hermes.imports.mail.setup_flow")
+    setup_flow = pytest.importorskip("hermes_mordred.imports.mail.setup_flow")
     home = tmp_path / "flows-home"
     home.mkdir()
     server = FakeImapServer({"INBOX": FakeMailbox(1), f"Archive {FOLDER}": FakeMailbox(2)})
@@ -670,8 +670,8 @@ def test_shutdown_cancels_a_real_pending_flow(real_flows: Any) -> None:
 def test_native_credential_only_forget_remains_independent_of_database_authority(
     desktop: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.imports.mail.forget import forget as native_forget
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.imports.mail.forget import forget as native_forget
     from tests._mail_sync_helpers import generic_creds
     from tests.test_mail_cross_platform_storage import native_store
 

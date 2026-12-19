@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _native_key_id, _storage, api, wrap
+from hermes_mordred.keyvault import _native_key_id, _storage, api, wrap
 from tests._keyvault_fakes import FakeBackend
 from tests._keyvault_lifecycle_helpers import (
     _SPEC_DIGEST,

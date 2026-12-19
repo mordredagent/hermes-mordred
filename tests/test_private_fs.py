@@ -12,8 +12,8 @@ import pytest
 
 @pytest.fixture
 def fs():
-    assert importlib.util.find_spec("mordred_hermes._private_fs") is not None, "private filesystem API missing"
-    return importlib.import_module("mordred_hermes._private_fs")
+    assert importlib.util.find_spec("hermes_mordred._private_fs") is not None, "private filesystem API missing"
+    return importlib.import_module("hermes_mordred._private_fs")
 
 
 @pytest.fixture
@@ -110,7 +110,7 @@ def test_cleanup_failure_after_publication_is_never_retry_safe(
     original = fs.PrivateFSError("io", "body", commit_state="uncertain")
 
     if os.name == "nt":
-        from mordred_hermes._private_fs._windows_api import NativeAPI, OwnedHandle
+        from hermes_mordred._private_fs._windows_api import NativeAPI, OwnedHandle
 
         close = OwnedHandle.close
         unlock = NativeAPI.unlock

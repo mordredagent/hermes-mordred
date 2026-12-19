@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.extension.telegram import history, migrate, secrets, store
-from mordred_hermes.imports import store as import_store_module
-from mordred_hermes.imports.store import TELEGRAM_RETIRED_ACCOUNT, ImportRefused, ImportStore
+from hermes_mordred.extension.telegram import history, migrate, secrets, store
+from hermes_mordred.imports import store as import_store_module
+from hermes_mordred.imports.store import TELEGRAM_RETIRED_ACCOUNT, ImportRefused, ImportStore
 from tests._activity_protection import native_root as native_root
 from tests._activity_protection import protected_runtime as protected_runtime
 from tests.imports._factories import authored, mail_conv, mail_uid, message, part, tg_conv
@@ -59,7 +59,7 @@ def protected_archive(request, monkeypatch):
 
 
 def test_telegram_import_search_forget_restart(protected_archive, monkeypatch, request):
-    from mordred_hermes.extension.telegram.search import SearchRequest, search_history
+    from hermes_mordred.extension.telegram.search import SearchRequest, search_history
 
     home, provider, _backend, held, _native, archive = protected_archive
     generation_before = provider.authority.snapshot.generation
@@ -68,8 +68,8 @@ def test_telegram_import_search_forget_restart(protected_archive, monkeypatch, r
     assert migrate.migrate_telegram_store(archive._root, home=home) == requested_message_count
     # A new provider/Authority after the original lifetime closes must reopen
     # the same SQLCipher database under the unchanged root generation.
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt._key import KeyProvider
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt._key import KeyProvider
 
     provider.close()
     provider = KeyProvider(home=home)
@@ -162,7 +162,7 @@ def test_migration_refuses_aliased_source_before_destination(protected_archive, 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX checked-reader boundary; Windows has its own containing module")
 def test_archive_read_refuses_source_swap(tmp_path: Path, monkeypatch):
-    from mordred_hermes._private_fs import _posix
+    from hermes_mordred._private_fs import _posix
 
     archive = store.ArchiveStore(b"a" * 32, tmp_path)
     archive.save_index(store.ArchiveIndex(account_id=7))
@@ -195,8 +195,8 @@ def test_fresh_managed_store_refusal_cannot_fall_back(tmp_path: Path, code):
 def test_foreground_acquires_root_before_telegram_unseal(protected_archive, monkeypatch, operation):
     import asyncio
 
-    from mordred_hermes.extension.telegram import service
-    from mordred_hermes.extension.telegram.search import SearchRequest, search_service
+    from hermes_mordred.extension.telegram import service
+    from hermes_mordred.extension.telegram.search import SearchRequest, search_service
 
     from .test_telegram_history import _fake_client
 
@@ -241,7 +241,7 @@ def test_foreground_acquires_root_before_telegram_unseal(protected_archive, monk
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX checked-directory boundary")
 def test_archive_read_refuses_parent_disappearance_after_admission(tmp_path: Path, monkeypatch):
-    from mordred_hermes._private_fs import _posix
+    from hermes_mordred._private_fs import _posix
 
     root = tmp_path / "archive"
     archive = store.ArchiveStore(b"a" * 32, root)

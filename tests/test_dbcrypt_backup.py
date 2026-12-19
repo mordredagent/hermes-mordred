@@ -9,10 +9,10 @@ import shutil
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes._core._database_inventory import assert_mutation_safe, scan_dependencies
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes.dbcrypt._authority import Authority
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred._core._database_inventory import assert_mutation_safe, scan_dependencies
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred.dbcrypt._authority import Authority
 from tests.test_dbcrypt_adoption import cipher
 from tests.test_dbcrypt_authority import native_root as native_root
 
@@ -20,7 +20,7 @@ from tests.test_dbcrypt_authority import native_root as native_root
 def test_windows_backup_ancestor_parent_refuses_before_journal_or_staging(native_root, monkeypatch):
     from types import SimpleNamespace
 
-    from mordred_hermes.dbcrypt import _backup, _windows_vfs
+    from hermes_mordred.dbcrypt import _backup, _windows_vfs
 
     root, _, key, _ = native_root
     source = root / "state.db"
@@ -46,7 +46,7 @@ def test_windows_backup_ancestor_parent_refuses_before_journal_or_staging(native
 def test_windows_backup_live_root_overlap_refuses_before_journal(native_root, monkeypatch):
     import sqlcipher3.dbapi2 as sc
 
-    from mordred_hermes.dbcrypt import _backup, _windows_vfs
+    from hermes_mordred.dbcrypt import _backup, _windows_vfs
     from tests._dbcrypt_windows_fakes import protected_windows_environment
 
     root, _, key, _ = native_root
@@ -74,7 +74,7 @@ def test_windows_backup_live_root_overlap_refuses_before_journal(native_root, mo
 
 
 def test_backup_roundtrip_and_dependency(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, _, key, snapshot = native_root
     source = root / "state.db"
@@ -96,7 +96,7 @@ def test_backup_roundtrip_and_dependency(native_root, monkeypatch):
 
 
 def test_backup_publish_crash_retains_dependency(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, backend, key, snapshot = native_root
     monkeypatch.setattr(_migrate, "holders", lambda paths: [])
@@ -135,7 +135,7 @@ def test_backup_publish_crash_retains_dependency(native_root, monkeypatch):
 def test_restore_refuses_foreign_or_changed_backup(native_root, monkeypatch, damage):
     import json
 
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, _, key, _ = native_root
     source = root / "state.db"
@@ -162,8 +162,8 @@ def test_restore_refuses_foreign_or_changed_backup(native_root, monkeypatch, dam
     elif damage == "schema":
         import sqlcipher3.dbapi2 as sc
 
-        from mordred_hermes.dbcrypt._key import derive
-        from mordred_hermes.dbcrypt._shim import apply_key
+        from hermes_mordred.dbcrypt._key import derive
+        from hermes_mordred.dbcrypt._shim import apply_key
 
         with sc.connect(str(destination)) as conn:
             apply_key(conn, derive(key))
@@ -179,7 +179,7 @@ def test_restore_refuses_foreign_or_changed_backup(native_root, monkeypatch, dam
 
 
 def test_registered_backup_inventory_has_physical_path_and_generation(native_root):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, key, snapshot = native_root
     source = root / "state.db"
@@ -200,7 +200,7 @@ def test_registered_backup_inventory_has_physical_path_and_generation(native_roo
 
 
 def test_backup_rejects_unchecked_destination_without_mutation(native_root):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, key, _ = native_root
     source = root / "state.db"
@@ -219,8 +219,8 @@ def test_backup_rejects_unchecked_destination_without_mutation(native_root):
 
 
 def test_backup_refuses_wal_reset_vulnerable_source(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup, _migrate
-    from mordred_hermes.dbcrypt._connection import open_protected
+    from hermes_mordred.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt._connection import open_protected
 
     root, _, key, _ = native_root
     source = root / "state.db"
@@ -241,7 +241,7 @@ def test_backup_refuses_wal_reset_vulnerable_source(native_root, monkeypatch):
 
 @pytest.mark.parametrize("phase", ["pending", "staged", "verified", "published", "registered"])
 def test_backup_recovers_each_durable_publication(native_root, monkeypatch, phase):
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, _, key, _ = native_root
     source = root / "state.db"
@@ -269,7 +269,7 @@ def test_backup_recovers_each_durable_publication(native_root, monkeypatch, phas
 
 
 def test_backup_deletion_crash_retains_dependency_until_reconciled(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, key, snapshot = native_root
     source = root / "state.db"
@@ -302,9 +302,9 @@ def test_backup_deletion_crash_retains_dependency_until_reconciled(native_root, 
 def test_backup_inventory_keeps_schema_proof_without_sql_literals(native_root):
     import sqlcipher3.dbapi2 as sc
 
-    from mordred_hermes.dbcrypt import _backup
-    from mordred_hermes.dbcrypt._key import derive
-    from mordred_hermes.dbcrypt._shim import apply_key
+    from hermes_mordred.dbcrypt import _backup
+    from hermes_mordred.dbcrypt._key import derive
+    from hermes_mordred.dbcrypt._shim import apply_key
 
     root, _, key, _ = native_root
     source = root / "state.db"
@@ -324,7 +324,7 @@ def test_backup_inventory_keeps_schema_proof_without_sql_literals(native_root):
 def test_backup_never_observes_custody_inside_registry_lock(native_root, monkeypatch):
     from contextlib import contextmanager
 
-    from mordred_hermes.dbcrypt import _authority, _backup
+    from hermes_mordred.dbcrypt import _authority, _backup
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
@@ -362,9 +362,9 @@ def test_backup_recovery_refuses_live_external_writer(native_root, monkeypatch, 
 
     import sqlcipher3.dbapi2 as sc
 
-    from mordred_hermes.dbcrypt import _backup, _migrate
-    from mordred_hermes.dbcrypt._key import derive
-    from mordred_hermes.dbcrypt._shim import apply_key
+    from hermes_mordred.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt._key import derive
+    from hermes_mordred.dbcrypt._shim import apply_key
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
@@ -418,13 +418,13 @@ import os, sys, threading, contextlib
 from pathlib import Path
 base, parent, phase = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 os.environ['HERMES_HOME'] = str(base)
-from mordred_hermes.keyvault import kek
+from hermes_mordred.keyvault import kek
 kek._noop_audit = lambda entry: None
 from pytest import MonkeyPatch
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes.dbcrypt import _backup, _migrate
-from mordred_hermes.dbcrypt._authority import Authority
-from mordred_hermes.keyvault import _memory_key as memory
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred.dbcrypt import _backup, _migrate
+from hermes_mordred.dbcrypt._authority import Authority
+from hermes_mordred.keyvault import _memory_key as memory
 from tests.test_dbcrypt_authority import native_root
 from tests.test_dbcrypt_adoption import cipher
 mp = MonkeyPatch()
@@ -549,8 +549,8 @@ def test_reciprocal_backup_recovery_has_no_directory_lock_cycle(tmp_path, parent
 def test_uncertain_namespace_barrier_keeps_backup_intent_and_key_dependency(native_root, monkeypatch, operation):
     from contextlib import contextmanager
 
-    from mordred_hermes._private_fs import PrivateFSError
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred._private_fs import PrivateFSError
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, _, key, snapshot = native_root
     cipher(root / "state.db", key)
@@ -619,7 +619,7 @@ def test_uncertain_namespace_barrier_keeps_backup_intent_and_key_dependency(nati
 
 def _crashed_backup(native_root, monkeypatch, phase, destination=None):
     """Leave a durable journal at a real transition, as a crash would."""
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, _, key, _ = native_root
     source = root / "state.db"
@@ -648,8 +648,8 @@ def _enospc(*_args, **_kwargs):
 
 
 def test_backup_journal_refusal_names_recover_command(native_root, monkeypatch):
-    from mordred_hermes._core._database_contracts import BackupRecoveryRequired
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred._core._database_contracts import BackupRecoveryRequired
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, _, _ = native_root
     destination = _crashed_backup(native_root, monkeypatch, "published")
@@ -665,8 +665,8 @@ def test_backup_journal_refusal_names_recover_command(native_root, monkeypatch):
 
 
 def test_conversion_markers_keep_the_generic_refusal(native_root):
-    from mordred_hermes._core._database_contracts import BackupRecoveryRequired
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred._core._database_contracts import BackupRecoveryRequired
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, _, _ = native_root
     (root / "mordred/db-encryption.pending").write_bytes(b"")
@@ -677,7 +677,7 @@ def test_conversion_markers_keep_the_generic_refusal(native_root):
 
 
 def test_recover_without_journal_is_noop_before_authentication(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, backend, _, _ = native_root
     backend.calls.clear()
@@ -690,7 +690,7 @@ def test_recover_without_journal_is_noop_before_authentication(native_root, monk
 
 
 def test_copy_failure_cleans_staging_and_journal_and_next_backup_succeeds(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
@@ -713,7 +713,7 @@ def test_copy_failure_cleans_staging_and_journal_and_next_backup_succeeds(native
 
 @pytest.mark.parametrize("phase", ["verified", "published"])
 def test_abandon_preview_and_commit_remove_only_the_journal(native_root, monkeypatch, phase):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, _, _ = native_root
     destination = _crashed_backup(native_root, monkeypatch, phase)
@@ -738,7 +738,7 @@ def test_abandon_preview_and_commit_remove_only_the_journal(native_root, monkeyp
 
 
 def test_recover_reports_published_and_deleted_outcomes(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, _, _ = native_root
     destination = _crashed_backup(native_root, monkeypatch, "published")
@@ -765,7 +765,7 @@ def test_recover_reports_published_and_deleted_outcomes(native_root, monkeypatch
 
 def _backup_failing_during_copy(native_root, during_copy):
     """Fail an ordinary copy after `during_copy(staged, journal)` disturbed the operation's state."""
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
@@ -848,14 +848,14 @@ def test_cleanup_leaves_a_replaced_destination_directory_alone(native_root):
 
 
 def test_journal_under_a_non_directory_is_absent(tmp_path):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     (tmp_path / "mordred").write_bytes(b"not a directory")
     assert not _backup._journal_present(tmp_path)
 
 
 def test_cleanup_failure_retains_journal_and_original_error(native_root, monkeypatch, caplog):
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
@@ -884,7 +884,7 @@ def test_cleanup_failure_retains_journal_and_original_error(native_root, monkeyp
 
 
 def test_cleanup_skips_when_authority_is_invalid(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
@@ -906,7 +906,7 @@ def test_cleanup_skips_when_authority_is_invalid(native_root, monkeypatch):
 
 
 def test_keyboard_interrupt_during_copy_retains_journal(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
@@ -933,8 +933,8 @@ def test_keyboard_interrupt_during_copy_retains_journal(native_root, monkeypatch
 def test_uncertain_staging_flush_retains_journal(native_root, monkeypatch):
     from contextlib import contextmanager
 
-    from mordred_hermes._private_fs import PrivateFSError
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred._private_fs import PrivateFSError
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
@@ -985,7 +985,7 @@ def test_uncertain_staging_flush_retains_journal(native_root, monkeypatch):
 
 
 def test_cleanup_crash_between_staging_and_journal_needs_abandon(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
@@ -1022,7 +1022,7 @@ def test_cleanup_crash_between_staging_and_journal_needs_abandon(native_root, mo
 
 
 def test_abandon_refuses_delete_journal_and_recover_clears_it(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
@@ -1053,7 +1053,7 @@ def test_abandon_refuses_delete_journal_and_recover_clears_it(native_root, monke
 
 @pytest.mark.parametrize("damage", ["corrupt", "generation", "paths"])
 def test_abandon_and_recover_refuse_corrupt_or_foreign_journal(native_root, monkeypatch, damage):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, _, _ = native_root
     _crashed_backup(native_root, monkeypatch, "published")
@@ -1080,8 +1080,8 @@ def test_abandon_and_recover_refuse_corrupt_or_foreign_journal(native_root, monk
 
 
 def test_abandon_survives_removed_destination_directory(native_root, monkeypatch):
-    from mordred_hermes._private_fs import PrivateFSError
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred._private_fs import PrivateFSError
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, _, _ = native_root
     gone = root.parent / (root.name + "-gone")
@@ -1108,7 +1108,7 @@ def test_abandon_survives_removed_destination_directory(native_root, monkeypatch
 
 
 def test_abandon_reports_embedded_nul_paths_as_unknown(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, _, _ = native_root
     _crashed_backup(native_root, monkeypatch, "verified")
@@ -1128,7 +1128,7 @@ def _publish_interrupted_after_link(native_root, monkeypatch, destination):
     """Really fail rename_file between its link and unlink, as a crash there would."""
     import os
 
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
@@ -1151,7 +1151,7 @@ def _publish_interrupted_after_link(native_root, monkeypatch, destination):
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX rename is link then unlink")
 def test_recover_finishes_a_rename_interrupted_between_link_and_unlink(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, _, _, _ = native_root
     destination = root.parent / (root.name + "-linked.backup")
@@ -1169,7 +1169,7 @@ def test_recover_finishes_a_rename_interrupted_between_link_and_unlink(native_ro
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX rename is link then unlink")
 def test_recover_never_unlinks_a_two_name_inode_the_journal_does_not_record(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, _, _, _ = native_root
     destination = root.parent / (root.name + "-unrecorded.backup")
@@ -1190,7 +1190,7 @@ def test_recover_never_unlinks_a_two_name_inode_the_journal_does_not_record(nati
 def test_finish_interrupted_rename_refuses_anything_but_one_two_link_inode(tmp_path, state):
     import os
 
-    from mordred_hermes._private_fs import PrivateFSError, open_private_directory
+    from hermes_mordred._private_fs import PrivateFSError, open_private_directory
 
     tmp_path.chmod(0o700)
     source = tmp_path / "source"
@@ -1212,7 +1212,7 @@ def test_finish_interrupted_rename_refuses_anything_but_one_two_link_inode(tmp_p
 
 
 def test_abandon_commit_keeps_the_journal_when_a_copy_may_remain(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, _, _ = native_root
     destination = _crashed_backup(native_root, monkeypatch, "published")
@@ -1228,7 +1228,7 @@ def test_abandon_commit_keeps_the_journal_when_a_copy_may_remain(native_root, mo
 
 
 def test_abandon_commit_keeps_the_journal_when_a_path_is_unknown(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, _, _ = native_root
     _crashed_backup(native_root, monkeypatch, "verified")
@@ -1240,7 +1240,7 @@ def test_abandon_commit_keeps_the_journal_when_a_path_is_unknown(native_root, mo
 
 
 def test_abandon_after_registration_needs_no_acceptance_and_keeps_the_entry(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, _, _ = native_root
     destination = _crashed_backup(native_root, monkeypatch, "registered")
@@ -1267,7 +1267,7 @@ def test_abandon_after_registration_needs_no_acceptance_and_keeps_the_entry(nati
     ],
 )
 def test_recover_refuses_malformed_journal_fields(native_root, monkeypatch, damage):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, _, _ = native_root
     _crashed_backup(native_root, monkeypatch, "verified")
@@ -1285,7 +1285,7 @@ def test_recover_refuses_malformed_journal_fields(native_root, monkeypatch, dama
 
 
 def test_backup_refuses_a_path_registered_to_a_removed_file_before_publishing(native_root):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
@@ -1304,7 +1304,7 @@ def test_backup_refuses_a_path_registered_to_a_removed_file_before_publishing(na
 
 
 def test_recover_refuses_a_stale_registration_before_publishing(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, _, _, _ = native_root
     destination = _crashed_backup(native_root, monkeypatch, "verified")
@@ -1320,8 +1320,8 @@ def test_recover_refuses_a_stale_registration_before_publishing(native_root, mon
 
 @pytest.mark.skipif(os.name != "posix", reason="patches the POSIX private-directory transaction")
 def test_failure_creating_staging_releases_the_journal(native_root):
-    from mordred_hermes._private_fs import _posix
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred._private_fs import _posix
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
@@ -1346,7 +1346,7 @@ def test_failure_creating_staging_releases_the_journal(native_root):
 
 
 def test_unrecorded_staging_keeps_the_journal(native_root, caplog):
-    from mordred_hermes.dbcrypt import _backup
+    from hermes_mordred.dbcrypt import _backup
 
     root, _, key, _ = native_root
     cipher(root / "state.db", key)
@@ -1387,7 +1387,7 @@ def test_cleanup_removes_the_staging_sidecars(native_root):
 
 
 def _registered_backup(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, _, key, _ = native_root
     source = root / "state.db"
@@ -1403,13 +1403,13 @@ def _registered_backup(native_root, monkeypatch):
 
 
 def _restore_staging(source):
-    from mordred_hermes.dbcrypt import _migrate
+    from hermes_mordred.dbcrypt import _migrate
 
     return source.with_name(source.name + _migrate.PREPARED_SUFFIX)
 
 
 def test_restore_fsync_failure_discards_staging_and_next_restore_succeeds(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, source, backup = _registered_backup(native_root, monkeypatch)
     before = source.read_bytes()
@@ -1428,7 +1428,7 @@ def test_restore_fsync_failure_discards_staging_and_next_restore_succeeds(native
 
 
 def test_restore_verification_failure_discards_staging(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, source, backup = _registered_backup(native_root, monkeypatch)
     staged = _restore_staging(source)
@@ -1449,7 +1449,7 @@ def test_restore_verification_failure_discards_staging(native_root, monkeypatch)
 
 
 def test_restore_failure_never_deletes_a_replaced_staging_file(native_root, monkeypatch, caplog):
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, source, backup = _registered_backup(native_root, monkeypatch)
     staged = _restore_staging(source)
@@ -1474,7 +1474,7 @@ def test_restore_failure_never_deletes_a_replaced_staging_file(native_root, monk
 
 
 def test_restore_journal_binding_failure_discards_staging(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt import _backup, _migrate
+    from hermes_mordred.dbcrypt import _backup, _migrate
 
     root, source, backup = _registered_backup(native_root, monkeypatch)
     staged = _restore_staging(source)

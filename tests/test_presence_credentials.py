@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from mordred_hermes.keyvault import _presence as p
+from hermes_mordred.keyvault import _presence as p
 from tests.test_posix_telegram_custody import native_store, value
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="macOS presence adapter")

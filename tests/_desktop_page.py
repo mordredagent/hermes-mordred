@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 
-PAGE = resources.files("mordred_hermes.desktop").joinpath("assets", "desktop", "plugin.js")
+PAGE = resources.files("hermes_mordred.desktop").joinpath("assets", "desktop", "plugin.js")
 
 HARNESS = """
 const notifications = []

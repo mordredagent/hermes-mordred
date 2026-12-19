@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pytest
 
-MORDRED_HERMES_ROOT = Path(__file__).resolve().parents[1]
-TOOLS_DIR = MORDRED_HERMES_ROOT / "tools"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+TOOLS_DIR = REPO_ROOT / "tools"
 CONTRACT_PATH = TOOLS_DIR / "hook_payload_contract.json"
 
 
@@ -497,7 +497,7 @@ class TestContractFile:
     def _registered_hooks(self) -> set[str]:
         """Hook names Mordred plugins actually register (literal call sites)."""
         hooks: set[str] = set()
-        for path in (MORDRED_HERMES_ROOT / "src" / "mordred_hermes").rglob("*.py"):
+        for path in (REPO_ROOT / "src" / "hermes_mordred").rglob("*.py"):
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 if (

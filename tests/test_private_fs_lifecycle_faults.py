@@ -9,11 +9,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes import _private_fs as fs
-from mordred_hermes._private_fs import _windows_io as win
-from mordred_hermes._private_fs._windows_api import Metadata, OwnedHandle
-from mordred_hermes._private_fs._windows_paths import CheckedDirectory
-from mordred_hermes._private_fs._windows_security import ADMINISTRATORS, SYSTEM, Ace, Descriptor
+from hermes_mordred import _private_fs as fs
+from hermes_mordred._private_fs import _windows_io as win
+from hermes_mordred._private_fs._windows_api import Metadata, OwnedHandle
+from hermes_mordred._private_fs._windows_paths import CheckedDirectory
+from hermes_mordred._private_fs._windows_security import ADMINISTRATORS, SYSTEM, Ace, Descriptor
 
 
 class FakeAPI:
@@ -272,7 +272,7 @@ def test_posix_unlock_failure_is_reported_after_mutation(tmp_path: Path, monkeyp
 def test_native_metadata_time_seek_truncate_and_disposition_abi():
     import ctypes as c
 
-    from mordred_hermes._private_fs._windows_api import NativeAPI
+    from hermes_mordred._private_fs._windows_api import NativeAPI
 
     api = object.__new__(NativeAPI)
     observed = []
@@ -302,7 +302,7 @@ def test_native_metadata_time_seek_truncate_and_disposition_abi():
 def test_native_enumeration_bounded_buffer_and_offsets(malformed):
     import ctypes as c
 
-    from mordred_hermes._private_fs._windows_api import NativeAPI
+    from hermes_mordred._private_fs._windows_api import NativeAPI
 
     api = object.__new__(NativeAPI)
     batches = 0
@@ -424,7 +424,7 @@ def test_windows_lifecycle_cleanup_retains_uncertainty(windows_fs, monkeypatch, 
             if cleanup == "unlock":
                 import sys
 
-                from mordred_hermes._private_fs._types import cleanup_failure
+                from hermes_mordred._private_fs._types import cleanup_failure
 
                 cleanup_failure(sys.exception(), api.native_failure, committed=False)
 
@@ -436,7 +436,7 @@ def test_windows_lifecycle_cleanup_retains_uncertainty(windows_fs, monkeypatch, 
             if cleanup == "directory":
                 import sys
 
-                from mordred_hermes._private_fs._types import cleanup_failure
+                from hermes_mordred._private_fs._types import cleanup_failure
 
                 cleanup_failure(sys.exception(), api.native_failure, committed=False)
 

@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault import vault
-from mordred_hermes.wizard import vault_cli, vault_memory_key
+from hermes_mordred.keyvault import vault
+from hermes_mordred.wizard import vault_cli, vault_memory_key
 
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend
 from ._wizard_vault_cli_helpers import _PASSPHRASE, _init_vault, _legacy_env, _ReadOSErrorVault

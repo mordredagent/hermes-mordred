@@ -17,17 +17,17 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.extension.egress import EgressRoute
-from mordred_hermes.extension.telegram import ask, history, secrets, service, store
-from mordred_hermes.imports.records import (
+from hermes_mordred.extension.egress import EgressRoute
+from hermes_mordred.extension.telegram import ask, history, secrets, service, store
+from hermes_mordred.imports.records import (
     ImportConversation,
     ImportMessage,
     OwnerClass,
     PartKind,
     ProvenanceQuality,
 )
-from mordred_hermes.imports.render import HeadStyle
-from mordred_hermes.imports.store import TELEGRAM_RETIRED_ACCOUNT, ImportRefused, ImportStore
+from hermes_mordred.imports.render import HeadStyle
+from hermes_mordred.imports.store import TELEGRAM_RETIRED_ACCOUNT, ImportRefused, ImportStore
 from tests.imports._factories import (
     DIALOG,
     ORIGINAL_AT,

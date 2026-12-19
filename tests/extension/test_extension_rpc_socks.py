@@ -12,8 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes.extension import rpc
-from mordred_hermes.network import api as network_api
+from hermes_mordred.extension import rpc
+from hermes_mordred.network import api as network_api
 from tests.integration import _socks5_inspector as inspector_module
 from tests.integration._http_target import http_target
 

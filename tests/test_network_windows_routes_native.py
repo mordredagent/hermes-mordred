@@ -30,12 +30,12 @@ from pathlib import Path
 import psutil
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.network import _windows_exec as wexec
-from mordred_hermes.network._exceptions import BringupFailed
-from mordred_hermes.network._windows_job import KillOnCloseJob
-from mordred_hermes.network.paths import _tor_windows as wtor
-from mordred_hermes.network.paths import tor
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.network import _windows_exec as wexec
+from hermes_mordred.network._exceptions import BringupFailed
+from hermes_mordred.network._windows_job import KillOnCloseJob
+from hermes_mordred.network.paths import _tor_windows as wtor
+from hermes_mordred.network.paths import tor
 from tests.test_network_windows_tor_lifecycle import data_dir as data_dir
 from tests.test_network_windows_tor_lifecycle import private_tor_data, torrc_for
 
@@ -162,7 +162,7 @@ def test_native_job_member_dies_with_a_crashed_parent() -> None:
     script = textwrap.dedent(
         """
         import subprocess, sys, time
-        from mordred_hermes.network._windows_job import KillOnCloseJob
+        from hermes_mordred.network._windows_job import KillOnCloseJob
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
         job = KillOnCloseJob()
         job.assign(child.pid)
@@ -206,7 +206,7 @@ def test_native_crashed_parent_tor_dies_and_its_stale_record_is_forgotten(
             """
             import os, sys, time
             from pathlib import Path
-            from mordred_hermes.network.paths import tor
+            from hermes_mordred.network.paths import tor
             data_dir, stub = Path(sys.argv[1]), sys.argv[2]
             torrc = tor.render_torrc(socks_port=9050, control_port=9051, data_dir=data_dir,
                                      quote_paths=True, owning_controller_pid=os.getpid())

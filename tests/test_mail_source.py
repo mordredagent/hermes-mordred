@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.imports import _posix_source as posix_source
-from mordred_hermes.imports.mail import source as source_mod
-from mordred_hermes.imports.mail.source import (
+from hermes_mordred.imports import _posix_source as posix_source
+from hermes_mordred.imports.mail import source as source_mod
+from hermes_mordred.imports.mail.source import (
     EmlBytes,
     EmlSource,
     MboxBytes,

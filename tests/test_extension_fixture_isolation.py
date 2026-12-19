@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-import mordred_hermes
+import hermes_mordred
 
 _PROBE = r"""
 import faulthandler, json, os, sys
@@ -51,7 +51,7 @@ class Probe:
 
     def pytest_runtest_call(self, item):
         phase("call", node=item.nodeid)
-        from mordred_hermes._core._home import hermes_home
+        from hermes_mordred._core._home import hermes_home
         # This hook runs only after collection and fixture setup, before the real HTTP body.
         home = hermes_home()
         (output / "called.json").write_text(json.dumps({
@@ -77,8 +77,8 @@ status = pytest.main([
     "tests/extension/test_telegram_local_llm.py",
 ], plugins=[Probe()])
 phase("pytestreturn", status=int(status))
-import mordred_hermes
-(output / "origin.json").write_text(json.dumps({"package": mordred_hermes.__file__, "pytest": pytest.__version__}))
+import hermes_mordred
+(output / "origin.json").write_text(json.dumps({"package": hermes_mordred.__file__, "pytest": pytest.__version__}))
 raise SystemExit(status)
 """
 
@@ -107,7 +107,7 @@ def test_interleaved_extension_collection_keeps_isolation_or_refuses_before_body
         pytest.fail(f"child pytest timed out after 30s: {exc}\n{diagnostics}")
     output = result.stdout + result.stderr
     origin = json.loads((tmp_path / "origin.json").read_text())
-    assert origin["package"] == mordred_hermes.__file__
+    assert origin["package"] == hermes_mordred.__file__
     if missing:
         assert result.returncode == pytest.ExitCode.USAGE_ERROR, output
         assert "extension isolation fixtures missing" in output

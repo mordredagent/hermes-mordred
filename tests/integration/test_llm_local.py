@@ -24,8 +24,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.llm_guard import enforce, health
-from mordred_hermes.llm_guard._exceptions import (
+from hermes_mordred.llm_guard import enforce, health
+from hermes_mordred.llm_guard._exceptions import (
     MordredLocalUnreachable,
     MordredSessionRefused,
 )

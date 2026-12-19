@@ -14,9 +14,9 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _runtime_probe
-from mordred_hermes.keyvault._runtime_probe import GatewayRuntime
-from mordred_hermes.wizard._runtime_gate import GatewayDiscovery, RuntimeProbe, runtime_gate
+from hermes_mordred.keyvault import _runtime_probe
+from hermes_mordred.keyvault._runtime_probe import GatewayRuntime
+from hermes_mordred.wizard._runtime_gate import GatewayDiscovery, RuntimeProbe, runtime_gate
 
 _MECHANISM = "  mechanism line one\n  mechanism line two\n"
 _TAIL = "  tail line one\n  tail line two."
@@ -113,7 +113,7 @@ class TestRefusalMessage:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         # A deterministic interpreter makes the uv line assertable regardless of $PATH.
-        monkeypatch.setenv("MORDRED_HERMES_RUNTIME_PYTHON", sys.executable)
+        monkeypatch.setenv("HERMES_MORDRED_RUNTIME_PYTHON", sys.executable)
         assert _gate(tmp_path, runtime_probe=lambda *, home, runtime_python=None: (False, "no shim")) == 1
         err = capsys.readouterr().err
         assert "refusing to vault-seal thing.yaml — no shim.\n" in err
@@ -122,12 +122,20 @@ class TestRefusalMessage:
         assert f"    uv pip install --python {sys.executable} 'hermes-mordred[{_EXTRA}]'\n" in err
         assert _TAIL in err
 
+    def test_message_names_the_legacy_runtime_python_override(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.delenv("HERMES_MORDRED_RUNTIME_PYTHON", raising=False)
+        monkeypatch.setenv("MORDRED_HERMES_RUNTIME_PYTHON", sys.executable)
+        assert _gate(tmp_path, runtime_probe=lambda *, home, runtime_python=None: (False, "no shim")) == 1
+        assert f"    uv pip install --python {sys.executable} 'hermes-mordred[{_EXTRA}]'\n" in capsys.readouterr().err
+
     def test_runtime_python_falls_back_under_home(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         # No override, no managed venv under home, no `hermes` on $PATH: the
         # guidance still names a concrete interpreter path.
-        monkeypatch.delenv("MORDRED_HERMES_RUNTIME_PYTHON", raising=False)
+        monkeypatch.delenv("HERMES_MORDRED_RUNTIME_PYTHON", raising=False)
         monkeypatch.setenv("PATH", str(tmp_path / "empty-bin"))
         assert _gate(tmp_path, runtime_probe=lambda *, home, runtime_python=None: (False, "no shim")) == 1
         assert str(tmp_path / "hermes-agent" / "venv" / "bin" / "python3") in capsys.readouterr().err
@@ -149,7 +157,7 @@ def _python(path: Path) -> Path:
 def primary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Pin the primary runtime to a concrete interpreter under ``tmp_path``."""
     python = _python(tmp_path / "managed" / "bin" / "python3")
-    monkeypatch.setenv("MORDRED_HERMES_RUNTIME_PYTHON", str(python))
+    monkeypatch.setenv("HERMES_MORDRED_RUNTIME_PYTHON", str(python))
     return python
 
 
@@ -206,7 +214,7 @@ def test_unresolvable_primary_still_probes_every_gateway(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, foreign: Path
 ) -> None:
     # With no primary interpreter to compare against, every gateway is "different".
-    monkeypatch.delenv("MORDRED_HERMES_RUNTIME_PYTHON", raising=False)
+    monkeypatch.delenv("HERMES_MORDRED_RUNTIME_PYTHON", raising=False)
     monkeypatch.setenv("PATH", str(tmp_path / "empty-bin"))
     probe = _RecordingProbe({foreign: (False, "no mordred")})
     assert _gate(tmp_path, runtime_probe=probe, gateway_discovery=_discover(foreign)) == 1

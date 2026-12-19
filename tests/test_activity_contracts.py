@@ -12,9 +12,9 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from mordred_hermes.activity import _redaction, contracts
-from mordred_hermes.activity.config import ActivityConfig
-from mordred_hermes.activity.contracts import (
+from hermes_mordred.activity import _redaction, contracts
+from hermes_mordred.activity.config import ActivityConfig
+from hermes_mordred.activity.contracts import (
     DEFAULT_EXCLUDED_SITES,
     MAX_EVENT_BYTES,
     BatchRejected,

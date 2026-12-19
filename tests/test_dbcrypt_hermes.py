@@ -7,9 +7,9 @@ import importlib.util
 import pytest
 import sqlcipher3.dbapi2 as sc
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.dbcrypt._authority import Authority
-from mordred_hermes.dbcrypt._shim import wrong_key_errors
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.dbcrypt._authority import Authority
+from hermes_mordred.dbcrypt._shim import wrong_key_errors
 from tests.test_dbcrypt_authority import native_root as _native_root
 
 native_root = _native_root
@@ -28,7 +28,7 @@ def installed_hermes(monkeypatch, module):
 
 @pytest.mark.parametrize("profile", ["", "profiles/work"])
 def test_real_sessiondb_fts_japanese(native_root, monkeypatch, profile):
-    from mordred_hermes.dbcrypt._shim import build_module
+    from hermes_mordred.dbcrypt._shim import build_module
 
     root = native_root[0]
     home = root / profile
@@ -74,8 +74,8 @@ def test_real_sessiondb_fts_japanese(native_root, monkeypatch, profile):
 
 
 def test_unsupported_session_schema_refused_without_repair(native_root, monkeypatch):
-    from mordred_hermes.dbcrypt._connection import open_protected
-    from mordred_hermes.dbcrypt._shim import build_module
+    from hermes_mordred.dbcrypt._connection import open_protected
+    from hermes_mordred.dbcrypt._shim import build_module
 
     authority = Authority.acquire(native_root[0])
     path = native_root[0] / "state.db"
@@ -96,7 +96,7 @@ def test_unsupported_session_schema_refused_without_repair(native_root, monkeypa
 
 def _write_session_schema_version(path, authority, version):
     """Store a schema_version row in an encrypted state.db through the protected connection."""
-    from mordred_hermes.dbcrypt._connection import open_protected
+    from hermes_mordred.dbcrypt._connection import open_protected
 
     conn = open_protected(path, authority=authority)
     conn.execute("CREATE TABLE schema_version(version INTEGER)")
@@ -106,7 +106,7 @@ def _write_session_schema_version(path, authority, version):
 
 
 def test_runtime_monitor_accepts_pinned_hermes_session_schema(native_root):
-    from mordred_hermes.dbcrypt._monitor import monitor_runtime
+    from hermes_mordred.dbcrypt._monitor import monitor_runtime
 
     authority = Authority.acquire(native_root[0])
     try:
@@ -118,7 +118,7 @@ def test_runtime_monitor_accepts_pinned_hermes_session_schema(native_root):
 
 
 def test_runtime_monitor_logs_unsupported_session_schema_without_path(native_root, caplog):
-    from mordred_hermes.dbcrypt._monitor import monitor_runtime
+    from hermes_mordred.dbcrypt._monitor import monitor_runtime
 
     authority = Authority.acquire(native_root[0])
     try:

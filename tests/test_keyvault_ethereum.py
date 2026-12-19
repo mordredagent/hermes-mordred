@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.keyvault.ethereum``.
+"""Tests for ``hermes_mordred.keyvault.ethereum``.
 
 Uses ``FakeBackend`` (software P-256 stand-in for the Secure Enclave) so
 the full generate → store → address → sign → verify flow runs on any
@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _storage, ethereum
-from mordred_hermes.keyvault.ethereum import (
+from hermes_mordred.keyvault import _storage, ethereum
+from hermes_mordred.keyvault.ethereum import (
     EthereumSignature,
     generate_ethereum_key,
     get_ethereum_address,
@@ -201,7 +201,7 @@ _HARDHAT_ADDR1 = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
 
 
 def test_store_seed_phrase_returns_envelope_id_and_writes_seed_envelope(tmp_path: Path) -> None:
-    from mordred_hermes.keyvault.ethereum import _SEED_PURPOSE, store_seed_phrase
+    from hermes_mordred.keyvault.ethereum import _SEED_PURPOSE, store_seed_phrase
 
     _, _, kw = _wrap_backend(tmp_path)
     env_id = store_seed_phrase("default", _HARDHAT_MNEMONIC, **kw)
@@ -215,7 +215,7 @@ def test_store_seed_phrase_returns_envelope_id_and_writes_seed_envelope(tmp_path
 
 
 def test_store_seed_phrase_rejects_invalid_checksum(tmp_path: Path) -> None:
-    from mordred_hermes.keyvault.ethereum import store_seed_phrase
+    from hermes_mordred.keyvault.ethereum import store_seed_phrase
 
     _, _, kw = _wrap_backend(tmp_path)
     bad = "test test test test test test test test test test test test"  # bad BIP39 checksum
@@ -224,8 +224,8 @@ def test_store_seed_phrase_rejects_invalid_checksum(tmp_path: Path) -> None:
 
 
 def test_store_seed_phrase_canonicalizes_accepted_whitespace(tmp_path: Path) -> None:
-    from mordred_hermes.keyvault import api
-    from mordred_hermes.keyvault.ethereum import _SEED_PURPOSE, derive_ethereum_key, store_seed_phrase
+    from hermes_mordred.keyvault import api
+    from hermes_mordred.keyvault.ethereum import _SEED_PURPOSE, derive_ethereum_key, store_seed_phrase
 
     _, _, kw = _wrap_backend(tmp_path)
     spaced = "\n  " + _HARDHAT_MNEMONIC.replace(" ", "  \t") + "  \n"
@@ -237,7 +237,7 @@ def test_store_seed_phrase_canonicalizes_accepted_whitespace(tmp_path: Path) -> 
 
 
 def test_derive_ethereum_key_matches_known_bip44_address(tmp_path: Path) -> None:
-    from mordred_hermes.keyvault.ethereum import derive_ethereum_key, store_seed_phrase
+    from hermes_mordred.keyvault.ethereum import derive_ethereum_key, store_seed_phrase
 
     _, log, kw = _wrap_backend(tmp_path)
     seed_env = store_seed_phrase("default", _HARDHAT_MNEMONIC, **kw)
@@ -257,7 +257,7 @@ def test_derive_ethereum_key_matches_known_bip44_address(tmp_path: Path) -> None
 def test_sign_hash_hd_recovers_to_derived_address(tmp_path: Path) -> None:
     from eth_keys import keys
 
-    from mordred_hermes.keyvault.ethereum import derive_ethereum_key, sign_hash_hd, store_seed_phrase
+    from hermes_mordred.keyvault.ethereum import derive_ethereum_key, sign_hash_hd, store_seed_phrase
 
     _, _, kw = _wrap_backend(tmp_path)
     seed_env = store_seed_phrase("default", _HARDHAT_MNEMONIC, **kw)
@@ -274,7 +274,7 @@ def test_sign_hash_hd_recovers_to_derived_address(tmp_path: Path) -> None:
 
 
 def test_sign_hash_hd_wrong_length_raises_before_decrypt(tmp_path: Path) -> None:
-    from mordred_hermes.keyvault.ethereum import sign_hash_hd, store_seed_phrase
+    from hermes_mordred.keyvault.ethereum import sign_hash_hd, store_seed_phrase
 
     _, log, kw = _wrap_backend(tmp_path)
     seed_env = store_seed_phrase("default", _HARDHAT_MNEMONIC, **kw)
@@ -287,7 +287,7 @@ def test_sign_hash_hd_wrong_length_raises_before_decrypt(tmp_path: Path) -> None
 
 
 def test_derive_bip39_passphrase_changes_address(tmp_path: Path) -> None:
-    from mordred_hermes.keyvault.ethereum import derive_ethereum_key, store_seed_phrase
+    from hermes_mordred.keyvault.ethereum import derive_ethereum_key, store_seed_phrase
 
     _, _, kw = _wrap_backend(tmp_path)
     seed_env = store_seed_phrase("default", _HARDHAT_MNEMONIC, **kw)
@@ -297,7 +297,7 @@ def test_derive_bip39_passphrase_changes_address(tmp_path: Path) -> None:
 
 
 def test_derive_account_and_change_alter_path_and_address(tmp_path: Path) -> None:
-    from mordred_hermes.keyvault.ethereum import derive_ethereum_key, store_seed_phrase
+    from hermes_mordred.keyvault.ethereum import derive_ethereum_key, store_seed_phrase
 
     _, _, kw = _wrap_backend(tmp_path)
     seed_env = store_seed_phrase("default", _HARDHAT_MNEMONIC, **kw)
@@ -313,7 +313,7 @@ def test_derive_account_and_change_alter_path_and_address(tmp_path: Path) -> Non
 
 
 def test_derive_rejects_negative_index(tmp_path: Path) -> None:
-    from mordred_hermes.keyvault.ethereum import derive_ethereum_key, store_seed_phrase
+    from hermes_mordred.keyvault.ethereum import derive_ethereum_key, store_seed_phrase
 
     _, _, kw = _wrap_backend(tmp_path)
     seed_env = store_seed_phrase("default", _HARDHAT_MNEMONIC, **kw)
@@ -328,13 +328,13 @@ def test_derive_rejects_negative_index(tmp_path: Path) -> None:
 
 
 def test_list_seed_envelope_ids_empty_when_no_seed(tmp_path: Path) -> None:
-    from mordred_hermes.keyvault.ethereum import list_seed_envelope_ids
+    from hermes_mordred.keyvault.ethereum import list_seed_envelope_ids
 
     assert list_seed_envelope_ids("default", home=tmp_path) == []
 
 
 def test_list_seed_envelope_ids_returns_every_stored_seed(tmp_path: Path) -> None:
-    from mordred_hermes.keyvault.ethereum import list_seed_envelope_ids, store_seed_phrase
+    from hermes_mordred.keyvault.ethereum import list_seed_envelope_ids, store_seed_phrase
 
     _, _, kw = _wrap_backend(tmp_path)
     id1 = store_seed_phrase("default", _HARDHAT_MNEMONIC, **kw)
@@ -344,7 +344,7 @@ def test_list_seed_envelope_ids_returns_every_stored_seed(tmp_path: Path) -> Non
 
 
 def test_list_seed_envelope_ids_is_scoped_to_key_id(tmp_path: Path) -> None:
-    from mordred_hermes.keyvault.ethereum import list_seed_envelope_ids, store_seed_phrase
+    from hermes_mordred.keyvault.ethereum import list_seed_envelope_ids, store_seed_phrase
 
     _, _, kw = _wrap_backend(tmp_path)
     store_seed_phrase("default", _HARDHAT_MNEMONIC, **kw)
@@ -381,8 +381,8 @@ def test_expected_signer_checked_before_signing(tmp_path: Path, monkeypatch: pyt
 
 @pytest.mark.parametrize("hd", [False, True])
 def test_wallet_approval_decrypts_exactly_twice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hd: bool) -> None:
-    from mordred_hermes.extension import wallet
-    from mordred_hermes.keyvault import api, extension_sign
+    from hermes_mordred.extension import wallet
+    from hermes_mordred.keyvault import api, extension_sign
 
     backend, log, kw = _wrap_backend(tmp_path)
     if hd:

@@ -18,9 +18,9 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.activity import capture_hermes
-from mordred_hermes.activity.contracts import NormalizedEvent
-from mordred_hermes.activity.store import ActivityStore
+from hermes_mordred.activity import capture_hermes
+from hermes_mordred.activity.contracts import NormalizedEvent
+from hermes_mordred.activity.store import ActivityStore
 from tests._activity_capture_helpers import (
     audit_entries,
     call,

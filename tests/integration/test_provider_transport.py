@@ -31,7 +31,7 @@ import contextlib
 
 import pytest
 
-from mordred_hermes.network import proxy_env
+from hermes_mordred.network import proxy_env
 
 from ._http_target import http_target
 from ._socks5_inspector import ATYP_DOMAINNAME, socks5_inspector

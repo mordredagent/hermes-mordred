@@ -7,7 +7,7 @@ expose 9050 (SOCKS) on ``127.0.0.1``, and verify three contracts:
 2. ``socks5h://`` URLs route DNS through Tor (no leak to the host
    resolver) — exercised by routing a real HTTPS request through the
    container and checking the response.
-3. :func:`mordred_hermes.network.proxy_env.desired_env` produces a
+3. :func:`hermes_mordred.network.proxy_env.desired_env` produces a
    config string that an :mod:`httpx` client picks up via the
    ``HTTPS_PROXY`` env var when constructed AFTER the switch (clients
    capture proxy configuration at construction).
@@ -34,7 +34,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.network import proxy_env
+from hermes_mordred.network import proxy_env
 
 from . import _docker
 

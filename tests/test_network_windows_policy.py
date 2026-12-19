@@ -18,13 +18,13 @@ from typing import Any
 
 import pytest
 
-import mordred_hermes.network as network
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._core._config_io import POLICY_TRANSACTION_MARKER, CanonicalPaths, canonical_session
-from mordred_hermes.network import _windows_policy, api, hooks
-from mordred_hermes.network import settings as settings_mod
-from mordred_hermes.network._exceptions import MordredNetworkError, MordredPathBringupFailed
-from mordred_hermes.network._windows_policy import read_network_decision
+import hermes_mordred.network as network
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._core._config_io import POLICY_TRANSACTION_MARKER, CanonicalPaths, canonical_session
+from hermes_mordred.network import _windows_policy, api, hooks
+from hermes_mordred.network import settings as settings_mod
+from hermes_mordred.network._exceptions import MordredNetworkError, MordredPathBringupFailed
+from hermes_mordred.network._windows_policy import read_network_decision
 from tests._network_hooks_helpers import _FakeCtx, _FakeRuntime, _reset_api
 from tests.test_private_fs_confidential_windows import descriptor
 from tests.test_private_fs_confidential_windows import shared_home as shared_home
@@ -72,7 +72,7 @@ def publish(paths: CanonicalPaths, *, policy: Any = None, config: Any = None) ->
 @pytest.fixture
 def profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> CanonicalPaths:
     if os.name != "nt":
-        from mordred_hermes._private_fs import open_private_directory
+        from hermes_mordred._private_fs import open_private_directory
 
         # The confidential adapter exists only on Windows; substitute the
         # stricter POSIX capability beneath the real coordinator on this host.
@@ -721,7 +721,7 @@ def test_native_busy_generation_refuses_without_waiting(warmed: Path) -> None:
     script = """
 import sys
 from pathlib import Path
-from mordred_hermes._core._config_io import CanonicalPaths, canonical_session
+from hermes_mordred._core._config_io import CanonicalPaths, canonical_session
 with canonical_session(CanonicalPaths(Path(sys.argv[1])), scope="policy"):
     print("locked", flush=True)
     sys.stdin.readline()

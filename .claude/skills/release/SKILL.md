@@ -33,7 +33,7 @@ branch and CI gates are the controls.
 ## Runbook
 
 1. Run `python tools/bump_version.py <version>`; it rewrites the single version
-   source `src/mordred_hermes/__about__.py`. Never reuse a published PyPI
+   source `src/hermes_mordred/__about__.py`. Never reuse a published PyPI
    version.
 2. Run the full local checks and merge the version bump to `dev` through a PR.
 3. Dispatch `ci.yml` and `windows.yml` on `dev` and wait for both to pass, so a
@@ -66,8 +66,8 @@ branch and CI gates are the controls.
    `/tmp`):
 
    ```sh
-   HERMES_HOME="$(cd "$(mktemp -d)" && pwd -P)" <fresh-venv>/bin/python -c "import mordred_hermes; print(mordred_hermes.__file__); from hermes_cli.plugins import PluginManager; m=PluginManager(); m.discover_and_load(force=True); print(sorted(k for k,p in m._plugins.items() if p.manifest.source=='entrypoint'))"
-   # → <fresh-venv>/.../site-packages/mordred_hermes/__init__.py, then ['mordred']
+   HERMES_HOME="$(cd "$(mktemp -d)" && pwd -P)" <fresh-venv>/bin/python -c "import hermes_mordred; print(hermes_mordred.__file__); from hermes_cli.plugins import PluginManager; m=PluginManager(); m.discover_and_load(force=True); print(sorted(k for k,p in m._plugins.items() if p.manifest.source=='entrypoint'))"
+   # → <fresh-venv>/.../site-packages/hermes_mordred/__init__.py, then ['mordred']
    ```
 
    A plain install lacks the keyvault extras, so against the real profile the

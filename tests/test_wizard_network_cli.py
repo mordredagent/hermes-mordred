@@ -21,9 +21,9 @@ from typing import Any
 import pytest
 from ruamel.yaml import YAML
 
-from mordred_hermes.network import api
-from mordred_hermes.network._exceptions import BringupFailed, PathSwitchRequiresRestart
-from mordred_hermes.wizard import cli, network_cli
+from hermes_mordred.network import api
+from hermes_mordred.network._exceptions import BringupFailed, PathSwitchRequiresRestart
+from hermes_mordred.wizard import cli, network_cli
 
 
 class _FakeRuntime:
@@ -42,7 +42,7 @@ class _FakeRuntime:
         self._ready = True
 
     def status(self) -> Any:
-        from mordred_hermes.network.api import NetworkStatus
+        from hermes_mordred.network.api import NetworkStatus
 
         return NetworkStatus(active_path=self._active_path, ready=self._ready, last_health=True)
 
@@ -165,7 +165,7 @@ class TestNetworkUse:
     def test_no_runtime_missing_dependency_prints_install_guidance(
         self, tmp_path: Path, capsys, monkeypatch, path: str, expected: list[str]
     ) -> None:
-        monkeypatch.setattr("mordred_hermes.network.guidance.shutil.which", lambda _name: None)
+        monkeypatch.setattr("hermes_mordred.network.guidance.shutil.which", lambda _name: None)
         if path == "vpn":
             monkeypatch.setattr("pathlib.Path.exists", lambda _self: False)
         assert cli._handle_network_use(Namespace(path=path, config_path=tmp_path / "config.yaml")) == 0
@@ -204,9 +204,9 @@ class TestNetworkUse:
 
 def test_wireguard_dependency_warning_does_not_name_mullvad(monkeypatch, tmp_path: Path) -> None:
     """A non-Mullvad VPN user must not be told to install Mullvad."""
-    from mordred_hermes.network import guidance
+    from hermes_mordred.network import guidance
 
-    monkeypatch.setattr("mordred_hermes.network.guidance.shutil.which", lambda _name: None)
+    monkeypatch.setattr("hermes_mordred.network.guidance.shutil.which", lambda _name: None)
     warning = guidance.dependency_warning(
         "vpn", vpn_provider="wireguard", wireguard_config_path=str(tmp_path / "missing.conf")
     )
@@ -334,7 +334,7 @@ class TestInvalidConfiguration:
     def test_checked_validation_refuses_without_leaking_or_changing_files(
         self, command: str, tmp_path: Path, protected_files, monkeypatch, capsys
     ) -> None:
-        from mordred_hermes.wizard.policy_writer import PolicyWriter
+        from hermes_mordred.wizard.policy_writer import PolicyWriter
 
         def reject(self: object, sections: object) -> None:
             raise ValueError("canonical config validation: TOP-SECRET-SENTINEL")
@@ -347,7 +347,7 @@ class TestInvalidConfiguration:
     def test_unexpected_writer_failure_propagates(
         self, command: str, tmp_path: Path, protected_files, monkeypatch
     ) -> None:
-        from mordred_hermes.wizard.policy_writer import PolicyWriter
+        from hermes_mordred.wizard.policy_writer import PolicyWriter
 
         def bug(self: object, sections: object) -> None:
             raise RuntimeError("unexpected writer bug")
@@ -394,7 +394,7 @@ class TestInvalidConfiguration:
     def test_interactive_init_refuses_unreadable_seed_before_prompting(
         self, data: bytes, tmp_path: Path, protected_files, capsys, caplog
     ) -> None:
-        from mordred_hermes.wizard.policy_writer import PolicyWriter
+        from hermes_mordred.wizard.policy_writer import PolicyWriter
 
         class NoPrompts:
             def __getattr__(self, name: str) -> Any:

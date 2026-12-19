@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.wizard import audit_cli
+from hermes_mordred.wizard import audit_cli
 from tests._keyvault_fakes import FakeBackend
 
 
@@ -38,12 +38,12 @@ def _seed_audit_log(path: Path, entries: list[dict[str, object]]) -> None:
 def _seed_mral_log(path: Path, entries: list[dict[str, object]]) -> None:
     """Write a real Phase 4 ``MRAL``-encrypted audit log.
 
-    Produced by the genuine :class:`~mordred_hermes.keyvault.log_encryption.EncryptedWriter`
+    Produced by the genuine :class:`~hermes_mordred.keyvault.log_encryption.EncryptedWriter`
     (software ``FakeBackend`` standing in for the Secure Enclave) so the
     fixture matches the on-disk format the encrypted-audit factory ships:
     line 0 is a ``{"fmt":"MRAL",...}`` JSON header.
     """
-    from mordred_hermes.keyvault import log_encryption as le
+    from hermes_mordred.keyvault import log_encryption as le
 
     path.parent.mkdir(parents=True, exist_ok=True)
     backend = FakeBackend()
@@ -341,7 +341,7 @@ class TestActivePathResolution:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """privacy_check.get_active_audit_path picks up custom audit_log_path."""
-        from mordred_hermes.privacy_check import _runtime as pc_runtime
+        from hermes_mordred.privacy_check import _runtime as pc_runtime
 
         # Sandbox _HERMES_BASE so the custom path passes the under-base guard.
         fake_hermes = tmp_path / ".hermes"
@@ -364,7 +364,7 @@ class TestActivePathResolution:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        from mordred_hermes.privacy_check import _runtime as pc_runtime
+        from hermes_mordred.privacy_check import _runtime as pc_runtime
 
         fake_default = tmp_path / "default-audit.log"
         monkeypatch.setattr(pc_runtime, "DEFAULT_AUDIT_PATH", fake_default)
@@ -596,19 +596,19 @@ class TestDecrypt:
     """``hermes mordred audit decrypt --date`` over MRAL-encrypted logs.
 
     Phase 4 PR10 step-B. Encrypted fixtures are produced by the real
-    :class:`~mordred_hermes.keyvault.log_encryption.EncryptedWriter` with
+    :class:`~hermes_mordred.keyvault.log_encryption.EncryptedWriter` with
     a software ``FakeBackend`` in place of the Secure Enclave.
     """
 
     @pytest.fixture(autouse=True)
     def _isolate_keyvault_home(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.keyvault import _storage
+        from hermes_mordred.keyvault import _storage
 
         monkeypatch.setattr(_storage, "_hermes_home", lambda: tmp_path)
 
     @staticmethod
     def _backend() -> FakeBackend:
-        from mordred_hermes.keyvault import log_encryption as le
+        from hermes_mordred.keyvault import log_encryption as le
 
         be = FakeBackend()
         be.generate_enclave_key(le.AUDIT_LOG_KEY_ID)
@@ -616,7 +616,7 @@ class TestDecrypt:
 
     @staticmethod
     def _write_encrypted(path: Path, backend: FakeBackend, entries: list[dict[str, object]]) -> None:
-        from mordred_hermes.keyvault import log_encryption as le
+        from hermes_mordred.keyvault import log_encryption as le
 
         writer = le.EncryptedWriter(path, backend=backend)
         for entry in entries:
@@ -651,8 +651,8 @@ class TestDecrypt:
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        from mordred_hermes.keyvault import _native_key_id, _storage
-        from mordred_hermes.keyvault import log_encryption as le
+        from hermes_mordred.keyvault import _native_key_id, _storage
+        from hermes_mordred.keyvault import log_encryption as le
 
         home = tmp_path / "profile"
         audit_dir = home / "mordred"
@@ -673,8 +673,8 @@ class TestDecrypt:
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        from mordred_hermes.keyvault import _native_key_id, _storage
-        from mordred_hermes.keyvault import log_encryption as le
+        from hermes_mordred.keyvault import _native_key_id, _storage
+        from hermes_mordred.keyvault import log_encryption as le
 
         home = tmp_path / "ambient-home"
         root = _storage.resolve_keyvault_dir(home)
@@ -711,7 +711,7 @@ class TestDecrypt:
 
     def test_decrypt_snapshot_waits_for_writer_sidecar(self, tmp_path: Path) -> None:
         """Readers never snapshot an append/rotation transaction mid-write."""
-        from mordred_hermes._core._audit_io import exclusive_audit_lock
+        from hermes_mordred._core._audit_io import exclusive_audit_lock
 
         active = tmp_path / "audit.log"
         active.write_bytes(b'{"fmt":"MRAL"}\ncomplete-entry\n')
@@ -900,7 +900,7 @@ class TestMinimalInstallImport:
 
         sys.meta_path.insert(0, _Blocker())
 
-        import mordred_hermes.wizard.audit_cli  # noqa: F401
+        import hermes_mordred.wizard.audit_cli  # noqa: F401
         """
     )
 

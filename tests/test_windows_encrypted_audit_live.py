@@ -18,7 +18,7 @@ pytestmark = pytest.mark.integration
 _CHILD = """
 import sys
 from pathlib import Path
-from mordred_hermes.keyvault.windows_audit import WindowsAuditProvider, decrypt_windows_log_file
+from hermes_mordred.keyvault.windows_audit import WindowsAuditProvider, decrypt_windows_log_file
 home=Path(sys.argv[1]); path=home/'mordred'/'audit.log'
 writer=WindowsAuditProvider(home).writer(path)
 writer.append({'event':'live-child'})
@@ -34,12 +34,12 @@ print('audit-child-verified', flush=True)
     reason="explicit ordinary-user Windows CNG audit fixture only",
 )
 def test_live_unique_audit_role_fresh_process_and_retained_history():
-    from mordred_hermes._core._audit_session import audit_session
-    from mordred_hermes._core._log_rotation import audit_rotation_names
-    from mordred_hermes._private_fs import open_confidential_directory
-    from mordred_hermes.keyvault._runtime_probe import require_stopped_windows_gateways
-    from mordred_hermes.keyvault._windows_custody import windows_custody_session
-    from mordred_hermes.keyvault.windows_audit import WindowsAuditProvider, decrypt_windows_log_file
+    from hermes_mordred._core._audit_session import audit_session
+    from hermes_mordred._core._log_rotation import audit_rotation_names
+    from hermes_mordred._private_fs import open_confidential_directory
+    from hermes_mordred.keyvault._runtime_probe import require_stopped_windows_gateways
+    from hermes_mordred.keyvault._windows_custody import windows_custody_session
+    from hermes_mordred.keyvault.windows_audit import WindowsAuditProvider, decrypt_windows_log_file
 
     value = os.environ.get("MORDRED_WINDOWS_AUDIT_TEST_ROOT")
     if not value:

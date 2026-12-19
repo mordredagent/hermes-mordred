@@ -26,22 +26,22 @@ import os, sys, uuid
 from pathlib import Path
 root = Path(os.environ['MORDRED_DBCRYPT_TEST_ROOT'])
 assert os.environ['HERMES_HOME'] == str(root)
-from mordred_hermes.keyvault import kek
+from hermes_mordred.keyvault import kek
 kek._noop_audit = lambda entry: None
 import sqlcipher3.dbapi2 as driver
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.activity._gate import ActivityRefused, _open_guarded, check_protection
-from mordred_hermes.activity._paths import store_path
-from mordred_hermes.activity.contracts import normalize_event
-from mordred_hermes.activity.store import ActivityStore, restore_activity_store
-from mordred_hermes.dbcrypt import _migrate
-from mordred_hermes.dbcrypt._authority import Authority
-from mordred_hermes.dbcrypt._marker import Marker, read_marker
-from mordred_hermes.imports._protected_destination import checked_import_source
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred.activity._gate import ActivityRefused, _open_guarded, check_protection
+from hermes_mordred.activity._paths import store_path
+from hermes_mordred.activity.contracts import normalize_event
+from hermes_mordred.activity.store import ActivityStore, restore_activity_store
+from hermes_mordred.dbcrypt import _migrate
+from hermes_mordred.dbcrypt._authority import Authority
+from hermes_mordred.dbcrypt._marker import Marker, read_marker
+from hermes_mordred.imports._protected_destination import checked_import_source
 if os.name == 'nt':
     import ctypes
-    from mordred_hermes.dbcrypt._windows_vfs import NATIVE_QUALIFIED
+    from hermes_mordred.dbcrypt._windows_vfs import NATIVE_QUALIFIED
     assert not ctypes.windll.shell32.IsUserAnAdmin(), 'ordinary token required'
     assert NATIVE_QUALIFIED, 'native VFS qualification remains incomplete; no override is permitted here'
 assert isinstance(read_marker(root), Marker), 'pre-enrolled/adopted native fixture required'
@@ -72,7 +72,7 @@ try:
         event = normalize_event(raw, excluded_sites=frozenset())
         assert store.append_batch('operator:native', 'native-producer', [event]).accepted == 1
         assert store.append_batch('operator:native', 'native-producer', [event]).accepted == 0
-        from mordred_hermes.activity import history
+        from hermes_mordred.activity import history
         found = history.episodes_for_terms(store, {'日本', '本語'}, excluded_sites=frozenset(), since=0, until=2000)
         assert [item.episode_id for item in found.episodes] == ['native-japanese']
         assert [item.event_id for item in store.events_for_episode('native-japanese')] == [raw['event_id']]
@@ -88,8 +88,8 @@ try:
             pass
         source = directory / 'peer-export.jsonl'
         source.write_bytes(b'{"producer":"original"}\n')
-        from mordred_hermes._private_fs._windows_paths import checked_directory
-        from mordred_hermes._private_fs._windows_security import validate_confidential_file
+        from hermes_mordred._private_fs._windows_paths import checked_directory
+        from hermes_mordred._private_fs._windows_security import validate_confidential_file
         with checked_directory(directory) as parent:
             api = parent.handle.api
             bound = parent.path.rstrip('\\') + '\\' + source.name

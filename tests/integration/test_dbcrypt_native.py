@@ -31,17 +31,17 @@ from pathlib import Path
 root = Path(os.environ['MORDRED_DBCRYPT_TEST_ROOT'])
 assert os.environ['HERMES_HOME'] == str(root)
 # Isolate audit before importing any operation that may unwrap real custody.
-from mordred_hermes.keyvault import kek
+from hermes_mordred.keyvault import kek
 kek._noop_audit = lambda entry: None
 import sqlcipher3.dbapi2 as sc
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.dbcrypt import _backup, _migrate
-from mordred_hermes.dbcrypt._authority import Authority
-from mordred_hermes.dbcrypt._key import derive
-from mordred_hermes.dbcrypt._marker import read_marker, write_marker
-from mordred_hermes.dbcrypt._shim import apply_key
-from mordred_hermes.keyvault._database_authority import observe_database_source, load_database_source
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred.dbcrypt import _backup, _migrate
+from hermes_mordred.dbcrypt._authority import Authority
+from hermes_mordred.dbcrypt._key import derive
+from hermes_mordred.dbcrypt._marker import read_marker, write_marker
+from hermes_mordred.dbcrypt._shim import apply_key
+from hermes_mordred.keyvault._database_authority import observe_database_source, load_database_source
 def run():
     operation, direction, phase = sys.argv[1:]
     path = root / 'task7-native.db'
@@ -99,8 +99,8 @@ def run():
         raise AssertionError('requested durable transition not reached')
     else:
         if direction == 'backup':
-            from mordred_hermes._core._database_contracts import DatabaseRefused
-            from mordred_hermes._core._database_inventory import assert_mutation_safe
+            from hermes_mordred._core._database_contracts import DatabaseRefused
+            from hermes_mordred._core._database_inventory import assert_mutation_safe
             with acquire_exclusive(root) as lease:
                 snapshot = observe_database_source(root=root)
                 try:
@@ -145,9 +145,9 @@ with ExitStack() as eligibility:
             from tests._dbcrypt_acceptance_native import native_facts
             native_facts(root)  # Actual full C + release-wheel/provider/helper prerequisites.
             os.environ['MORDRED_DBCRYPT_WINDOWS_VFS_TEST'] = '1'
-            eligibility.enter_context(patch('mordred_hermes.dbcrypt._windows_vfs.NATIVE_QUALIFIED', True))
+            eligibility.enter_context(patch('hermes_mordred.dbcrypt._windows_vfs.NATIVE_QUALIFIED', True))
         else:
-            from mordred_hermes.dbcrypt._windows_vfs import NATIVE_QUALIFIED
+            from hermes_mordred.dbcrypt._windows_vfs import NATIVE_QUALIFIED
             assert kind == 'production' and NATIVE_QUALIFIED, 'unpatched production admission required'
     run()
 

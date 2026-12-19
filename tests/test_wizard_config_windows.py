@@ -6,13 +6,13 @@ import json
 
 import pytest
 
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._core import _config_text_io, _dotenv_io
-from mordred_hermes.wizard import _uninstall_config as cleanup
-from mordred_hermes.wizard import configure, egress_cli
-from mordred_hermes.wizard import credentials_writer as credentials
-from mordred_hermes.wizard import env_file_writer as env
-from mordred_hermes.wizard import policy_writer as pw
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._core import _config_text_io, _dotenv_io
+from hermes_mordred.wizard import _uninstall_config as cleanup
+from hermes_mordred.wizard import configure, egress_cli
+from hermes_mordred.wizard import credentials_writer as credentials
+from hermes_mordred.wizard import env_file_writer as env
+from hermes_mordred.wizard import policy_writer as pw
 from tests.test_config_io import fs as fs
 from tests.test_openclaw_migration import windows_source as windows_source
 
@@ -169,7 +169,7 @@ def child(writer, monkeypatch):
 
 
 def test_credentials_checked_child_and_noop(child):
-    from mordred_hermes.wizard.credentials_writer import JSONCredentialsWriter
+    from hermes_mordred.wizard.credentials_writer import JSONCredentialsWriter
 
     _b, w, d = child
     target = w.mordred_dir / "credentials" / "network.json"
@@ -359,7 +359,7 @@ def test_child_uncertainty_survives_canonical_cleanup_failure(child, monkeypatch
 def test_interactive_configure_preserves_overrides_at_owning_transaction(writer, monkeypatch):
     from contextlib import contextmanager
 
-    from mordred_hermes._core import _policy_io
+    from hermes_mordred._core import _policy_io
     from tests.test_configure import _core_answers, _ScriptedPromptIO, _SetupRunnerSpy
 
     b, w = writer
@@ -444,7 +444,7 @@ def network_home(child, monkeypatch, tmp_path):
     """Keep real coordination, admitting only the explicitly selected home."""
     from contextlib import contextmanager
 
-    from mordred_hermes.wizard import network_cli
+    from hermes_mordred.wizard import network_cli
 
     b, w, d = child
     home = tmp_path / "selected home 日本語"
@@ -482,7 +482,7 @@ def network_home(child, monkeypatch, tmp_path):
 def test_network_use_merges_only_selected_checked_home(network_home):
     import argparse
 
-    from mordred_hermes.wizard import network_cli
+    from hermes_mordred.wizard import network_cli
 
     b, w, _d = network_home
     put(
@@ -501,7 +501,7 @@ def test_network_use_merges_only_selected_checked_home(network_home):
 def test_network_init_uses_selected_checked_home(network_home, monkeypatch, capsys, mode):
     import argparse
 
-    from mordred_hermes.wizard import network_cli
+    from hermes_mordred.wizard import network_cli
     from tests.test_wizard_network_init import _ScriptedPromptIO
 
     b, w, d = network_home
@@ -552,7 +552,7 @@ def test_network_init_uses_selected_checked_home(network_home, monkeypatch, caps
 def test_network_path_admission_precedes_every_writer(writer, monkeypatch, capsys, invalid):
     from pathlib import Path
 
-    from mordred_hermes.wizard import network_cli
+    from hermes_mordred.wizard import network_cli
 
     b, w = writer
     home = w.config_path.parent
@@ -605,11 +605,11 @@ def test_network_path_admission_precedes_every_writer(writer, monkeypatch, capsy
 
 @pytest.mark.parametrize("choice", ["keep-existing", "overwrite", "abort", "reset"])
 def test_windows_policy_only_migration_uses_checked_writer_and_conflicts(writer, windows_source, monkeypatch, choice):
-    from mordred_hermes._core import _yaml_io
+    from hermes_mordred._core import _yaml_io
 
     monkeypatch.setattr(_yaml_io, "_platform", "nt")
-    from mordred_hermes.wizard import openclaw_migration as migration
-    from mordred_hermes.wizard import upgrade
+    from hermes_mordred.wizard import openclaw_migration as migration
+    from hermes_mordred.wizard import upgrade
 
     b, w = writer
     base, events, _ = windows_source
@@ -666,8 +666,8 @@ def test_windows_policy_only_migration_uses_checked_writer_and_conflicts(writer,
 
 
 def test_windows_empty_recognized_policy_uses_legacy_defaults(writer, windows_source):
-    from mordred_hermes.wizard import openclaw_migration as migration
-    from mordred_hermes.wizard import upgrade
+    from hermes_mordred.wizard import openclaw_migration as migration
+    from hermes_mordred.wizard import upgrade
 
     b, w = writer
     base, _, _ = windows_source
@@ -682,9 +682,9 @@ def test_windows_empty_recognized_policy_uses_legacy_defaults(writer, windows_so
 
 @pytest.mark.parametrize("missing", ["mirror", "stale-mirror", "llm-plugin"])
 def test_matching_privacy_section_still_reconciles_checked_pair(writer, windows_source, monkeypatch, missing):
-    from mordred_hermes._core import _yaml_io
-    from mordred_hermes.wizard import openclaw_migration as migration
-    from mordred_hermes.wizard import upgrade
+    from hermes_mordred._core import _yaml_io
+    from hermes_mordred.wizard import openclaw_migration as migration
+    from hermes_mordred.wizard import upgrade
 
     monkeypatch.setattr(_yaml_io, "_platform", "nt")
     b, w = writer

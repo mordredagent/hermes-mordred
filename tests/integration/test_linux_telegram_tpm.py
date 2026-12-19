@@ -27,12 +27,12 @@ def tpm_home(tmp_path, monkeypatch):
     home = tmp_path / "profile"
     home.mkdir(mode=0o700)
     monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setenv("MORDRED_HERMES_RUNTIME_PYTHON", sys.executable)
+    monkeypatch.setenv("HERMES_MORDRED_RUNTIME_PYTHON", sys.executable)
     monkeypatch.delenv("HERMES_MEMORY_KEY", raising=False)
     monkeypatch.delenv("MORDRED_TPMKEY_STORE", raising=False)
     # Preserve the operator's explicit emulator opt-in in CI. Without it the
     # native helper intentionally ignores socket TCTIs and requires a device.
-    from mordred_hermes.wizard.memory_cli import enable
+    from hermes_mordred.wizard.memory_cli import enable
 
     assert enable(home=home, root=home / "mordred/keyvault/vault", platform="linux") == 0
     return home
@@ -46,9 +46,9 @@ def _python(source, *, env=None):
 
 
 def test_fresh_runtime_lifecycle_and_fail_closed(tpm_home):
-    from mordred_hermes.keyvault._memory_key import memory_key_path
-    from mordred_hermes.keyvault.memory_crypto import is_sealed
-    from mordred_hermes.wizard import memory_cli
+    from hermes_mordred.keyvault._memory_key import memory_key_path
+    from hermes_mordred.keyvault.memory_crypto import is_sealed
+    from hermes_mordred.wizard import memory_cli
 
     write = _python("""
 from tools.memory_tool import MemoryStore
@@ -69,7 +69,7 @@ assert "synthetic TPM memory canary" in s.memory_entries
     wrapped = key_path.read_bytes()
     assert len(wrapped) == 127
     # Selective reset preserves the shared native store and its independent memory key.
-    from mordred_hermes.wizard.keyvault_cli import reset_keyvault
+    from hermes_mordred.wizard.keyvault_cli import reset_keyvault
 
     assert reset_keyvault(home=tpm_home, assume_yes=True) == 0
     assert key_path.read_bytes() == wrapped
@@ -102,10 +102,10 @@ assert "synthetic TPM memory canary" in s.memory_entries
 
 
 def test_synthetic_telegram_service_with_real_tpm(tpm_home):
-    from mordred_hermes.extension.telegram import service
-    from mordred_hermes.extension.telegram.ask import AskRequest
-    from mordred_hermes.extension.telegram.client import SyncOptions
-    from mordred_hermes.extension.telegram.tee import TeeSecretStore, hardware_backend
+    from hermes_mordred.extension.telegram import service
+    from hermes_mordred.extension.telegram.ask import AskRequest
+    from hermes_mordred.extension.telegram.client import SyncOptions
+    from hermes_mordred.extension.telegram.tee import TeeSecretStore, hardware_backend
     from tests.extension.test_telegram_import import _fake_messages, _FakeClient, _FakeDialog
     from tests.extension.test_telegram_tee import _LocalSession, _value
 
@@ -157,6 +157,6 @@ def test_synthetic_telegram_service_with_real_tpm(tpm_home):
             assert b"message 1" not in path.read_bytes()
     # A separate interpreter must read the same hardware-bound credentials.
     proc = _python(
-        "from mordred_hermes.extension.telegram.tee import TeeSecretStore; assert TeeSecretStore().load().session"
+        "from hermes_mordred.extension.telegram.tee import TeeSecretStore; assert TeeSecretStore().load().session"
     )
     assert proc.returncode == 0, proc.stderr

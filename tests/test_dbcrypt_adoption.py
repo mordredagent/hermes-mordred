@@ -7,13 +7,13 @@ from pathlib import Path
 import pytest
 import sqlcipher3.dbapi2 as sc
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes.dbcrypt import _migrate
-from mordred_hermes.dbcrypt._authority import Authority
-from mordred_hermes.dbcrypt._key import derive
-from mordred_hermes.dbcrypt._marker import Marker, read_marker
-from mordred_hermes.dbcrypt._shim import apply_key
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred.dbcrypt import _migrate
+from hermes_mordred.dbcrypt._authority import Authority
+from hermes_mordred.dbcrypt._key import derive
+from hermes_mordred.dbcrypt._marker import Marker, read_marker
+from hermes_mordred.dbcrypt._shim import apply_key
 from tests.test_dbcrypt_authority import native_root as native_root
 from tests.test_keyvault_database_authority import mac_source as mac_source
 
@@ -68,7 +68,7 @@ def test_maintenance_never_acquires_shared_runtime_inside_exclusive(native_root,
 
 
 def test_historical_read_only_source_requires_exclusive(native_root):
-    from mordred_hermes.keyvault import _database_authority as custody
+    from hermes_mordred.keyvault import _database_authority as custody
 
     root, _, key, _ = native_root
     binding = root / "mordred/db-key-source.json"

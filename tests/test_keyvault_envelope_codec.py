@@ -16,8 +16,8 @@ import hashlib
 import pytest
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from mordred_hermes.keyvault import _envelope_codec as codec
-from mordred_hermes.keyvault._exceptions import WrapParseError
+from hermes_mordred.keyvault import _envelope_codec as codec
+from hermes_mordred.keyvault._exceptions import WrapParseError
 
 
 def _opaque_wrapped_dek() -> bytes:

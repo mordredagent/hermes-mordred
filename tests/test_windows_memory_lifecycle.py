@@ -18,13 +18,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._core import _windows_runtime
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault import _windows_processes, wrap
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from mordred_hermes.keyvault._runtime_probe import GatewayDiscoveryUnavailable, GatewayRuntime
-from mordred_hermes.keyvault.memory_crypto import is_sealed, seal, unseal
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._core import _windows_runtime
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.keyvault import _windows_processes, wrap
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._runtime_probe import GatewayDiscoveryUnavailable, GatewayRuntime
+from hermes_mordred.keyvault.memory_crypto import is_sealed, seal, unseal
 from tests import _windows_proof_runtime as injected
 from tests.test_windows_custody import fs as fs
 from tests.test_windows_memory_proof import INJECTION, enroll, proof_module, prove, transaction_class
@@ -46,7 +46,7 @@ def normalized(data: bytes) -> str:
 
 
 def storage():
-    from mordred_hermes.keyvault import _memory_storage
+    from hermes_mordred.keyvault import _memory_storage
 
     return _memory_storage
 
@@ -120,7 +120,7 @@ spec = importlib.util.spec_from_file_location("_inject", os.environ["MORDRED_TES
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 module.install()
-from mordred_hermes.keyvault._memory_storage import windows_memory_session
+from hermes_mordred.keyvault._memory_storage import windows_memory_session
 with windows_memory_session(Path(os.environ["HERMES_HOME"])) as session:
     report = {
         row.name: hashlib.sha256(session.read_plaintext(row.name).encode("utf-8")).hexdigest()

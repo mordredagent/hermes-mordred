@@ -2,10 +2,10 @@
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.keyvault import anchor, manifest, vault, vault_master
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from mordred_hermes.keyvault._identity import vault_identity
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.keyvault import anchor, manifest, vault, vault_master
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._identity import vault_identity
 from tests._keyvault_fakes import FakeAnchorStore
 from tests._keyvault_receipt_ipc import make_backend
 from tests._platform_test_helpers import legacy_file_vault as legacy_file_vault
@@ -14,8 +14,8 @@ from tests.test_keyvault_publication_receipts import finish, read, send, start
 
 @pytest.mark.parametrize("operation", ["init", "recover"])
 def test_other_root_vault_cannot_publish_a_live_pending_main_selector(tmp_path, legacy_file_vault, operation):
-    from mordred_hermes.keyvault import _native_key_id as ids
-    from mordred_hermes.keyvault import _storage
+    from hermes_mordred.keyvault import _native_key_id as ids
+    from hermes_mordred.keyvault import _storage
 
     a = start(tmp_path, "A")
     try:
@@ -90,7 +90,7 @@ def test_vault_anchor_identity_is_required_before_directory_or_native_writes(tmp
 
 
 def test_custom_derived_init_and_legacy_readonly_recovery_remain_supported(tmp_path, legacy_file_vault):
-    from mordred_hermes.keyvault import _storage
+    from hermes_mordred.keyvault import _storage
 
     backend, _ = make_backend(tmp_path)
     own = tmp_path / "custom-vault"

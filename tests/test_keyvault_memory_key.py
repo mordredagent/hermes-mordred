@@ -4,8 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from mordred_hermes.keyvault import _memory_key as mk
-from mordred_hermes.keyvault.memory_crypto import seal
+from hermes_mordred.keyvault import _memory_key as mk
+from hermes_mordred.keyvault.memory_crypto import seal
 from tests._keyvault_fakes import FakeBackend
 
 
@@ -92,7 +92,7 @@ def test_sealed_memory_requires_authenticated_adoption(tmp_path):
 
 
 def test_no_software_fallback(tmp_path, monkeypatch):
-    from mordred_hermes.keyvault import _seckey_helper
+    from hermes_mordred.keyvault import _seckey_helper
 
     monkeypatch.setattr(_seckey_helper, "_helper_ops_or_none", lambda finder: None)
     with pytest.raises(mk.MemoryKeyError):
@@ -116,7 +116,7 @@ def test_managed_key_failure_never_falls_back_to_environment(tmp_path, monkeypat
 
 
 def test_linux_hook_resolves_live_home_key(tmp_path, monkeypatch):
-    from mordred_hermes.keyvault import _memory_hook as hook
+    from hermes_mordred.keyvault import _memory_hook as hook
 
     backend = FakeBackend()
     one, two = tmp_path / "one", tmp_path / "two"
@@ -137,7 +137,7 @@ def test_linux_hook_resolves_live_home_key(tmp_path, monkeypatch):
 def test_linux_warning_uses_managed_key(tmp_path, monkeypatch, capsys):
     from types import SimpleNamespace
 
-    from mordred_hermes.keyvault import _memory_hook as hook
+    from hermes_mordred.keyvault import _memory_hook as hook
 
     backend = FakeBackend()
     key = mk.ensure_linux_memory_key(home=tmp_path, backend=backend)
@@ -167,7 +167,7 @@ def test_existing_key_authenticates_all_sealed_files_before_reenable(tmp_path):
 def test_stale_store_path_cannot_write_another_profile_key(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from mordred_hermes.keyvault import _memory_hook as hook
+    from hermes_mordred.keyvault import _memory_hook as hook
     from tests._helpers import PlatformSys
 
     backend = FakeBackend()
@@ -191,7 +191,7 @@ def test_stale_store_path_cannot_write_another_profile_key(tmp_path, monkeypatch
 def test_plaintext_linux_read_does_not_require_private_writable_mordred(tmp_path, monkeypatch, parent_mode):
     from types import SimpleNamespace
 
-    from mordred_hermes.keyvault import _memory_hook as hook
+    from hermes_mordred.keyvault import _memory_hook as hook
     from tests._helpers import PlatformSys
 
     parent = tmp_path / "mordred"
@@ -212,7 +212,7 @@ def test_plaintext_linux_read_does_not_require_private_writable_mordred(tmp_path
 def test_plaintext_linux_write_accepts_nonprivate_parent_but_still_locks(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from mordred_hermes.keyvault import _memory_hook as hook
+    from hermes_mordred.keyvault import _memory_hook as hook
     from tests._helpers import PlatformSys
 
     parent = tmp_path / "mordred"

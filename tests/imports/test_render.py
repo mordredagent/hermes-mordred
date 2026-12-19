@@ -12,9 +12,9 @@ from dataclasses import replace
 
 import pytest
 
-from mordred_hermes.imports.aliases import IdentityAliases
-from mordred_hermes.imports.evidence import EVIDENCE_ID_RE
-from mordred_hermes.imports.records import (
+from hermes_mordred.imports.aliases import IdentityAliases
+from hermes_mordred.imports.evidence import EVIDENCE_ID_RE
+from hermes_mordred.imports.records import (
     ConversationKind,
     ImportConversation,
     ImportMessage,
@@ -25,7 +25,7 @@ from mordred_hermes.imports.records import (
     RecordError,
     SenderKind,
 )
-from mordred_hermes.imports.render import (
+from hermes_mordred.imports.render import (
     LABELS,
     TRUNCATION_MARKER,
     HeadStyle,

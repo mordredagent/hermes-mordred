@@ -12,9 +12,9 @@ import concurrent.futures
 import json
 from typing import Any
 
-from mordred_hermes.extension import api as extension_api
-from mordred_hermes.extension.crypto import decrypt_message, encrypt_message_v2, hkdf_subkey, key_id
-from mordred_hermes.recall.service import RecallError
+from hermes_mordred.extension import api as extension_api
+from hermes_mordred.extension.crypto import decrypt_message, encrypt_message_v2, hkdf_subkey, key_id
+from hermes_mordred.recall.service import RecallError
 from tests.extension._trust_helpers import authenticate
 
 _AES = b"\x02" * 32
@@ -342,7 +342,7 @@ def _translating(
 
 
 def test_translation_streams_sealed_pieces_and_ends(monkeypatch: Any) -> None:
-    from mordred_hermes.recall import translate as translate_mod
+    from hermes_mordred.recall import translate as translate_mod
 
     seen: list[tuple[str, str]] = []
 
@@ -365,7 +365,7 @@ def test_translation_streams_sealed_pieces_and_ends(monkeypatch: Any) -> None:
 
 
 def test_translation_sends_every_piece_when_the_worker_finishes_first(monkeypatch: Any) -> None:
-    from mordred_hermes.recall import translate as translate_mod
+    from hermes_mordred.recall import translate as translate_mod
 
     def fake(text: str, language: str, *, on_piece: Any, cancelled: Any) -> str | None:
         for piece in ("会議は", "木曜日です。"):
@@ -382,7 +382,7 @@ def test_translation_sends_every_piece_when_the_worker_finishes_first(monkeypatc
 
 
 def test_translation_reports_its_code_and_refuses_bad_requests(monkeypatch: Any) -> None:
-    from mordred_hermes.recall import translate as translate_mod
+    from hermes_mordred.recall import translate as translate_mod
 
     monkeypatch.setattr(translate_mod, "translate_selection", lambda *_a, **_k: "recall_agent_unavailable")
     [end] = _translating(
@@ -399,7 +399,7 @@ def test_translation_reports_its_code_and_refuses_bad_requests(monkeypatch: Any)
 
 
 def test_a_failing_translation_is_a_content_free_code(monkeypatch: Any) -> None:
-    from mordred_hermes.recall import translate as translate_mod
+    from hermes_mordred.recall import translate as translate_mod
 
     def boom(*_a: Any, **_k: Any) -> str | None:
         raise RuntimeError("secret page text")
@@ -414,7 +414,7 @@ def test_a_failing_translation_is_a_content_free_code(monkeypatch: Any) -> None:
 def test_cancel_stops_a_running_translation(monkeypatch: Any) -> None:
     import threading
 
-    from mordred_hermes.recall import translate as translate_mod
+    from hermes_mordred.recall import translate as translate_mod
 
     started = threading.Event()
     stopped: list[bool] = []

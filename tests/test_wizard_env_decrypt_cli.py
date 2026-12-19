@@ -14,7 +14,7 @@ plaintext). Three states:
 - **purge**   → restore the plaintext, then ``unenroll_file('.env')`` from the
   vault and clear the marker — *destructive*, back to plain unencrypted.
 
-The macOS runtime gate (:mod:`mordred_hermes.wizard._runtime_gate`) is shared
+The macOS runtime gate (:mod:`hermes_mordred.wizard._runtime_gate`) is shared
 with ``config_decrypt_cli``, so its end-to-end refusal tests at the bottom run
 over both targets.
 
@@ -31,11 +31,11 @@ from types import ModuleType
 
 import pytest
 
-from mordred_hermes.keyvault import _identity, _runtime_env, vault
-from mordred_hermes.keyvault._config_bootstrap import _marker_path
-from mordred_hermes.keyvault._runtime_env import _env_optout_marker_path
-from mordred_hermes.keyvault._runtime_probe import GatewayRuntime
-from mordred_hermes.wizard import _runtime_gate, config_decrypt_cli, env_decrypt_cli
+from hermes_mordred.keyvault import _identity, _runtime_env, vault
+from hermes_mordred.keyvault._config_bootstrap import _marker_path
+from hermes_mordred.keyvault._runtime_env import _env_optout_marker_path
+from hermes_mordred.keyvault._runtime_probe import GatewayRuntime
+from hermes_mordred.wizard import _runtime_gate, config_decrypt_cli, env_decrypt_cli
 
 from ._helpers import _init_empty_vault
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend, FixedPassphrasePromptIO
@@ -146,7 +146,7 @@ class TestEnable:
     ) -> None:
         """If the on-disk .env cannot be re-read at verify time, enable must not
         proceed to unlink — it warns and fails safe (return 0)."""
-        from mordred_hermes.wizard import vault_cli
+        from hermes_mordred.wizard import vault_cli
 
         root, home, backend, store = _setup(tmp_path)
 
@@ -167,7 +167,7 @@ class TestEnable:
         would blow up if unlinked. The mismatch check in
         ``_delete_enrolled_plaintext`` must return first (mutation-sensitive:
         swapping the two blocks trips the injected AssertionError)."""
-        from mordred_hermes.wizard import vault_cli
+        from hermes_mordred.wizard import vault_cli
 
         root, home, backend, store = _setup(tmp_path)
         monkeypatch.setattr(vault_cli, "add_and_verify", lambda **_k: (0, _ENV_B))

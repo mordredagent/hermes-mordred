@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.imports.mail.headers import (
+from hermes_mordred.imports.mail.headers import (
     Address,
     decode_words,
     normalize_message_id,

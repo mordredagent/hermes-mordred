@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.keyvault.backup`` — Argon2id-wrapped backup blob.
+"""Tests for ``hermes_mordred.keyvault.backup`` — Argon2id-wrapped backup blob.
 
 Phase 4 PR2 third RED → GREEN target (after ``crypto.py`` and
 ``digest.py``).
@@ -49,14 +49,14 @@ SECRET = b"the quick brown fox jumps over 24 BIP39 words"
 @pytest.fixture(scope="module")
 def valid_blob() -> bytes:
     """Share real immutable bytes; tamper cases copy before modifying them."""
-    from mordred_hermes.keyvault import backup
+    from hermes_mordred.keyvault import backup
 
     return backup.export(SECRET, PASSPHRASE, verification_digest=DIGEST_FIXTURE)
 
 
 class TestRoundtrip:
     def test_export_then_import_returns_original_secret(self) -> None:
-        from mordred_hermes.keyvault import backup
+        from hermes_mordred.keyvault import backup
 
         blob = backup.export(SECRET, PASSPHRASE, verification_digest=DIGEST_FIXTURE)
         parsed = backup.parse_header(blob)
@@ -89,7 +89,7 @@ class TestSaltFreshness:
         """Salt must come from secrets.token_bytes (CSPRNG), not a
         deterministic source. We assert by patching the symbol the
         module uses."""
-        from mordred_hermes.keyvault import backup
+        from hermes_mordred.keyvault import backup
 
         salts_yielded: list[int] = []
         real_token_bytes = backup._token_bytes  # module-local alias
@@ -116,7 +116,7 @@ class TestSaltFreshness:
         Nonce: 12 fixed bytes patched into keyvault.crypto module's
         nonce source (the crypto module has its own token_bytes import).
         """
-        from mordred_hermes.keyvault import backup, crypto
+        from hermes_mordred.keyvault import backup, crypto
 
         fixed_salt = b"\xaa" * 16
         fixed_nonce = b"\xbb" * 12
@@ -162,7 +162,7 @@ class TestAadBinding:
         """Flipping a bit anywhere in the AAD range (bytes 0..65) must
         cause decrypt to fail with InvalidTag, NOT BackupCorrupt — the
         header is structurally fine, but no longer authenticates."""
-        from mordred_hermes.keyvault import backup
+        from hermes_mordred.keyvault import backup
 
         blob = bytearray(valid_blob)
         blob[header_byte_offset_to_flip] ^= 0x01
@@ -182,7 +182,7 @@ class TestAadBinding:
     def test_aes_blob_tamper_raises_invalid_tag(self, valid_blob: bytes) -> None:
         """Tampering with the ciphertext body itself must also raise
         InvalidTag (AES-GCM intrinsic property)."""
-        from mordred_hermes.keyvault import backup
+        from hermes_mordred.keyvault import backup
 
         blob = bytearray(valid_blob)
         # Flip a bit ~25 bytes into the AES blob (past nonce, inside ct).
@@ -199,7 +199,7 @@ class TestStructuralValidation:
     passphrase / tampered authenticated payload (InvalidTag)."""
 
     def test_bad_magic_raises_backup_corrupt(self, valid_blob: bytes) -> None:
-        from mordred_hermes.keyvault import backup
+        from hermes_mordred.keyvault import backup
 
         blob = bytearray(valid_blob)
         blob[:4] = b"XXXX"
@@ -208,7 +208,7 @@ class TestStructuralValidation:
         assert isinstance(raised.value, ValueError)
 
     def test_unknown_version_raises_backup_corrupt(self, valid_blob: bytes) -> None:
-        from mordred_hermes.keyvault import backup
+        from hermes_mordred.keyvault import backup
 
         blob = bytearray(valid_blob)
         blob[4] = 99  # unknown version
@@ -216,7 +216,7 @@ class TestStructuralValidation:
             backup.parse_header(bytes(blob))
 
     def test_unknown_kdf_id_raises_backup_corrupt(self, valid_blob: bytes) -> None:
-        from mordred_hermes.keyvault import backup
+        from hermes_mordred.keyvault import backup
 
         blob = bytearray(valid_blob)
         blob[5] = 99  # unknown kdf
@@ -236,7 +236,7 @@ class TestStructuralValidation:
         self, valid_blob: bytes, offset: int, value: int, expected_regex: str
     ) -> None:
         """Reject resource-exhausting costs and the zero-memory brute-force bypass before KDF."""
-        from mordred_hermes.keyvault import backup
+        from hermes_mordred.keyvault import backup
 
         blob = bytearray(valid_blob)
         blob[offset : offset + 4] = value.to_bytes(4, "big")
@@ -271,7 +271,7 @@ class TestCanonicalKdfProfileV1:
     def test_within_cap_but_non_canonical_cost_raises(
         self, valid_blob: bytes, offset: int, value: int, expected_regex: str
     ) -> None:
-        from mordred_hermes.keyvault import backup
+        from hermes_mordred.keyvault import backup
 
         blob = bytearray(valid_blob)
         blob[offset : offset + 4] = value.to_bytes(4, "big")
@@ -292,7 +292,7 @@ class TestCanonicalKdfProfileV1:
         Verified via explosive spy on ``backup.hash_secret_raw`` — if
         Argon2 is reached at all, the spy raises AssertionError.
         """
-        from mordred_hermes.keyvault import backup
+        from hermes_mordred.keyvault import backup
 
         # Use the real fixture for a valid AAD/aes_blob/salt/digest.
         blob = valid_blob
@@ -321,7 +321,7 @@ class TestCanonicalKdfProfileV1:
             backup.decrypt_body(tampered, PASSPHRASE)
 
     def test_truncated_header_raises_backup_corrupt(self, valid_blob: bytes) -> None:
-        from mordred_hermes.keyvault import backup
+        from hermes_mordred.keyvault import backup
 
         blob = valid_blob
         with pytest.raises(backup.BackupCorrupt):
@@ -332,7 +332,7 @@ class TestCanonicalKdfProfileV1:
         """The aes_blob_len field in the header must match the actual
         trailing bytes. Trim a few bytes from the end without updating
         the length field → length mismatch."""
-        from mordred_hermes.keyvault import backup
+        from hermes_mordred.keyvault import backup
 
         blob = valid_blob
         with pytest.raises(backup.BackupCorrupt, match="length"):
@@ -343,7 +343,7 @@ class TestCanonicalKdfProfileV1:
         bytes (12-byte nonce + 16-byte tag minimum) cannot be valid
         GCM output, so reject at parse rather than letting AESGCM raise
         cryptography's lower-level error."""
-        from mordred_hermes.keyvault import backup
+        from hermes_mordred.keyvault import backup
 
         # Build a blob with an advertised aes_blob_len of 20 bytes
         # (still > 0, but < 28).
@@ -365,7 +365,7 @@ class TestWrongPassphrase:
         normalized to BackupCorrupt — callers (recovery.py) need to
         distinguish "user typed the wrong passphrase" from "the file
         on disk is structurally broken"."""
-        from mordred_hermes.keyvault import backup
+        from hermes_mordred.keyvault import backup
 
         blob = valid_blob
         parsed = backup.parse_header(blob)
@@ -392,7 +392,7 @@ class TestParseHeaderDoesNotDecrypt:
         third-pass review (codex MEDIUM-3, 2026-05-14): the bogus
         patch was a silently-passing dead test.
         """
-        from mordred_hermes.keyvault import backup
+        from hermes_mordred.keyvault import backup
 
         # The module fixture performs its real export before the test-local spy.
         blob = valid_blob
@@ -408,7 +408,7 @@ class TestParseHeaderDoesNotDecrypt:
     def test_parse_header_does_not_call_aes_decrypt(self, valid_blob: bytes, monkeypatch) -> None:  # type: ignore[no-untyped-def]
         """parse_header MUST NOT decrypt — see TestParseHeaderDoesNotCall…
         for rationale."""
-        from mordred_hermes.keyvault import backup, crypto
+        from hermes_mordred.keyvault import backup, crypto
 
         blob = valid_blob
 

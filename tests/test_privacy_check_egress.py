@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.privacy_check import egress
+from hermes_mordred.privacy_check import egress
 
 _session = itertools.count()
 
@@ -19,7 +19,7 @@ _session = itertools.count()
 @pytest.fixture(autouse=True)
 def _reader_record_in_tmp(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Hook tests that read Telegram record reader mode under tmp_path, not the shared test home."""
-    from mordred_hermes.privacy_check import hooks
+    from hermes_mordred.privacy_check import hooks
 
     monkeypatch.setattr(hooks, "_reader_home", lambda state: tmp_path)
 
@@ -420,7 +420,7 @@ def test_backslash_in_authority_is_refused_at_every_restricted_level():
 
 
 def test_pre_tool_call_blocks_audits_and_taints(monkeypatch):
-    from mordred_hermes.privacy_check import hooks
+    from hermes_mordred.privacy_check import hooks
 
     audit: list[dict[str, Any]] = []
     state = SimpleNamespace(audit=SimpleNamespace(append=audit.append), policy_mode="lenient")
@@ -440,7 +440,7 @@ def test_pre_tool_call_blocks_audits_and_taints(monkeypatch):
 
 
 def test_pre_tool_call_fails_closed_when_evaluation_breaks(monkeypatch):
-    from mordred_hermes.privacy_check import hooks
+    from hermes_mordred.privacy_check import hooks
 
     state = SimpleNamespace(audit=None, policy_mode="lenient")
     monkeypatch.setattr(hooks._runtime, "ensure_state", lambda: state)
@@ -459,7 +459,7 @@ def test_pre_tool_call_fails_closed_when_evaluation_breaks(monkeypatch):
 
 
 def test_cli_edits_only_the_tool_egress_section(tmp_path: Path):
-    from mordred_hermes.wizard import egress_cli
+    from hermes_mordred.wizard import egress_cli
 
     config = tmp_path / "config.yaml"
     config.write_text(
@@ -564,7 +564,7 @@ def test_bridge_batch_asks_once_for_every_entry_that_needs_approval():
 
 
 def test_hook_returns_one_approval_for_a_whole_bridge_batch(monkeypatch):
-    from mordred_hermes.privacy_check import hooks
+    from hermes_mordred.privacy_check import hooks
 
     monkeypatch.setattr(egress, "load_policy", lambda *a, **k: egress.EgressPolicy(level="ask"))
     monkeypatch.setattr(hooks, "safe_audit_append", lambda *a, **k: None)
@@ -708,7 +708,7 @@ def test_prompt_urls_and_commands_are_scrubbed_of_credentials():
 
 
 def test_denials_name_the_tool_and_rule_never_an_argument(monkeypatch):
-    from mordred_hermes.privacy_check import hooks
+    from hermes_mordred.privacy_check import hooks
 
     blocked = _ask("browser_navigate", {"url": f"https://pastebin.com/?password={PASSWORD}"})
     assert not blocked.allow and not blocked.approve and PASSWORD not in blocked.message
@@ -745,7 +745,7 @@ def test_ask_keeps_asking_after_private_data_and_says_so():
 
 
 def test_pre_tool_call_returns_an_approval_directive(monkeypatch):
-    from mordred_hermes.privacy_check import hooks
+    from hermes_mordred.privacy_check import hooks
 
     monkeypatch.setattr(egress, "load_policy", lambda *a, **k: egress.EgressPolicy(level="ask"))
     state = SimpleNamespace(audit=None)
@@ -769,7 +769,7 @@ def test_browser_history_tools_are_allowed_at_every_level_and_taint(tool: str, l
 
 
 def test_browser_history_tool_taints_through_the_bridge_and_then_locks_the_session(monkeypatch) -> None:
-    from mordred_hermes.privacy_check import hooks
+    from hermes_mordred.privacy_check import hooks
 
     policy = egress.EgressPolicy(level="search")
     monkeypatch.setattr(egress, "load_policy", lambda *a, **k: policy)

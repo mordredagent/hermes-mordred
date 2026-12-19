@@ -6,11 +6,11 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.keyvault import _native_key_id as ids
-from mordred_hermes.keyvault import _storage, api, wrap
-from mordred_hermes.keyvault._exceptions import WrapError
-from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.keyvault import _native_key_id as ids
+from hermes_mordred.keyvault import _storage, api, wrap
+from hermes_mordred.keyvault._exceptions import WrapError
+from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
 from tests.test_keyvault_seckey_backend import _FakeOps
 
 
@@ -58,8 +58,8 @@ def receive():
 
 
 def main(home, worker, role, stage):
-    from mordred_hermes.keyvault.log_encryption import AUDIT_LOG_KEY_ID
-    from mordred_hermes.wizard import _keyvault_init as init
+    from hermes_mordred.keyvault.log_encryption import AUDIT_LOG_KEY_ID
+    from hermes_mordred.wizard import _keyvault_init as init
 
     backend, ops = make_backend(home)
     root = _storage.resolve_keyvault_dir(home)
@@ -69,7 +69,7 @@ def main(home, worker, role, stage):
     logical = "default" if role == "main" else AUDIT_LOG_KEY_ID
     selector = ids.scoped_native_key_id(root, logical)
     if worker == "linux":
-        from mordred_hermes.keyvault._memory_key import ensure_linux_memory_key
+        from hermes_mordred.keyvault._memory_key import ensure_linux_memory_key
 
         ensure_linux_memory_key(home=home, backend=backend)
         send({"published": True})

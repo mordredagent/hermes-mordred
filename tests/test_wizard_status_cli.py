@@ -15,11 +15,11 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.__about__ import __version__
-from mordred_hermes.keyvault import _native_key_id, _storage
-from mordred_hermes.network import api as network_api
-from mordred_hermes.wizard import status_cli
-from mordred_hermes.wizard.encryption_cli import WORKSPACE_LEGEND_BODY, TargetStatus, WorkspacePaths
+from hermes_mordred.__about__ import __version__
+from hermes_mordred.keyvault import _native_key_id, _storage
+from hermes_mordred.network import api as network_api
+from hermes_mordred.wizard import status_cli
+from hermes_mordred.wizard.encryption_cli import WORKSPACE_LEGEND_BODY, TargetStatus, WorkspacePaths
 
 
 @pytest.fixture(autouse=True)
@@ -192,7 +192,7 @@ class TestKeyvaultSection:
         assert "provisioning" in report.keyvault_detail
 
     def _audit_record(self, root: Path) -> dict[str, str]:
-        from mordred_hermes.keyvault.log_encryption import AUDIT_LOG_KEY_ID
+        from hermes_mordred.keyvault.log_encryption import AUDIT_LOG_KEY_ID
 
         return {
             "key_id": AUDIT_LOG_KEY_ID,
@@ -236,7 +236,7 @@ class TestKeyvaultSection:
         Mirrors ``EncryptedWriter._active``'s header shape rather than a
         copy-pasted literal, so this stays honest if the wire format changes.
         """
-        from mordred_hermes.keyvault.log_encryption import FORMAT_VERSION, MAGIC
+        from hermes_mordred.keyvault.log_encryption import FORMAT_VERSION, MAGIC
 
         header = {
             "fmt": MAGIC.decode("ascii"),
@@ -373,7 +373,7 @@ class TestRendering:
     def test_json_is_machine_readable(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        from mordred_hermes.wizard import _windows_gates, cli
+        from hermes_mordred.wizard import _windows_gates, cli
 
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
         monkeypatch.setattr(_windows_gates, "host_platform", lambda: "darwin")

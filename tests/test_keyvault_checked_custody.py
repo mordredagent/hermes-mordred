@@ -9,12 +9,12 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.keyvault import _native_deletion as deletion
-from mordred_hermes.keyvault import _native_key_id as ids
-from mordred_hermes.keyvault import _reset_journal, _storage
-from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
-from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.keyvault import _native_deletion as deletion
+from hermes_mordred.keyvault import _native_key_id as ids
+from hermes_mordred.keyvault import _reset_journal, _storage
+from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
+from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
 
 
 def _owned(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -120,7 +120,7 @@ def test_reset_journal_rechecked_before_native_io(tmp_path, monkeypatch):
     ],
 )
 def test_reset_preserves_helper_and_all_database_dependencies(tmp_path, monkeypatch, relative):
-    from mordred_hermes.wizard import keyvault_cli
+    from hermes_mordred.wizard import keyvault_cli
 
     root, _, backend, calls = _owned(tmp_path, monkeypatch)
     helper_file = root / "tpm" / "synthetic-key"
@@ -137,7 +137,7 @@ def test_reset_preserves_helper_and_all_database_dependencies(tmp_path, monkeypa
 
 
 def test_independent_database_added_during_preflight_is_retained(tmp_path, monkeypatch):
-    from mordred_hermes.wizard import keyvault_cli
+    from hermes_mordred.wizard import keyvault_cli
 
     root, _, backend, calls = _owned(tmp_path, monkeypatch)
     original = keyvault_cli._collect_reset_key_ids
@@ -156,8 +156,8 @@ def test_independent_database_added_during_preflight_is_retained(tmp_path, monke
 
 
 def test_real_reset_deletes_only_checked_targets(tmp_path, monkeypatch):
-    from mordred_hermes.keyvault._seckey_errors import _application_tag
-    from mordred_hermes.wizard import keyvault_cli
+    from hermes_mordred.keyvault._seckey_errors import _application_tag
+    from hermes_mordred.wizard import keyvault_cli
 
     root, selector, backend, calls = _owned(tmp_path, monkeypatch)
     assert keyvault_cli.reset_keyvault(home=tmp_path, backend=backend, assume_yes=True) == 0
@@ -167,7 +167,7 @@ def test_real_reset_deletes_only_checked_targets(tmp_path, monkeypatch):
 
 
 def test_empty_checked_layout_reset_never_resolves_native_backend(tmp_path, monkeypatch):
-    from mordred_hermes.wizard import keyvault_cli
+    from hermes_mordred.wizard import keyvault_cli
 
     root = _storage.resolve_keyvault_dir(tmp_path)
     _storage.ensure_layout(root)
@@ -177,7 +177,7 @@ def test_empty_checked_layout_reset_never_resolves_native_backend(tmp_path, monk
 
 
 def _audit_backend(backend, monkeypatch):
-    from mordred_hermes.keyvault._seckey_errors import _OpsError, errSecDuplicateItem, errSecItemNotFound
+    from hermes_mordred.keyvault._seckey_errors import _OpsError, errSecDuplicateItem, errSecItemNotFound
     from tests.test_keyvault_native_deletion import _PUBLIC_KEY
 
     keys = {}
@@ -205,9 +205,9 @@ def _audit_backend(backend, monkeypatch):
 
 
 def test_real_audit_receipt_rolls_back_failed_ownership_commit(tmp_path, monkeypatch):
-    from mordred_hermes.keyvault._seckey_errors import _application_tag
-    from mordred_hermes.keyvault.log_encryption import AUDIT_LOG_KEY_ID
-    from mordred_hermes.wizard import _keyvault_init as init
+    from hermes_mordred.keyvault._seckey_errors import _application_tag
+    from hermes_mordred.keyvault.log_encryption import AUDIT_LOG_KEY_ID
+    from hermes_mordred.wizard import _keyvault_init as init
 
     root, _, backend, _ = _owned(tmp_path, monkeypatch)
     keys, calls = _audit_backend(backend, monkeypatch)
@@ -229,7 +229,7 @@ def test_real_audit_receipt_rolls_back_failed_ownership_commit(tmp_path, monkeyp
 
 
 def test_audit_ownership_is_independent_of_database_dependencies(tmp_path, monkeypatch):
-    from mordred_hermes.keyvault.log_encryption import AUDIT_LOG_KEY_ID
+    from hermes_mordred.keyvault.log_encryption import AUDIT_LOG_KEY_ID
 
     root, _, backend, calls = _owned(tmp_path, monkeypatch)
     meta = _storage.load_meta(root)
@@ -247,7 +247,7 @@ def test_audit_ownership_is_independent_of_database_dependencies(tmp_path, monke
 
 
 def test_ambiguous_or_legacy_reset_journal_retains_state(tmp_path, monkeypatch):
-    from mordred_hermes.wizard import keyvault_cli
+    from hermes_mordred.wizard import keyvault_cli
 
     root, selector, backend, calls = _owned(tmp_path, monkeypatch)
     _, raw = _reset_journal._encode_reset_journal(root, {"default": selector}, [], False)
@@ -270,10 +270,10 @@ def test_duplicate_ownership_json_refuses_before_native_io(tmp_path, monkeypatch
 
 
 def test_valid_source_only_binding_survives_reset_after_source_is_lost(tmp_path, monkeypatch):
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.keyvault import _database_authority as authority
-    from mordred_hermes.keyvault import _memory_key as memory
-    from mordred_hermes.wizard import keyvault_cli
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.keyvault import _database_authority as authority
+    from hermes_mordred.keyvault import _memory_key as memory
+    from hermes_mordred.wizard import keyvault_cli
     from tests._keyvault_fakes import FakeBackend
 
     root, _, backend, calls = _owned(tmp_path, monkeypatch)
@@ -297,9 +297,9 @@ def test_valid_source_only_binding_survives_reset_after_source_is_lost(tmp_path,
 
 
 def test_pending_audit_duplicate_cleanup_uses_real_checked_owner(tmp_path, monkeypatch):
-    from mordred_hermes.keyvault._exceptions import WrapKeyAlreadyExists
-    from mordred_hermes.keyvault.log_encryption import AUDIT_LOG_KEY_ID
-    from mordred_hermes.wizard import _keyvault_init as init
+    from hermes_mordred.keyvault._exceptions import WrapKeyAlreadyExists
+    from hermes_mordred.keyvault.log_encryption import AUDIT_LOG_KEY_ID
+    from hermes_mordred.wizard import _keyvault_init as init
 
     root, _, backend, _ = _owned(tmp_path, monkeypatch)
     keys, calls = _audit_backend(backend, monkeypatch)
@@ -315,9 +315,9 @@ def test_pending_audit_duplicate_cleanup_uses_real_checked_owner(tmp_path, monke
 
 
 def test_audit_durable_commit_revokes_receipt_inside_live_scope(tmp_path, monkeypatch):
-    from mordred_hermes.keyvault import wrap
-    from mordred_hermes.keyvault.log_encryption import AUDIT_LOG_KEY_ID
-    from mordred_hermes.wizard import _keyvault_init as init
+    from hermes_mordred.keyvault import wrap
+    from hermes_mordred.keyvault.log_encryption import AUDIT_LOG_KEY_ID
+    from hermes_mordred.wizard import _keyvault_init as init
 
     root, _, backend, _ = _owned(tmp_path, monkeypatch)
     keys, calls = _audit_backend(backend, monkeypatch)

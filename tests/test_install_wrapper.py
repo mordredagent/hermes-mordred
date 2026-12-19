@@ -15,13 +15,13 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.privacy_check.audit import NDJSONWriter
-from mordred_hermes.privacy_check.install_wrapper import (
+from hermes_mordred.privacy_check.audit import NDJSONWriter
+from hermes_mordred.privacy_check.install_wrapper import (
     InstallBlocked,
     InstallResult,
     run,
 )
-from mordred_hermes.privacy_check.policy import PolicyMode
+from hermes_mordred.privacy_check.policy import PolicyMode
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CLEARNET = FIXTURES / "clearnet_skill"

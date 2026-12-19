@@ -6,7 +6,7 @@ from collections import Counter
 
 import pytest
 
-from mordred_hermes.imports.mail import (
+from hermes_mordred.imports.mail import (
     EmlBytes,
     OwnAddresses,
     TrustedBytes,
@@ -14,11 +14,11 @@ from mordred_hermes.imports.mail import (
     classify,
     plan_import,
 )
-from mordred_hermes.imports.mail._imap_codec import SystemLabel, fetch_records, gmail_labels, system_label
-from mordred_hermes.imports.mail.headers import parse_headers
-from mordred_hermes.imports.mail.link import ANCHOR_EVIDENCE
-from mordred_hermes.imports.mail.normalize import parse_mail, with_trusted
-from mordred_hermes.imports.mail.owner import IMAP_SENT_FOLDER, SENT_EVIDENCE
+from hermes_mordred.imports.mail._imap_codec import SystemLabel, fetch_records, gmail_labels, system_label
+from hermes_mordred.imports.mail.headers import parse_headers
+from hermes_mordred.imports.mail.link import ANCHOR_EVIDENCE
+from hermes_mordred.imports.mail.normalize import parse_mail, with_trusted
+from hermes_mordred.imports.mail.owner import IMAP_SENT_FOLDER, SENT_EVIDENCE
 from tests._fake_imap import mail
 
 OWN = OwnAddresses.of(["owner@example.com"])

@@ -5,8 +5,8 @@ import sys
 
 import pytest
 
-from mordred_hermes.keyvault._presence_transport import Channel
-from mordred_hermes.keyvault._seckey_errors import _OpsError
+from hermes_mordred.keyvault._presence_transport import Channel
+from hermes_mordred.keyvault._seckey_errors import _OpsError
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="POSIX pipe helper transport")
 

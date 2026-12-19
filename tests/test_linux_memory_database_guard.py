@@ -2,10 +2,10 @@
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.keyvault import _memory_key as memory
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.keyvault import _memory_key as memory
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
 from tests.test_keyvault_seckey_backend import _FakeOps
 
 
@@ -75,7 +75,7 @@ def test_missing_wrapper_with_database_never_reenrolls(enrolled):
 
 
 def test_checked_owner_expires_with_memory_custody(enrolled):
-    from mordred_hermes.keyvault._native_deletion import _issue_native_owner, _owned_delete_scope
+    from hermes_mordred.keyvault._native_deletion import _issue_native_owner, _owned_delete_scope
 
     home, backend, ops = enrolled
     with database_key_mutation(root=home, generation=None) as lease, memory.memory_key_lock(home):
@@ -103,7 +103,7 @@ def test_child_memory_preserves_possible_legacy_root_dependencies(tmp_path):
 
 
 def test_cli_dependency_refusal_precedes_memory_disable(enrolled, monkeypatch):
-    from mordred_hermes.wizard import memory_cli
+    from hermes_mordred.wizard import memory_cli
 
     home, backend, ops = enrolled
     (home / "state.db").touch()
@@ -117,7 +117,7 @@ def test_cli_dependency_refusal_precedes_memory_disable(enrolled, monkeypatch):
 def test_native_memory_owner_checks_actual_lock_at_use(enrolled, after_permit):
     from contextlib import ExitStack
 
-    from mordred_hermes.keyvault._native_deletion import _issue_native_owner, _owned_delete_scope
+    from hermes_mordred.keyvault._native_deletion import _issue_native_owner, _owned_delete_scope
 
     home, backend, ops = enrolled
     with (
@@ -175,7 +175,7 @@ def test_fresh_memory_checks_dependencies_before_wrapper_publication(tmp_path, m
 @pytest.mark.parametrize("alias", [False, True])
 @pytest.mark.parametrize("outcome", ["published", "uncertain", "source-lost"])
 def test_raw_creation_adoption_never_grants_rollback(tmp_path, monkeypatch, alias, outcome):
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
 
     creator_ops = _FakeOps()
     creator = _SecKeyBackend(ops=creator_ops, sw_ops=None, legacy_ops=None)

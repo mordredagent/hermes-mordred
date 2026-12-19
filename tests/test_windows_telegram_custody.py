@@ -26,11 +26,11 @@ from contextlib import ExitStack
 
 import pytest
 
-from mordred_hermes._core import _config_io
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.extension.telegram import secrets, store, tee
-from mordred_hermes.keyvault import wrap
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
+from hermes_mordred._core import _config_io
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred.extension.telegram import secrets, store, tee
+from hermes_mordred.keyvault import wrap
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
 from tests import test_windows_custody
 from tests._windows_custody_fakes import windows_test_backend
 from tests.test_private_fs_confidential_windows import descriptor
@@ -62,7 +62,7 @@ def _value(**overrides):
 
 @pytest.fixture(name="tg")
 def telegram_fs(custody_fixture, monkeypatch):
-    from mordred_hermes.extension.telegram import _windows_archive
+    from hermes_mordred.extension.telegram import _windows_archive
 
     # Same POSIX stand-in for the Windows-only optional opener that C5a uses.
     monkeypatch.setattr(_windows_archive, "open_optional_private_directory", _config_io.open_optional_private_directory)
@@ -72,7 +72,7 @@ def telegram_fs(custody_fixture, monkeypatch):
 
 
 def windows_store(home, backend, audit=None):
-    from mordred_hermes.extension.telegram.windows_secrets import WindowsCustodySecretStore
+    from hermes_mordred.extension.telegram.windows_secrets import WindowsCustodySecretStore
 
     return WindowsCustodySecretStore(home, backend=backend, audit_sink=(audit.append if audit is not None else None))
 
@@ -182,7 +182,7 @@ def test_update_snapshot_flags_and_scope_keep_the_existing_contract(tg):
 
 @pytest.mark.parametrize("holder", ["thread", "process"])
 def test_desktop_telegram_checks_report_busy_while_data_lock_is_held(tg, holder):
-    from mordred_hermes.desktop import _windows
+    from hermes_mordred.desktop import _windows
 
     c, home, backend = tg
     enroll(c, home, backend, "telegram")
@@ -265,7 +265,7 @@ def test_audit_entries_are_emitted_after_the_custody_scope(tg):
         # A synchronous sink must never run inside the custody/canonical scope.
         seen.append(getattr(_config_io._local, "state", None))
 
-    from mordred_hermes.extension.telegram.windows_secrets import WindowsCustodySecretStore
+    from hermes_mordred.extension.telegram.windows_secrets import WindowsCustodySecretStore
 
     WindowsCustodySecretStore(home, backend=backend, audit_sink=sink).load()
     assert seen == [None]
@@ -329,7 +329,7 @@ def test_missing_helper_is_tee_unavailable_before_any_file_change(tg, monkeypatc
         raise c.CustodyError("Windows TPM helper unavailable; install the package-bound helper")
 
     monkeypatch.setattr(c, "windows_backend", no_helper)
-    from mordred_hermes.extension.telegram.windows_secrets import WindowsCustodySecretStore
+    from hermes_mordred.extension.telegram.windows_secrets import WindowsCustodySecretStore
 
     with pytest.raises(secrets.TelegramSecretsError) as excinfo:
         WindowsCustodySecretStore(home).store(_value())
@@ -375,7 +375,7 @@ def test_per_use_presence_refuses_before_any_native_operation(tg):
         with pytest.raises(secrets.TelegramSecretsError) as excinfo:
             call()
         assert code(excinfo) == "presence_unsupported"
-        from mordred_hermes.keyvault._windows_capability import KeyvaultUnsupportedOnWindows
+        from hermes_mordred.keyvault._windows_capability import KeyvaultUnsupportedOnWindows
 
         cause = excinfo.value.__cause__
         assert isinstance(cause, KeyvaultUnsupportedOnWindows) and cause.capability == "presence"
@@ -390,7 +390,7 @@ def test_per_use_presence_refuses_before_any_native_operation(tg):
 
 
 def test_windows_store_has_no_native_delete_outside_the_forget_ceremony():
-    from mordred_hermes.extension.telegram.windows_secrets import WindowsCustodySecretStore
+    from hermes_mordred.extension.telegram.windows_secrets import WindowsCustodySecretStore
 
     # The wizard calls ``delete_key`` only when present; Windows role deletion
     # is ``wipe_archive(forget=True)`` -> C5e ``reset_role`` with erasure.
@@ -460,7 +460,7 @@ def test_other_profile_and_other_role_wraps_never_unseal(tg, tmp_path):
 
 def test_non_telegram_lease_is_refused_by_the_role_guard(tg):
     c, home, backend = tg
-    from mordred_hermes.extension.telegram import windows_secrets
+    from hermes_mordred.extension.telegram import windows_secrets
 
     leases = enroll(c, home, backend, "telegram", "audit")
     with c.windows_custody_session(home, backend=backend) as session:
@@ -537,8 +537,8 @@ def test_hardlinked_or_symlinked_seal_refuses_unchanged(tg, tmp_path):
 
 
 def test_factory_selects_the_custody_store_only_on_windows(tg, monkeypatch):
-    from mordred_hermes.extension.telegram import hardening, service
-    from mordred_hermes.extension.telegram.windows_secrets import WindowsCustodySecretStore
+    from hermes_mordred.extension.telegram import hardening, service
+    from hermes_mordred.extension.telegram.windows_secrets import WindowsCustodySecretStore
 
     assert isinstance(tee.default_secret_store(), WindowsCustodySecretStore)
     monkeypatch.setattr(hardening, "harden_process", lambda: None)
@@ -550,7 +550,7 @@ def test_factory_selects_the_custody_store_only_on_windows(tg, monkeypatch):
 
 def test_hermes_tool_status_reads_flags_through_the_factory(tg, monkeypatch):
     c, home, backend = tg
-    from mordred_hermes.extension.telegram import hermes_tools, windows_secrets
+    from hermes_mordred.extension.telegram import hermes_tools, windows_secrets
 
     enroll(c, home, backend, "telegram")
     windows_store(home, backend).store(_value())
@@ -575,7 +575,7 @@ def test_posix_raw_stores_refuse_on_windows_before_any_filesystem_change(tg, tmp
     with pytest.raises(secrets.TelegramSecretsError) as excinfo:
         secrets.VaultSecretStore(vault_root).load()
     assert code(excinfo) == "vault_unavailable"
-    from mordred_hermes.keyvault._windows_capability import KeyvaultUnsupportedOnWindows
+    from hermes_mordred.keyvault._windows_capability import KeyvaultUnsupportedOnWindows
 
     assert isinstance(excinfo.value.__cause__, KeyvaultUnsupportedOnWindows)
 
@@ -618,7 +618,7 @@ def _native_value():
 
 @pytest.fixture
 def native_telegram(shared_home):
-    from mordred_hermes.keyvault import _windows_custody as custody
+    from hermes_mordred.keyvault import _windows_custody as custody
 
     home = shared_home
     backend = windows_test_backend()
@@ -633,7 +633,7 @@ def native_telegram(shared_home):
 
 
 def _native_store(home, backend):
-    from mordred_hermes.extension.telegram.windows_secrets import WindowsCustodySecretStore
+    from hermes_mordred.extension.telegram.windows_secrets import WindowsCustodySecretStore
 
     return WindowsCustodySecretStore(home, backend=backend, audit_sink=lambda entry: None)
 
@@ -648,7 +648,7 @@ def _native_archive(home):
 
 @native
 def test_native_inherited_safe_home_roundtrip_and_forget_keep_shared_parent(native_telegram):
-    from mordred_hermes.keyvault import _windows_custody as custody
+    from hermes_mordred.keyvault import _windows_custody as custody
 
     home, backend, leases = native_telegram
     parent = descriptor(home)
@@ -743,7 +743,7 @@ def test_native_sync_lock_held_by_another_process_refuses_promptly(native_telegr
     script = """
 import sys
 from pathlib import Path
-from mordred_hermes.extension.telegram import store
+from hermes_mordred.extension.telegram import store
 with store.ArchiveStore(b"\\x42" * 32, Path(sys.argv[1])).locked():
     print("locked", flush=True)
     sys.stdin.readline()

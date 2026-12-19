@@ -57,8 +57,8 @@ import hashlib, json, os, platform, sys
 from pathlib import Path
 # HERMES_HOME is set in the parent before interpreter startup and all imports.
 assert Path(os.environ['HERMES_HOME']).name.startswith('mordred-dbcrypt-probe-')
-import mordred_hermes
-from mordred_hermes.keyvault import kek
+import hermes_mordred
+from hermes_mordred.keyvault import kek
 kek._noop_audit = lambda entry: None
 versions = {}
 for name in ('hermes-mordred', 'hermes-agent', 'sqlcipher3-wheels', 'pytest'):
@@ -79,10 +79,10 @@ else:
 entrypoint = Path(sys.prefix) / ('Scripts/hermes-mordred.exe' if os.name == 'nt' else 'bin/hermes-mordred')
 entries = tuple(metadata.distribution('hermes-mordred').entry_points.select(
     group='console_scripts', name='hermes-mordred'))
-assert len(entries) == 1 and entries[0].value == 'mordred_hermes.wizard.cli:main'
+assert len(entries) == 1 and entries[0].value == 'hermes_mordred.wizard.cli:main'
 print(json.dumps({
     'maintenance_entrypoint': {'path': str(entrypoint), 'sha256': hashlib.sha256(entrypoint.read_bytes()).hexdigest()},
-    'product_file': str(Path(mordred_hermes.__file__).resolve()),
+    'product_file': str(Path(hermes_mordred.__file__).resolve()),
     'interpreter': str(Path(sys.executable).resolve()),
     'python_version': platform.python_version(), 'platform': sys.platform,
     'versions': versions,
@@ -95,8 +95,8 @@ print(json.dumps({
 """
 
 _PTH_TEST_INPUTS = (
-    "packaging/pth/mordred_hermes_config_decrypt.pth",
-    "packaging/pth/mordred_hermes_runtime.pth",
+    "packaging/pth/hermes_mordred_config_decrypt.pth",
+    "packaging/pth/hermes_mordred_runtime.pth",
 )
 
 RUN_SCHEMA = 2

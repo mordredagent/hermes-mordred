@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.keyvault.api`` normalization + verify_digest.
+"""Tests for ``hermes_mordred.keyvault.api`` normalization + verify_digest.
 
 Phase 4 PR4 step-A (2026-05-15).
 
@@ -21,8 +21,8 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes.keyvault import api
-from mordred_hermes.keyvault.digest import VerificationDigestMismatch
+from hermes_mordred.keyvault import api
+from hermes_mordred.keyvault.digest import VerificationDigestMismatch
 
 # Precomposed/decomposed Japanese katakana pairs for NFKD equivalence tests.
 # Precomposed `パ` (U+30D1) NFKD-decomposes to `ハ` (U+30CF) + handakuten
@@ -252,7 +252,7 @@ def _digest_after_normalize(seed: str, passphrase: str, pow_bytes: bytes) -> byt
 
     Used by tests that need a "known good" digest for non-ASCII inputs.
     """
-    from mordred_hermes.keyvault.digest import compute_digest
+    from hermes_mordred.keyvault.digest import compute_digest
 
     return compute_digest(
         api._normalize_seed_phrase(seed),

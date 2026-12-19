@@ -1,9 +1,9 @@
 """Unit tests for the shared YAML mapping loader.
 
-Covers every branch of :func:`mordred_hermes._core._yaml_io.load_yaml_mapping`,
+Covers every branch of :func:`hermes_mordred._core._yaml_io.load_yaml_mapping`,
 including the two failure-handling knobs the migration relies on: the
 parametrized ``catch`` set and the optional ``log`` — plus every branch of
-the :func:`mordred_hermes._core._yaml_io.load_plugin_section` extraction built on
+the :func:`hermes_mordred._core._yaml_io.load_plugin_section` extraction built on
 top of it.
 """
 
@@ -23,13 +23,13 @@ from pathlib import Path
 import pytest
 from ruamel.yaml.error import YAMLError, YAMLWarning
 
-from mordred_hermes._core._yaml_io import load_plugin_section, load_yaml_mapping
+from hermes_mordred._core._yaml_io import load_plugin_section, load_yaml_mapping
 
 
 @pytest.fixture(params=["generic-file", "checked-snapshot"])
 def yaml_path(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    from mordred_hermes._core import _config_io, _yaml_io
-    from mordred_hermes._private_fs import FileIdentity, FileMetadata
+    from hermes_mordred._core import _config_io, _yaml_io
+    from hermes_mordred._private_fs import FileIdentity, FileMetadata
 
     path = tmp_path / "config.yaml"
     monkeypatch.setattr(_yaml_io, "_platform", "nt" if request.param == "checked-snapshot" else "posix")
@@ -98,7 +98,7 @@ def test_yaml_catch_selection_is_preserved(
 ) -> None:
     from ruamel.yaml import YAML
 
-    from mordred_hermes._core import _yaml_io
+    from hermes_mordred._core import _yaml_io
 
     yaml_path.write_text("ok: 1\n", encoding="utf-8")
     error = exception_type("synthetic_secret_exception_token")
@@ -204,7 +204,7 @@ def test_concurrent_parses_keep_diagnostics_private_and_warning_policy_unchanged
 
 
 def test_nested_yaml_warning_scopes_restore_hook_filters_and_source() -> None:
-    from mordred_hermes._core._yaml_warnings import quiet_yaml_warnings
+    from hermes_mordred._core._yaml_warnings import quiet_yaml_warnings
 
     with warnings.catch_warnings(record=True) as captured:
         warnings.simplefilter("always")
@@ -245,7 +245,7 @@ def test_nested_yaml_warning_scopes_restore_hook_filters_and_source() -> None:
 
 @pytest.mark.parametrize("stacklevel", [None, 1, 2, 3, 0, -1, -20])
 def test_yaml_warning_dispatch_preserves_stdlib_source(stacklevel: int | None) -> None:
-    from mordred_hermes._core._yaml_warnings import quiet_yaml_warnings
+    from hermes_mordred._core._yaml_warnings import quiet_yaml_warnings
 
     def emit(warn: Callable[..., None]) -> None:
         if stacklevel is None:
@@ -268,7 +268,7 @@ def test_yaml_warning_dispatch_preserves_stdlib_source(stacklevel: int | None) -
     [{"stacklevel": "bad"}, {"stacklevel": None}, {"stacklevel": 1.5}, {"category": "bad"}, {"category": ValueError}],
 )
 def test_yaml_warning_dispatch_preserves_stdlib_argument_errors(invalid: dict[str, object]) -> None:
-    from mordred_hermes._core._yaml_warnings import quiet_yaml_warnings
+    from hermes_mordred._core._yaml_warnings import quiet_yaml_warnings
 
     arguments = {"message": "synthetic_invalid_warning_secret", "category": YAMLWarning, **invalid}
     original_warn = warnings.warn
@@ -285,7 +285,7 @@ def test_yaml_parse_overlaps_wizard_warning_capture(
 ) -> None:
     from ruamel.yaml import YAML
 
-    from mordred_hermes.wizard._direct_tools_yaml import answer
+    from hermes_mordred.wizard._direct_tools_yaml import answer
 
     token = "synthetic_secret_wizard_overlap"
     content = f"first: &{token} one\nsecond: &{token} two\nref: *{token}\n"
@@ -334,7 +334,7 @@ def test_yaml_parse_overlaps_wizard_warning_capture(
 
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="requires fork")
 def test_yaml_warning_scope_fork_resets_other_thread_lock_and_hook() -> None:
-    from mordred_hermes._core import _yaml_warnings
+    from hermes_mordred._core import _yaml_warnings
 
     ready, release = threading.Event(), threading.Event()
     original_warn = warnings.warn
@@ -380,7 +380,7 @@ def test_yaml_warning_scope_fork_resets_other_thread_lock_and_hook() -> None:
 
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="requires fork")
 def test_yaml_warning_scope_fork_preserves_surviving_nested_scopes() -> None:
-    from mordred_hermes._core._yaml_warnings import quiet_yaml_warnings
+    from hermes_mordred._core._yaml_warnings import quiet_yaml_warnings
 
     read_fd, write_fd = os.pipe()
     original_warn = warnings.warn

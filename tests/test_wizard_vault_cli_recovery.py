@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 from cryptography.exceptions import InvalidTag
 
-from mordred_hermes.keyvault import vault
-from mordred_hermes.wizard import _vault_open, vault_cli
-from mordred_hermes.wizard._prompt_io import _RefusingPromptIO
+from hermes_mordred.keyvault import vault
+from hermes_mordred.wizard import _vault_open, vault_cli
+from hermes_mordred.wizard._prompt_io import _RefusingPromptIO
 
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend
 from ._wizard_vault_cli_helpers import (

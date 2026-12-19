@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from mordred_hermes.activity.matching import MAX_SESSIONS, SessionBudget, terms
+from hermes_mordred.activity.matching import MAX_SESSIONS, SessionBudget, terms
 
 
 def test_terms_fold_case_and_drop_short_words_and_stopwords() -> None:

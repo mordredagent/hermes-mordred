@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.activity._gate import ActivityRefused, refusal
-from mordred_hermes.activity.config import ActivityConfig
-from mordred_hermes.wizard import activity_cli, cli
+from hermes_mordred.activity._gate import ActivityRefused, refusal
+from hermes_mordred.activity.config import ActivityConfig
+from hermes_mordred.wizard import activity_cli, cli
 from tests._activity_episode_helpers import CORRECTION_TEXT, RAW_SECRET, make_store, rows, seed_episode
 
 
@@ -323,7 +323,7 @@ def test_use_names_only_the_error_type_for_unparsable_yaml(_home, capsys):
 
 
 def test_use_takes_the_policy_writer_lock_in_the_mordred_directory(_home, monkeypatch):
-    from mordred_hermes.wizard import policy_writer
+    from hermes_mordred.wizard import policy_writer
 
     locked: list[Path] = []
     real = policy_writer._policy_write_lock

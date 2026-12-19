@@ -3,7 +3,7 @@
 //! Phase 1 added an `error.reason` field to the helper wire protocol so a
 //! non-macOS backend can drive `_SecKeyBackend`'s dispatch without borrowing
 //! macOS `OSStatus` ints. The four reasons mirror
-//! `mordred_hermes.keyvault._seckey_backend._OPS_REASONS`; the Python side
+//! `hermes_mordred.keyvault._seckey_backend._OPS_REASONS`; the Python side
 //! validates the string and falls back to the numeric status for anything it
 //! does not recognise.
 

@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.wizard import direct_tools_cli
-from mordred_hermes.wizard._cli_parsers import _setup_subparser
-from mordred_hermes.wizard.direct_tools import SNIPPET, DirectToolsError
+from hermes_mordred.wizard import direct_tools_cli
+from hermes_mordred.wizard._cli_parsers import _setup_subparser
+from hermes_mordred.wizard.direct_tools import SNIPPET, DirectToolsError
 from tests.test_direct_tools import CANARY as HERMES_CANARY
 from tests.test_direct_tools import FakeHermes
 from tests.test_direct_tools import hermes as hermes
@@ -131,7 +131,7 @@ def test_a_refused_write_exits_1_with_its_code_and_remedy(
     def refuse(home: Path, enabled: bool) -> None:
         raise DirectToolsError(code)
 
-    monkeypatch.setattr("mordred_hermes.wizard.direct_tools.set_direct", refuse)
+    monkeypatch.setattr("hermes_mordred.wizard.direct_tools.set_direct", refuse)
     assert run("on") == 1
     out, err = capsys.readouterr()
     assert out == "" and f"direct-tools refused ({code})" in err
@@ -139,7 +139,7 @@ def test_a_refused_write_exits_1_with_its_code_and_remedy(
 
 
 def test_a_sealed_away_config_is_refused_as_vault_managed(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    from mordred_hermes.keyvault._config_bootstrap import _marker_path
+    from hermes_mordred.keyvault._config_bootstrap import _marker_path
 
     (home / "config.yaml").unlink()
     _marker_path(home).write_text("vault-managed\n", encoding="utf-8")
@@ -159,7 +159,7 @@ def test_no_other_config_value_is_ever_printed(home: Path, capsys: pytest.Captur
 
 
 def test_every_closed_code_has_a_remedy() -> None:
-    from mordred_hermes.wizard.direct_tools import ERROR_CODES
+    from hermes_mordred.wizard.direct_tools import ERROR_CODES
 
     assert set(direct_tools_cli.REMEDIES) == set(ERROR_CODES)
     assert "Edit config.yaml by hand." in direct_tools_cli.REMEDIES["config_has_setting"]
@@ -176,7 +176,7 @@ def test_a_yaml_warning_prints_nothing_but_the_refusal(home: Path, capfd: pytest
 def test_a_missing_hermes_command_prints_the_three_lines_to_add_by_hand(
     home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mordred_hermes.wizard import direct_tools
+    from hermes_mordred.wizard import direct_tools
 
     monkeypatch.setattr(direct_tools, "_python", lambda: str(tmp_path / "no-venv" / "python"))
     assert run("on") == 1

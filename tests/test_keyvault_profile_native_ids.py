@@ -10,13 +10,13 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _native_key_id, _secret_ops, _storage, api, log_encryption, wrap
-from mordred_hermes.keyvault._exceptions import WrapError, WrapKeyNotFound
-from mordred_hermes.keyvault._seckey_backend import _SecKeyBackend
-from mordred_hermes.keyvault._seckey_helper import _HelperSecKeyOps
-from mordred_hermes.privacy_check.audit import NDJSONWriter, make_audit_writer
-from mordred_hermes.wizard import keyvault_cli
-from mordred_hermes.wizard._keyvault_init import _provision_audit_log_key
+from hermes_mordred.keyvault import _native_key_id, _secret_ops, _storage, api, log_encryption, wrap
+from hermes_mordred.keyvault._exceptions import WrapError, WrapKeyNotFound
+from hermes_mordred.keyvault._seckey_backend import _SecKeyBackend
+from hermes_mordred.keyvault._seckey_helper import _HelperSecKeyOps
+from hermes_mordred.privacy_check.audit import NDJSONWriter, make_audit_writer
+from hermes_mordred.wizard import keyvault_cli
+from hermes_mordred.wizard._keyvault_init import _provision_audit_log_key
 from tests._keyvault_fakes import FakeBackend
 
 pytestmark = pytest.mark.usefixtures("fake_native_creation_receipts")

@@ -1,4 +1,4 @@
-"""Tests for ``mordred_hermes.network.paths.tor``.
+"""Tests for ``hermes_mordred.network.paths.tor``.
 
 Subprocess is fully mocked — no real ``tor`` binary touched. Tests cover:
 
@@ -117,7 +117,7 @@ class TestTorrcRenderDisableIpv6:
     """
 
     def test_disable_ipv6_true_emits_client_use_ipv6_0(self, tmp_path: Path) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         content = tor.render_torrc(socks_port=9050, control_port=9051, data_dir=tmp_path, disable_ipv6=True)
         assert "ClientUseIPv6 0" in content
@@ -125,13 +125,13 @@ class TestTorrcRenderDisableIpv6:
     def test_disable_ipv6_default_omits_client_use_ipv6_0(self, tmp_path: Path) -> None:
         """The parameter is purely additive: omitting it must not change any
         existing caller's rendered torrc."""
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         content = tor.render_torrc(socks_port=9050, control_port=9051, data_dir=tmp_path)
         assert "ClientUseIPv6" not in content
 
     def test_disable_ipv6_false_omits_client_use_ipv6_0(self, tmp_path: Path) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         content = tor.render_torrc(socks_port=9050, control_port=9051, data_dir=tmp_path, disable_ipv6=False)
         assert "ClientUseIPv6" not in content
@@ -144,7 +144,7 @@ class TestTorrcRenderDisableIpv6:
 
 class TestPortShift:
     def test_picks_first_free_port(self) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         chosen = tor.pick_free_port(
             candidates=(9050, 9150),
@@ -153,7 +153,7 @@ class TestPortShift:
         assert chosen == 9050
 
     def test_shifts_to_9150_when_9050_busy(self) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         chosen = tor.pick_free_port(
             candidates=(9050, 9150),
@@ -162,7 +162,7 @@ class TestPortShift:
         assert chosen == 9150
 
     def test_shifts_when_adjacent_control_port_is_busy(self) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         chosen = tor.pick_free_port(
             candidates=(9050, 9150),
@@ -171,8 +171,8 @@ class TestPortShift:
         assert chosen == 9150
 
     def test_rejects_65535_because_control_port_would_overflow(self) -> None:
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import tor
 
         with pytest.raises(BringupFailed, match="pairs busy or invalid"):
             tor.pick_free_port(
@@ -181,8 +181,8 @@ class TestPortShift:
             )
 
     def test_all_busy_raises_bringup_failed(self) -> None:
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import tor
 
         with pytest.raises(BringupFailed):
             tor.pick_free_port(
@@ -198,14 +198,14 @@ class TestPortShift:
 
 class TestBootstrap:
     def test_returns_when_bootstrapped_100(self) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         proc = _FakePopen(["Tor 0.4.x", "Bootstrapped 5%", "Bootstrapped 100% (done)"])
         tor.wait_for_bootstrap(proc, timeout=1.0, clock=_FakeClock(start=0.0, step=0.01))
 
     def test_timeout_raises_bringup_failed(self) -> None:
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import tor
 
         proc = _FakePopen(["Bootstrapped 5%", "Bootstrapped 50%"])
         with pytest.raises(BringupFailed):
@@ -220,8 +220,8 @@ class TestBootstrap:
         always reports "readiness timeout" (``""``) so the loop's only
         exit path is the deadline raising :class:`BringupFailed`.
         """
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import tor
 
         proc = _FakePopen([])  # stdout never produces lines
 
@@ -238,8 +238,8 @@ class TestBootstrap:
 
     def test_stdout_closed_before_token(self) -> None:
         """``read_line`` returning ``None`` signals stdout EOF before bootstrap."""
-        from mordred_hermes.network._exceptions import BringupFailed
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network._exceptions import BringupFailed
+        from hermes_mordred.network.paths import tor
 
         proc = _FakePopen([])
         eof_calls: list[float] = []
@@ -259,7 +259,7 @@ class TestBootstrap:
 
     def test_stdout_is_continuously_drained_after_bootstrap(self) -> None:
         """A live Tor daemon must not block when its stdout pipe fills later."""
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         script = (
             "import sys,time\n"
@@ -291,7 +291,7 @@ class TestBootstrap:
 
 class TestStop:
     def test_terminate_then_wait(self) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         proc = _FakePopen(["Bootstrapped 100%"])
         handle = tor.TorHandle(process=proc, socks_port=9050, control_port=9051, data_dir=Path("/tmp/x"))
@@ -300,7 +300,7 @@ class TestStop:
         assert proc.wait_called
 
     def test_kill_on_grace_timeout(self) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         proc = _FakePopen(["Bootstrapped 100%"], exit_after_terminate=False)
         handle = tor.TorHandle(process=proc, socks_port=9050, control_port=9051, data_dir=Path("/tmp/x"))
@@ -316,14 +316,14 @@ class TestStop:
 
 class TestHealth:
     def test_alive_process_is_healthy(self) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         proc = _FakePopen(["Bootstrapped 100%"])
         handle = tor.TorHandle(process=proc, socks_port=9050, control_port=9051, data_dir=Path("/tmp/x"))
         assert tor.health(handle) is True
 
     def test_dead_process_is_unhealthy(self) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         proc = _FakePopen([])
         proc._returncode = 1
@@ -353,7 +353,7 @@ class TestStartProcess:
             self.stdin = None
 
     def test_popen_factory_receives_errors_replace(self, tmp_path: Path) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         captured_kwargs: dict[str, Any] = {}
 
@@ -446,7 +446,7 @@ class TestCircuitStatusHealth:
     the deep liveness check via control-port cookie auth + GETINFO."""
 
     def _make_handle(self, tmp_path: Path) -> Any:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         proc = _FakePopen(["Bootstrapped 100%"])
         cookie_path = tmp_path / "control_auth_cookie"
@@ -454,7 +454,7 @@ class TestCircuitStatusHealth:
         return tor.TorHandle(process=proc, socks_port=9050, control_port=9051, data_dir=tmp_path)
 
     def test_built_circuit_returns_true(self, tmp_path: Path) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
         fake = _FakeController(get_info_response="circuit-status=\n42 BUILT $abc,$def,$ghi BUILD_FLAGS=NEED_CAPACITY")
@@ -471,7 +471,7 @@ class TestCircuitStatusHealth:
     @pytest.mark.parametrize("status", ["LAUNCHED", "EXTENDED", "GUARD_WAIT", "BUILT"])
     def test_active_or_progress_circuit_returns_true(self, tmp_path: Path, status: str) -> None:
         """Healthy before/after circuit construction while liveness is up."""
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
         fake = _FakeController(get_info_response=f"42 {status} $abc", network_liveness="up")
@@ -480,7 +480,7 @@ class TestCircuitStatusHealth:
 
     def test_no_circuits_returns_true_for_healthy_idle_tor(self, tmp_path: Path) -> None:
         """Tor tears down unused preemptive circuits after a long idle period."""
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
         fake = _FakeController(get_info_response="", network_liveness="up")
@@ -495,7 +495,7 @@ class TestCircuitStatusHealth:
         list forever. The probe must still detect it — via Tor's own
         ``network-liveness`` verdict — or the strict-mode sticky drop can
         never fire for the exact state the deep probe exists to catch."""
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
         fake = _FakeController(get_info_response=response, network_liveness="down")
@@ -505,7 +505,7 @@ class TestCircuitStatusHealth:
     def test_liveness_query_failure_returns_false(self, tmp_path: Path) -> None:
         """An inconclusive circuit list plus a failing liveness query fails
         closed, mirroring the GETINFO-failure contract above."""
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
         fake = _FakeController(get_info_response="", liveness_raises=RuntimeError("no such info"))
@@ -516,7 +516,7 @@ class TestCircuitStatusHealth:
         """A proven BUILT circuit must not be vetoed by an unparseable
         sibling line (review 2026-07-29: one out-of-grammar line from an
         older/forked Tor must not sticky-drop a path that is routing)."""
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
         fake = _FakeController(get_info_response="!!garbage!!\n43 BUILT $def")
@@ -526,7 +526,7 @@ class TestCircuitStatusHealth:
     def test_attached_echo_prefix_is_tolerated(self, tmp_path: Path) -> None:
         """Older Tor may echo the key attached to the first data line
         (``circuit-status=8 BUILT …``), not only as a standalone line."""
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
         fake = _FakeController(get_info_response="circuit-status=8 BUILT $abc")
@@ -537,7 +537,7 @@ class TestCircuitStatusHealth:
         """A whitespace-indented standalone echo (`` circuit-status=``) must
         read as the tolerated echo, not as a malformed line (review
         2026-07-29: the strip-based pre-rewrite check accepted it)."""
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
         fake = _FakeController(get_info_response=" circuit-status=\n42 BUILT $abc")
@@ -553,7 +553,7 @@ class TestCircuitStatusHealth:
         ],
     )
     def test_only_terminal_circuits_return_false(self, tmp_path: Path, response: str) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
         fake = _FakeController(get_info_response=response)
@@ -561,7 +561,7 @@ class TestCircuitStatusHealth:
         assert tor.circuit_status_health(handle, controller_factory=fake.factory) is False
 
     def test_terminal_and_healthy_circuits_return_true(self, tmp_path: Path) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
         fake = _FakeController(get_info_response="42 FAILED $abc REASON=TIMEOUT\n43 BUILT $def")
@@ -570,7 +570,7 @@ class TestCircuitStatusHealth:
 
     def test_future_well_formed_status_returns_true(self, tmp_path: Path) -> None:
         """A newer Tor status must not create a sticky false drop."""
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
         fake = _FakeController(get_info_response="42 PATH_BIAS_RECOVERY $abc")
@@ -587,7 +587,7 @@ class TestCircuitStatusHealth:
         ],
     )
     def test_malformed_response_returns_false(self, tmp_path: Path, response: str) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
         fake = _FakeController(get_info_response=response)
@@ -595,7 +595,7 @@ class TestCircuitStatusHealth:
         assert tor.circuit_status_health(handle, controller_factory=fake.factory) is False
 
     def test_unreachable_control_port_returns_false(self, tmp_path: Path) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
 
@@ -608,7 +608,7 @@ class TestCircuitStatusHealth:
         """An absent cookie file means stem can't auth; we shouldn't crash --
         fall back to the shallow ``health()`` so the strict-mode session
         gets a clear error from a separate probe, not a noisy traceback."""
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         # Don't create the cookie file.
         proc = _FakePopen(["Bootstrapped 100%"])
@@ -627,7 +627,7 @@ class TestCircuitStatusHealth:
         assert result is True
 
     def test_authentication_failure_returns_false(self, tmp_path: Path) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
 
@@ -640,7 +640,7 @@ class TestCircuitStatusHealth:
         assert tor.circuit_status_health(handle, controller_factory=factory) is False
 
     def test_get_info_failure_returns_false(self, tmp_path: Path) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
 
@@ -652,7 +652,7 @@ class TestCircuitStatusHealth:
     def test_no_stem_installed_falls_back_to_shallow(self, tmp_path: Path) -> None:
         """When stem is absent, the default factory raises ImportError on
         first construction; ``circuit_status_health`` collapses to shallow."""
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
 
@@ -667,7 +667,7 @@ class TestCircuitStatusHealth:
         """The controller must be closed even on the success path so we don't
         leak control-port sockets across health probes (the worker runs every
         30s by default)."""
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
         fake = _FakeController(get_info_response="42 BUILT $abc")
@@ -680,7 +680,7 @@ class TestCircuitStatusHealth:
         import stem on demand. With stem not installed in the test env, the
         helper should fall back gracefully (return shallow). We don't assert
         anything about the lazy-import internals -- only the contract."""
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
         # Call without controller_factory; should not crash regardless of
@@ -703,7 +703,7 @@ class TestCircuitStatusHealth:
         uses a fake mirroring stem's real signature so the production
         code path is exercised against the actual API.
         """
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
 
@@ -759,7 +759,7 @@ class TestCircuitStatusHealth:
         """
         import logging
 
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         handle = self._make_handle(tmp_path)
 
@@ -811,7 +811,7 @@ class TestPipedReadLine:
                 reader.close()
 
     def test_reads_lines_then_latches_eof(self, pipe: tuple[TextIO, TextIO]) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         reader, writer = pipe
         writer.write("notice\nBootstrapped 100%\n")
@@ -826,7 +826,7 @@ class TestPipedReadLine:
             cleanup()
 
     def test_timeout_returns_empty_string(self, pipe: tuple[TextIO, TextIO]) -> None:
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         reader, _writer = pipe
         read_line, cleanup = tor._make_default_read_line(reader)
@@ -839,7 +839,7 @@ class TestPipedReadLine:
         """A reader-side failure must re-raise in ``read_line``, not vanish
         into the pump thread (pre-thread behavior: select/readline raised on
         the caller's thread and became ``BringupFailed`` with a cause)."""
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         class _ExplodingStdout:
             def fileno(self) -> int:  # route into the piped branch
@@ -860,7 +860,7 @@ class TestPipedReadLine:
 
     def test_cleanup_switches_to_discarding_drain_mode(self, pipe: tuple[TextIO, TextIO]) -> None:
         """After cleanup, later lines are consumed but never queued."""
-        from mordred_hermes.network.paths import tor
+        from hermes_mordred.network.paths import tor
 
         reader, writer = pipe
         read_line, cleanup = tor._make_default_read_line(reader)
@@ -876,7 +876,7 @@ class TestPipedReadLine:
 
 
 def test_torrc_binds_loopback_ports_and_enables_cookie_auth_and_isolation(tmp_path: Path) -> None:
-    from mordred_hermes.network.paths import tor
+    from hermes_mordred.network.paths import tor
 
     content = tor.render_torrc(socks_port=9050, control_port=9051, data_dir=tmp_path)
     assert "SOCKSPort 127.0.0.1:9050 IsolateSOCKSAuth" in content

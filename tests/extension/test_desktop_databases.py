@@ -13,10 +13,10 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from mordred_hermes import dbcrypt
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.dbcrypt import _migrate, _shim, _startup
-from mordred_hermes.desktop import _databases, _projections, _seams
+from hermes_mordred import dbcrypt
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred.dbcrypt import _migrate, _shim, _startup
+from hermes_mordred.desktop import _databases, _projections, _seams
 
 VALID_KEY = "hex:" + "22" * 32
 
@@ -39,7 +39,7 @@ def db(desktop: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(_migrate, "migrate", forbidden)
     monkeypatch.setattr(dbcrypt, "arm", forbidden)
     monkeypatch.setattr(dbcrypt._runtime, "arm", forbidden)
-    monkeypatch.setattr("mordred_hermes.dbcrypt._key.KeyProvider", forbidden)
+    monkeypatch.setattr("hermes_mordred.dbcrypt._key.KeyProvider", forbidden)
     monkeypatch.setattr(_migrate, "schedule", schedule)
     return SimpleNamespace(desktop=desktop, home=desktop.home, scheduled=scheduled)
 
@@ -110,7 +110,7 @@ def test_not_armed_home_schedules_without_classifying_or_converting(db: Any, pla
 
 
 def test_a_profile_home_schedules_on_its_root(db: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.desktop import api
+    from hermes_mordred.desktop import api
 
     child = db.home / "profiles" / "work"
     child.mkdir(parents=True, mode=0o700)
@@ -396,7 +396,7 @@ def test_status_object_never_probes_sql_inside_a_runtime(tmp_path: Path, monkeyp
         raise AssertionError("the offline classifier ran inside the runtime")
 
     monkeypatch.setattr(_migrate, "discover", refused)
-    monkeypatch.setattr("mordred_hermes.dbcrypt._monitor._own_sqlite", refused)
+    monkeypatch.setattr("hermes_mordred.dbcrypt._monitor._own_sqlite", refused)
 
     status = _databases.status_object(home, platform="darwin", sqlcipher=True, environ={})
 
@@ -477,7 +477,7 @@ def test_a_cancel_failure_answers_databases_failed_without_text(db: Any, monkeyp
 
 
 def _windows(monkeypatch: pytest.MonkeyPatch, *, admitted: bool) -> None:
-    from mordred_hermes.dbcrypt import _capability, _windows_vfs
+    from hermes_mordred.dbcrypt import _capability, _windows_vfs
 
     monkeypatch.setattr(_capability, "sys", SimpleNamespace(platform="win32"))
     monkeypatch.setattr(_capability, "_driver_present", lambda: True)

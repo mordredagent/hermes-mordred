@@ -11,10 +11,10 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _bip39, _storage, api
-from mordred_hermes.keyvault import pow as kvpow
-from mordred_hermes.keyvault._backup_seed import NoSeedInBackup, seed_from_backup
-from mordred_hermes.wizard import keyvault_cli, setup_cli
+from hermes_mordred.keyvault import _bip39, _storage, api
+from hermes_mordred.keyvault import pow as kvpow
+from hermes_mordred.keyvault._backup_seed import NoSeedInBackup, seed_from_backup
+from hermes_mordred.wizard import keyvault_cli, setup_cli
 from tests._keyvault_fakes import FakeBackend
 
 pytestmark = pytest.mark.usefixtures("fake_native_creation_receipts")
@@ -34,7 +34,7 @@ def _patches(monkeypatch: pytest.MonkeyPatch) -> None:
     def no_blackout() -> Any:
         raise AssertionError("the backup-file flow must not ask for an air gap")
 
-    monkeypatch.setattr("mordred_hermes.keyvault.network_fallback.resolve_blackout_assert", no_blackout)
+    monkeypatch.setattr("hermes_mordred.keyvault.network_fallback.resolve_blackout_assert", no_blackout)
 
 
 class Prompts:
@@ -155,7 +155,7 @@ def test_an_existing_output_file_is_refused_before_any_prompt(tmp_path: Path) ->
 
 
 def test_setup_and_init_take_the_backup_file_flag() -> None:
-    from mordred_hermes.wizard.cli import _setup_subparser
+    from hermes_mordred.wizard.cli import _setup_subparser
 
     parser = argparse.ArgumentParser(prog="hermes-mordred")
     _setup_subparser(parser)
@@ -178,15 +178,15 @@ def test_setup_preflight_with_a_backup_file_skips_the_air_gap(tmp_path: Path) ->
 )
 def test_the_backup_file_commands_stay_offline_maintenance(argv: list[str]) -> None:
     # A maintenance process takes no runtime database lease; setup's vault step needs the exclusive one.
-    from mordred_hermes.dbcrypt._cli import maintenance_process
+    from hermes_mordred.dbcrypt._cli import maintenance_process
 
     assert maintenance_process(argv) is True
 
 
 @pytest.mark.parametrize("command", [("setup",), ("keyvault", "init")])
 def test_every_option_of_the_real_parser_is_known_to_the_startup_grammar(command: tuple[str, ...]) -> None:
-    from mordred_hermes.dbcrypt._cli import maintenance_process
-    from mordred_hermes.wizard.cli import _setup_subparser
+    from hermes_mordred.dbcrypt._cli import maintenance_process
+    from hermes_mordred.wizard.cli import _setup_subparser
 
     parser = argparse.ArgumentParser(prog="hermes-mordred")
     _setup_subparser(parser)
@@ -220,8 +220,8 @@ class NoPrompts(Prompts):
 
 
 def _self_contained_init(home: Path, backup: Path, backend: FakeBackend) -> int:
-    from mordred_hermes.keyvault import _backup_file
-    from mordred_hermes.wizard._flow_session import FlowSession
+    from hermes_mordred.keyvault import _backup_file
+    from hermes_mordred.wizard._flow_session import FlowSession
 
     with FlowSession(unattended=False) as session:
         session.remember_passphrase(_backup_file.generate_passphrase())
@@ -237,7 +237,7 @@ def _self_contained_init(home: Path, backup: Path, backend: FakeBackend) -> int:
 
 
 def test_the_backup_file_format_round_trips_and_leaves_plain_blobs_alone() -> None:
-    from mordred_hermes.keyvault import _backup_file
+    from hermes_mordred.keyvault import _backup_file
 
     packed = _backup_file.pack("päss", b"MRKV-blob")
     assert _backup_file.unpack(packed) == ("päss", b"MRKV-blob")
@@ -248,7 +248,7 @@ def test_the_backup_file_format_round_trips_and_leaves_plain_blobs_alone() -> No
 
 
 def test_a_self_contained_file_alone_restores_on_another_device(tmp_path: Path) -> None:
-    from mordred_hermes.keyvault import _backup_file
+    from hermes_mordred.keyvault import _backup_file
 
     device_a, device_b, backup = tmp_path / "a", tmp_path / "b", tmp_path / "keyvault-backup.mrkv"
     device_a.mkdir()
@@ -268,7 +268,7 @@ def test_a_self_contained_file_alone_restores_on_another_device(tmp_path: Path) 
 
 
 def test_no_prompts_needs_a_backup_file_and_excludes_non_interactive(capsys: pytest.CaptureFixture[str]) -> None:
-    from mordred_hermes.wizard.cli import _setup_subparser
+    from hermes_mordred.wizard.cli import _setup_subparser
 
     parser = argparse.ArgumentParser(prog="hermes-mordred")
     _setup_subparser(parser)
@@ -280,8 +280,8 @@ def test_no_prompts_needs_a_backup_file_and_excludes_non_interactive(capsys: pyt
 
 
 def test_no_prompts_generates_for_a_new_keyvault_and_reads_the_file_later(tmp_path: Path) -> None:
-    from mordred_hermes.keyvault import _backup_file
-    from mordred_hermes.wizard._flow_session import FlowSession
+    from hermes_mordred.keyvault import _backup_file
+    from hermes_mordred.wizard._flow_session import FlowSession
 
     home, backup = tmp_path / "home", tmp_path / "b.mrkv"
     home.mkdir()
@@ -300,8 +300,8 @@ def test_no_prompts_generates_for_a_new_keyvault_and_reads_the_file_later(tmp_pa
 def test_no_prompts_leaves_the_backup_file_alone_until_a_step_needs_the_passphrase(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.keyvault import _backup_file
-    from mordred_hermes.wizard._flow_session import FlowSession
+    from hermes_mordred.keyvault import _backup_file
+    from hermes_mordred.wizard._flow_session import FlowSession
 
     home, backup = tmp_path / "home", tmp_path / "b.mrkv"
     home.mkdir()
@@ -319,7 +319,7 @@ def test_no_prompts_leaves_the_backup_file_alone_until_a_step_needs_the_passphra
 def test_a_self_contained_backup_that_cannot_be_written_points_at_the_installer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from mordred_hermes.wizard import keyvault_export_cli
+    from hermes_mordred.wizard import keyvault_export_cli
 
     device, backup = tmp_path / "a", tmp_path / "keyvault-backup.mrkv"
     device.mkdir()

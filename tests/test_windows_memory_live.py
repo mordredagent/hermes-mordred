@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
 
 pytestmark = pytest.mark.integration
 
@@ -21,13 +21,13 @@ pytestmark = pytest.mark.integration
 def test_installed_memory_hook_real_cng():
     import ctypes
 
-    import mordred_hermes
-    from mordred_hermes._core._windows_runtime import scrubbed_environment
-    from mordred_hermes._private_fs import open_confidential_directory
-    from mordred_hermes.keyvault._memory_storage import inventory_memory_files, windows_memory_runtime_admitted
-    from mordred_hermes.keyvault._runtime_probe import require_stopped_windows_gateways
-    from mordred_hermes.keyvault._windows_custody import windows_custody_session
-    from mordred_hermes.keyvault.memory_crypto import is_sealed, seal, unseal
+    import hermes_mordred
+    from hermes_mordred._core._windows_runtime import scrubbed_environment
+    from hermes_mordred._private_fs import open_confidential_directory
+    from hermes_mordred.keyvault._memory_storage import inventory_memory_files, windows_memory_runtime_admitted
+    from hermes_mordred.keyvault._runtime_probe import require_stopped_windows_gateways
+    from hermes_mordred.keyvault._windows_custody import windows_custody_session
+    from hermes_mordred.keyvault.memory_crypto import is_sealed, seal, unseal
 
     assert not ctypes.windll.shell32.IsUserAnAdmin(), "ordinary-user acceptance required"
     assert windows_memory_runtime_admitted(), "run in the admitted installed Hermes Python environment"
@@ -53,9 +53,9 @@ def test_installed_memory_hook_real_cng():
         script = r"""
 import json, sys
 from pathlib import Path
-import mordred_hermes
-from mordred_hermes.keyvault import _memory_hook as hook
-from mordred_hermes.keyvault._seckey_helper import find_winkey_helper
+import hermes_mordred
+from hermes_mordred.keyvault import _memory_hook as hook
+from hermes_mordred.keyvault._seckey_helper import find_winkey_helper
 import tools.memory_tool as memory
 home = Path(sys.argv[1])
 installed = hook.install_memory_hook(home=home, memory_tool_module=memory, environ={})
@@ -71,7 +71,7 @@ elif shape == 'B':
 else:
     raise RuntimeError('installed drift seam required for smoke')
 print(json.dumps(dict(installed=installed, opened=opened, backup=bool(backup),
-                     module=mordred_hermes.__file__, helper=str(find_winkey_helper()), shape=shape)))
+                     module=hermes_mordred.__file__, helper=str(find_winkey_helper()), shape=shape)))
 """
         env = scrubbed_environment(os.environ)
         env.pop("HERMES_MEMORY_KEY", None)
@@ -86,7 +86,7 @@ print(json.dumps(dict(installed=installed, opened=opened, backup=bool(backup),
         )
         data = json.loads(result.stdout)
         assert data["installed"] and data["opened"] and data["backup"], "installed memory smoke failed"
-        assert data["module"] == mordred_hermes.__file__, "installed child resolved a different package"
+        assert data["module"] == hermes_mordred.__file__, "installed child resolved a different package"
         assert data["helper"] and data["helper"] != "None", "package-bound native helper required"
         print(json.dumps({name: data[name] for name in ("module", "helper", "shape")}))
         # A new owner/native load authenticates every saved file and backup.

@@ -14,11 +14,11 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.desktop import api
-from mordred_hermes.extension.telegram import _windows_archive, secrets, store
-from mordred_hermes.extension.telegram.windows_secrets import WindowsCustodySecretStore
-from mordred_hermes.wizard.uninstall_cli import PURGE_PHRASE
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.desktop import api
+from hermes_mordred.extension.telegram import _windows_archive, secrets, store
+from hermes_mordred.extension.telegram.windows_secrets import WindowsCustodySecretStore
+from hermes_mordred.wizard.uninstall_cli import PURGE_PHRASE
 from tests.test_desktop_windows_api import _Client, client, desktop_windows, post
 from tests.test_desktop_windows_api import windows_api as windows_api
 from tests.test_windows_telegram_archive import held_in_thread

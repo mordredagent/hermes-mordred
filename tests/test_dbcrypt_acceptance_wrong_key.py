@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import sqlcipher3.dbapi2 as driver
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
+from hermes_mordred._core._database_contracts import DatabaseRefused
 
 
 @pytest.fixture
@@ -19,8 +19,8 @@ def collector():
 
 @pytest.fixture
 def software_key(monkeypatch, tmp_path):
-    from mordred_hermes._core import _database_lifecycle
-    from mordred_hermes.keyvault import _memory_key
+    from hermes_mordred._core import _database_lifecycle
+    from hermes_mordred.keyvault import _memory_key
 
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr(_database_lifecycle, "acquire_runtime", lambda _root: contextlib.nullcontext())
@@ -102,7 +102,7 @@ def test_shared_ciphertext_read_contract(collector, case, where):
 
 @pytest.mark.parametrize("case", ["database", "unicode", "memory"])
 def test_key_application_failure_is_not_a_refused_read(collector, software_key, monkeypatch, tmp_path, case):
-    from mordred_hermes.dbcrypt import _shim
+    from hermes_mordred.dbcrypt import _shim
 
     failure = failure_for(case)
     probe = ReadProbe(None, "execute")

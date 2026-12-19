@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes.desktop import install, member
+from hermes_mordred.desktop import install, member
 
 
 @pytest.mark.parametrize(
@@ -82,7 +82,7 @@ def test_windows_startup_does_not_discover_or_create_a_member(monkeypatch, force
 def load_fallback(monkeypatch, tmp_path):
     pytest.importorskip("fastapi")
     shim = Path(install.__file__).parent / "assets" / "dashboard" / "plugin_api.py"
-    monkeypatch.setitem(sys.modules, "mordred_hermes.desktop.api", None)
+    monkeypatch.setitem(sys.modules, "hermes_mordred.desktop.api", None)
     spec = importlib.util.spec_from_file_location("windows_pm_fallback_test", shim)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
@@ -125,7 +125,7 @@ def test_windows_fallback_refuses_repair_even_with_valid_member(monkeypatch, tmp
 
 def test_windows_health_exposes_update_survival_limitation(monkeypatch, tmp_path):
     pytest.importorskip("fastapi")
-    from mordred_hermes.desktop import api
+    from hermes_mordred.desktop import api
 
     monkeypatch.setattr(member, "_platform", lambda: "win32", raising=False)
     monkeypatch.setattr(install, "plugin_dir", lambda: NoProfileIOPath(tmp_path / "plugins" / "mordred"))

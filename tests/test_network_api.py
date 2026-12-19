@@ -1,8 +1,8 @@
-"""Tests for ``mordred_hermes.network.api``.
+"""Tests for ``hermes_mordred.network.api``.
 
 The module defines the public surface (``use`` / ``status`` / ``health`` /
 ``blackout_assert``) and a :class:`~typing.Protocol` for the runtime; the
-concrete singleton lives in :mod:`mordred_hermes.network.runtime`, and these
+concrete singleton lives in :mod:`hermes_mordred.network.runtime`, and these
 tests inject fakes.
 
 Tests cover:
@@ -34,7 +34,7 @@ class _FakeRuntime:
         self.active_path = path
 
     def status(self) -> object:
-        from mordred_hermes.network.api import NetworkStatus
+        from hermes_mordred.network.api import NetworkStatus
 
         return NetworkStatus(active_path=self.active_path, ready=True, last_health=True)
 
@@ -44,22 +44,22 @@ class _FakeRuntime:
 
 class TestUse:
     def test_tor_dispatches(self) -> None:
-        from mordred_hermes.network import api
+        from hermes_mordred.network import api
 
         rt = _FakeRuntime()
         api.use("tor", runtime=rt)
         assert rt.use_calls == ["tor"]
 
     def test_vpn_dispatches(self) -> None:
-        from mordred_hermes.network import api
+        from hermes_mordred.network import api
 
         rt = _FakeRuntime()
         api.use("vpn", runtime=rt)
         assert rt.use_calls == ["vpn"]
 
     def test_unknown_path_raises(self) -> None:
-        from mordred_hermes.network import api
-        from mordred_hermes.network._exceptions import UnknownPath
+        from hermes_mordred.network import api
+        from hermes_mordred.network._exceptions import UnknownPath
 
         rt = _FakeRuntime()
         with pytest.raises(UnknownPath):
@@ -68,7 +68,7 @@ class TestUse:
 
 class TestStatus:
     def test_returns_active_path(self) -> None:
-        from mordred_hermes.network import api
+        from hermes_mordred.network import api
 
         rt = _FakeRuntime()
         rt.active_path = "tor"
@@ -79,7 +79,7 @@ class TestStatus:
 
 class TestHealth:
     def test_health_falsy(self) -> None:
-        from mordred_hermes.network import api
+        from hermes_mordred.network import api
 
         rt = _FakeRuntime()
         rt._healthy = False
@@ -88,8 +88,8 @@ class TestHealth:
 
 class TestBlackoutAssert:
     def test_reachable_raises(self) -> None:
-        from mordred_hermes.network import api
-        from mordred_hermes.network._exceptions import BlackoutNotAsserted
+        from hermes_mordred.network import api
+        from hermes_mordred.network._exceptions import BlackoutNotAsserted
 
         def probe() -> bool:
             return True
@@ -98,7 +98,7 @@ class TestBlackoutAssert:
             api.blackout_assert(probe=probe)
 
     def test_unreachable_returns_silently(self) -> None:
-        from mordred_hermes.network import api
+        from hermes_mordred.network import api
 
         def probe() -> bool:
             return False
@@ -106,7 +106,7 @@ class TestBlackoutAssert:
         api.blackout_assert(probe=probe)
 
     def test_blackout_not_asserted_is_network_error(self) -> None:
-        from mordred_hermes.network._exceptions import (
+        from hermes_mordred.network._exceptions import (
             BlackoutNotAsserted,
             MordredNetworkError,
         )
@@ -148,19 +148,19 @@ class TestDefaultProbe:
         monkeypatch.setattr(_socket, "socket", _fake_socket)
 
     def test_reports_reachable_when_only_ipv6_routes(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.network import api
+        from hermes_mordred.network import api
 
         self._family_aware_socket(monkeypatch, v4_ok=False, v6_ok=True)
         assert api._default_probe() is True, "IPv6 egress must count as reachable"
 
     def test_reports_reachable_when_only_ipv4_routes(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.network import api
+        from hermes_mordred.network import api
 
         self._family_aware_socket(monkeypatch, v4_ok=True, v6_ok=False)
         assert api._default_probe() is True
 
     def test_reports_isolated_only_when_neither_family_routes(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes.network import api
+        from hermes_mordred.network import api
 
         self._family_aware_socket(monkeypatch, v4_ok=False, v6_ok=False)
         assert api._default_probe() is False
@@ -168,7 +168,7 @@ class TestDefaultProbe:
 
 class TestRuntimeRegistration:
     def test_set_runtime_used_by_use(self) -> None:
-        from mordred_hermes.network import api
+        from hermes_mordred.network import api
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -179,8 +179,8 @@ class TestRuntimeRegistration:
             api.reset_runtime_for_tests()
 
     def test_reset_clears_runtime(self) -> None:
-        from mordred_hermes.network import api
-        from mordred_hermes.network._exceptions import MordredNetworkError
+        from hermes_mordred.network import api
+        from hermes_mordred.network._exceptions import MordredNetworkError
 
         rt = _FakeRuntime()
         api.set_runtime(rt)
@@ -193,7 +193,7 @@ class TestSetIsolationToken:
     """Process-token setup delegates to the runtime; absent runtime is a no-op."""
 
     def test_delegates_to_runtime(self) -> None:
-        from mordred_hermes.network import api
+        from hermes_mordred.network import api
 
         class _Rec:
             def __init__(self) -> None:
@@ -207,7 +207,7 @@ class TestSetIsolationToken:
         assert rec.token == "process-1"
 
     def test_noop_when_unregistered(self) -> None:
-        from mordred_hermes.network import api
+        from hermes_mordred.network import api
 
         api.reset_runtime_for_tests()
         # Must not raise when no runtime is registered.

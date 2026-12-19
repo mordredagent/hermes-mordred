@@ -9,11 +9,11 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.extension import api as extension_api
-from mordred_hermes.extension import chat as extension_chat
-from mordred_hermes.extension import chat_model
-from mordred_hermes.extension.crypto import decrypt_message, encrypt_message_v2, hkdf_subkey, key_id
-from mordred_hermes.extension.telegram import hermes_tools
+from hermes_mordred.extension import api as extension_api
+from hermes_mordred.extension import chat as extension_chat
+from hermes_mordred.extension import chat_model
+from hermes_mordred.extension.crypto import decrypt_message, encrypt_message_v2, hkdf_subkey, key_id
+from hermes_mordred.extension.telegram import hermes_tools
 from tests.extension._trust_helpers import authenticate
 
 _PRIVATE = [{"id": "venice-private-1", "name": "Private One", "context_tokens": 32768}]
@@ -38,7 +38,7 @@ def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setattr(chat_model, "private_models", models)
     monkeypatch.setattr(chat_model, "guard_refuses_venice", lambda: False)
     monkeypatch.setattr(
-        "mordred_hermes.keyvault._extension_config._validate_extension_dir",
+        "hermes_mordred.keyvault._extension_config._validate_extension_dir",
         lambda path, *, create: path.mkdir(parents=True, exist_ok=True) or True,
     )
     chat_model._key_cache.clear()

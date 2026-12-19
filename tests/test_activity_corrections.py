@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.activity import _schema, corrections
-from mordred_hermes.activity._gate import ActivityRefused
+from hermes_mordred.activity import _schema, corrections
+from hermes_mordred.activity._gate import ActivityRefused
 from tests._activity_episode_helpers import CORRECTION_TEXT, make_store, rows, seed_episode
 
 

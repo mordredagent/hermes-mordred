@@ -10,10 +10,10 @@ from typing import get_args
 import psutil
 import pytest
 
-import mordred_hermes._private_fs as fs
-from mordred_hermes._private_fs import FileIdentity, FileMetadata, PrivateFSError
-from mordred_hermes._private_fs._types import Reason
-from mordred_hermes.keyvault import _runtime_probe as runtime
+import hermes_mordred._private_fs as fs
+from hermes_mordred._private_fs import FileIdentity, FileMetadata, PrivateFSError
+from hermes_mordred._private_fs._types import Reason
+from hermes_mordred.keyvault import _runtime_probe as runtime
 
 
 class Process:
@@ -77,7 +77,7 @@ def foreign_pids(count):
 
 
 def scan(monkeypatch, tmp_path, processes, *, replacement=None, hints=(), managed=never_inspected):
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     current = Process(os.getpid(), argv=["python.exe", "-m", "pytest"])
     table = {p.pid: p for p in processes}
@@ -151,7 +151,7 @@ def test_diagnostics_are_bounded(monkeypatch, tmp_path):
     "state, runtimes", [("unknown", ()), ("known", (runtime.GatewayRuntime(42, Path("python.exe")),))]
 )
 def test_lifecycle_gate_refuses_unknown_or_running(monkeypatch, tmp_path, state, runtimes):
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     monkeypatch.setattr(
         win, "inspect_windows_gateway_runtimes", lambda home: win.GatewayInventory(state, runtimes, ("pid=42:denied",))
@@ -161,7 +161,7 @@ def test_lifecycle_gate_refuses_unknown_or_running(monkeypatch, tmp_path, state,
 
 
 def test_list_api_does_not_translate_unknown_to_empty(monkeypatch, tmp_path):
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     monkeypatch.setattr(runtime.sys, "platform", "win32")
     monkeypatch.setattr(
@@ -175,7 +175,7 @@ def test_list_api_does_not_translate_unknown_to_empty(monkeypatch, tmp_path):
     "error", [OSError("TOP_SECRET"), RecursionError("TOP_SECRET")], ids=["unreadable", "deeply-nested"]
 )
 def test_unknown_state_file_does_not_mean_no_gateway(monkeypatch, tmp_path, error):
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     scan(monkeypatch, tmp_path, [])
 
@@ -188,7 +188,7 @@ def test_unknown_state_file_does_not_mean_no_gateway(monkeypatch, tmp_path, erro
 
 
 def test_unverified_interpreter_is_unknown(monkeypatch, tmp_path):
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     scan(monkeypatch, tmp_path, [Process()])
     monkeypatch.setattr(win, "_gateway_python", lambda *args: None)
@@ -231,7 +231,7 @@ def test_native_gateway_child_is_discovered_without_cim(tmp_path):
     import subprocess
     import sys
 
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     # The child only sleeps: its argv models a gateway without starting one.
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "hermes_cli.main", "gateway", "run"])
@@ -261,7 +261,7 @@ def test_native_managed_image_submissions_are_recorded(tmp_path, monkeypatch, re
     import time
     from collections import Counter
 
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     real = win.inspect_managed_installation_image
     outcomes: Counter[tuple[str, str]] = Counter()
@@ -326,7 +326,7 @@ def test_explicit_probe_python_is_validated_on_windows(monkeypatch, tmp_path):
 def test_state_file_yields_only_a_validated_pid(monkeypatch, tmp_path, payload, expected):
     from contextlib import contextmanager
 
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     class Directory:
         def read_bytes(self, name, *, max_bytes):
@@ -346,7 +346,7 @@ def test_state_file_yields_only_a_validated_pid(monkeypatch, tmp_path, payload, 
 
 
 def test_enumeration_denied_refuses(monkeypatch, tmp_path):
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     scan(monkeypatch, tmp_path, [])
 
@@ -361,7 +361,7 @@ def test_enumeration_denied_refuses(monkeypatch, tmp_path):
 def test_inventory_never_executes_gateway_interpreter(monkeypatch, tmp_path):
     import subprocess
 
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     root = tmp_path / "gateway env"
     scripts = root / "Scripts"
@@ -387,7 +387,7 @@ def denied(name, image, pid=42):
 def test_fixed_os_image_list_and_system_directory_lookup_are_removed():
     import inspect
 
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     for removed in ("_PROTECTED_OS_IMAGES", "_system_directory", "_protected_os_image"):
         assert not hasattr(win, removed), removed
@@ -543,7 +543,7 @@ def test_capability_refusal_or_query_failure_keeps_record_unknown(monkeypatch, t
     ids=["nt-device", "verbatim", "unc", "rooted", "nt-object"],
 )
 def test_non_dos_image_path_is_refused_by_the_real_capability_and_unknown(monkeypatch, tmp_path, image):
-    from mordred_hermes._private_fs import _windows_managed
+    from hermes_mordred._private_fs import _windows_managed
 
     def no_native(*args, **kwargs):
         raise AssertionError("non-DOS image paths are refused before native use")
@@ -640,7 +640,7 @@ def test_positively_owned_process_never_reaches_managed_image_capability(monkeyp
 
 @pytest.mark.parametrize("count", [1, 2])
 def test_deadline_exhaustion_during_capability_calls_is_inventory_limit(monkeypatch, tmp_path, count):
-    from mordred_hermes.keyvault import _windows_processes as win
+    from hermes_mordred.keyvault import _windows_processes as win
 
     now = [100.0]
     monkeypatch.setattr(win, "time", SimpleNamespace(monotonic=lambda: now[0]))

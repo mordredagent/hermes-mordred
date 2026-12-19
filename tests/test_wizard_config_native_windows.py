@@ -9,12 +9,12 @@ import sys
 
 import pytest
 
-from mordred_hermes._core._config_io import CanonicalPaths, PolicyPendingError, read_canonical_snapshot
-from mordred_hermes._private_fs import PrivateFSError
-from mordred_hermes.wizard._uninstall_config import apply_config_cleanup, apply_env_cleanup
-from mordred_hermes.wizard.credentials_writer import JSONCredentialsWriter
-from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
-from mordred_hermes.wizard.policy_writer import PolicySnapshot, PolicyWriter
+from hermes_mordred._core._config_io import CanonicalPaths, PolicyPendingError, read_canonical_snapshot
+from hermes_mordred._private_fs import PrivateFSError
+from hermes_mordred.wizard._uninstall_config import apply_config_cleanup, apply_env_cleanup
+from hermes_mordred.wizard.credentials_writer import JSONCredentialsWriter
+from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
+from hermes_mordred.wizard.policy_writer import PolicySnapshot, PolicyWriter
 from tests._checked_fixture_helpers import assert_confidential_file, assert_private
 from tests.test_config_io_windows import line
 from tests.test_private_fs_confidential_windows import descriptor
@@ -27,7 +27,7 @@ pytestmark = pytest.mark.skipif(os.name != "nt", reason="actual Windows public c
 def writer(shared_home):
     # The inherited fixture supplies profile-style permissions and a Unicode,
     # space-containing path. Replace its generic byte fixture with valid YAML.
-    from mordred_hermes._private_fs import open_confidential_directory
+    from hermes_mordred._private_fs import open_confidential_directory
 
     with open_confidential_directory(shared_home) as directory, directory.transaction() as tx:
         tx.replace_bytes("config.yaml", b'# retained\nmodel: "original"\n')
@@ -35,8 +35,8 @@ def writer(shared_home):
 
 
 def private_file(path):
-    from mordred_hermes._private_fs._windows_api import get_api
-    from mordred_hermes._private_fs._windows_security import validate_private
+    from hermes_mordred._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_security import validate_private
 
     with get_api().open(str(path)) as handle:
         validate_private(handle, directory=False)
@@ -47,7 +47,7 @@ def test_native_configure_rerun_and_private_backups(writer, nested_backup):
     w = writer
     program = """
 import argparse
-from mordred_hermes.wizard.configure import cli_handler
+from hermes_mordred.wizard.configure import cli_handler
 raise SystemExit(cli_handler(argparse.Namespace(non_interactive=True, policy='strict')))
 """
     kwargs = dict(
@@ -96,8 +96,8 @@ def test_native_fresh_process_config_and_dotenv_updates(writer):
     program = """
 import sys
 from pathlib import Path
-from mordred_hermes.wizard.policy_writer import PolicyWriter
-from mordred_hermes.wizard.env_file_writer import DotEnvFileWriter
+from hermes_mordred.wizard.policy_writer import PolicyWriter
+from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 home=Path(sys.argv[1]); index=sys.argv[2]
 w=PolicyWriter(home/'config.yaml', home/'mordred'/'policy.json', home/'mordred')
 w.merge_mordred_sections({'mordred_wizard': {'worker'+index: True}})
@@ -133,8 +133,8 @@ def test_native_public_writer_crash_and_explicit_recovery(writer):
     program = """
 import sys
 from pathlib import Path
-from mordred_hermes._private_fs import _windows_io
-from mordred_hermes.wizard.policy_writer import PolicyWriter, PolicySnapshot
+from hermes_mordred._private_fs import _windows_io
+from hermes_mordred.wizard.policy_writer import PolicyWriter, PolicySnapshot
 original=_windows_io._Transaction.create_bytes
 def paused(self, name, data):
     if name=='policy.json':
@@ -179,7 +179,7 @@ def test_native_unsafe_config_acl_is_refused_without_repair(writer):
 
 
 def test_native_unsafe_pending_marker_cannot_be_recovered(writer):
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     w = writer
     w.write(PolicySnapshot("strict"))
@@ -212,7 +212,7 @@ def test_native_busy_explicit_backup_destination_preserves_source(writer):
     program = """
 import sys
 from pathlib import Path
-from mordred_hermes._private_fs import open_private_directory
+from hermes_mordred._private_fs import open_private_directory
 with open_private_directory(Path(sys.argv[1]), create=True) as d, d.transaction():
     print('locked', flush=True)
     sys.stdin.readline()
@@ -238,7 +238,7 @@ with open_private_directory(Path(sys.argv[1]), create=True) as d, d.transaction(
 def test_native_network_selected_home_secret_blank_clear_and_use(writer, monkeypatch, capsys):
     import argparse
 
-    from mordred_hermes.wizard import network_cli
+    from hermes_mordred.wizard import network_cli
     from tests.test_wizard_network_init import _ScriptedPromptIO
 
     w = writer
@@ -274,7 +274,7 @@ def test_native_network_selected_home_secret_blank_clear_and_use(writer, monkeyp
 
 
 def _native_legacy_source(w, *, base_present=True, config=None):
-    from mordred_hermes._private_fs import open_confidential_directory
+    from hermes_mordred._private_fs import open_confidential_directory
 
     root = w.config_path.parent / "legacy OpenClaw"
     with open_confidential_directory(root, create=True) as directory:
@@ -293,7 +293,7 @@ def _native_legacy_evidence(w, base, *, source_only=False):
     """Record own NTFS descriptors/identities without traversing reparse entries."""
     import stat
 
-    from mordred_hermes._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_api import get_api
 
     api = get_api()
     pending = [base.parent if source_only else w.config_path.parent]
@@ -315,15 +315,15 @@ def _native_legacy_evidence(w, base, *, source_only=False):
 @pytest.mark.parametrize("kind", ["empty-file", "file", "directory", "nonempty-directory", "junction"])
 @pytest.mark.parametrize("entrypoint", ["upgrade", "migrate", "read"])
 def test_native_legacy_refusal_precedes_all_publication(writer, monkeypatch, artifact, kind, entrypoint):
-    from mordred_hermes.keyvault import _windows_custody
-    from mordred_hermes.wizard import openclaw_migration as migration
-    from mordred_hermes.wizard import upgrade
+    from hermes_mordred.keyvault import _windows_custody
+    from hermes_mordred.wizard import openclaw_migration as migration
+    from hermes_mordred.wizard import upgrade
     from tests.test_openclaw_migration import _publication_tripwires
 
     w = writer
     w.write(PolicySnapshot("strict"))
     base = _native_legacy_source(w)
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     with open_private_directory(w.mordred_dir) as directory, directory.transaction() as transaction:
         transaction.create_bytes(migration.MARKER_FILENAME, b"retained marker")
@@ -346,7 +346,7 @@ def test_native_legacy_refusal_precedes_all_publication(writer, monkeypatch, art
         pytest.fail("native custody before source refusal")
 
     monkeypatch.setattr(_windows_custody, "windows_backend", forbid_backend)
-    from mordred_hermes._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_api import get_api
 
     api = get_api()
     real_open = api.open
@@ -377,8 +377,8 @@ def test_native_legacy_refusal_precedes_all_publication(writer, monkeypatch, art
 
 @pytest.mark.parametrize("choice", ["keep-existing", "overwrite", "abort", "reset"])
 def test_native_policy_only_conflicts_and_idempotent_pair(writer, choice):
-    from mordred_hermes.wizard import openclaw_migration as migration
-    from mordred_hermes.wizard import upgrade
+    from hermes_mordred.wizard import openclaw_migration as migration
+    from hermes_mordred.wizard import upgrade
 
     w = writer
     w.write(PolicySnapshot("lenient", provider_overrides=["opaque-retained"]))
@@ -404,9 +404,9 @@ def test_native_policy_only_conflicts_and_idempotent_pair(writer, choice):
 
 @pytest.mark.parametrize("layout", ["absent-root", "absent-base", "sibling-policy", "empty", "policy"])
 def test_native_upgrade_supported_source_and_marker_only(writer, layout):
-    from mordred_hermes._private_fs import open_private_directory
-    from mordred_hermes.wizard import openclaw_migration as migration
-    from mordred_hermes.wizard import upgrade
+    from hermes_mordred._private_fs import open_private_directory
+    from hermes_mordred.wizard import openclaw_migration as migration
+    from hermes_mordred.wizard import upgrade
 
     w = writer
     w.write(PolicySnapshot("lenient"))
@@ -434,8 +434,8 @@ def test_native_upgrade_supported_source_and_marker_only(writer, layout):
 
 @pytest.mark.parametrize("bad", ["malformed", "utf8", "oversize", "hardlink", "acl", "invalid-field"])
 def test_native_unsafe_policy_refuses_without_repair(writer, monkeypatch, bad):
-    from mordred_hermes._core._config_io import CONFIG_LIMIT
-    from mordred_hermes.wizard import upgrade
+    from hermes_mordred._core._config_io import CONFIG_LIMIT
+    from hermes_mordred.wizard import upgrade
     from tests.test_openclaw_migration import _publication_tripwires
 
     w = writer
@@ -465,7 +465,7 @@ def test_native_unsafe_policy_refuses_without_repair(writer, monkeypatch, bad):
 
 @pytest.mark.parametrize("unsafe", ["root-junction", "base-junction", "root-acl", "base-acl", "policy-junction"])
 def test_native_unsafe_legacy_ancestors_refuse_before_publication(writer, monkeypatch, unsafe):
-    from mordred_hermes.wizard import upgrade
+    from hermes_mordred.wizard import upgrade
     from tests.test_openclaw_migration import _publication_tripwires
 
     w = writer
@@ -499,9 +499,9 @@ def test_native_unsafe_legacy_ancestors_refuse_before_publication(writer, monkey
 
 @pytest.mark.parametrize("missing", ["mirror", "stale-mirror", "llm-plugin"])
 def test_native_matching_privacy_still_reconciles_legacy_policy(writer, missing):
-    from mordred_hermes._private_fs import open_confidential_directory, open_private_directory
-    from mordred_hermes.wizard import openclaw_migration as migration
-    from mordred_hermes.wizard import upgrade
+    from hermes_mordred._private_fs import open_confidential_directory, open_private_directory
+    from hermes_mordred.wizard import openclaw_migration as migration
+    from hermes_mordred.wizard import upgrade
 
     w = writer
     w.write(PolicySnapshot("strict"))
@@ -534,8 +534,8 @@ def test_native_matching_privacy_still_reconciles_legacy_policy(writer, missing)
 
 @pytest.mark.parametrize("consumer", ["policy", "slack"])
 def test_native_widened_file_acl_refuses_without_repair(writer, consumer):
-    from mordred_hermes._private_fs._windows_api import get_api
-    from mordred_hermes.extension.api import _upsert_env_vars
+    from hermes_mordred._private_fs._windows_api import get_api
+    from hermes_mordred.extension.api import _upsert_env_vars
 
     w = writer
     w.write(PolicySnapshot("strict"))
@@ -562,9 +562,9 @@ def test_native_widened_file_acl_refuses_without_repair(writer, consumer):
 
 
 def test_native_existing_confidential_dotenv_noop_preserves_descriptor_and_identity(shared_home):
-    from mordred_hermes._core import _dotenv_io
-    from mordred_hermes._private_fs._windows_api import get_api
-    from mordred_hermes._private_fs._windows_security import validate_private
+    from hermes_mordred._core import _dotenv_io
+    from hermes_mordred._private_fs._windows_api import get_api
+    from hermes_mordred._private_fs._windows_security import validate_private
 
     # Reuse the deliberate inherited/owner-controlled fixture without creating
     # a raw file or substituting an exact-private assertion for its contract.
@@ -586,7 +586,7 @@ def test_native_existing_confidential_dotenv_noop_preserves_descriptor_and_ident
 
 
 def test_native_raw_generic_writer_refuses_before_creation(writer):
-    from mordred_hermes.wizard.policy_writer import _atomic_write_text
+    from hermes_mordred.wizard.policy_writer import _atomic_write_text
 
     target = writer.mordred_dir / "generic-secret.json"
     before = writer.config_path.read_bytes(), descriptor(writer.config_path.parent)

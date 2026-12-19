@@ -11,7 +11,7 @@ key plus on-chip ECDH** (P-256 ECDH → HKDF → RFC 3394 AES-KW). On macOS the
 Secure Enclave provides this; on Linux the equivalent is a **TPM 2.0**. This
 helper drives the TPM via `tss-esapi`/libtss2 and speaks the **identical
 JSON-over-stdio protocol** as the SE helper, so the Python driver
-(`mordred_hermes.keyvault._seckey_helper._HelperSecKeyOps`) talks to either one
+(`hermes_mordred.keyvault._seckey_helper._HelperSecKeyOps`) talks to either one
 unchanged.
 
 ```

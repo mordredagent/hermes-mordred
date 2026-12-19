@@ -7,9 +7,9 @@ name: Windows
     paths:
       - 'src/**/*windows*'
       - 'tests/**/*windows*'
-      - 'src/mordred_hermes/_private_fs/**'
-      - 'src/mordred_hermes/_core/**'
-      - 'src/mordred_hermes/dbcrypt/**'
+      - 'src/hermes_mordred/_private_fs/**'
+      - 'src/hermes_mordred/_core/**'
+      - 'src/hermes_mordred/dbcrypt/**'
       - 'tests/conftest.py'
       - 'tests/test_private_fs*.py'
       - 'tests/test_config_io*.py'
@@ -26,12 +26,12 @@ name: Windows
       - 'tests/test_winkey_build.py'
       - 'tests/integration/test_keyvault_windows.py'
       # Source outside the patterns above that branches on win32.
-      - 'src/mordred_hermes/keyvault/_mail_key.py'
-      - 'src/mordred_hermes/keyvault/extension_sign.py'
-      - 'src/mordred_hermes/network/paths/tor.py'
-      - 'src/mordred_hermes/desktop/api.py'
-      - 'src/mordred_hermes/extension/telegram/memory_guard.py'
-      - 'src/mordred_hermes/activity/_paths.py'
+      - 'src/hermes_mordred/keyvault/_mail_key.py'
+      - 'src/hermes_mordred/keyvault/extension_sign.py'
+      - 'src/hermes_mordred/network/paths/tor.py'
+      - 'src/hermes_mordred/desktop/api.py'
+      - 'src/hermes_mordred/extension/telegram/memory_guard.py'
+      - 'src/hermes_mordred/activity/_paths.py'
       - 'native/winkey-helper/**'
       - 'native/dbcrypt-vfs/**'
       - 'scripts/install.ps1'
@@ -81,7 +81,7 @@ jobs:
           import os
           import uuid
           from pathlib import Path
-          from mordred_hermes._private_fs import open_private_directory
+          from hermes_mordred._private_fs import open_private_directory
 
           home = Path(os.environ["USERPROFILE"]) / ("mordred-critical-" + uuid.uuid4().hex)
           with open_private_directory(home, create=True):
@@ -237,10 +237,10 @@ jobs:
           $env:PYTHONPATH = ''
           @'
           from pathlib import Path
-          import mordred_hermes
-          from mordred_hermes._private_fs import open_private_directory
-          from mordred_hermes.keyvault import extension_sign
-          assert 'site-packages' in Path(mordred_hermes.__file__).parts
+          import hermes_mordred
+          from hermes_mordred._private_fs import open_private_directory
+          from hermes_mordred.keyvault import extension_sign
+          assert 'site-packages' in Path(hermes_mordred.__file__).parts
           with open_private_directory(Path.cwd() / 'private', create=True) as d, d.transaction() as tx:
               tx.create_bytes('secret', b'old')
               tx.replace_bytes('secret', b'new')
@@ -251,14 +251,14 @@ jobs:
           assert extension_sign._load_wallet_cfg() == selection
           extension_sign.set_wallet(selection | {'envelope_id': 'replacement'})
           assert extension_sign._load_wallet_cfg()['envelope_id'] == 'replacement'
-          from mordred_hermes._core._audit_io import audit_session, decode_audit_bytes
-          from mordred_hermes._core._log_rotation import rotate_audit
+          from hermes_mordred._core._audit_io import audit_session, decode_audit_bytes
+          from hermes_mordred._core._log_rotation import rotate_audit
           with audit_session(Path.cwd() / 'audit' / 'custom.log', create=True) as session:
               session.create('custom.log', b'{}\n')
               result = rotate_audit(session, '2026-10-08')
               snapshot = session.snapshot(result.gzip_name, max_bytes=1024)
           assert decode_audit_bytes(snapshot.data, max_output_bytes=3) == b'{}\n'
-          print(mordred_hermes.__file__)
+          print(hermes_mordred.__file__)
           '@ | Set-Content -LiteralPath "$smoke/check.py" -Encoding utf8
           Set-Location $smoke
           & "$smoke/venv/Scripts/python.exe" check.py

@@ -32,8 +32,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _memory_hook
-from mordred_hermes.keyvault._memory_hook import (
+from hermes_mordred.keyvault import _memory_hook
+from hermes_mordred.keyvault._memory_hook import (
     MemoryEncryptionUnavailable,
     classify_seam,
     install_journey_guard,
@@ -46,7 +46,7 @@ from mordred_hermes.keyvault._memory_hook import (
     seam_check,
     warn_when_memory_is_locked,
 )
-from mordred_hermes.keyvault.memory_crypto import MAGIC, is_sealed, seal, unseal
+from hermes_mordred.keyvault.memory_crypto import MAGIC, is_sealed, seal, unseal
 
 ENTRY_DELIMITER = "\n§\n"
 KEY = bytes(range(32))
@@ -913,7 +913,7 @@ def test_shape_b_sealed_backup_replaces_symlink_without_touching_target(
 def test_shape_b_linux_plaintext_backup_holds_lifecycle_lock_and_never_provisions(
     mem_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key_error: bool
 ) -> None:
-    from mordred_hermes.keyvault import _memory_key
+    from hermes_mordred.keyvault import _memory_key
     from tests._helpers import PlatformSys
 
     module, path = _hooked("B", mem_dir, tmp_path, key=None)
@@ -966,7 +966,7 @@ def test_shape_b_linux_plaintext_backup_holds_lifecycle_lock_and_never_provision
 def test_shape_b_linux_refuses_source_path_before_key_resolution(
     mem_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, invalid_path: str
 ) -> None:
-    from mordred_hermes.keyvault import _memory_key
+    from hermes_mordred.keyvault import _memory_key
     from tests._helpers import PlatformSys
 
     outside = tmp_path / "outside"
@@ -995,7 +995,7 @@ def test_shape_b_linux_refuses_source_path_before_key_resolution(
 def test_shape_b_linux_custody_failure_preserves_memory_and_does_not_regenerate(
     mem_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damage: str
 ) -> None:
-    from mordred_hermes.keyvault import _memory_key
+    from hermes_mordred.keyvault import _memory_key
     from tests._helpers import PlatformSys
     from tests._keyvault_fakes import FakeBackend
 
@@ -1817,7 +1817,7 @@ def test_write_private_fsyncs_the_parent_directory(tmp_path: Path, monkeypatch: 
 @pytest.fixture(autouse=True)
 def _macos_key_custody_contract(monkeypatch):
     """These regressions exercise macOS env/vault custody on every CI OS."""
-    import mordred_hermes.keyvault._memory_hook as module
+    import hermes_mordred.keyvault._memory_hook as module
     from tests._helpers import PlatformSys
 
     monkeypatch.setattr(module, "sys", PlatformSys("darwin"))

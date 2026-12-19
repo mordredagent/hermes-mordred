@@ -9,9 +9,9 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault import _memory_hook as hook
-from mordred_hermes.keyvault.memory_crypto import is_sealed, seal, unseal
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.keyvault import _memory_hook as hook
+from hermes_mordred.keyvault.memory_crypto import is_sealed, seal, unseal
 from tests.test_keyvault_memory_hook import ENTRY_DELIMITER, _fake_module
 from tests.test_windows_custody import fs as fs
 from tests.test_windows_memory_storage import enroll, mark, put
@@ -157,7 +157,7 @@ def test_checked_session_diagnosis_reports_invalid_utf8(windows, capsys):
 
 
 def test_checked_session_diagnosis_reports_denial(windows, monkeypatch, capsys):
-    from mordred_hermes.keyvault import _memory_storage as storage
+    from hermes_mordred.keyvault import _memory_storage as storage
 
     _, home, _ = windows
     put(home, "MEMORY.md", b"plain")
@@ -314,11 +314,11 @@ class HostContext:
 
 def prepare_register(mp, home, memory_tool, journey=None):
     """The real plugin and keyvault ``except Exception`` wrappers; other installers inert."""
-    from mordred_hermes import plugin
-    from mordred_hermes.desktop import install as desktop
-    from mordred_hermes.keyvault import _env_write_guard, _runtime_env
+    from hermes_mordred import plugin
+    from hermes_mordred.desktop import install as desktop
+    from hermes_mordred.keyvault import _env_write_guard, _runtime_env
 
-    mp.setattr(plugin, "COMPONENTS", (("keyvault", "mordred_hermes.keyvault"),))
+    mp.setattr(plugin, "COMPONENTS", (("keyvault", "hermes_mordred.keyvault"),))
     mp.setattr(_runtime_env, "install_vault_env_decrypt", lambda **_kwargs: 0)
     mp.setattr(_env_write_guard, "install_env_write_guard", lambda **_kwargs: False)
     mp.setattr(desktop, "ensure_page", lambda: None)
@@ -330,7 +330,7 @@ def prepare_register(mp, home, memory_tool, journey=None):
 
 def emulate_windows(mp):
     """Child-process copy of the ``fs``/``memory``/``windows`` fixture patches."""
-    from mordred_hermes.keyvault import _memory_storage as storage
+    from hermes_mordred.keyvault import _memory_storage as storage
     from tests import _windows_proof_runtime
     from tests._keyvault_fakes import FakeBackend
 
@@ -412,7 +412,7 @@ def test_indeterminate_unsupported_seam_stops_import_action(windows, monkeypatch
 
 def test_fresh_unmanaged_unsupported_seam_stays_plaintext(windows, monkeypatch):
     """Documented: nothing is owned or sealed, so upstream's raw seam runs in plaintext."""
-    from mordred_hermes import plugin
+    from hermes_mordred import plugin
 
     _, home, backend = windows
     put(home, "USER.md", b"plain user")
@@ -429,7 +429,7 @@ def test_fresh_unmanaged_unsupported_seam_stays_plaintext(windows, monkeypatch):
 def test_custody_import_failure_stops_register(windows, monkeypatch, capsys):
     _, home, _ = windows
     register = prepare_register(monkeypatch, home, unsupported_memory_tool())
-    monkeypatch.setitem(sys.modules, "mordred_hermes.keyvault._windows_custody", None)
+    monkeypatch.setitem(sys.modules, "hermes_mordred.keyvault._windows_custody", None)
     with pytest.raises(SystemExit):
         register()
     assert "ModuleNotFoundError" in capsys.readouterr().err
@@ -469,7 +469,7 @@ def test_partial_wrap_failure_stops_unless_fresh(windows, managed):
 
 @pytest.mark.parametrize("state", ["managed", "seal", "unreadable"])
 def test_unsupported_journey_stubbed_through_register(windows, monkeypatch, state):
-    from mordred_hermes import keyvault
+    from hermes_mordred import keyvault
 
     _, home, _ = windows
     if state == "managed":
@@ -502,7 +502,7 @@ def test_unsupported_journey_fresh_unmanaged_left_alone(windows):
 
 @pytest.mark.parametrize("state", ["managed", "marker"])
 def test_unlocatable_journey_mutation_stops(windows, monkeypatch, state):
-    from mordred_hermes import keyvault
+    from hermes_mordred import keyvault
 
     _, home, _ = windows
     if state == "managed":

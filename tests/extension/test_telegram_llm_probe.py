@@ -8,8 +8,8 @@ from dataclasses import replace
 
 import pytest
 
-from mordred_hermes.extension.telegram import secrets, service, store, tee
-from mordred_hermes.wizard import _cli_parsers, telegram_setup_cli
+from hermes_mordred.extension.telegram import secrets, service, store, tee
+from hermes_mordred.wizard import _cli_parsers, telegram_setup_cli
 from tests.extension.local_llm_server import LocalLlmServer
 from tests.extension.test_telegram_local_llm import MemorySecrets
 

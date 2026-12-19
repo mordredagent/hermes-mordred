@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from mordred_hermes.network._exceptions import BringupFailed
+from hermes_mordred.network._exceptions import BringupFailed
 from tests._network_runtime_fakes import _make_runtime, _VpnFakes
 
 

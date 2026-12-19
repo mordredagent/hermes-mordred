@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes._private_fs import open_private_directory
+from hermes_mordred._private_fs import open_private_directory
 
 
 def seed_private_directory(path: Path) -> None:
@@ -39,8 +39,8 @@ def seed_private_text(path: Path, text: str, *, encoding: str = "utf-8") -> None
 
 def assert_private(path: Path, *, directory: bool = False) -> None:
     if os.name == "nt":
-        from mordred_hermes._private_fs._windows_api import get_api
-        from mordred_hermes._private_fs._windows_security import validate_private
+        from hermes_mordred._private_fs._windows_api import get_api
+        from hermes_mordred._private_fs._windows_security import validate_private
 
         with get_api().open(str(path)) as handle:
             validate_private(handle, directory=directory)
@@ -52,8 +52,8 @@ def assert_private(path: Path, *, directory: bool = False) -> None:
 
 def assert_confidential_file(path: Path) -> None:
     if os.name == "nt":
-        from mordred_hermes._private_fs._windows_api import get_api
-        from mordred_hermes._private_fs._windows_security import validate_confidential_file
+        from hermes_mordred._private_fs._windows_api import get_api
+        from hermes_mordred._private_fs._windows_security import validate_confidential_file
 
         with get_api().open(str(path)) as handle:
             validate_confidential_file(handle)

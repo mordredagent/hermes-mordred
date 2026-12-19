@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.network._exceptions import BringupFailed
+from hermes_mordred.network._exceptions import BringupFailed
 from tests._network_runtime_fakes import _make_runtime, _VpnFakes
 
 
@@ -19,7 +19,7 @@ class TestVpnWaitFailureRollback:
     """
 
     def test_strict_wait_failure_preserves_lockdown_even_when_applied_by_us(self) -> None:
-        from mordred_hermes.network.paths import vpn as vpn_real
+        from hermes_mordred.network.paths import vpn as vpn_real
 
         vpn = _VpnFakes()
 
@@ -35,7 +35,7 @@ class TestVpnWaitFailureRollback:
         vpn.bring_up = applying_bring_up  # type: ignore[method-assign]
 
         def slow_wait(**_: Any) -> None:
-            from mordred_hermes.network._exceptions import BringupFailed
+            from hermes_mordred.network._exceptions import BringupFailed
 
             raise BringupFailed("status timeout")
 
@@ -54,7 +54,7 @@ class TestVpnWaitFailureRollback:
         rt.stop()
 
     def test_wait_failure_preserves_user_lockdown_when_not_applied(self) -> None:
-        from mordred_hermes.network.paths import vpn as vpn_real
+        from hermes_mordred.network.paths import vpn as vpn_real
 
         vpn = _VpnFakes()
 
@@ -70,7 +70,7 @@ class TestVpnWaitFailureRollback:
         vpn.bring_up = neutral_bring_up  # type: ignore[method-assign]
 
         def slow_wait(**_: Any) -> None:
-            from mordred_hermes.network._exceptions import BringupFailed
+            from hermes_mordred.network._exceptions import BringupFailed
 
             raise BringupFailed("status timeout")
 
@@ -103,7 +103,7 @@ class TestVpnWaitFailureRollback:
         # Symmetric: a lockdown WE applied is rolled back on teardown even
         # in lenient (preserve_lockdown=False) — we only refuse to touch
         # what the user set themselves.
-        from mordred_hermes.network.paths import vpn as vpn_real
+        from hermes_mordred.network.paths import vpn as vpn_real
 
         vpn = _VpnFakes()
 

@@ -13,8 +13,8 @@ from contextlib import contextmanager
 
 import pytest
 
-from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.extension.telegram import secrets, store
+from hermes_mordred._private_fs import open_private_directory
+from hermes_mordred.extension.telegram import secrets, store
 from tests.test_windows_telegram_custody import (  # noqa: F401
     _value,
     code,
@@ -108,7 +108,7 @@ def test_raw_posix_archive_paths_are_unreachable_on_windows(archive, monkeypatch
     def forbidden(*args, **kwargs):
         raise AssertionError("raw POSIX archive I/O reached on Windows")
 
-    from mordred_hermes.keyvault import _storage
+    from hermes_mordred.keyvault import _storage
 
     monkeypatch.setattr(_storage, "atomic_write", forbidden)
     monkeypatch.setattr(store, "_nonblocking_flock", forbidden)
@@ -192,7 +192,7 @@ def test_unsafe_archive_state_refuses_without_acl_repair(archive, tmp_path):
 
 def test_oversized_archive_file_refuses(archive, monkeypatch):
     _c, _home, _backend, root = archive
-    from mordred_hermes.extension.telegram import _windows_archive
+    from hermes_mordred.extension.telegram import _windows_archive
 
     s = store.ArchiveStore(KEY, root)
     s.save_index(store.ArchiveIndex(account_label="me"))
@@ -244,7 +244,7 @@ def test_sync_lock_held_by_another_process_refuses_without_waiting(archive):
         pass  # create the dedicated sync-lock directory and its permanent lock
     holder = """
 import sys
-from mordred_hermes._private_fs import open_private_directory
+from hermes_mordred._private_fs import open_private_directory
 with open_private_directory(sys.argv[1]) as d, d.transaction():
     print("locked", flush=True)
     sys.stdin.readline()
@@ -289,7 +289,7 @@ class _AuthorizedClient:
 
 def _sync_service(archive, monkeypatch, fake_sync):
     """An enrolled Telegram service whose sync body is ``fake_sync``; no network."""
-    from mordred_hermes.extension.telegram import service
+    from hermes_mordred.extension.telegram import service
 
     c, home, backend, root = archive
     enroll(c, home, backend, "telegram")
@@ -309,7 +309,7 @@ def _sync_service(archive, monkeypatch, fake_sync):
 def test_service_start_sync_holds_the_checked_lock_until_the_task_ends(archive, monkeypatch):
     import asyncio
 
-    from mordred_hermes.extension.telegram import service
+    from hermes_mordred.extension.telegram import service
 
     root = archive[3]
     gate = asyncio.Event()
@@ -398,7 +398,7 @@ def test_forget_deletes_retained_generations_without_unsealing(archive, monkeypa
     seed(home, backend, root, c)
     with c.windows_custody_session(home, backend=backend) as session:
         session.enroll_role("telegram", retain_current=True)
-    from mordred_hermes.keyvault import wrap
+    from hermes_mordred.keyvault import wrap
 
     def tripwire(*args, **kwargs):
         raise AssertionError("forget must not unseal credentials")
@@ -487,7 +487,7 @@ def test_posix_forget_flag_is_refused_and_posix_wipe_is_unchanged(tmp_path, monk
 
 def test_hermes_tool_coverage_uses_checked_metadata(archive, monkeypatch):
     _c, _home, _backend, root = archive
-    from mordred_hermes.extension.telegram import hermes_tools
+    from hermes_mordred.extension.telegram import hermes_tools
 
     monkeypatch.setattr(store, "telegram_dir", lambda: root)
     assert hermes_tools._coverage()["archive_updated"] is None
@@ -545,7 +545,7 @@ def test_forget_preflight_refuses_with_nothing_deleted(archive, monkeypatch, fai
         os.chmod(root / failure.partition(":")[2], 0o644)
         expected = "custody_unsafe"
     else:
-        from mordred_hermes.keyvault import _windows_profile
+        from hermes_mordred.keyvault import _windows_profile
 
         with c.windows_custody_session(home, backend=backend) as session:
             epoch = session._manifest().epoch
@@ -577,7 +577,7 @@ def test_forget_without_a_telegram_directory_creates_nothing_and_resets_the_role
 
 @contextmanager
 def _release_fails():
-    from mordred_hermes._private_fs import PrivateFSError
+    from hermes_mordred._private_fs import PrivateFSError
 
     yield
     raise PrivateFSError("io", "telegram_sync_unlock")
@@ -585,7 +585,7 @@ def _release_fails():
 
 def test_sync_lock_release_failure_is_a_classified_store_error(archive, monkeypatch):
     _c, _home, _backend, root = archive
-    from mordred_hermes.extension.telegram import _windows_archive
+    from hermes_mordred.extension.telegram import _windows_archive
 
     monkeypatch.setattr(_windows_archive, "sync_lock", lambda path: _release_fails())
     with pytest.raises(store.StoreError, match="store_io"), store.ArchiveStore(KEY, root).locked():
@@ -598,7 +598,7 @@ def test_sync_lock_release_failure_is_a_classified_store_error(archive, monkeypa
 def test_service_sync_still_finishes_when_the_lock_release_fails(archive, monkeypatch):
     import asyncio
 
-    from mordred_hermes.extension.telegram import _windows_archive, service
+    from hermes_mordred.extension.telegram import _windows_archive, service
 
     async def fake_sync(client, archive_store, *, options, progress):
         return service.SyncProgress()
@@ -620,8 +620,8 @@ def test_service_sync_still_finishes_when_the_lock_release_fails(archive, monkey
 )
 def test_uncommitted_read_failures_keep_their_own_codes(archive, monkeypatch, reason, expected):
     c, home, backend, root = archive
-    from mordred_hermes._private_fs import PrivateFSError
-    from mordred_hermes.extension.telegram import _windows_archive
+    from hermes_mordred._private_fs import PrivateFSError
+    from hermes_mordred.extension.telegram import _windows_archive
 
     enroll(c, home, backend, "telegram")
     windows_store(home, backend).store(_value(store_key=KEY))
@@ -653,7 +653,7 @@ def test_session_identity_change_is_broken_custody_not_a_missing_helper(archive,
         raise c.CustodyError("Windows TPM helper unavailable; install the package-bound helper")
 
     monkeypatch.setattr(c, "windows_backend", identity_changes_during_discovery)
-    from mordred_hermes.extension.telegram.windows_secrets import WindowsCustodySecretStore
+    from hermes_mordred.extension.telegram.windows_secrets import WindowsCustodySecretStore
 
     with pytest.raises(secrets.TelegramSecretsError) as excinfo:
         WindowsCustodySecretStore(home, audit_sink=lambda entry: None).load()
@@ -666,8 +666,8 @@ def test_session_identity_change_is_broken_custody_not_a_missing_helper(archive,
 def test_archive_destination_escape_refuses(archive, relative):
     """Archive publication cannot address credentials, foreign leaves or parent paths."""
     _c, home, _backend, root = archive
-    from mordred_hermes._private_fs import PrivateFSError
-    from mordred_hermes.extension.telegram import _windows_archive
+    from hermes_mordred._private_fs import PrivateFSError
+    from hermes_mordred.extension.telegram import _windows_archive
 
     foreign_destination = home / "foreign.enc"
     with pytest.raises(PrivateFSError):
@@ -679,8 +679,8 @@ def test_archive_destination_escape_refuses(archive, relative):
 def test_checked_finalization_keeps_index_credentials_and_unknown_files(archive):
     import sqlite3
 
-    from mordred_hermes.extension.telegram import migrate
-    from mordred_hermes.imports.store import ImportStore
+    from hermes_mordred.extension.telegram import migrate
+    from hermes_mordred.imports.store import ImportStore
 
     _c, home, _backend, root = archive
     s = store.ArchiveStore(KEY, root)
@@ -691,7 +691,7 @@ def test_checked_finalization_keeps_index_credentials_and_unknown_files(archive)
     imports = ImportStore(home / "portable-test.db", sqlite3.connect)
     imports.initialize(home)
     migrate.run_migration(s, imports, commit=True)
-    from mordred_hermes.extension.telegram import _windows_archive
+    from hermes_mordred.extension.telegram import _windows_archive
 
     with _windows_archive.transaction(root, create=True) as tx:
         tx.create_bytes("credentials.sealed", b"retained sealed credentials")

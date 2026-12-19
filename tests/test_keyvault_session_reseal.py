@@ -3,7 +3,7 @@
 The keyvault plugin heals a stray plaintext ``~/.hermes/.env`` (the ``[exposed]``
 drift: vault-managed yet plaintext on disk) by resealing it into the vault on the
 ``on_session_start`` / ``on_session_end`` plugin hooks. This is the proactive twin
-of the write-guard (:mod:`mordred_hermes.keyvault._env_write_guard`), which only
+of the write-guard (:mod:`hermes_mordred.keyvault._env_write_guard`), which only
 catches drift created *through the host writer*; a plaintext left by another path
 (e.g. ``gateway setup``) is otherwise missed.
 
@@ -20,8 +20,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.keyvault import _env_write_guard
-from mordred_hermes.keyvault._runtime_env import _env_optout_marker_path
+from hermes_mordred.keyvault import _env_write_guard
+from hermes_mordred.keyvault._runtime_env import _env_optout_marker_path
 
 
 def _make_home(tmp_path: Path, *, with_env: bool, with_optout: bool) -> Path:
@@ -51,7 +51,7 @@ def _patch_reseal(monkeypatch: pytest.MonkeyPatch, behavior: Any) -> list[Path]:
     ``_env_reseal`` here is picked up correctly without needing to reach into
     ``_env_write_guard``'s own namespace.
     """
-    from mordred_hermes.keyvault import _env_reseal
+    from hermes_mordred.keyvault import _env_reseal
 
     calls: list[Path] = []
 
@@ -162,8 +162,8 @@ class _FakeCtx:
 def _isolate_register(monkeypatch: pytest.MonkeyPatch) -> None:
     """Stub the installers ``register()`` calls so the wiring test never reads the
     real vault, patches the host writer, or wraps the upstream memory seam."""
-    from mordred_hermes import keyvault
-    from mordred_hermes.keyvault import _memory_hook, _runtime_env
+    from hermes_mordred import keyvault
+    from hermes_mordred.keyvault import _memory_hook, _runtime_env
 
     monkeypatch.setattr(_runtime_env, "install_vault_env_decrypt", lambda **_k: 0)
     monkeypatch.setattr(_env_write_guard, "install_env_write_guard", lambda **_k: False)
@@ -173,7 +173,7 @@ def _isolate_register(monkeypatch: pytest.MonkeyPatch) -> None:
 
 class TestRegisterWiring:
     def test_register_wires_both_session_hooks(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes import keyvault
+        from hermes_mordred import keyvault
 
         _isolate_register(monkeypatch)
         installed: list[str] = []
@@ -190,8 +190,8 @@ class TestRegisterWiring:
 
     def test_journey_guard_installation_is_fail_open(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A host without ``agent.learning_mutations`` must be a silent no-op."""
-        from mordred_hermes import keyvault
-        from mordred_hermes.keyvault import _memory_hook
+        from hermes_mordred import keyvault
+        from hermes_mordred.keyvault import _memory_hook
 
         def _boom(_module: Any) -> bool:
             raise RuntimeError("upstream renamed everything")
@@ -202,8 +202,8 @@ class TestRegisterWiring:
     def test_register_installs_the_memory_hook_before_the_vault_shim(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A fail-closed vault raise must not cost the memory seam its wrapper —
         upstream would then truncate already-sealed files."""
-        from mordred_hermes import keyvault
-        from mordred_hermes.keyvault import _memory_hook, _runtime_env
+        from hermes_mordred import keyvault
+        from hermes_mordred.keyvault import _memory_hook, _runtime_env
 
         installed: list[str] = []
 
@@ -220,7 +220,7 @@ class TestRegisterWiring:
         assert installed == ["memory"]
 
     def test_register_survives_hook_rejection(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes import keyvault
+        from hermes_mordred import keyvault
 
         _isolate_register(monkeypatch)
         ctx = _FakeCtx(raise_on={"on_session_end"})
@@ -235,8 +235,8 @@ class TestOnSessionMemoryCheck:
     memory whose key is missing shows up as an empty memory with no signal."""
 
     def test_callback_invokes_the_warning(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes import keyvault
-        from mordred_hermes.keyvault import _memory_hook
+        from hermes_mordred import keyvault
+        from hermes_mordred.keyvault import _memory_hook
 
         seen: list[dict[str, Any]] = []
         monkeypatch.setattr(_memory_hook, "warn_when_memory_is_locked", lambda **kw: bool(seen.append(kw)))
@@ -244,8 +244,8 @@ class TestOnSessionMemoryCheck:
         assert seen == [{}]  # the host payload is absorbed, not forwarded
 
     def test_callback_swallows_a_failure(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes import keyvault
-        from mordred_hermes.keyvault import _memory_hook
+        from hermes_mordred import keyvault
+        from hermes_mordred.keyvault import _memory_hook
 
         def _boom(**_kwargs: Any) -> bool:
             raise RuntimeError("stat blew up")
@@ -259,7 +259,7 @@ class TestOnSessionResealCallback:
     payload kwargs, and never let a helper failure escape into the session boundary."""
 
     def test_callback_ignores_hook_payload_kwargs(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes import keyvault
+        from hermes_mordred import keyvault
 
         seen: list[dict[str, Any]] = []
         monkeypatch.setattr(_env_write_guard, "reseal_stray_env_if_present", lambda **kw: bool(seen.append(kw)))
@@ -269,7 +269,7 @@ class TestOnSessionResealCallback:
         assert seen == [{}]
 
     def test_callback_swallows_helper_exception(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from mordred_hermes import keyvault
+        from hermes_mordred import keyvault
 
         def _boom(**_kwargs: Any) -> bool:
             raise RuntimeError("reseal blew up")

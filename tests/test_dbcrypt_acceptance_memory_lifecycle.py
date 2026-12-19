@@ -25,8 +25,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-from mordred_hermes.keyvault import _memory_hook, _memory_key
-from mordred_hermes.keyvault.memory_crypto import is_sealed
+from hermes_mordred.keyvault import _memory_hook, _memory_key
+from hermes_mordred.keyvault.memory_crypto import is_sealed
 from tests._keyvault_fakes import FakeBackend
 
 home = Path(os.environ['HERMES_HOME'])
@@ -125,8 +125,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-from mordred_hermes.keyvault import _database_authority, _memory_hook, _memory_key
-from mordred_hermes.keyvault.memory_crypto import is_sealed
+from hermes_mordred.keyvault import _database_authority, _memory_hook, _memory_key
+from hermes_mordred.keyvault.memory_crypto import is_sealed
 from tests._keyvault_fakes import FakeBackend
 
 root = Path(os.environ['HERMES_HOME'])

@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
 
 pytestmark = pytest.mark.integration
 
@@ -26,12 +26,12 @@ pytestmark = pytest.mark.integration
     reason="explicit ordinary-user Windows TPM custody validation only",
 )
 def test_real_cng_memory_and_independent_audit_custody_survive_new_session():
-    from mordred_hermes._private_fs import open_confidential_directory, open_private_directory
-    from mordred_hermes.keyvault import wrap
-    from mordred_hermes.keyvault._database_authority import observe_database_source
-    from mordred_hermes.keyvault._mail_key import mail_backend, mail_key_id
-    from mordred_hermes.keyvault._runtime_probe import require_stopped_windows_gateways
-    from mordred_hermes.keyvault._windows_custody import upgrade_manifest_v2, windows_custody_session
+    from hermes_mordred._private_fs import open_confidential_directory, open_private_directory
+    from hermes_mordred.keyvault import wrap
+    from hermes_mordred.keyvault._database_authority import observe_database_source
+    from hermes_mordred.keyvault._mail_key import mail_backend, mail_key_id
+    from hermes_mordred.keyvault._runtime_probe import require_stopped_windows_gateways
+    from hermes_mordred.keyvault._windows_custody import upgrade_manifest_v2, windows_custody_session
 
     value = os.environ.get("MORDRED_WINDOWS_CUSTODY_TEST_ROOT")
     if not value:

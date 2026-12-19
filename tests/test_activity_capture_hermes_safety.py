@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
-from mordred_hermes.activity import _history_access, capture_hermes, history, hooks_history
-from mordred_hermes.activity.store import ActivityStore
+from hermes_mordred.activity import _history_access, capture_hermes, history, hooks_history
+from hermes_mordred.activity.store import ActivityStore
 from tests._activity_capture_helpers import (
     CAPTURING,
     LOGIN_URL,
@@ -364,7 +364,7 @@ def test_page_text_drops_the_values_of_secret_fields() -> None:
 
 
 def test_a_filled_in_secret_never_reaches_the_store_or_the_lookup(capture_home) -> None:
-    from mordred_hermes.activity import tools
+    from hermes_mordred.activity import tools
 
     _home, store = capture_home
     turn()
@@ -506,7 +506,7 @@ def test_a_split_batch_sends_nothing_when_its_call_would_be_refused(capture_home
 
 
 def test_batches_follow_the_count_and_byte_limits() -> None:
-    from mordred_hermes.activity.config import ActivityConfig
+    from hermes_mordred.activity.config import ActivityConfig
 
     small = {"text": "a" * 100}
     large = {"text": "b" * 5000}

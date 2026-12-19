@@ -6,18 +6,18 @@ from dataclasses import replace
 
 import pytest
 
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
-from mordred_hermes.keyvault._exceptions import WrapKeyNotFound
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred._private_fs import PrivateFSError, open_private_directory
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._exceptions import WrapKeyNotFound
 from tests._windows_custody_fakes import windows_test_backend
 from tests.test_windows_custody_profile import SID
 
 
 def modules():
-    from mordred_hermes.keyvault import _memory_storage as storage
-    from mordred_hermes.keyvault import _windows_custody as custody
+    from hermes_mordred.keyvault import _memory_storage as storage
+    from hermes_mordred.keyvault import _windows_custody as custody
 
     return custody, storage
 
@@ -105,7 +105,7 @@ def opt_out(home):
 def test_unmanaged_resolver_does_not_create_mordred_or_accept_ambient_key(fs, monkeypatch):
     c, _, home, backend = fs
     monkeypatch.setattr(c, "windows_backend", lambda: backend)
-    from mordred_hermes.keyvault._memory_key import resolve_memory_key
+    from hermes_mordred.keyvault._memory_key import resolve_memory_key
 
     assert resolve_memory_key(home=home, platform="win32", environ={"HERMES_MEMORY_KEY": "11" * 32}) is None
     assert not (home / "mordred").exists()
@@ -185,7 +185,7 @@ def test_explicit_recovery_reuses_only_positively_proven_exact_key(fs, monkeypat
 
 def test_explicit_adoption_authenticates_backup_before_native_action(fs):
     c, _, home, backend = fs
-    from mordred_hermes.keyvault.memory_crypto import seal
+    from hermes_mordred.keyvault.memory_crypto import seal
 
     name = "MEMORY.md.bak.old"
     with open_private_directory(home / "memories", create=True) as d, d.transaction() as tx:
@@ -199,7 +199,7 @@ def test_explicit_adoption_authenticates_backup_before_native_action(fs):
 
 def test_missing_native_key_does_not_replace_retained_wrapper(fs, monkeypatch):
     c, _, home, backend = fs
-    from mordred_hermes.keyvault._memory_key import MemoryKeyError, resolve_memory_key
+    from hermes_mordred.keyvault._memory_key import MemoryKeyError, resolve_memory_key
 
     enrolled(c, home, backend, "memory")
     wrapped = (home / "mordred" / "memory-key.wrapped").read_bytes()
@@ -335,7 +335,7 @@ def test_audit_retained_generation_requires_explicit_erase_authorization(fs):
 @pytest.mark.skipif(os.name == "nt", reason="POSIX primitive fault injector; native Windows has its own cases")
 def test_every_publication_failure_retains_evidence_and_never_recreates(fs, monkeypatch, method, name, after):
     c, _, home, backend = fs
-    from mordred_hermes._private_fs import _posix
+    from hermes_mordred._private_fs import _posix
 
     original = getattr(_posix._Transaction, method)
     triggered = False

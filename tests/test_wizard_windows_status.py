@@ -18,15 +18,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._core import _yaml_io
-from mordred_hermes.keyvault import _seckey_helper, wrap
-from mordred_hermes.network import _windows_policy, settings
-from mordred_hermes.privacy_check import _runtime
-from mordred_hermes.wizard import encryption_cli, keyvault_windows_cli, memory_cli, network_cli, setup_cli, status_cli
-from mordred_hermes.wizard._encryption_status import status_mark
-from mordred_hermes.wizard._workspace_paths import WorkspacePaths
-from mordred_hermes.wizard.policy_writer import PolicyWriter
+from hermes_mordred._core import _config_io as cio
+from hermes_mordred._core import _yaml_io
+from hermes_mordred.keyvault import _seckey_helper, wrap
+from hermes_mordred.network import _windows_policy, settings
+from hermes_mordred.privacy_check import _runtime
+from hermes_mordred.wizard import encryption_cli, keyvault_windows_cli, memory_cli, network_cli, setup_cli, status_cli
+from hermes_mordred.wizard._encryption_status import status_mark
+from hermes_mordred.wizard._workspace_paths import WorkspacePaths
+from hermes_mordred.wizard.policy_writer import PolicyWriter
 from tests.test_config_io import RecordingLock
 from tests.test_windows_custody import fs as fs
 from tests.test_windows_memory_lifecycle import ORIGINALS, put
@@ -209,7 +209,7 @@ def test_held_lock_is_reported_not_awaited(seeded, monkeypatch, capsys):
     enable(env)
     capsys.readouterr()
     native_attempts = forbid_native(monkeypatch, env)
-    from mordred_hermes.keyvault._windows_custody import WindowsCustodySession
+    from hermes_mordred.keyvault._windows_custody import WindowsCustodySession
 
     mutations = []
 
@@ -435,7 +435,7 @@ def test_checked_blank_keys_seed_network_init_as_unconfigured(checked_readers, d
 
 
 def test_retained_secret_store_and_excluded_artifacts_are_reported(win, monkeypatch, capsys):
-    from mordred_hermes._private_fs import open_private_directory
+    from hermes_mordred._private_fs import open_private_directory
 
     env = win
     forbid_native(monkeypatch, env)
@@ -457,7 +457,7 @@ def test_retained_secret_store_and_excluded_artifacts_are_reported(win, monkeypa
 
 
 def test_encryption_status_cli_routes_windows(seeded, capsys):
-    from mordred_hermes.wizard import cli
+    from hermes_mordred.wizard import cli
 
     assert cli.main(["encryption", "status", "--json"]) == 0
     targets = {row["target"]: row for row in json.loads(capsys.readouterr().out)}
@@ -551,8 +551,8 @@ def test_status_never_changes_memory_files(seeded, monkeypatch, capsys):
 def test_optional_crypto_import_failure_is_unavailable_without_observation_side_effects(monkeypatch, tmp_path, missing):
     import builtins
 
-    from mordred_hermes.keyvault import _windows_custody
-    from mordred_hermes.wizard import _windows_memory, _windows_status
+    from hermes_mordred.keyvault import _windows_custody
+    from hermes_mordred.wizard import _windows_memory, _windows_status
 
     home = tmp_path / "retained"
     home.mkdir()
@@ -592,7 +592,7 @@ def test_optional_crypto_import_failure_is_unavailable_without_observation_side_
 def test_unrelated_missing_observation_import_propagates(monkeypatch, tmp_path, missing):
     import builtins
 
-    from mordred_hermes.wizard import _windows_memory
+    from hermes_mordred.wizard import _windows_memory
 
     original_import = builtins.__import__
     failure = ModuleNotFoundError("unexpected dependency failure", name=missing)

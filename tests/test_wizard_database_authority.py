@@ -12,14 +12,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from mordred_hermes import dbcrypt
-from mordred_hermes._core._database_lifecycle import acquire_exclusive
-from mordred_hermes.dbcrypt import _migrate
-from mordred_hermes.dbcrypt._capability import DatabaseStatus
-from mordred_hermes.dbcrypt._cli import maintenance_process
-from mordred_hermes.keyvault import _config_bootstrap, _runtime_env
-from mordred_hermes.keyvault import _database_authority as custody
-from mordred_hermes.wizard import databases_cli, mail_cli, memory_cli
+from hermes_mordred import dbcrypt
+from hermes_mordred._core._database_lifecycle import acquire_exclusive
+from hermes_mordred.dbcrypt import _migrate
+from hermes_mordred.dbcrypt._capability import DatabaseStatus
+from hermes_mordred.dbcrypt._cli import maintenance_process
+from hermes_mordred.keyvault import _config_bootstrap, _runtime_env
+from hermes_mordred.keyvault import _database_authority as custody
+from hermes_mordred.wizard import databases_cli, mail_cli, memory_cli
 from tests.test_dbcrypt_authority import native_root as native_root
 
 
@@ -67,11 +67,11 @@ def test_disable_purge_reset_uninstall_dependencies_refuse(native_root, dependen
     elif operation == "purge":
         code = memory_cli.purge(home=root, root=root / "mordred/vault")
     elif operation == "reset":
-        from mordred_hermes.wizard.keyvault_cli import reset_keyvault
+        from hermes_mordred.wizard.keyvault_cli import reset_keyvault
 
         code = reset_keyvault(home=root, backend=backend, assume_yes=True)
     else:
-        from mordred_hermes.wizard import uninstall_cli
+        from hermes_mordred.wizard import uninstall_cli
         from tests.test_uninstall_cli import FakeRunner, _hermes_env
 
         _hermes_env(root)
@@ -201,9 +201,9 @@ def test_explicit_encrypt_requires_enabled_root_even_when_bound(native_root, mon
 
 
 def test_fresh_source_requires_enabled_root_before_auth(tmp_path, monkeypatch):
-    from mordred_hermes._core import _database_locking_posix as locking
-    from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes.keyvault import _memory_key as memory
+    from hermes_mordred._core import _database_locking_posix as locking
+    from hermes_mordred._core._database_contracts import DatabaseRefused
+    from hermes_mordred.keyvault import _memory_key as memory
     from tests._keyvault_fakes import FakeBackend
 
     monkeypatch.setattr(custody, "sys", SimpleNamespace(platform="linux"))
@@ -231,7 +231,7 @@ def test_bound_disabled_source_observation_does_not_repair(native_root):
 
 @pytest.mark.parametrize("operation", ["purge", "rotate"])
 def test_explicit_source_mutations_refuse_before_vault_open(native_root, monkeypatch, operation):
-    from mordred_hermes.wizard import vault_memory_key
+    from hermes_mordred.wizard import vault_memory_key
 
     root, backend, _, _ = native_root
     (root / "state.db").write_bytes(b"retained")
@@ -256,14 +256,14 @@ import json, os, sys, types
 from pathlib import Path
 sys.dont_write_bytecode = True
 sys.argv = ['hermes-mordred', *json.loads(sys.argv[1])]
-audit = types.ModuleType('mordred_hermes._core._audit_support')
+audit = types.ModuleType('hermes_mordred._core._audit_support')
 audit.safe_audit_append = lambda *args, **kwargs: None
 sys.modules[audit.__name__] = audit
-from mordred_hermes.dbcrypt import _key
+from hermes_mordred.dbcrypt import _key
 _key.KeyProvider = lambda *a, **k: (_ for _ in ()).throw(AssertionError('startup constructed provider'))
 """
 _NO_VAULT_CUSTODY = r"""
-from mordred_hermes.keyvault import _config_bootstrap, _runtime_env
+from hermes_mordred.keyvault import _config_bootstrap, _runtime_env
 _config_bootstrap.materialize_config = lambda **k: (_ for _ in ()).throw(AssertionError('startup materialized config'))
 _runtime_env.inject_vault_env = lambda **k: (_ for _ in ()).throw(AssertionError('startup unwrapped env vault'))
 """
@@ -301,11 +301,11 @@ def observe(event, args):
 sys.addaudithook(observe)
 """
     dispatch = r"""
-from mordred_hermes import _pth_bootstrap, _runtime_bootstrap
+from hermes_mordred import _pth_bootstrap, _runtime_bootstrap
 assert _pth_bootstrap.run() is True
 assert _runtime_env.install_vault_env_decrypt() == 0
 _runtime_bootstrap._install_database_encryption()
-from mordred_hermes.wizard.cli import main
+from hermes_mordred.wizard.cli import main
 assert main(sys.argv[1:]) == 0
 """
     _run_startup(root, command, audit_hook + _NO_VAULT_CUSTODY + dispatch)
@@ -322,12 +322,12 @@ def test_real_source_ceremony_startup_has_no_implicit_custody(tmp_path, command)
     # Exercise the public parser while leaving the explicit ceremony to its
     # separately tested owning engine: startup must neither authorize nor run it.
     parse = r"""
-from mordred_hermes import _runtime_bootstrap, _pth_bootstrap
+from hermes_mordred import _runtime_bootstrap, _pth_bootstrap
 _runtime_bootstrap._install_database_encryption()
 assert _pth_bootstrap.run() is True
 assert _runtime_env.install_vault_env_decrypt() == 0
 import argparse
-from mordred_hermes.wizard._cli_parsers import _setup_subparser
+from hermes_mordred.wizard._cli_parsers import _setup_subparser
 parser = argparse.ArgumentParser()
 _setup_subparser(parser)
 assert parser.parse_args(sys.argv[1:]).func is not None
@@ -337,8 +337,8 @@ assert parser.parse_args(sys.argv[1:]).func is not None
 
 
 def test_dependency_appearing_after_windows_proof_refuses_final_guard(native_root, monkeypatch):
-    from mordred_hermes.keyvault import _memory_storage
-    from mordred_hermes.wizard import _windows_memory
+    from hermes_mordred.keyvault import _memory_storage
+    from hermes_mordred.wizard import _windows_memory
 
     root, backend, _, _ = native_root
     # Only the independent source exists before proof; remove database marker
@@ -351,7 +351,7 @@ def test_dependency_appearing_after_windows_proof_refuses_final_guard(native_roo
     monkeypatch.setattr(_windows_memory, "_gate", lambda *a, **k: 0)
 
     def prove(*a, **k):
-        from mordred_hermes._core._database_lifecycle import acquire_runtime
+        from hermes_mordred._core._database_lifecycle import acquire_runtime
 
         # A real SH lease proves the parent has released its early EX guard.
         with acquire_runtime(root, timeout=0):
@@ -369,7 +369,7 @@ def test_dependency_appearing_after_windows_proof_refuses_final_guard(native_roo
 def test_native_offline_conversion_none_key_authenticates_once_per_ex_operation(native_root):
     import sqlite3
 
-    from mordred_hermes.dbcrypt._marker import Marker, read_marker
+    from hermes_mordred.dbcrypt._marker import Marker, read_marker
 
     root, backend, _, source = native_root
     path = root / "state.db"

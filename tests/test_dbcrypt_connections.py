@@ -11,10 +11,10 @@ import weakref
 import pytest
 import sqlcipher3.dbapi2 as sc
 
-from mordred_hermes._core._database_contracts import DatabaseRefused
-from mordred_hermes.dbcrypt._authority import Authority
-from mordred_hermes.dbcrypt._key import derive
-from mordred_hermes.dbcrypt._shim import apply_key
+from hermes_mordred._core._database_contracts import DatabaseRefused
+from hermes_mordred.dbcrypt._authority import Authority
+from hermes_mordred.dbcrypt._key import derive
+from hermes_mordred.dbcrypt._shim import apply_key
 from tests._dbcrypt_platform_support import policy_sys
 from tests.test_dbcrypt_authority import native_root as _native_root
 
@@ -29,7 +29,7 @@ def authority(native_root):
 
 
 def opener():
-    from mordred_hermes.dbcrypt._connection import open_protected
+    from hermes_mordred.dbcrypt._connection import open_protected
 
     return open_protected
 
@@ -182,7 +182,7 @@ def test_dangerous_sql_refused_before_io(native_root, authority, sql):
     ],
 )
 def test_sql_action_denied_pragma_policy(name, second, denied):
-    from mordred_hermes.dbcrypt._connection import _sql_action_denied
+    from hermes_mordred.dbcrypt._connection import _sql_action_denied
 
     assert _sql_action_denied(sc.SQLITE_PRAGMA, name, second) is denied
 
@@ -307,7 +307,7 @@ def test_external_committed_write_readable_on_reopen(native_root, authority, jou
 
 
 def test_each_sql_callback_keeps_one_full_metadata_observation(native_root, authority, monkeypatch):
-    from mordred_hermes.dbcrypt import _authority, _connection
+    from hermes_mordred.dbcrypt import _authority, _connection
 
     conn = opener()(native_root[0] / "state.db", authority=authority)
     full_checks = 0
@@ -352,7 +352,7 @@ def test_each_sql_callback_keeps_one_full_metadata_observation(native_root, auth
 
 @pytest.mark.parametrize("damage", ["marker", "native", "profile"])
 def test_metadata_change_during_long_query_refuses(native_root, authority, monkeypatch, damage):
-    from mordred_hermes.dbcrypt import _connection
+    from hermes_mordred.dbcrypt import _connection
 
     root = native_root[0]
     conn = opener()(root / "profiles/work/state.db", authority=authority)
@@ -388,7 +388,7 @@ def test_metadata_change_during_long_query_refuses(native_root, authority, monke
 
 
 def native_module(authority):
-    from mordred_hermes.dbcrypt._shim import build_module
+    from hermes_mordred.dbcrypt._shim import build_module
 
     return build_module(authority=authority)
 
@@ -455,7 +455,7 @@ def test_close_unregisters_connection(native_root, authority):
 
 
 def _owned_handles(authority):
-    from mordred_hermes.dbcrypt._connection import _LIVE_OWNERS
+    from hermes_mordred.dbcrypt._connection import _LIVE_OWNERS
 
     return [owner for owner in tuple(_LIVE_OWNERS) if owner._authority is authority]
 
@@ -492,7 +492,7 @@ def test_readiness_probe_without_close_releases_every_handle(native_root, author
 
 
 def test_owner_release_forgets_and_closes_its_vfs_when_raw_close_fails(authority):
-    from mordred_hermes.dbcrypt._connection import _LIVE_OWNERS, _RawOwner
+    from hermes_mordred.dbcrypt._connection import _LIVE_OWNERS, _RawOwner
 
     events = []
 
@@ -530,7 +530,7 @@ def test_owner_release_forgets_and_closes_its_vfs_when_raw_close_fails(authority
 
 
 def test_abandoned_uncommitted_write_is_rolled_back_before_lease_release(native_root, authority):
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
 
     root, _, material, _ = native_root
     path = root / "state.db"
@@ -595,7 +595,7 @@ def test_live_cursor_pins_connection_until_dropped(native_root, authority, custo
 
 
 def test_monitor_preserves_other_connection_locks(native_root, authority):
-    from mordred_hermes.dbcrypt._monitor import monitor_runtime
+    from hermes_mordred.dbcrypt._monitor import monitor_runtime
 
     root, _, material, _ = native_root
     path = root / "state.db"
@@ -607,8 +607,8 @@ def test_monitor_preserves_other_connection_locks(native_root, authority):
     assert monitor_runtime(authority) == ()
     code = """import sys
 import sqlcipher3.dbapi2 as sc
-from mordred_hermes.dbcrypt._key import derive
-from mordred_hermes.dbcrypt._shim import apply_key
+from hermes_mordred.dbcrypt._key import derive
+from hermes_mordred.dbcrypt._shim import apply_key
 c = sc.connect(sys.argv[1], timeout=0)
 apply_key(c, derive(bytes.fromhex(sys.argv[2])))
 try:
@@ -634,8 +634,8 @@ finally:
 
 
 def test_native_install_owns_one_guarded_authority(native_root, monkeypatch):
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _hooks, _shim
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt import _hooks, _shim
 
     root, backend, _, _ = native_root
     monkeypatch.setattr(dbcrypt._runtime, "sys", policy_sys("darwin"))
@@ -833,10 +833,10 @@ def test_fork_normal_shutdown_cannot_finalize_inherited_handles(native_root):
     code = """import gc, os, sys
 from pathlib import Path
 from types import SimpleNamespace
-from mordred_hermes._core import _database_locking_posix as locks
-from mordred_hermes.keyvault import _database_authority as custody
-from mordred_hermes.dbcrypt import _authority
-from mordred_hermes.dbcrypt._connection import open_protected
+from hermes_mordred._core import _database_locking_posix as locks
+from hermes_mordred.keyvault import _database_authority as custody
+from hermes_mordred.dbcrypt import _authority
+from hermes_mordred.dbcrypt._connection import open_protected
 # Metadata and root leases are real. Only native unwrap is replaced.
 custody.sys = SimpleNamespace(platform='linux')
 locks.sys = SimpleNamespace(platform='linux')
@@ -878,10 +878,10 @@ def test_fork_quarantines_abandoned_handle_pending_release(native_root):
     code = """import gc, os, sys
 from pathlib import Path
 from types import SimpleNamespace
-from mordred_hermes._core import _database_locking_posix as locks
-from mordred_hermes.keyvault import _database_authority as custody
-from mordred_hermes.dbcrypt import _authority
-from mordred_hermes.dbcrypt._connection import _ABANDONED, _LIVE_CONNECTIONS, _LIVE_CURSORS, open_protected
+from hermes_mordred._core import _database_locking_posix as locks
+from hermes_mordred.keyvault import _database_authority as custody
+from hermes_mordred.dbcrypt import _authority
+from hermes_mordred.dbcrypt._connection import _ABANDONED, _LIVE_CONNECTIONS, _LIVE_CURSORS, open_protected
 custody.sys = SimpleNamespace(platform='linux')
 locks.sys = SimpleNamespace(platform='linux')
 _authority.load_database_source = lambda **kw: bytes.fromhex(sys.argv[2])
@@ -921,8 +921,8 @@ print('abandoned handle quarantined; parent reclaimed it')
 
 
 def test_native_install_cannot_reacquire_or_rebind(native_root, monkeypatch):
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _shim
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt import _shim
 
     root, backend, _, _ = native_root
     monkeypatch.setattr(dbcrypt._runtime, "sys", policy_sys("darwin"))
@@ -950,7 +950,7 @@ def test_native_install_cannot_reacquire_or_rebind(native_root, monkeypatch):
 
 
 def test_native_monitor_internal_error_revokes(native_root, authority, monkeypatch):
-    from mordred_hermes.dbcrypt import _monitor
+    from hermes_mordred.dbcrypt import _monitor
 
     conn = opener()(native_root[0] / "state.db", authority=authority)
 
@@ -964,8 +964,8 @@ def test_native_monitor_internal_error_revokes(native_root, authority, monkeypat
 
 
 def test_reentrant_revocation_retains_lease_until_rollback(native_root, authority):
-    from mordred_hermes._core._database_contracts import DatabaseBusy
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred._core._database_contracts import DatabaseBusy
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
 
     root = native_root[0]
     conn = opener()(root / "state.db", authority=authority)
@@ -1039,8 +1039,8 @@ def test_writer_commits_while_another_connection_busy_waits(native_root, authori
 def test_cross_thread_revocation_defers_lease_for_in_flight_operation(native_root, authority):
     import threading
 
-    from mordred_hermes._core._database_contracts import DatabaseBusy
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred._core._database_contracts import DatabaseBusy
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
 
     root = native_root[0]
     x = opener()(root / "state.db", authority=authority)
@@ -1112,15 +1112,15 @@ def test_native_registration_cannot_inject_binding_callbacks(native_root, author
 
 
 def test_actual_activity_keyed_opener_accepts_guarded_connection(native_root, authority, monkeypatch):
-    from mordred_hermes.activity import _gate
-    from mordred_hermes.activity.store import ActivityStore
+    from hermes_mordred.activity import _gate
+    from hermes_mordred.activity.store import ActivityStore
 
     root = native_root[0]
     profile = root / "profiles/work"
     path = profile / "plugin-data/mordred/mordred.db"
     path.parent.mkdir(parents=True, mode=0o700)
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt._key import KeyProvider
+    from hermes_mordred import dbcrypt
+    from hermes_mordred.dbcrypt._key import KeyProvider
 
     provider = KeyProvider(home=profile)
     monkeypatch.setattr(dbcrypt._runtime, "_PROVIDER", provider)
@@ -1166,12 +1166,12 @@ def test_guarded_subclass_factory_is_admitted_but_never_constructed(native_root,
 
 @pytest.mark.parametrize("binding", ["cross-root", "root-to-profile", "profile-to-root"])
 def test_first_install_refuses_provider_from_another_home(native_root, monkeypatch, binding):
-    from mordred_hermes import dbcrypt
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.dbcrypt import _shim
-    from mordred_hermes.dbcrypt._key import KeyProvider
-    from mordred_hermes.keyvault import _database_authority as custody
-    from mordred_hermes.keyvault import _memory_key as memory
+    from hermes_mordred import dbcrypt
+    from hermes_mordred._core._database_lifecycle import acquire_exclusive
+    from hermes_mordred.dbcrypt import _shim
+    from hermes_mordred.dbcrypt._key import KeyProvider
+    from hermes_mordred.keyvault import _database_authority as custody
+    from hermes_mordred.keyvault import _memory_key as memory
     from tests.test_dbcrypt_marker import encoded, put
 
     root, backend, _, _ = native_root
@@ -1204,7 +1204,7 @@ def test_first_install_refuses_provider_from_another_home(native_root, monkeypat
 
 
 def test_monitor_preserves_same_authority_exclusive_writer(native_root, authority):
-    from mordred_hermes.dbcrypt._monitor import monitor_runtime
+    from hermes_mordred.dbcrypt._monitor import monitor_runtime
 
     path = native_root[0] / "state.db"
     conn = opener()(path, authority=authority)
@@ -1225,7 +1225,7 @@ def test_monitor_preserves_same_authority_exclusive_writer(native_root, authorit
 
 
 def test_monitor_preserves_external_exclusive_writer(native_root, authority):
-    from mordred_hermes.dbcrypt._monitor import monitor_runtime
+    from hermes_mordred.dbcrypt._monitor import monitor_runtime
 
     root, _, material, _ = native_root
     path = root / "state.db"
@@ -1235,8 +1235,8 @@ def test_monitor_preserves_external_exclusive_writer(native_root, authority):
     conn.close()
     code = """import sys
 import sqlcipher3.dbapi2 as sc
-from mordred_hermes.dbcrypt._key import derive
-from mordred_hermes.dbcrypt._shim import apply_key
+from hermes_mordred.dbcrypt._key import derive
+from hermes_mordred.dbcrypt._shim import apply_key
 c = sc.connect(sys.argv[1], timeout=0)
 apply_key(c, derive(bytes.fromhex(sys.argv[2])))
 c.execute('BEGIN EXCLUSIVE')
@@ -1278,10 +1278,10 @@ def test_closed_connection_retained_cursor_allows_normal_child_exit(native_root,
     code = """import gc, os, sys
 from pathlib import Path
 from types import SimpleNamespace
-from mordred_hermes._core import _database_locking_posix as locks
-from mordred_hermes.keyvault import _database_authority as custody
-from mordred_hermes.dbcrypt import _authority
-from mordred_hermes.dbcrypt._connection import open_protected
+from hermes_mordred._core import _database_locking_posix as locks
+from hermes_mordred.keyvault import _database_authority as custody
+from hermes_mordred.dbcrypt import _authority
+from hermes_mordred.dbcrypt._connection import open_protected
 custody.sys = SimpleNamespace(platform='linux')
 locks.sys = SimpleNamespace(platform='linux')
 _authority.load_database_source = lambda **kw: bytes.fromhex(sys.argv[2])
@@ -1319,7 +1319,7 @@ print('closed handles permit normal child exit')
 def test_vfs_registration_released_when_driver_connect_fails(native_root, authority, monkeypatch):
     from types import SimpleNamespace
 
-    from mordred_hermes.dbcrypt import _connection, _windows_vfs
+    from hermes_mordred.dbcrypt import _connection, _windows_vfs
 
     class NativeRegistration:
         def __init__(self):
@@ -1353,8 +1353,8 @@ def test_vfs_registration_released_when_driver_connect_fails(native_root, author
 def test_shared_windows_ownership_survives_monitor_backup_failed_open_and_terminal_close(
     native_root, authority, monkeypatch
 ):
-    from mordred_hermes.dbcrypt._backup import backup_database
-    from mordred_hermes.dbcrypt._monitor import monitor_runtime
+    from hermes_mordred.dbcrypt._backup import backup_database
+    from hermes_mordred.dbcrypt._monitor import monitor_runtime
     from tests._dbcrypt_windows_fakes import protected_windows_environment
 
     root = native_root[0]
@@ -1434,7 +1434,7 @@ def test_invalid_thread_policy_refuses_before_creating(authority, invalid):
 
 
 def _count_observations(monkeypatch):
-    from mordred_hermes.dbcrypt import _authority
+    from hermes_mordred.dbcrypt import _authority
 
     calls = []
     observe = _authority.observe_database_source
@@ -1448,7 +1448,7 @@ def _count_observations(monkeypatch):
 
 
 def test_recheck_window_skips_repeated_observation_while_key_is_held(native_root, authority, monkeypatch):
-    from mordred_hermes.dbcrypt import _authority
+    from hermes_mordred.dbcrypt import _authority
 
     monkeypatch.delenv(_authority.RECHECK_ENV, raising=False)
     assert _authority.recheck_seconds() == _authority.RECHECK_SECONDS
@@ -1469,7 +1469,7 @@ def test_recheck_window_skips_repeated_observation_while_key_is_held(native_root
 
 
 def test_recheck_window_still_refuses_a_terminal_authority_at_once(native_root, authority, monkeypatch):
-    from mordred_hermes.dbcrypt import _authority
+    from hermes_mordred.dbcrypt import _authority
 
     monkeypatch.delenv(_authority.RECHECK_ENV, raising=False)
     conn = opener()(native_root[0] / "state.db", authority=authority)
@@ -1480,7 +1480,7 @@ def test_recheck_window_still_refuses_a_terminal_authority_at_once(native_root, 
 
 @pytest.mark.parametrize(("raw", "expected"), [("0", 0.0), ("5", 5.0), ("600", None), ("-1", None), ("x", None)])
 def test_recheck_environment_only_shortens_the_window(monkeypatch, raw, expected):
-    from mordred_hermes.dbcrypt import _authority
+    from hermes_mordred.dbcrypt import _authority
 
     monkeypatch.setenv(_authority.RECHECK_ENV, raw)
     assert _authority.recheck_seconds() == (_authority.RECHECK_SECONDS if expected is None else expected)

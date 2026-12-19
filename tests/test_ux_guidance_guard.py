@@ -20,9 +20,9 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-import mordred_hermes
+import hermes_mordred
 
-_PACKAGE_ROOT = Path(mordred_hermes.__file__).parent
+_PACKAGE_ROOT = Path(hermes_mordred.__file__).parent
 _REPO_ROOT = _PACKAGE_ROOT.parents[1]
 _SPACE_FORM = "hermes mordred"
 _README = _REPO_ROOT / "README.md"

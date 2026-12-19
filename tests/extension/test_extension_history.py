@@ -7,8 +7,8 @@ import stat
 
 import pytest
 
-from mordred_hermes.extension import extension_crypto as xc
-from mordred_hermes.extension import extension_history, extension_pairing
+from hermes_mordred.extension import extension_crypto as xc
+from hermes_mordred.extension import extension_history, extension_pairing
 
 
 @pytest.fixture(autouse=True)
@@ -97,7 +97,7 @@ def test_undecryptable_history_is_distinguishable_and_warned_once(tmp_path, monk
     history_file = tmp_path / "extension" / "history.enc"
     history_file.write_text(history_file.read_text("utf-8")[:-8] + "AAAAAAAA", encoding="utf-8")
 
-    with caplog.at_level("WARNING", logger="mordred_hermes.extension.history"):
+    with caplog.at_level("WARNING", logger="hermes_mordred.extension.history"):
         first = extension_history.load_history()
         second = extension_history.load_history()
 

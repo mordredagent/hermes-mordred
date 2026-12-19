@@ -9,12 +9,12 @@ import sys
 
 import pytest
 
-from mordred_hermes._core._database_contracts import DatabaseRefused, Dependency, Inventory
-from mordred_hermes._core._database_lifecycle import ExclusiveLease, acquire_exclusive
+from hermes_mordred._core._database_contracts import DatabaseRefused, Dependency, Inventory
+from hermes_mordred._core._database_lifecycle import ExclusiveLease, acquire_exclusive
 
 
 def broker():
-    from mordred_hermes.keyvault import _database_mutation
+    from hermes_mordred.keyvault import _database_mutation
 
     return _database_mutation
 
@@ -30,7 +30,7 @@ def test_empty_home_yields_genuine_live_lease(tmp_path):
 
 @pytest.mark.parametrize("kind", ["database", "pending", "journal", "backup", "unknown"])
 def test_all_generations_are_guarded(tmp_path, monkeypatch, kind):
-    from mordred_hermes._core import _database_inventory as inventory
+    from hermes_mordred._core import _database_inventory as inventory
 
     monkeypatch.setattr(
         inventory,
@@ -43,7 +43,7 @@ def test_all_generations_are_guarded(tmp_path, monkeypatch, kind):
 
 @pytest.mark.parametrize("lock_kind", ["memory", "lifecycle", "keyvault"])
 def test_custody_callback_refuses_before_database_acquisition(tmp_path, monkeypatch, lock_kind):
-    from mordred_hermes.keyvault import _memory_key, _storage
+    from hermes_mordred.keyvault import _memory_key, _storage
 
     module = broker()
 
@@ -67,7 +67,7 @@ def test_custody_callback_refuses_before_database_acquisition(tmp_path, monkeypa
 
 
 def test_nested_custody_borrows_preceding_lease_without_acquisition(tmp_path, monkeypatch):
-    from mordred_hermes.keyvault import _memory_key
+    from hermes_mordred.keyvault import _memory_key
 
     module = broker()
     with module.database_key_mutation(root=tmp_path, generation=None) as outer:
@@ -82,7 +82,7 @@ def test_nested_custody_borrows_preceding_lease_without_acquisition(tmp_path, mo
 
 
 def test_lease_acquired_after_custody_is_insufficient(tmp_path):
-    from mordred_hermes.keyvault import _memory_key
+    from hermes_mordred.keyvault import _memory_key
 
     with _memory_key.memory_key_lock(tmp_path), acquire_exclusive(tmp_path) as late:
         with pytest.raises(DatabaseRefused):
@@ -155,7 +155,7 @@ class NoSQL(importlib.abc.MetaPathFinder):
         if "dbcrypt" in fullname or fullname.startswith(("sqlcipher", "pysqlcipher")):
             raise AssertionError(fullname)
 sys.meta_path.insert(0, NoSQL())
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
+from hermes_mordred.keyvault._database_mutation import database_key_mutation
 """
     env = os.environ.copy()
     env.pop("PYTHONPATH", None)
@@ -164,7 +164,7 @@ from mordred_hermes.keyvault._database_mutation import database_key_mutation
 
 
 def test_final_guard_rechecks_all_generations_after_preflight(tmp_path, monkeypatch):
-    from mordred_hermes._core import _database_inventory as inventory
+    from hermes_mordred._core import _database_inventory as inventory
 
     with broker().database_key_mutation(root=tmp_path, generation="first") as lease:
         monkeypatch.setattr(
@@ -177,7 +177,7 @@ def test_final_guard_rechecks_all_generations_after_preflight(tmp_path, monkeypa
 
 
 def test_custody_intent_precedes_mutex_wait(tmp_path, monkeypatch):
-    from mordred_hermes.keyvault import _storage
+    from hermes_mordred.keyvault import _storage
 
     module = broker()
     observed = []
@@ -202,7 +202,7 @@ def test_custody_intent_precedes_mutex_wait(tmp_path, monkeypatch):
 def test_tracking_is_thread_local_and_cleans_up_on_error(tmp_path):
     from concurrent.futures import ThreadPoolExecutor
 
-    from mordred_hermes._core._custody_order import active_custody_scopes, custody_scope
+    from hermes_mordred._core._custody_order import active_custody_scopes, custody_scope
 
     with pytest.raises(ValueError), custody_scope():
         assert active_custody_scopes()
@@ -215,8 +215,8 @@ def test_tracking_is_thread_local_and_cleans_up_on_error(tmp_path):
 
 
 def test_registry_snapshot_does_not_check_native_or_filesystem(tmp_path, monkeypatch):
-    from mordred_hermes._core._custody_order import assert_preceding_database_lease, custody_scope
-    from mordred_hermes._core._database_lifecycle import current_thread_exclusive_leases
+    from hermes_mordred._core._custody_order import assert_preceding_database_lease, custody_scope
+    from hermes_mordred._core._database_lifecycle import current_thread_exclusive_leases
 
     with acquire_exclusive(tmp_path) as lease:
 
@@ -268,8 +268,8 @@ def test_cross_thread_proof_refuses_without_native_check(tmp_path):
 
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="POSIX fork registry cleanup")
 def test_fork_discards_inherited_custody_and_database_proof(tmp_path):
-    from mordred_hermes._core._custody_order import active_custody_scopes, custody_scope
-    from mordred_hermes._core._database_lifecycle import current_thread_exclusive_leases
+    from hermes_mordred._core._custody_order import active_custody_scopes, custody_scope
+    from hermes_mordred._core._database_lifecycle import current_thread_exclusive_leases
 
     read_fd, write_fd = os.pipe()
     try:

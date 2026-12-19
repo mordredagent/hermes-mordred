@@ -8,8 +8,8 @@ from typing import Any, cast
 
 import pytest
 
-from mordred_hermes.extension.telegram.store import ArchiveIndex, DialogInfo, StoredMessage
-from mordred_hermes.imports.legacy_enc import (
+from hermes_mordred.extension.telegram.store import ArchiveIndex, DialogInfo, StoredMessage
+from hermes_mordred.imports.legacy_enc import (
     EVIDENCE_NAMED_SENDER,
     EVIDENCE_NO_SENDER,
     EVIDENCE_OUT_FLAG,
@@ -17,7 +17,7 @@ from mordred_hermes.imports.legacy_enc import (
     legacy_conversation,
     legacy_message,
 )
-from mordred_hermes.imports.records import (
+from hermes_mordred.imports.records import (
     ConversationKind,
     OwnerClass,
     PartKind,
@@ -28,8 +28,8 @@ from mordred_hermes.imports.records import (
     validate_conversation,
     validate_message,
 )
-from mordred_hermes.imports.render import render_part
-from mordred_hermes.imports.store import ImportStore, WriteResult
+from hermes_mordred.imports.render import render_part
+from hermes_mordred.imports.store import ImportStore, WriteResult
 
 IMPORTED_AT = 1_790_000_000
 DIALOG = -100123
