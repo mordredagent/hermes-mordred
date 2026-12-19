@@ -234,7 +234,10 @@ such a session only inside an *operation window* of Mordred's own operations —
 `setup --no-prompts` creating attended keys (300 seconds), and `extension serve`
 opening the vault and the databases at start (60 seconds, only for a home whose
 setup left `mordred/operation-presence`) — and never for Telegram or mail
-credential keys. The window's end kills the child, as do lock, sleep and the
+credential keys. An `uninstall` window (300 seconds) has no purpose of its own
+in the helper: Python starts its session with `--purpose startup`, because
+installed helpers cannot be rebuilt, and the dialog shows the uninstall text
+given by `--reason`. The window's end kills the child, as do lock, sleep and the
 other revocations above.
 
 Python enables the single-key session only for a matching Telegram/mail

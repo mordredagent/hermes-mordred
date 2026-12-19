@@ -57,6 +57,7 @@
     "approveBrowser": "Дозволити браузеру «{label}» підключитися до Mordred. Код {code}",
     "credentials": "Прочитати дані входу Mordred у Telegram або пошту",
     "setup": "Налаштувати ключі й шифрування Mordred",
-    "startup": "Відкрити сховище й бази даних Mordred"
+    "startup": "Відкрити сховище й бази даних Mordred",
+    "uninstall": "Видалити Mordred, його ключі й дані"
   }
 }

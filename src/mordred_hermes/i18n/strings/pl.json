@@ -57,6 +57,7 @@
     "approveBrowser": "Zezwól przeglądarce „{label}” na połączenie z aplikacją Mordred. Kod {code}",
     "credentials": "Odczytaj dane logowania aplikacji Mordred do Telegramu lub poczty",
     "setup": "Skonfiguruj klucze i szyfrowanie aplikacji Mordred",
-    "startup": "Otwórz sejf i bazy danych aplikacji Mordred"
+    "startup": "Otwórz sejf i bazy danych aplikacji Mordred",
+    "uninstall": "Usuń aplikację Mordred oraz jej klucze i dane"
   }
 }

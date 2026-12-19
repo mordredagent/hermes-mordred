@@ -57,6 +57,7 @@
     "approveBrowser": "ブラウザー「{label}」を Mordred に接続します。コード {code}",
     "credentials": "Mordred の Telegram またはメールのサインイン情報を読む",
     "setup": "Mordred の鍵と暗号化を準備する",
-    "startup": "Mordred の金庫とデータベースを開く"
+    "startup": "Mordred の金庫とデータベースを開く",
+    "uninstall": "Mordred を削除し、鍵とデータを消去する"
   }
 }

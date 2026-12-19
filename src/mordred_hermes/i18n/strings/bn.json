@@ -57,6 +57,7 @@
     "approveBrowser": "ব্রাউজার “{label}”-কে Mordred-এ সংযোগ করার অনুমতি দিন। কোড {code}",
     "credentials": "Mordred-এর Telegram বা মেইলের সাইন-ইন তথ্য পড়ুন",
     "setup": "Mordred-এর চাবি ও এনক্রিপশন সেট আপ করুন",
-    "startup": "Mordred-এর ভল্ট ও ডেটাবেস খুলুন"
+    "startup": "Mordred-এর ভল্ট ও ডেটাবেস খুলুন",
+    "uninstall": "Mordred সরিয়ে দিন এবং এর চাবি ও ডেটা মুছে ফেলুন"
   }
 }

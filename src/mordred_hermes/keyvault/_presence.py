@@ -6,9 +6,10 @@ management calls and CLI code never enter the latter scope.
 
 Separately, a Mordred operation that opens several of its own keys in a row
 (``setup`` creating them, ``extension serve`` opening the vault and the
-databases) can hold an :func:`operation_window`: one OS prompt then covers up
-to :data:`WINDOW_KEYS` of this home's keys for at most the purpose's seconds,
-and the window closes (killing the helper child) when the operation ends.
+databases, ``uninstall`` opening the vault before it removes anything) can
+hold an :func:`operation_window`: one OS prompt then covers up to
+:data:`WINDOW_KEYS` of this home's keys for at most the purpose's seconds, and
+the window closes (killing the helper child) when the operation ends.
 Telegram and mail credential keys are never admitted to a window.
 """
 
@@ -33,7 +34,15 @@ from ._presence_transport import Channel, PresenceChannel
 from ._seckey_errors import _OpsError
 
 #: Seconds a window may reuse one prompt, by purpose (the helper caps sessions at 300).
-OPERATION_SECONDS: dict[str, int] = {"setup": 300, "startup": 60}
+OPERATION_SECONDS: dict[str, int] = {"setup": 300, "startup": 60, "uninstall": 300}
+#: The ``--purpose`` a window's helper is started with, for purposes the helper
+#: does not know. Installed helpers accept only ``credentials|setup|startup``
+#: (any other value fails as "invalid presence arguments"), and an existing
+#: home's helper cannot be rebuilt: the vault's keychain records trust only the
+#: binary that wrote them. The wire purpose only selects the helper's English
+#: fallback text and grants nothing; the dialog's text comes from ``--reason``
+#: (every helper that serves several stores also takes a reason).
+_HELPER_PURPOSE: Final = {"uninstall": "startup"}
 #: Distinct keys one window may open: keyvault, vault, databases, audit log, with room.
 WINDOW_KEYS = 8
 _WINDOW_PRINCIPAL = "mordred-operation"
@@ -215,6 +224,7 @@ _REASONS: Final = {
     "credentials": "Read Mordred's Telegram or mail sign-in",
     "setup": "Set up Mordred's keys and encryption",
     "startup": "Open Mordred's vault and databases",
+    "uninstall": "Remove Mordred and delete its keys and data",
 }
 
 
@@ -425,7 +435,7 @@ class _PresencePool:
                 version = _version(paths)
                 options: dict[str, object] = {}
                 if max_keys != 1:
-                    options.update(max_keys=max_keys, purpose=scope.purpose)
+                    options.update(max_keys=max_keys, purpose=_HELPER_PURPOSE.get(scope.purpose, scope.purpose))
                 if reason is not None:
                     options["reason"] = reason
                 channel = self._factory(binary, env, seconds, **options)

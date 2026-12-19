@@ -57,6 +57,7 @@
     "approveBrowser": "Cho phép trình duyệt “{label}” kết nối với Mordred. Mã {code}",
     "credentials": "Đọc thông tin đăng nhập Telegram hoặc email của Mordred",
     "setup": "Thiết lập các khóa và mã hóa của Mordred",
-    "startup": "Mở kho bảo mật và cơ sở dữ liệu của Mordred"
+    "startup": "Mở kho bảo mật và cơ sở dữ liệu của Mordred",
+    "uninstall": "Gỡ bỏ Mordred và xóa các khóa cùng dữ liệu của nó"
   }
 }
