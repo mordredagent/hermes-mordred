@@ -24,6 +24,11 @@ MAGIC: Final = b"MRKF1\n"
 _LENGTH: Final = struct.Struct(">H")
 #: 32 random bytes, URL-safe base64 (43 characters): far beyond any guessing.
 GENERATED_BYTES: Final = 32
+#: The blob's header: ``b"MRKV"``, then the KDF parameters, salt and check value.
+_BLOB_MAGIC: Final = b"MRKV"
+_BLOB_HEADER: Final = 70
+#: Enough of a file's start to hold the longest passphrase and the blob's header.
+HEAD_BYTES: Final = len(MAGIC) + _LENGTH.size + 0xFFFF + _BLOB_HEADER
 
 
 class BackupFileCorrupt(ValueError):
@@ -40,6 +45,24 @@ def pack(passphrase: str, blob: bytes) -> bytes:
     if not encoded or len(encoded) > 0xFFFF:
         raise ValueError("passphrase length out of range")
     return MAGIC + _LENGTH.pack(len(encoded)) + encoded + blob
+
+
+def embedded_digest(head: bytes) -> bytes | None:
+    """The keyvault check value a self-contained backup file carries in clear, or ``None``.
+
+    ``head`` is the file's first :data:`HEAD_BYTES` bytes. Nothing is decrypted:
+    the blob's header holds the keyvault's verification digest unencrypted, the
+    value the keyvault keeps in ``digests/<key>.commit``.
+    """
+    if not head.startswith(MAGIC) or len(head) < len(MAGIC) + _LENGTH.size:
+        return None
+    (length,) = _LENGTH.unpack_from(head, len(MAGIC))
+    start = len(MAGIC) + _LENGTH.size + length
+    blob = head[start : start + _BLOB_HEADER]
+    # Mirrors the frozen MRKV header in backup.py (verification_digest at 34..66 of a 70-byte header).
+    if length == 0 or len(blob) != _BLOB_HEADER or blob[:4] != _BLOB_MAGIC:
+        return None
+    return blob[34:66]
 
 
 def unpack(data: bytes) -> tuple[str | None, bytes]:

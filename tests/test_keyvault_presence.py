@@ -365,12 +365,12 @@ def test_an_uninstall_window_lasts_the_helper_maximum_and_refuses_credential_key
     from mordred_hermes.keyvault._seckey_errors import _application_tag
 
     monkeypatch.setattr(p, "_ensure_monitor", lambda: None)
-    vault = _application_tag("mordred-hermes.vault.0123")
+    vault = _application_tag("hermes-mordred.vault.0123")
     with p.operation_window(tmp_path, "uninstall"):
         window = p.window_for(vault)
         assert window is not None and window.seconds == 300 and window.scope.purpose == "uninstall"
-        assert p.window_for(_application_tag("mordred-hermes.telegram.credentials.v1")) is None
-        assert p.window_for(_application_tag("mordred-hermes.mail.credentials.v1")) is None
+        assert p.window_for(_application_tag("hermes-mordred.telegram.credentials.v1")) is None
+        assert p.window_for(_application_tag("hermes-mordred.mail.credentials.v1")) is None
     assert p.window_for(vault) is None
 
 

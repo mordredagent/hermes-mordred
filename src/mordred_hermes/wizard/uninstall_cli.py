@@ -31,6 +31,11 @@ e. **Data.** Kept by default and listed with its location. ``--purge-data``
 d. **The package.** ``uv pip uninstall`` in Hermes's environment, last, because
    this very command usually runs from that environment.
 
+A Mordred.pkg folder (see :mod:`._uninstall_standalone`) is removed completely
+instead: all data is deleted as with ``--erase-encrypted``, this folder's
+services are stopped first, and after the guarded steps above the command,
+login services, browser registrations, backup file and the folder itself go.
+
 Every step is idempotent: a second run finds nothing left and changes nothing.
 ``--dry-run`` prints the plan and changes nothing at all.
 
@@ -46,9 +51,11 @@ import argparse
 import contextlib
 import dataclasses
 import functools
+import os
 import shutil
 import sys
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -56,7 +63,7 @@ from typing import TYPE_CHECKING
 
 from ..keyvault._anchor_keychain import DEFAULT_SERVICE, HELPER_SERVICE
 from ..keyvault._uninstall_authority import UninstallAuthorization
-from . import _term, _uninstall_databases, _uninstall_windows
+from . import _term, _uninstall_databases, _uninstall_standalone, _uninstall_windows
 from ._uninstall_config import (
     ConfigCleanup,
     EnvCleanup,
@@ -121,6 +128,8 @@ class UninstallOptions:
     remove_helper: bool = False
     #: Delete encrypted data as it is instead of decrypting it back (implies ``purge_data``).
     erase_encrypted: bool = False
+    #: Mordred.pkg folder: keep the keyvault backup file instead of deleting it.
+    keep_backup_file: bool = False
 
 
 @dataclass
@@ -144,6 +153,22 @@ class UninstallContext:
     keyvault_reset: Callable[[Path], int] | None = None
     #: ``(home) -> [description]``: running Hermes gateways (diagnostic).
     gateways: Callable[[Path], list[str]] | None = None
+    #: Remove a Mordred.pkg folder completely when ``home`` is one. Only the
+    #: ``uninstall`` command sets it; other callers (the Hermes Desktop page) keep
+    #: the ordinary uninstall.
+    mac_package: bool = False
+    #: ``(argv) -> rc``: run one command as administrator (``sudo`` at the terminal).
+    elevate: Callable[[Sequence[str]], int] = _uninstall_standalone.default_elevate
+    #: ``(path) -> rc``: delete a Mordred.pkg folder as a whole.
+    remove_tree: Callable[[Path], int] = _uninstall_standalone.default_remove_tree
+    #: ``(pid, signal)``: stop one of the folder's model servers.
+    kill: Callable[[int, int], None] = os.kill
+    sleep: Callable[[float], None] = time.sleep
+    #: Where ``/Library`` is looked up (tests point it at a scratch folder).
+    system_root: Path = Path("/")
+    #: Set just before the Mordred.pkg folder, which holds this very interpreter, is
+    #: deleted: the process must then exit at once, whether or not the deletion completed.
+    home_removed: bool = False
 
 
 @dataclass(frozen=True)
@@ -173,6 +198,8 @@ class UninstallPlan:
     #: Windows: what --purge-data does there (memory custody only; the rest is kept).
     windows_purge: list[str] | None = None
     profiles: list[tuple[UninstallContext, UninstallPlan]] = field(default_factory=list)
+    #: A Mordred.pkg folder: what is removed outside the guarded steps (step 6).
+    standalone: _uninstall_standalone.StandalonePlan | None = None
     database_observation: object = None
     file_observation: object = None
     profile_observation: object = None
@@ -189,6 +216,7 @@ class UninstallPlan:
             or self.leftovers
             or any(item.remove for item in self.launchers)
             or self.hermes_env.installed
+            or self.standalone is not None
         )
 
 
@@ -312,10 +340,31 @@ def _default_gateways(home: Path) -> list[str]:
     return [f"pid {g.pid} ({g.python})" if g.pid is not None else str(g.python) for g in _running_gateways(home)]
 
 
+def _plan_standalone(
+    ctx: UninstallContext,
+    opts: UninstallOptions,
+    plan: UninstallPlan,
+    standalone: _uninstall_standalone.StandaloneInstall,
+) -> None:
+    plan.launchers, plan.helpers = [], []
+    plan.standalone = _uninstall_standalone.plan_standalone(ctx, standalone, keep_backup=opts.keep_backup_file)
+    plan.notes += [f"Preflight blocker: {reason}." for reason in plan.standalone.blockers]
+
+
 def build_plan(  # noqa: C901, PLR0912 - read-only platform/profile inventory
-    ctx: UninstallContext, opts: UninstallOptions, *, profiles: bool = True
+    ctx: UninstallContext,
+    opts: UninstallOptions,
+    *,
+    profiles: bool = True,
+    standalone: _uninstall_standalone.StandaloneInstall | None = None,
 ) -> UninstallPlan:
-    """Everything ``uninstall`` would do, computed without changing anything."""
+    """Everything ``uninstall`` would do, computed without changing anything.
+
+    For a Mordred.pkg folder (``standalone``) the launchers, helpers and package
+    go with the folder: the ``hermes-mordred`` launcher inside it is what the
+    folder's command runs, and a helper in ``~/.local/bin`` belongs to another
+    install.
+    """
     from ..desktop.install import page_dir, plugin_dir
 
     restores = _restores(ctx, purge_data=opts.purge_data)
@@ -325,7 +374,11 @@ def build_plan(  # noqa: C901, PLR0912 - read-only platform/profile inventory
         (d for d in (page_dir(ctx.home), plugin_dir(ctx.home)) if d.is_dir() and not d.is_symlink()),
         plugin_dir(ctx.home),
     )
-    hermes_env = detect_hermes_env(ctx.home, which=ctx.which, runner=ctx.runner)
+    hermes_env = (
+        HermesEnv(None, None, None, ())
+        if standalone is not None
+        else detect_hermes_env(ctx.home, which=ctx.which, runner=ctx.runner)
+    )
     telegram_configured = any(
         path.exists() or path.is_symlink()
         for path in (ctx.home / "mordred/telegram/credentials.sealed", ctx.home / "mordred/telegram-forget.json")
@@ -345,6 +398,8 @@ def build_plan(  # noqa: C901, PLR0912 - read-only platform/profile inventory
         telegram_configured=telegram_configured,
         leftovers=_leftover_locks(ctx.home),
     )
+    if standalone is not None:
+        _plan_standalone(ctx, opts, plan, standalone)
     if ctx.platform == "win32":
         plan.notes.append(_uninstall_windows.PLAN_NOTE)
         plan.windows_purge = _uninstall_windows.purge_lines(ctx.home)
@@ -462,20 +517,28 @@ def render_plan(plan: UninstallPlan, opts: UninstallOptions) -> str:
         "2. Hermes configuration: nothing of Mordred's left."
     ]
     out += _section("   Mordred cannot know the previous value of (check these yourself):", plan.config.unknowns)
-    out += _section("3. Launchers and helpers:", _launcher_lines(plan, opts)) or ["3. Launchers and helpers: none."]
-    out += _section("4. Package:", [_package_line(plan.hermes_env)])
+    if plan.standalone is not None:
+        out += [
+            "3. Launchers and helpers: removed with the folder (step 6).",
+            "4. Package: removed with the folder (step 6).",
+        ]
+    else:
+        out += _section("3. Launchers and helpers:", _launcher_lines(plan, opts)) or ["3. Launchers and helpers: none."]
+        out += _section("4. Package:", [_package_line(plan.hermes_env)])
     data = [f"{path}  -- {description}" for path, description in plan.data] + plan.device_keys
     if opts.purge_data and plan.windows_purge is not None:
         kept = _uninstall_windows.kept_after_purge(plan.windows_purge, data)
         title = "5. Data -- --purge-data on Windows (only what is listed first is deleted; the rest is kept):"
         data = plan.windows_purge + [f"keep {line}" for line in kept]
     elif opts.purge_data:
-        title = "5. Data -- PERMANENTLY DELETED (--purge-data):"
+        title = "5. Data -- PERMANENTLY DELETED" + (":" if plan.standalone is not None else " (--purge-data):")
         if plan.telegram_configured:
             data.insert(0, "Telegram: revoke the session at Telegram, then forget the credentials")
     else:
         title = "5. Data -- kept (use --purge-data to delete):"
     out += _section(title, data) or ["5. Data: none."]
+    if plan.standalone is not None:
+        out += _uninstall_standalone.render(plan.standalone)
     if plan.notes:
         out += ["", *(f"Note: {note}" for note in plan.notes)]
     for child, child_plan in plan.profiles:
@@ -821,6 +884,23 @@ def _purge_data(ctx: UninstallContext, plan: UninstallPlan) -> int:
     return 0
 
 
+def _purge_warning(ctx: UninstallContext, plan: UninstallPlan) -> str:
+    if ctx.platform == "win32":
+        return _uninstall_windows.purge_warning(plan.windows_purge)
+    if plan.standalone is not None:
+        install = plan.standalone.install
+        including = f", including {install.home}" if install.whole_home else ""
+        return (
+            "\nWARNING: this permanently deletes the data listed in step 5, including the device keys, and\n"
+            f"everything listed in step 6{including}. It cannot be undone."
+        )
+    return (
+        "\nWARNING: --purge-data permanently deletes the data listed in step 5, including the device keys.\n"
+        "Anything encrypted with them can be recovered only with the keyvault Seed Phrase / Passphrase /\n"
+        "backup blob or the vault recovery passphrase -- and only if you kept a copy of the data elsewhere."
+    )
+
+
 def _confirm(ctx: UninstallContext, opts: UninstallOptions, plan: UninstallPlan) -> bool:
     from ._defaults import resolve_prompt_io
 
@@ -836,19 +916,23 @@ def _confirm(ctx: UninstallContext, opts: UninstallOptions, plan: UninstallPlan)
     if not opts.yes and not prompt_io.ask_bool("Uninstall Mordred as shown above?", False):
         return False
     if opts.purge_data:
-        print(
-            _uninstall_windows.purge_warning(plan.windows_purge)
-            if ctx.platform == "win32"
-            else "\nWARNING: --purge-data permanently deletes the data listed in step 5, including the device keys.\n"
-            "Anything encrypted with them can be recovered only with the keyvault Seed Phrase / Passphrase /\n"
-            "backup blob or the vault recovery passphrase -- and only if you kept a copy of the data elsewhere.",
-            file=sys.stderr,
-        )
+        print(_purge_warning(ctx, plan), file=sys.stderr)
         answer = prompt_io.ask_text(f"Type '{PURGE_PHRASE}' to delete it")
         if answer.strip() != PURGE_PHRASE:
             print("Confirmation did not match; nothing was changed.")
             return False
     return True
+
+
+def _effective_options(
+    opts: UninstallOptions, standalone: _uninstall_standalone.StandaloneInstall | None
+) -> UninstallOptions:
+    if standalone is not None:
+        # A Mordred.pkg folder is removed as a whole: nothing in it is restored for later use.
+        return dataclasses.replace(opts, erase_encrypted=True, purge_data=True, remove_helper=False)
+    if opts.erase_encrypted and not opts.purge_data:
+        return dataclasses.replace(opts, purge_data=True)
+    return opts
 
 
 def run_uninstall(ctx: UninstallContext, opts: UninstallOptions) -> int:
@@ -860,10 +944,10 @@ def run_uninstall(ctx: UninstallContext, opts: UninstallOptions) -> int:
         return 1
     if opts.erase_encrypted and ctx.platform == "win32":
         return _uninstall_windows.erase_refusal()
-    if opts.erase_encrypted and not opts.purge_data:
-        opts = dataclasses.replace(opts, purge_data=True)
+    standalone = _uninstall_standalone.detect(ctx) if ctx.mac_package else None
+    opts = _effective_options(opts, standalone)
     try:
-        plan = build_plan(ctx, opts)
+        plan = build_plan(ctx, opts, standalone=standalone)
     except (OSError, RuntimeError) as exc:
         _term.emit_error(f"Uninstall inventory refused: {exc}. Nothing was changed.")
         return 1
@@ -872,6 +956,9 @@ def run_uninstall(ctx: UninstallContext, opts: UninstallOptions) -> int:
     if opts.dry_run:
         print("Dry run: nothing was changed. Keys and restoration were not checked. Success is not guaranteed.")
         return 0
+    if plan.standalone is not None and plan.standalone.blockers:
+        _term.emit_error(f"uninstall cannot start: {'; '.join(plan.standalone.blockers)}. Nothing was changed.")
+        return 1
     optional_work = (opts.purge_data and bool(plan.data or plan.device_keys)) or (
         (opts.remove_helper or opts.purge_data) and any(helper.mordred_built for helper in plan.helpers)
     )
@@ -882,6 +969,12 @@ def run_uninstall(ctx: UninstallContext, opts: UninstallOptions) -> int:
     if not _confirm(ctx, opts, plan):
         print("Uninstall cancelled; nothing was changed.")
         return 1
+    if standalone is not None:
+        return _run_standalone(ctx, opts, plan, standalone)
+    return _execute(ctx, plan, opts)
+
+
+def _execute(ctx: UninstallContext, plan: UninstallPlan, opts: UninstallOptions) -> int:
     try:
         from ._uninstall_coordinator import execute
 
@@ -894,20 +987,94 @@ def run_uninstall(ctx: UninstallContext, opts: UninstallOptions) -> int:
         return 1
 
 
+def _within_review(shown: UninstallPlan, fresh: UninstallPlan) -> bool:
+    """Whether a plan made after the services stopped deletes nothing the operator was not shown."""
+    if [child.home for child, _ in shown.profiles] != [child.home for child, _ in fresh.profiles]:
+        return False
+    pairs = [(shown, fresh), *((a, b) for (_, a), (_, b) in zip(shown.profiles, fresh.profiles, strict=True))]
+    return all(
+        set(new.erase_files) <= set(old.erase_files) and set(new.device_keys) <= set(old.device_keys)
+        for old, new in pairs
+    )
+
+
+def _run_standalone(
+    ctx: UninstallContext,
+    opts: UninstallOptions,
+    plan: UninstallPlan,
+    standalone: _uninstall_standalone.StandaloneInstall,
+) -> int:
+    """Stop the folder's services, run the guarded steps on a fresh plan, then remove the rest."""
+    if plan.standalone is None:
+        raise RuntimeError("standalone plan missing")
+    shown = plan.standalone
+    refusal = _uninstall_standalone.stop_services(ctx, shown)
+    if refusal is not None:
+        _term.emit_error(
+            f"uninstall stopped: {refusal}, then run `hermes-mordred uninstall` again. Nothing was removed."
+        )
+        return _restart_hint(shown)
+    # The services wrote to their files until now: the guarded steps compare
+    # against a plan made after they stopped, which must stay within the one shown.
+    try:
+        fresh = build_plan(ctx, opts, standalone=standalone)
+    except (OSError, RuntimeError) as exc:
+        _term.emit_error(f"Uninstall inventory refused: {exc}. Nothing was removed.")
+        return _restart_hint(shown)
+    if not _within_review(plan, fresh):
+        _term.emit_error(
+            "the plan changed while the services were stopping; nothing was removed. "
+            "Run `hermes-mordred uninstall` again to review the plan."
+        )
+        return _restart_hint(shown)
+    fresh.standalone = shown
+    rc = _execute(ctx, fresh, opts)
+    if rc != 0:
+        print("The command, login services and folder of this install were not removed.", file=sys.stderr)
+        _restart_hint(shown)
+        return rc
+    return _uninstall_standalone.finish(ctx, shown)
+
+
+def _restart_hint(shown: _uninstall_standalone.StandalonePlan) -> int:
+    """Print how to start the stopped login services again; returns the failure status 1."""
+    for line in _uninstall_standalone.restart_lines(shown):
+        print(line, file=sys.stderr)
+    return 1
+
+
 def _context_from_environment() -> UninstallContext:
     from .._core._home import hermes_home
     from ..keyvault._identity import resolve_root
 
-    return UninstallContext(home=hermes_home(), vault_root=resolve_root(None), user_home=Path.home())
+    return UninstallContext(home=hermes_home(), vault_root=resolve_root(None), user_home=Path.home(), mac_package=True)
 
 
 def cli_uninstall(args: argparse.Namespace) -> int:
-    """argparse handler for ``uninstall [--dry-run] [--yes] [--purge-data] [--remove-helper]``."""
+    """argparse handler for ``uninstall [--dry-run] [--yes] [--purge-data] [--remove-helper] ...``.
+
+    After a Mordred.pkg folder was deleted the process exits at once: its
+    interpreter and libraries were in that folder.
+    """
     opts = UninstallOptions(
         dry_run=bool(getattr(args, "dry_run", False)),
         yes=bool(getattr(args, "yes", False)),
         purge_data=bool(getattr(args, "purge_data", False)),
         erase_encrypted=bool(getattr(args, "erase_encrypted", False)),
         remove_helper=bool(getattr(args, "remove_helper", False)),
+        keep_backup_file=bool(getattr(args, "keep_backup_file", False)),
     )
-    return run_uninstall(_context_from_environment(), opts)
+    ctx = _context_from_environment()
+    rc = 1
+    try:
+        rc = run_uninstall(ctx, opts)
+    except KeyboardInterrupt:
+        rc = 130
+        raise
+    finally:
+        if ctx.home_removed:
+            with contextlib.suppress(Exception):
+                sys.stdout.flush()
+                sys.stderr.flush()
+            os._exit(rc)
+    return rc

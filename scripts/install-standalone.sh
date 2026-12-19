@@ -41,6 +41,8 @@ readonly PREVIOUS_LAUNCHER_SUFFIX="-previously-installed"
 readonly DEFAULT_MORDRED_HOME="${HOME}/.hermes-mordred"
 
 MORDRED_HOME="$DEFAULT_MORDRED_HOME"
+# 1 when this installer created MORDRED_HOME (or found it empty): only then may `uninstall` delete it as a whole.
+HOME_CREATED=0
 BIN_DIR="${HOME}/.local/bin"
 SOURCE_DIR=""
 LARGE_MODEL="ask"
@@ -689,9 +691,33 @@ EOF
   chmod 755 "$path"
 }
 
+# Whether MORDRED_HOME is this installer's own folder: it does not exist yet, it is an
+# empty real folder, or an earlier run of this installer recorded that it created it.
+note_home_created() {
+  HOME_CREATED=0
+  if [[ ! -e "$MORDRED_HOME" && ! -L "$MORDRED_HOME" ]]; then
+    HOME_CREATED=1
+  elif [[ -d "$MORDRED_HOME" && ! -L "$MORDRED_HOME" && -z "$(ls -A "$MORDRED_HOME" 2>/dev/null)" ]]; then
+    HOME_CREATED=1
+  elif [[ -f "$MORDRED_HOME/.mordred-standalone" ]] && grep -qx 'home_created=1' "$MORDRED_HOME/.mordred-standalone"; then
+    HOME_CREATED=1
+  fi
+}
+
+# The record `hermes-mordred uninstall` reads: this folder is a Mordred.pkg install, its command
+# is in BIN_DIR, and whether this installer created the folder (home_created=1: `uninstall` may
+# then delete a folder other than the default one as a whole; otherwise it keeps that folder).
+write_install_record() {
+  local record="$MORDRED_HOME/.mordred-standalone"
+  mkdir -p "$MORDRED_HOME"
+  (umask 077 && printf 'version=1\nbin_dir=%s\nhome_created=%s\n' "$BIN_DIR" "$HOME_CREATED" >"$record")
+  chmod 600 "$record"
+}
+
 install_wrappers() {
   say "Adding hermes-mordred to $BIN_DIR"
   write_wrapper hermes-mordred hermes-mordred ""
+  write_install_record
   case ":$PATH:" in
     *":$BIN_DIR:"*) ;;
     *) info "note: $BIN_DIR is not on your PATH; add it to use the hermes-mordred command by name" ;;
@@ -1128,8 +1154,9 @@ resolve_backup_file() {
 }
 
 # A file is already where this install's new backup would go: most likely the
-# backup of an earlier install, which an uninstall keeps. A backup is never
-# replaced, so this install saves its own next to it under a dated name.
+# backup of an earlier install, which `hermes-mordred uninstall --keep-backup-file`
+# keeps. A backup is never replaced, so this install saves its own next to it
+# under a dated name.
 use_new_backup_file() {
   local earlier="$BACKUP_FILE"
   BACKUP_FILE="${earlier%.mrkv}-$(date +%Y%m%d-%H%M%S).mrkv"
@@ -1275,6 +1302,7 @@ main() {
   fi
   check_host
   MORDRED_HOME="$(absolute_path "$MORDRED_HOME")"
+  note_home_created
   BIN_DIR="$(absolute_path "$BIN_DIR")"
   [[ "$MORDRED_HOME" != "$HOME/.hermes" ]] || fail "--home must not be ~/.hermes: that folder belongs to your other Hermes"
   if [[ -n "$SOURCE_DIR" ]]; then

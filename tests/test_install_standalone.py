@@ -289,6 +289,39 @@ def test_a_failed_hermes_install_is_not_marked_as_pinned(tmp_path: Path) -> None
     assert not (home / "mordred" / "pinned-hermes").exists()
 
 
+def test_the_wrapper_leaves_a_record_for_uninstall(tmp_path: Path) -> None:
+    result = _call(tmp_path, tmp_path / "none", "note_home_created", "install_wrappers")
+
+    assert result.returncode == 0, result.stderr
+    home = tmp_path / "home"
+    record = home / ".hermes-mordred" / ".mordred-standalone"
+    assert record.read_text() == f"version=1\nbin_dir={home / '.local' / 'bin'}\nhome_created=1\n"
+    if os.name == "posix":
+        assert record.stat().st_mode & 0o777 == 0o600
+    assert sorted(path.name for path in (home / ".local" / "bin").iterdir()) == ["hermes-mordred"]
+
+
+def _record_for(tmp_path: Path, folder: Path) -> str:
+    result = _call(tmp_path, tmp_path / "none", f'MORDRED_HOME="{folder}"', "note_home_created", "install_wrappers")
+    assert result.returncode == 0, result.stderr
+    return (folder / ".mordred-standalone").read_text()
+
+
+def test_the_record_says_whether_the_installer_created_the_folder(tmp_path: Path) -> None:
+    created = tmp_path / "home" / "new-folder"
+    assert "home_created=1\n" in _record_for(tmp_path, created)
+    assert "home_created=1\n" in _record_for(tmp_path, created)  # a re-run over its own folder
+
+    existing = tmp_path / "home" / "Documents"
+    existing.mkdir(parents=True)
+    (existing / "letter.txt").write_text("mine\n")
+    assert "home_created=0\n" in _record_for(tmp_path, existing)
+
+    empty = tmp_path / "home" / "empty"
+    empty.mkdir()
+    assert "home_created=1\n" in _record_for(tmp_path, empty)
+
+
 def test_a_checkout_that_is_not_hermes_mordred_is_refused(tmp_path: Path) -> None:
     result = _run(tmp_path, "--from-source", str(tmp_path))
     assert result.returncode == 1

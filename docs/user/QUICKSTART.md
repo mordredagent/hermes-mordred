@@ -56,9 +56,10 @@ that install stays as it is. When its `hermes-mordred` command is in
 `~/.local/bin`, the installer renames it to `hermes-mordred-previously-installed`, because
 `hermes-mordred` now belongs to the new folder. Use the renamed command for the
 older install, for example `hermes-mordred-previously-installed uninstall`.
-After you uninstall the older install, delete
-`~/.local/bin/hermes-mordred-previously-installed` yourself. The uninstall
-command does not remove it.
+When you uninstall the new folder with `hermes-mordred uninstall`, the renamed
+command gets its name `hermes-mordred` back. The uninstall of the older install
+leaves the renamed file: if you remove the older install for good, delete
+`~/.local/bin/hermes-mordred-previously-installed` yourself.
 
 Other running Hermes gateways, for example Hermes Desktop, do not block the
 installer. With a custom `--home`, the installer still checks every running
@@ -517,6 +518,33 @@ plaintext are not deleted, including imported Mail and Telegram history in
 
 Windows restores memory; `--purge-data` removes only its memory custody key
 and retains audit/Telegram data and keys. `--erase-encrypted` is unsupported.
+
+**Mac package (Mordred.pkg):** `hermes-mordred uninstall` removes everything
+the package installed. It recognizes the package's folder (default
+`~/.hermes-mordred`) by the command the installer wrote for it, shows the whole
+plan, and asks you to type `delete my data`. Then it stops the folder's login
+services and model servers, deletes the keys and all data (as with
+`--erase-encrypted`: nothing is decrypted), and removes the `/Library` files and
+the package receipt (`sudo` asks for your administrator password in the
+terminal), the login services, the browser registrations, the installer's
+caches and logs, the keyvault backup file, the `hermes-mordred` command, and
+the folder itself, last. A command of an earlier install that the installer
+renamed to `hermes-mordred-previously-installed` gets its name back.
+
+The backup file (`~/Downloads/mordred-keyvault-backup.mrkv` unless you chose
+another place) alone restores the keyvault on another Mac, and it is deleted:
+copy it somewhere first, or run `hermes-mordred uninstall --keep-backup-file`.
+It is deleted only when its check value equals this folder's keyvault; a backup
+of another keyvault, or a file changed after the plan was shown, is kept and
+reported. If you skip or decline the administrator password, the rest is still
+removed and the command ends with the exact commands that finish the job.
+
+Shared items stay and are listed: the PATH lines Hermes Agent's installer added
+to `~/.zshrc` or `~/.zprofile`, uv's Python downloads and cache
+(`~/.local/share/uv`, `~/.cache/uv`), the Hugging Face cache
+(`~/.cache/huggingface`) and macOS privacy permissions. Models in
+`~/models/bonsai/models` stay too. Details and the manual steps:
+[`packaging/macos/README.md`](../../packaging/macos/README.md#what-the-package-puts-on-the-mac).
 
 ## Common checks
 

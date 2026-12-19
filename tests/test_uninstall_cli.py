@@ -28,6 +28,7 @@ from mordred_hermes.keyvault._seckey_errors import _application_tag
 from mordred_hermes.keyvault.memory_crypto import is_sealed
 from mordred_hermes.wizard import (
     _runtime_gate,
+    _uninstall_standalone,
     config_decrypt_cli,
     encryption_cli,
     env_decrypt_cli,
@@ -1881,3 +1882,35 @@ def test_purge_preflight_reads_keyvault_ownership_only_after_keyvault_init(plain
         else:
             with pytest.raises((DatabaseRefused, KeyvaultCorruptError)):
                 _purge_preflight(ctx, flow)
+
+
+def test_a_home_without_mac_package_proof_gets_the_ordinary_uninstall(installed: Installed) -> None:
+    # A Hermes Desktop-like home: its own Hermes Agent checkout, but no command the Mac package wrote for it.
+    (installed.home / "hermes-agent" / ".git").mkdir()
+    managed = installed.home / "hermes-agent" / ".hermes" / "bin" / "hermes"
+    managed.parent.mkdir(parents=True)
+    managed.write_text("#!/bin/sh\n", encoding="utf-8")
+    ctx = installed.context()
+
+    assert _uninstall_standalone.detect(ctx) is None
+    plan = uninstall_cli.build_plan(ctx, UninstallOptions())
+    assert plan.standalone is None
+    assert "6. Mac package install" not in uninstall_cli.render_plan(plan, UninstallOptions())
+
+
+def test_a_mac_package_folder_leaves_launchers_and_helpers_to_the_folder(installed: Installed) -> None:
+    helper = installed.user_home / ".local" / "bin" / "hermes-mordred-sekey"  # another install's helper
+    helper.write_text("helper", encoding="utf-8")
+    ctx = installed.context()
+    opts = UninstallOptions(purge_data=True, erase_encrypted=True)
+    ordinary = uninstall_cli.build_plan(ctx, opts)
+    assert ordinary.launchers and ordinary.helpers
+
+    folder = _uninstall_standalone.StandaloneInstall(installed.home, False, (), ())
+    plan = uninstall_cli.build_plan(ctx, opts, standalone=folder)
+
+    assert plan.launchers == [] and plan.helpers == [] and not plan.hermes_env.installed
+    assert plan.standalone is not None and not plan.nothing_to_do
+    text = uninstall_cli.render_plan(plan, opts)
+    assert "3. Launchers and helpers: removed with the folder (step 6)." in text
+    assert str(helper) not in text
