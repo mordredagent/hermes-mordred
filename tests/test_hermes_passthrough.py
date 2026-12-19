@@ -127,6 +127,48 @@ def test_update_of_a_pinned_hermes_is_refused(
     )
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["-p", "default", "update"],
+        ["--profile", "default", "update"],
+        ["--profile=default", "update"],
+        ["--reasoning", "high", "update", "--yes"],
+        ["--yolo", "update"],
+        ["--", "update"],
+        ["-p", "default", "--", "update"],
+    ],
+    ids=["short-profile", "long-profile", "profile-equals", "reasoning", "flag", "double-dash", "profile-double-dash"],
+)
+def test_update_after_hermes_global_options_is_refused(
+    home: Path, execv: list[tuple[str, list[str]]], args: list[str]
+) -> None:
+    """Regression: `hermes-mordred hermes -p default update` updated the pinned Hermes."""
+    _executable(home / HERMES_LAUNCHER)
+    (home / PINNED_HERMES_MARKER).parent.mkdir(parents=True)
+    (home / PINNED_HERMES_MARKER).write_text(COMMIT)
+
+    assert hermes_cli.run(args) == 1
+
+    assert execv == []
+
+
+@pytest.mark.parametrize(
+    "args",
+    [["chat", "update"], ["chat", "-q", "update"], ["-p", "default", "chat", "update"], ["--", "chat", "update"]],
+    ids=["chat-word", "chat-query", "profile-chat", "double-dash-chat"],
+)
+def test_update_that_is_not_the_subcommand_goes_through(
+    home: Path, execv: list[tuple[str, list[str]]], args: list[str]
+) -> None:
+    hermes = str(_executable(home / HERMES_LAUNCHER))
+    (home / PINNED_HERMES_MARKER).parent.mkdir(parents=True)
+    (home / PINNED_HERMES_MARKER).write_text(COMMIT)
+    with pytest.raises(_Exec):
+        hermes_cli.run(args)
+    assert execv == [(hermes, [hermes, *args])]
+
+
 def test_only_update_itself_is_refused(home: Path, execv: list[tuple[str, list[str]]]) -> None:
     hermes = str(_executable(home / HERMES_LAUNCHER))
     (home / PINNED_HERMES_MARKER).parent.mkdir(parents=True)

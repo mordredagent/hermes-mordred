@@ -62,10 +62,34 @@ def _pinned_commit(home: Path) -> str | None:
     return commit[:8] or "unknown"
 
 
+def _may_run_update(args: list[str]) -> bool:
+    """Whether Hermes may take ``update`` as its subcommand in ``args``.
+
+    Hermes accepts global options before the subcommand, some with a value
+    (``-p NAME``, ``--reasoning LEVEL``), and treats the word after ``--`` as
+    the subcommand. Which options take a value is Hermes's to say, so a word
+    right after an option is treated as either; the scan stops at the first word
+    that can only be the subcommand. This errs towards refusing.
+    """
+    after_option = False
+    for index, word in enumerate(args):
+        if word == "--":
+            return args[index + 1 : index + 2] == ["update"]
+        if word.startswith("-") and word != "-":
+            after_option = "=" not in word
+            continue
+        if word == "update":
+            return True
+        if not after_option:
+            return False
+        after_option = False
+    return False
+
+
 def run(args: list[str]) -> int:
     """Run Hermes with ``args``; on POSIX this replaces the process and never returns on success."""
     home = hermes_home()
-    if args[:1] == ["update"]:
+    if _may_run_update(args):
         commit = _pinned_commit(home)
         if commit is not None:
             print(
