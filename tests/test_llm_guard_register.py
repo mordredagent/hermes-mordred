@@ -9,7 +9,7 @@ PR1 plugin wiring:
   harness detection at session start.
 
 Hook *order* matters even within a single ``on_session_start`` slot
-(HOOK_PAYLOADS.md §1: callbacks fire in registration order). The enforce
+(callbacks fire in registration order). The enforce
 handler is registered AFTER harness — verified by a dedicated test on the
 recorded order.
 """
@@ -163,7 +163,7 @@ class TestRegisterEntryPoint:
     def test_register_wires_both_session_start_callbacks_in_order(self) -> None:
         """PR2: ``harness_detect`` is registered FIRST, then ``enforce``.
 
-        HOOK_PAYLOADS.md §1: callbacks fire in registration order. The
+        Callbacks fire in registration order. The
         harness refusal must short-circuit before enforce so a harness
         primary aborts the session even when the active provider would
         otherwise pass enforce's allowlist check.

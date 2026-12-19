@@ -18,8 +18,7 @@ semantics for keyvault state:
   ``str()`` does NOT include the corrupted contents (audit safety —
   partially-overwritten JSON could contain secret-shaped bytes).
 
-These tests pin the contract. See SPEC.md §"PR4 API contract / File-
-safety semantics" for the canonical wording.
+These tests pin the contract.
 """
 
 from __future__ import annotations

@@ -8,8 +8,8 @@ computation. It is **deliberately decoupled** from the ``mordred_hermes``
 package so it can be carried to a stripped-down offline machine that
 only has ``python3`` + ``blake3`` installed.
 
-The canonical algorithm is frozen in
-``docs/dev/SPEC.md §Key generation and verification digest``::
+The canonical algorithm (frozen in
+``mordred_hermes.keyvault.digest``)::
 
     H               := BLAKE3 (32-byte digest mode)
     seed_hash       := H(SeedPhrase as UTF-8 bytes)
@@ -30,7 +30,7 @@ Unicode normalization rules (copied verbatim from
   Cf chars are entropy — collapsing any of them would conflate distinct
   passphrase choices.
 
-Operator preparation (see ``docs/dev/setup.md``):
+Operator preparation:
 
     1. On a second device that has internet: ``pip install blake3``
     2. Copy this file to the second device (USB / QR / printed-and-typed).
@@ -69,7 +69,7 @@ except ImportError as err:  # pragma: no cover - only reached when blake3 is abs
     # The _KV_OFFLINE_REEXEC env guard prevents an infinite loop if the venv
     # python ALSO lacks blake3. On a stripped-down air-gapped device the venv
     # path does not exist, so we skip the re-exec and fall through to the
-    # install hint below (the script stays portable — see SPEC offline tool).
+    # install hint below (the script stays portable).
     _venv_python = Path(__file__).resolve().parents[1] / ".venv" / "bin" / "python"
     _script = str(Path(__file__).resolve())
     if not os.environ.get("_KV_OFFLINE_REEXEC") and _venv_python.exists():
@@ -101,7 +101,7 @@ except ImportError as err:  # pragma: no cover - only reached when blake3 is abs
 
 # SPEC fixed vector. Must match
 # tests/test_keyvault_digest.py:SPEC_*. If the canonical
-# algorithm ever changes (SPEC update), both pins move together.
+# algorithm ever changes, both pins move together.
 _SPEC_SEED = "test seed"
 _SPEC_PASS = "test pass"  # noqa: S105 - published test vector
 _SPEC_POW_TOP4 = bytes.fromhex("deadbeef")
@@ -168,7 +168,7 @@ def _self_test() -> int:
 
     Returns 0 on match, 1 on mismatch. The pinned digest is printed
     either way so the operator can eyeball-check it against a trusted
-    reference (e.g. SPEC.md or a printed copy).
+    reference (e.g. a printed copy).
     """
     actual = compute_digest(_SPEC_SEED, _SPEC_PASS, _SPEC_POW_TOP4)
     actual_hex = actual.hex()

@@ -6,7 +6,7 @@ Two entry points:
   ``metadata.mordred.network_requirements`` + active policy mode.
 - :func:`evaluate_pre_tool_call` — runtime ``pre_tool_call`` hook decision.
   v1 is generic tool-name allowlist only; per-skill enforcement is not
-  possible because ``origin_skill`` is absent from the payload (HOOK_PAYLOADS.md §4).
+  possible because ``origin_skill`` is absent from the payload.
 
 All decisions return a :class:`PolicyOutcome` carrying a frozen
 :data:`~._audit_reasons.ReasonCode`. Mypy strict catches drift between
@@ -27,7 +27,7 @@ Decision: TypeAlias = Literal["allow", "block", "warn"]
 
 VALID_NETWORK_REQUIREMENTS: Final[frozenset[str]] = frozenset({"tor", "vpn", "clearnet", "local-only"})
 
-# Default strict-mode clearnet blocklist (POLICY.md §Runtime (`pre_tool_call`)).
+# Default strict-mode clearnet blocklist for ``pre_tool_call``.
 DEFAULT_STRICT_CLEARNET_TOOL_BLOCKLIST: Final[frozenset[str]] = frozenset({"web_fetch", "web_search"})
 
 
@@ -48,7 +48,7 @@ def evaluate_install(
 ) -> PolicyOutcome:
     """Decide whether ``hermes mordred install <skill>`` should proceed.
 
-    Network decision matrix (POLICY.md §Install-time):
+    Network decision matrix:
 
     ======= ========================== ============== ============================================
     mode    network_requirements       decision       reason
@@ -61,7 +61,7 @@ def evaluate_install(
     lenient *                          allow          None
     ======= ========================== ============== ============================================
 
-    Keyvault opt-in enforcement (POLICY.md §Install-time). When the skill
+    Keyvault opt-in enforcement. When the skill
     declares ``metadata.mordred.requires_keyvault: true`` (``requires_keyvault``)
     and the Mordred keyvault holds no keys (``keyvault_initialized`` is False):
 
@@ -112,7 +112,7 @@ def evaluate_pre_tool_call(
     """Decide whether a ``pre_tool_call`` should be blocked.
 
     v1 is generic tool-name allowlist only — ``origin_skill`` is absent from
-    the Hermes payload (HOOK_PAYLOADS.md §4) so per-skill enforcement is not
+    the Hermes payload so per-skill enforcement is not
     possible at runtime. Per-skill logic lives in :func:`evaluate_install`.
 
     Phase 1 ``active_path`` is always ``None`` because Phase 3 wires the

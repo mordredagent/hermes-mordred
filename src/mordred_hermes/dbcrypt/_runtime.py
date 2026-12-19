@@ -8,8 +8,7 @@ interpreter-startup bootstrap, before Hermes imports ``sqlite3`` — swaps the
 ``sqlite3`` module for SQLCipher and keys Hermes's own databases with a key
 derived from the existing agent-memory key. When not armed nothing changes.
 
-Native activation is independently gated on each platform. See
-``docs/dev/STATE_DB_ENCRYPTION.md``.
+Native activation is independently gated on each platform.
 """
 
 from __future__ import annotations

@@ -1,8 +1,5 @@
 """``hermes mordred vault {status,...}`` — at-rest vault CLI.
 
-The path and lifecycle contracts live in ``docs/dev/PATHS.md`` and
-``docs/dev/SPEC.md``.
-
 The at-rest vault (``keyvault/{vault,manifest,anchor,file_container}.py``)
 generalises secret-at-rest encryption beyond the legacy keyvault. This module
 is the ``hermes-mordred vault`` argparse surface: it wires each subcommand to
@@ -85,7 +82,7 @@ def cli_add(args: argparse.Namespace) -> int:
 def _default_migrate_sources() -> list[Path]:
     """The canonical Hermes plaintext files to import — those that exist.
 
-    The vault's reason for being (design §8.2): the operator's existing
+    The vault's reason for being: the operator's existing
     ``<hermes home>/.env`` and ``<hermes home>/config.yaml``. Absent ones are
     skipped so a no-argument ``vault migrate`` imports whatever is actually
     there. Resolved via this module's :func:`_hermes_home` so tests can

@@ -3,8 +3,7 @@ manifest, import/restore direction).
 
 Split out of ``_secret_ops`` (June sweep PR-6 follow-up) to keep that module
 under the repo's LOC guideline. Owns the import half of the whole-keyvault
-backup manifest described in SPEC.md §"export_backup / import_backup
-(ciphertext-rewrap manifest)":
+ciphertext-rewrap backup manifest:
 
 - ``_decode_manifest_aes_blob`` / ``_parse_import_envelope`` /
   ``_parse_import_manifest`` — shape-validate the AES-GCM-authenticated
@@ -321,8 +320,7 @@ def import_backup(
 ) -> str:
     """Restore a keyvault from an :func:`export_backup` blob on this device.
 
-    Verify-before-decrypt (SPEC.md §"export_backup / import_backup", PR2
-    Codex review #4): the verification digest is recomputed from the
+    Verify-before-decrypt: the verification digest is recomputed from the
     transcribed ``(seed_phrase, passphrase, pow_bytes)`` and checked against
     the digest embedded in the blob BEFORE any KDF / decryption runs. A
     mismatch raises :class:`RecoveryDigestMismatch` with NO Enclave or

@@ -16,12 +16,9 @@ Step-D lifecycle surface:
 
 Step-E adds ``export_backup`` / ``import_backup`` — the ciphertext-rewrap
 manifest that makes a keyvault recoverable on a second device even though
-the Secure Enclave wrapping key is non-exportable. See SPEC.md
-§"export_backup / import_backup (ciphertext-rewrap manifest)".
+the Secure Enclave wrapping key is non-exportable.
 
-Authoritative contract lives in ``docs/dev/SPEC.md``
-§"PR4 API contract & MREN envelope wire format". Codex pre-implementation
-review (3 BLOCKER + 5 HIGH) drove the split normalization in this
+Codex pre-implementation review (3 BLOCKER + 5 HIGH) drove the split normalization in this
 module: applying ``casefold`` and whitespace-collapse uniformly to the
 passphrase weakens entropy, so the two normalizers diverge intentionally.
 """
@@ -67,28 +64,27 @@ __all__ = [
     "verify_digest",
 ]
 
-# Default seed-display TTL per SPEC.md §"SeedDisplayHandle (opaque)".
+# Default seed-display TTL for SeedDisplayHandle.
 # 60 seconds matches the seed-display screen-blackout window; prepare_generate
 # bakes the deadline into the returned handle so the wipe-on-expiry path is
 # reachable from realistic call sites.
 _SEED_DISPLAY_DEFAULT_TTL_SECONDS = 60.0
 
-# The verification digest is always a 32-byte BLAKE3 output (SPEC.md
-# §"Key generation and verification digest"). SeedDisplayHandle validates
+# The verification digest is always a 32-byte BLAKE3 output (see
+# digest.py). SeedDisplayHandle validates
 # its ``expected_digest`` against this so a wrong-length value cannot reach
 # confirm_generate's hmac.compare_digest as a silent always-mismatch.
 _VERIFICATION_DIGEST_LEN = 32
 
 # Resolved key_id when the caller passes ``key_id=None`` to confirm_generate
-# / generate. v1 keyvault is single-key per user (SPEC Story 5 — one
+# / generate. v1 keyvault is single-key per user (one
 # keyvault initialization); a deterministic literal keeps the wizard flow
 # and re-init detection simple.
 _DEFAULT_KEY_ID = "default"
 
 
 # ----------------------------- SeedDisplayHandle (PR4 step-D) -----------------------------
-# Opaque-class contract frozen in SPEC.md §"PR4 API contract / SeedDisplayHandle
-# (opaque, codex BLOCKER #3)". The class stays here in api.py (kept to avoid
+# Opaque-class contract (codex BLOCKER #3). The class stays here in api.py (kept to avoid
 # breaking api.py consumers — PR7 decision); the screen-blackout / 60s timer /
 # screenshot-detection flow that consumes it lives in ``seed_display.py``
 # (:func:`display_seed`). The external contract (slots, redacted repr, raising
@@ -124,7 +120,7 @@ class SeedDisplayHandle:
     the same buffer also observes zero bytes after release.
     """
 
-    # __slots__ order matches SPEC.md §"SeedDisplayHandle (opaque)" with two
+    # __slots__ order is the three base slots with two
     # PR4-step-D extensions:
     #   - ``_expected_digest`` (4th slot) carries the BLAKE3 digest computed
     #     at prepare_generate time so confirm_generate can verify the
@@ -133,10 +129,9 @@ class SeedDisplayHandle:
     #   - ``_lock`` (5th slot) is a per-handle threading.Lock that serializes
     #     consume() so the one-shot guarantee holds even if the handle is
     #     shared across threads (codex pre-merge P2, 2026-05-15).
-    # The first three slots are SPEC-ordered; ruff's natural-sort lint is
+    # The first three slots are fixed-order; ruff's natural-sort lint is
     # suppressed because the test pins the exact tuple value (see
-    # test_slots_value_is_exact_five_tuple). SPEC.md §"SeedDisplayHandle
-    # (opaque)" carries a matching "Step-D extension" callout.
+    # test_slots_value_is_exact_five_tuple).
     __slots__ = ("_payload", "_consumed", "_deadline", "_expected_digest", "_lock")  # noqa: RUF023
 
     def __init__(
@@ -164,7 +159,7 @@ class SeedDisplayHandle:
         self._payload = bytearray(normalized_seed.encode("utf-8"))
         self._consumed = False
         # Absolute monotonic timestamp — caller computes
-        # ``time.monotonic() + ttl`` (default ttl = 60.0s per SPEC).
+        # ``time.monotonic() + ttl`` (default ttl = 60.0s).
         self._deadline = deadline_monotonic
         self._expected_digest = digest
         # Serializes consume() — the check / decode / wipe / set section is
@@ -358,8 +353,7 @@ def prepare_generate(
     """Compute the verification digest in-memory and package the normalized
     seed for the display flow.
 
-    Two-phase generate (SPEC.md §"PR4 API contract / Two-phase generate",
-    codex BLOCKER #2): a single-call ``generate(seed, passphrase, pow)``
+    Two-phase generate (codex BLOCKER #2): a single-call ``generate(seed, passphrase, pow)``
     would create Keychain state and write meta.json before the user has
     confirmed the digest via the offline channel. Splitting into
     ``prepare_generate`` (this function, pure with respect to disk) and
@@ -545,8 +539,8 @@ def confirm_generate(
 ) -> GenerateResult:
     """Finalize key generation once the verification digest is confirmed.
 
-    The durable half of two-phase generate (SPEC.md §"Two-phase generate",
-    codex BLOCKER #2). :func:`prepare_generate` computed the digest in
+    The durable half of two-phase generate (codex
+    BLOCKER #2). :func:`prepare_generate` computed the digest in
     memory; the user transcribed the seed and confirmed the digest via the
     offline channel; this function commits the durable state — but only if
     ``user_confirmed_digest`` matches.
@@ -560,10 +554,10 @@ def confirm_generate(
        payload before raising :class:`SeedDisplayExpired`.
     2. ``hmac.compare_digest`` against that digest. On mismatch: emit
        ``keyvault.init_denied`` and raise :class:`VerificationDigestMismatch`
-       — NO Keychain / filesystem mutation (POLICY.md #23). A sink failure
+       — NO Keychain / filesystem mutation. A sink failure
        during the denied emit is chained as ``__context__`` on the raised
        exception.
-    3. Re-init guard — v1 keyvault is single-key (SPEC Story 5). Reject
+    3. Re-init guard — v1 keyvault is single-key. Reject
        with :class:`RuntimeError` if any main or auxiliary native-key
        ownership state already exists. Checked once unlocked (before
        ``init_started``, so a rejected re-init leaves no dangling audit
@@ -571,8 +565,8 @@ def confirm_generate(
     4. On match — the durable phase:
 
        a. Emit ``keyvault.init_started``. Durability barrier: if the audit
-          sink raises here the whole init aborts (fail-closed, POLICY.md
-          #21) — no key, no ``meta.json`` row.
+          sink raises here the whole init aborts (fail-closed) — no key, no
+          ``meta.json`` row.
        b. Under ``keyvault_lock`` (a single hold): re-check the re-init
           guard (TOCTOU-safe), then ``wrap.generate_wrapping_key`` to
           create the Enclave keypair. Key generation is OUTSIDE the inner
@@ -584,7 +578,7 @@ def confirm_generate(
           A second durable save clears pending; cleanup failure never deletes
           the now-owned key, and any remaining pending marker blocks use.
        d. Emit ``keyvault.init_completed``. The init is already durable,
-          so a sink failure is suppressed (POLICY.md #22); a line is
+          so a sink failure is suppressed; a line is
           written to stderr for the operator.
 
     ``backend`` is keyword-only and required, matching the ``encrypt`` /
@@ -617,8 +611,8 @@ def confirm_generate(
             sink_exc,
         )
 
-    # 3. Re-init guard (advisory pre-check). v1 keyvault is single-key
-    #    (SPEC Story 5): reject if any key already exists, BEFORE emitting
+    # 3. Re-init guard (advisory pre-check). v1 keyvault is single-key:
+    #    reject if any key already exists, BEFORE emitting
     #    init_started, so a rejected re-init leaves no dangling init_started
     #    in the audit log. Re-checked authoritatively under the lock below.
     #    ``load_meta`` on a missing meta.json returns an empty keyvault and
@@ -631,7 +625,7 @@ def confirm_generate(
 
     # 4a. init_started — durability barrier. NO try/except: a sink exception
     #     propagates and aborts the init before any Keychain / filesystem
-    #     mutation (fail-closed — POLICY.md #21).
+    #     mutation (fail-closed).
     audit_sink(
         {
             "event": "keyvault.init",
@@ -661,7 +655,7 @@ def confirm_generate(
     )
 
     # 4c. init_completed — success-path emit. The init is already durable,
-    #     so a sink exception is suppressed (POLICY.md #22); a single line
+    #     so a sink exception is suppressed; a single line
     #     on stderr lets the operator investigate without losing the key.
     try:
         audit_sink(
@@ -673,7 +667,7 @@ def confirm_generate(
                 "verification_digest_hex_prefix": verification_digest[:8].hex(),
             }
         )
-    except Exception as exc:  # success-path suppress (POLICY.md #22)
+    except Exception as exc:  # success-path suppress
         from .._core import _term
 
         _term.emit_warn(
@@ -710,9 +704,8 @@ def generate(
     pre-check the digest itself. confirm_generate reads the handle's
     prepared digest (via ``expected_digest()`` — it does not consume the
     handle), compares ``expected_digest`` against it, and emits
-    ``keyvault.init_denied`` on a mismatch. (SPEC.md sketched an early
-    in-``generate`` check that raised without an audit emit; delegating is
-    simpler and gives a non-interactive mismatch the same audit trail as
+    ``keyvault.init_denied`` on a mismatch. (Delegating
+    gives a non-interactive mismatch the same audit trail as
     the interactive path.)
     """
     from ._windows_capability import refuse_unported_on_windows

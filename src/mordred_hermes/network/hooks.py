@@ -4,7 +4,7 @@ Hermes invokes hooks via ``invoke_hook(name, **kwargs)``. Each handler
 accepts arbitrary kwargs because Hermes adds payload fields without
 breaking the call-site contract - the handler ignores unknown kwargs.
 
-Return-shape contracts (HOOK_PAYLOADS.md §1, §4):
+Return-shape contracts:
 
 - ``on_session_start`` - return ignored. Raising
   :class:`MordredPathBringupFailed` (``BaseException``) escapes the
@@ -631,7 +631,7 @@ def wait_until_ready(*, timeout: float = 5.0, poll_interval: float = 0.05) -> bo
     """Poll ``api.status().ready`` until true or timeout.
 
     Hermes loads bundled / user / project plugins before entry-point
-    plugins (HOOK_PAYLOADS.md §1). Sibling plugins whose
+    plugins. Sibling plugins whose
     ``on_session_start`` fires earlier may issue outbound calls before
     our path is ready. Those plugins should call this helper to wait
     deterministically.

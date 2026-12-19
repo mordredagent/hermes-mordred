@@ -1,6 +1,6 @@
 """Tests for ``keyvault.log_encryption``.
 
-SPEC.md §Audit log policy and §Encrypted audit-log wire format require:
+The encrypted audit log requires:
 
 - :class:`EncryptedWriter` is an AES-GCM-encrypting implementation of the
   Phase 1 ``Writer`` Protocol frozen in

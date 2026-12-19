@@ -1,7 +1,6 @@
 """``hermes-mordred keyvault {list,verify-digest,recover,init}`` — keyvault CLI.
 
 Phase 4 PR8 (``list`` / ``verify-digest``) + PR10 (``recover`` / ``init``).
-SPEC.md §4.2.
 
 ``list`` / ``verify-digest`` only *read* the on-disk keyvault layout
 (``meta.json`` + ``digests/<key_id_hash>.commit``); they need neither a
@@ -23,7 +22,7 @@ read helpers import on any platform.
   :func:`init_keyvault` / :class:`TerminalSeedSurface`.
 
 The wizard owns reads over ``~/.hermes/mordred/keyvault/``; ``keyvault``
-itself remains the sole writer (PATHS.md).
+itself remains the sole writer.
 """
 
 from __future__ import annotations
@@ -297,8 +296,8 @@ def _validated_seed_and_pow(seed_phrase: str) -> tuple[str, bytes] | None:
         _term.emit_error(f"Seed Phrase rejected: {exc}")
         return None
 
-    # PoW is a deterministic function of the normalized seed (SPEC
-    # §"Proof-of-Work (PoW) algorithm"), so recovery recomputes it rather
+    # PoW is a deterministic function of the normalized seed
+    # (:func:`kvpow.compute_pow`), so recovery recomputes it rather
     # than asking the operator to transcribe 32 more bytes.
     pow_bytes = kvpow.compute_pow(normalized_seed, difficulty_bits=kvpow.POW_DIFFICULTY_BITS)
     return normalized_seed, pow_bytes

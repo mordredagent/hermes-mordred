@@ -12,7 +12,7 @@ acknowledgements (capabilities -> gate -> ceremony -> proof -> lifecycle),
 reads ``/memory/status`` and disables memory again. The profile keeps its own
 fresh CNG key (purge stays a CLI ceremony); failures preserve the profile and
 journals and only its path is printed. The packaged Desktop UI steps (launch,
-page render, restart) are the manual part of the recipe in ``docs/dev/CI.md``.
+page render, restart) are checked by hand.
 """
 
 from __future__ import annotations

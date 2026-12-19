@@ -219,8 +219,7 @@ def register_checked_vfs(driver: ModuleType, *, root: Path) -> VfsRegistration:
 
     Admission is source-controlled: Windows Server x64 with the qualified 0.5.7
     driver pair and the distribution-owned DLL. Enterprise multi-session
-    (ServerRdsh) and workstation editions are refused. Native acceptance is
-    recorded separately in docs/dev/CI.md.
+    (ServerRdsh) and workstation editions are refused.
     """
     if sys.platform != "win32":
         raise RuntimeError("checked VFS requires Windows")

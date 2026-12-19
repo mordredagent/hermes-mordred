@@ -7,9 +7,8 @@ deliberately free of side effects: no file writes, no ``HERMES_BASE``, no
 which calls :func:`collect_network_answers` / :func:`network_answers_from_args`
 and then persists the result.
 
-The per-prompt description strings (mirrors of the Tor / VPN tables in
-``docs/user/USAGE.md``) live here next to the prompts that use
-them; ``network_cli`` re-exports the handful the tests assert on.
+The per-prompt description strings live here next to the prompts that
+use them; ``network_cli`` re-exports the handful the tests assert on.
 """
 
 from __future__ import annotations
@@ -39,8 +38,7 @@ from .configure import PromptIO
 #: ``PromptToolkitIO``). Before this each prompt opened as a bare label with no
 #: hint of what it does (UX request 2026-06-15); these orient the operator the
 #: same way the keyvault-init intro and the ``configure`` policy-mode
-#: descriptions do. Copy condenses the "What each route is" section of
-#: ``docs/user/USAGE.md`` so the wizard and the docs never drift.
+#: descriptions do.
 _NETWORK_PATH_DESCRIPTIONS: Final[Mapping[str, str]] = {
     "tor": "Anonymity via the Tor network — slowest; needs `tor` installed",
     "vpn": "IP privacy via any VPN — faster; Mullvad recommended (paid)",
@@ -56,8 +54,7 @@ _NETWORK_PATH_DESCRIPTIONS: Final[Mapping[str, str]] = {
 #: prompts. The three Mullvad lines within the VPN block surface only when the
 #: Mullvad VPN provider is selected (the provider question is asked first), so
 #: a WireGuard / custom-VPN user is never prompted for a Mullvad account number
-#: (UX request 2026-06-16). Mirrors the per-prompt Tor / VPN tables in
-#: ``docs/user/USAGE.md``.
+#: (UX request 2026-06-16).
 _TOR_BINARY_DESCRIPTION: Final[str] = (
     "Tor route only — where the `tor` program is. Leave as `tor` if it's on your PATH."
 )
@@ -78,7 +75,7 @@ _MULLVAD_KILLSWITCH_DESCRIPTION: Final[str] = (
 
 #: Provider selector shown when the `vpn` route is in play. Mullvad is the
 #: recommended default (strict-capable); wireguard / custom let you use any
-#: other VPN (off / lenient only — see QUICKSTART "Using a different VPN").
+#: other VPN (off / lenient only).
 _VPN_PROVIDER_DESCRIPTIONS: Final[Mapping[str, str]] = {
     "mullvad": "Recommended. Paid Mullvad account; the only provider allowed in strict mode.",
     "wireguard": "Any VPN with a WireGuard `.conf` (Proton VPN, IVPN, self-hosted). off/lenient only.",

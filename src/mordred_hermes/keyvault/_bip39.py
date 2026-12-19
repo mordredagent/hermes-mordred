@@ -1,7 +1,7 @@
 """mordred_keyvault._bip39 — BIP39 24-word mnemonic generation.
 
 ``keyvault init`` (Phase 4 PR10) generates the Seed Phrase the user
-transcribes by hand. SPEC.md §"Key hierarchy" fixes v1 at a 24-word
+transcribes by hand. v1 is fixed at a 24-word
 BIP39 seed (256-bit entropy), so this module deliberately supports
 *only* 256-bit entropy — other lengths raise ``ValueError`` rather than
 silently producing a shorter phrase.

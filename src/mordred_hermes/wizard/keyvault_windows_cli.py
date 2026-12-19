@@ -50,7 +50,7 @@ _CAPABILITY_FOR: dict[NativeRole, CapabilityName] = {
     "telegram": "telegram_hardware",
 }
 _OPERATION = "keyvault native init"
-#: SPEC-frozen notice, printed whenever a Windows CNG custody key is created.
+#: Frozen notice, printed whenever a Windows CNG custody key is created.
 CUSTODY_NOTICE = (
     "There is no per-use presence and no portable recovery: losing the TPM, this Windows account or this "
     "profile directory loses data encrypted under these keys. Disable memory encryption while the TPM is "

@@ -272,64 +272,54 @@ def test_user_optional_extras_do_not_drift_from_pyproject_or_docs(tmp_path: Path
     assert feature_line is not None, "--help output lost its 'Feature extras:' line"
     assert feature_line == "Feature extras: " + ", ".join(extras_in_order)
 
-    # Scope the Quickstart check to the extras table block; the same names
-    # appear in prose elsewhere and must not satisfy a stale-table assertion.
-    quickstart = (ROOT / "docs" / "user" / "QUICKSTART.md").read_text(encoding="utf-8")
-    assert "| Extra | Use it for |" in quickstart, "QUICKSTART.md extras table header changed"
-    table = quickstart.split("| Extra | Use it for |", 1)[1].split("\n\n", 1)[0]
+    # Scope the docs check to the extras table block; the same names appear
+    # in prose elsewhere and must not satisfy a stale-table assertion.
+    usage = (ROOT / "docs" / "USAGE.md").read_text(encoding="utf-8")
+    assert "| Extra | Use it for |" in usage, "docs/USAGE.md extras table header changed"
+    table = usage.split("| Extra | Use it for |", 1)[1].split("\n\n", 1)[0]
     for extra in user_extras:
-        assert f"| `{extra}` |" in table, f"QUICKSTART.md extras table omits {extra!r}"
+        assert f"| `{extra}` |" in table, f"docs/USAGE.md extras table omits {extra!r}"
 
 
 def test_user_docs_lead_with_the_installer_and_path_command() -> None:
-    quickstart = (ROOT / "docs" / "user" / "QUICKSTART.md").read_text(encoding="utf-8")
+    usage = (ROOT / "docs" / "USAGE.md").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     install_command = (
         "curl -fsSL https://raw.githubusercontent.com/mordredagent/hermes-mordred/main/scripts/install.sh | bash"
     )
 
-    assert install_command in quickstart
-    assert "hermes-mordred configure" in quickstart
+    assert install_command in usage
+    assert "hermes-mordred configure" in usage
     assert install_command in readme
     assert "hermes-mordred setup" in readme
 
 
 def test_user_docs_describe_installer_options() -> None:
-    paths = (
-        ROOT / "docs" / "user" / "QUICKSTART.md",
-        ROOT / "docs" / "user" / "EXTENSION.md",
-    )
+    usage = (ROOT / "docs" / "USAGE.md").read_text(encoding="utf-8")
 
-    for path in paths:
-        document = path.read_text(encoding="utf-8")
-        assert "bash -s -- --with-extension" in document, f"{path.relative_to(ROOT)} omits --with-extension"
-        assert "--version VERSION" in document, f"{path.relative_to(ROOT)} omits --version"
-        assert "`messaging`" not in document, f"{path.relative_to(ROOT)} still mentions the removed messaging extra"
-
-    # Keep the common path focused on --with-extension. Quickstart owns the
-    # advanced installer options.
-    quickstart = paths[0].read_text(encoding="utf-8")
-    assert "--extras LIST" in quickstart
-    assert "--all-extras" in quickstart
+    assert "bash -s -- --with-extension" in usage, "docs/USAGE.md omits --with-extension"
+    assert "--version VERSION" in usage, "docs/USAGE.md omits --version"
+    assert "`messaging`" not in usage, "docs/USAGE.md still mentions the removed messaging extra"
+    assert "--extras LIST" in usage, "docs/USAGE.md omits --extras LIST"
+    assert "--all-extras" in usage, "docs/USAGE.md omits --all-extras"
 
     # A `hermes` self-update recreates ~/.hermes/hermes-agent/venv, so a bare
     # re-run of the installer only gets what that re-run itself asks for; the
-    # package-upgrade section must tell the reader to repeat the same --extras /
+    # upgrade section must tell the reader to repeat the same --extras /
     # --all-extras / --with-extension flags, not just "re-run the installer".
-    usage = (ROOT / "docs" / "user" / "USAGE.md").read_text(encoding="utf-8")
-    upgrading_section = usage.split("## 9. Package upgrades and removal", 1)[1]
-    assert "--extras" in upgrading_section, "USAGE.md package-upgrade section omits --extras"
+    upgrading_section = usage.split("## Upgrade and uninstall", 1)[1]
+    assert "--extras" in upgrading_section, "docs/USAGE.md upgrade section omits --extras"
     assert "recreate" in upgrading_section, (
-        "USAGE.md package-upgrade section does not explain that a recreated venv only gets what the re-run asks for"
+        "docs/USAGE.md upgrade section does not explain that a recreated venv only gets what the re-run asks for"
     )
 
 
 @pytest.mark.parametrize(
     "relative_path",
-    ["README.md", "docs/user/QUICKSTART.md", "docs/user/USAGE.md", "docs/user/EXTENSION.md"],
+    ["README.md", "docs/USAGE.md"],
 )
 def test_user_docs_do_not_reintroduce_the_cli_path_variable(relative_path: str) -> None:
-    """The `$M` idiom outlived its first removal in the docs README/QUICKSTART link to."""
+    """The user docs must not bring back the `$M` CLI-path idiom."""
     document = (ROOT / relative_path).read_text(encoding="utf-8")
 
     assert not re.search(r"^M=", document, re.MULTILINE), f"{relative_path} reintroduces the `M=...` assignment"

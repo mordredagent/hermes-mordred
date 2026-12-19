@@ -193,9 +193,9 @@ and another task's token refuse. A lost start response is still a start
 intent requiring cleanup. `stop` waits for observed stopped state; `verify`
 queries EC2 again. Never delete the receipt/supervisor while a run is active.
 Receipts and supervisor logs contain operational metadata, never exported
-AWS credentials. Live results belong in the PR description after execution
-(see `docs/dev/CI.md` §Manual live-device validation log); an import or
-diagnostic probe pass alone is not product support.
+AWS credentials. Live results belong in the description of the validated PR
+after execution; an import or diagnostic probe pass alone is not product
+support.
 
 ## Windows wheel build inputs
 

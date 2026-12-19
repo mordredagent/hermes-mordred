@@ -41,13 +41,12 @@ from argon2.low_level import hash_secret_raw
 
 from . import crypto
 
-# Wire format constants — DO NOT CHANGE without bumping `version` and
-# updating SPEC.md.
+# Wire format constants — DO NOT CHANGE without bumping `version`.
 MAGIC: bytes = b"MRKV"
 VERSION: int = 1
 KDF_ID_ARGON2ID: int = 1
 
-# Argon2id cost parameters (SPEC §`mordred_keyvault` §Implementation).
+# Argon2id cost parameters.
 # Memory is in KiB.
 _ARGON2_M_COST_KIB: int = 46 * 1024  # 47104 KiB = 46 MiB
 _ARGON2_T_COST: int = 1

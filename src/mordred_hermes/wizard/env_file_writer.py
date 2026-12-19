@@ -7,7 +7,7 @@ secret never crosses any other Mordred-owned filesystem path -- that file's
 0600 mode plus the parent dir's 0700 mode is the only at-rest protection
 this writer provides.
 
-Contract (mirrors PATHS.md §193 "credentials directory"):
+Contract:
 - Upserts ``KEY=value`` lines without disturbing unrelated lines.
 - Empty value → remove the line if present (so a user clearing the
   prompt removes the stale secret instead of leaving ``KEY=`` empty).

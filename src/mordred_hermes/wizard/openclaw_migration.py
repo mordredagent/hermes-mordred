@@ -1,7 +1,6 @@
 """Story 1.5 -- migrate ``~/.openclaw/mordred/`` into ``~/.hermes/mordred/``.
 
-Per PATHS.md §Migration from legacy OpenClaw paths, the row-level conflict
-policy is:
+The row-level conflict policy is:
 
 | OpenClaw path | Hermes destination | Conflict policy |
 |---|---|---|
@@ -488,7 +487,7 @@ def _tighten_sensitive_tree(root: Path, kind: str) -> None:
 
 
 def _migrate_directory(src: Path, dest: Path, kind: str) -> bool:
-    """Idempotently copy ``src`` -> ``dest`` (PATHS.md §OpenClaw migration H5).
+    """Idempotently copy ``src`` -> ``dest``.
 
     Returns True if a copy happened, False if no-op (source absent OR
     dest already contains the same tree byte-for-byte). Raises

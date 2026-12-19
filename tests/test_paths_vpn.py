@@ -12,8 +12,6 @@ Mullvad CLI is fully mocked — no real client install touched. Tests cover:
 - ``disconnect(preserve_lockdown=False)`` also clears lockdown
 - ``health`` parses ``wg show`` latest-handshake-age and accepts fresh handshakes
 - ``health`` rejects stale handshakes (> 180s default ceiling)
-
-The operational contract is documented in SPEC.md §Plugin: `mordred_network`.
 """
 
 from __future__ import annotations

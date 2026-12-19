@@ -376,7 +376,7 @@ def test_backend_generate_get_delete_via_helper(fake_helper: str) -> None:
 
 def test_backend_uses_application_tag(fake_helper: str, monkeypatch: pytest.MonkeyPatch) -> None:
     # The backend must hand the helper the hashed application tag, never the
-    # cleartext key_id (POLICY.md #19).
+    # cleartext key_id.
     ops = _HelperSecKeyOps(fake_helper)
     seen: list[str] = []
     real_run = _seckey_helper._run_helper

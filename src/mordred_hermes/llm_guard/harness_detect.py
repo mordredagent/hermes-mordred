@@ -20,8 +20,7 @@ Prefix-based matching avoids both:
   cursor; ``codex-style-prompt`` is NOT codex)
 
 This module is read-only: it never writes to ``config.yaml`` or to
-``policy.json``. The wizard is the sole writer of those files
-(PATHS.md §writer column).
+``policy.json``. The wizard is the sole writer of those files.
 """
 
 from __future__ import annotations
@@ -41,7 +40,6 @@ from ._windows_policy import read_decision
 _LOG = logging.getLogger("mordred.llm_guard.harness_detect")
 
 # Allowlist of harness-primary identifiers as compiled regexes.
-# Keep in sync with SPEC.md §Threat Model & Accepted Limitations.
 #
 # Matching rules per harness:
 #   - codex / claude-cli / cursor: exact OR ``<harness>-<semver>``
@@ -60,8 +58,7 @@ _HARNESS_PATTERNS: tuple[re.Pattern[str], ...] = (
 
 # Audit reason — shared with privacy_check's sibling-disable degradation
 # because the operational risk is the same (Mordred cannot observe LLM
-# traffic). The reason-code freeze (POLICY.md) has no harness-specific
-# reason.
+# traffic). ``ReasonCode`` has no harness-specific reason.
 _REASON = "mordred.degraded.disable_unprotected"
 
 

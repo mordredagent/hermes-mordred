@@ -140,8 +140,8 @@ def test_backend_satisfies_native_backend_protocol(backend: _SecKeyBackend) -> N
 
 
 def test_application_tag_is_namespaced_and_hides_cleartext_key_id() -> None:
-    """SPEC.md: ``kSecAttrApplicationTag = b"hermes-mordred.wrap." +
-    key_id_hash``. The cleartext key_id must never appear (POLICY.md #19)."""
+    """``kSecAttrApplicationTag = b"hermes-mordred.wrap." +
+    key_id_hash``. The cleartext key_id must never appear."""
     tag = _application_tag("my-secret-wallet")
     assert tag.startswith(b"hermes-mordred.wrap.")
     assert b"my-secret-wallet" not in tag
@@ -322,7 +322,7 @@ def test_ecdh_returns_shared_secret(backend: _SecKeyBackend) -> None:
 
 def test_ecdh_missing_key_raises_wrap_key_not_found(backend: _SecKeyBackend) -> None:
     """Missing key is pre-authorization — surfaces as WrapKeyNotFound so
-    ``unwrap_dek`` emits no audit entry (SPEC.md unwrap step 2)."""
+    ``unwrap_dek`` emits no audit entry."""
     with pytest.raises(WrapKeyNotFound):
         backend.enclave_ecdh("never-generated", _peer_pub())
 

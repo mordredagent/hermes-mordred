@@ -1,7 +1,6 @@
 """Lazy ``Security.framework`` wrapper for ``mordred_keyvault.wrap``.
 
-Phase 4 PR3 step-A. The contract is frozen in SPEC.md §Wrap wire format
-& algorithm (2026-05-14):
+Frozen contract:
 
 1. ``import mordred_hermes.keyvault.native`` must succeed on **any**
    platform. The pyobjc bridge is deferred to call time so that

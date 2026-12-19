@@ -1,5 +1,5 @@
 # Local git hooks that run CI's cheap checks before code leaves the machine.
-# One-time setup: `lefthook install` (docs/dev/setup.md §"Git hooks (lefthook)").
+# One-time setup: `lefthook install` once per clone (worktrees share the hooks).
 # Skip once with `LEFTHOOK=0 git push`; skip one command with
 # `LEFTHOOK_EXCLUDE=critical-tests git push`.
 

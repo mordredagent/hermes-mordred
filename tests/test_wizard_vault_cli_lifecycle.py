@@ -184,7 +184,7 @@ def test_overwrite_supersedes(fresh, tmp_path: Path, command: str) -> None:
 
 
 class TestMigrate:
-    """``vault migrate`` — batch-import plaintext files (design §8.2).
+    """``vault migrate`` — batch-import plaintext files.
 
     One hot-path open, each source enrolled under its basename,
     **read-all-then-enroll-all** so a bad path or duplicate basename aborts

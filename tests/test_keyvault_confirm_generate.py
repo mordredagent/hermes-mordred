@@ -28,8 +28,8 @@ pytestmark = pytest.mark.usefixtures("fake_native_creation_receipts")
 
 # ============================ confirm_generate (durable phase) ============================
 #
-# Contract frozen in SPEC.md §"PR4 API contract / Two-phase generate" +
-# POLICY.md §"Phase 4 PR4 step-0 freeze" (audit codes #21-23):
+# Frozen contract (audit reasons keyvault.init_started / init_completed /
+# init_denied):
 #
 #     def confirm_generate(handle, user_confirmed_digest, *, key_id=None,
 #                          backend, audit_sink, home=None) -> GenerateResult:
@@ -145,7 +145,7 @@ class TestConfirmGenerateMismatch:
     def test_mismatch_touches_no_filesystem_state(
         self, backend: FakeBackend, audit: _AuditCapture, home: Path, kv_root: Path
     ) -> None:
-        """POLICY.md #23: init_denied is emitted before any filesystem
+        """init_denied is emitted before any filesystem
         state is touched — the keyvault layout is never even created.
         """
         handle, digest = _prepared()
@@ -485,7 +485,7 @@ class TestConfirmGenerateHandleExpiry:
 
 
 class TestConfirmGenerateReInit:
-    """v1 keyvault is single-key (SPEC Story 5). Once any key is
+    """v1 keyvault is single-key. Once any key is
     initialized, a second confirm_generate is rejected by the re-init
     guard — checked under the keyvault lock against meta["keys"] (codex
     pre-merge P2) — and the existing key is NOT disturbed.

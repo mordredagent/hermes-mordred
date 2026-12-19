@@ -1,7 +1,6 @@
 """Exception taxonomy for ``mordred_keyvault.wrap`` and ``.native``.
 
-Frozen in SPEC.md §Wrap wire format & algorithm (Phase 4 PR3 freeze,
-2026-05-14). 6 classes: 1 base + 5 sibling subclasses (codex review
+Frozen taxonomy of 6 classes: 1 base + 5 sibling subclasses (codex review
 NIT-1 — the originally-proposed single ``WrapAuthFailed`` was too
 ambiguous; callers need to catch parse failures separately from
 integrity failures separately from auth cancellations).
@@ -70,8 +69,7 @@ class WrapIntegrityError(WrapError):
     """AES-KW AIV check failed during unwrap.
 
     The integrity of the blob is end-to-end protected by binding all
-    non-secret fields into the HKDF ``info`` parameter (SPEC.md
-    §Wrap wire format & algorithm, ``wrap_dek`` step 4). A tampered
+    non-secret fields into the HKDF ``info`` parameter. A tampered
     ``ephemeral_pub`` produces a different KEK and
     AES-KW fails the AIV check. A tampered ``wrapped_dek`` fails the
     AIV check directly. Both surface as this single class so callers
@@ -96,8 +94,8 @@ class WrapNativeUnavailable(WrapError):
 class WrapAuthCancelled(WrapError):
     """The user denied the access-control prompt during ``unwrap_dek``.
 
-    Paired with a ``keyvault.unwrap_denied`` audit log entry (POLICY.md
-    code #20). The underlying ``NSError`` is chained via ``__cause__``;
+    Paired with a ``keyvault.unwrap_denied`` audit log entry. The
+    underlying ``NSError`` is chained via ``__cause__``;
     the translated ``native_error_code`` is one of the four prompt-
     denied codes — ``user_cancelled``, ``auth_failed``,
     ``biometry_lockout``, ``passcode_not_set``.

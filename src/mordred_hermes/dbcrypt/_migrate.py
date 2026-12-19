@@ -8,9 +8,9 @@ replace or retained publication) re-proves that no process holds the files and,
 for a converted source, that no WAL commit or hot rollback journal arrived after
 its export.
 Windows uses the owning checked VFS and retained-original publication. Windows
-admission is source-controlled; workstation editions are refused; see
-docs/dev/CI.md for native acceptance. Only explicit tests replace the native
-authentication seam for historical raw-key compatibility. Unknown legacy
+admission is source-controlled; workstation editions are refused. Only explicit
+tests replace the native authentication seam for historical raw-key
+compatibility. Unknown legacy
 journals and uncertain survivors remain untouched.
 """
 
@@ -521,7 +521,7 @@ def _sync_directory(path: Path) -> None:
     if os.name == "nt":
         # Full checked NTFS directory barrier under the accepted local-flush
         # mapping. Windows admission is source-controlled; workstation editions
-        # are refused; see docs/dev/CI.md for native acceptance.
+        # are refused.
         from ._maintenance_windows import require_qualified
 
         require_qualified()

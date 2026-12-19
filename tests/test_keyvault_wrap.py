@@ -1,7 +1,6 @@
 """RED tests for Phase 4 PR3 step-B: ``wrap_dek`` / ``unwrap_dek``.
 
-Contract is frozen in SPEC.md §Wrap wire format & algorithm (Phase 4
-PR3 freeze, 2026-05-14): 127-byte blob, raw P-256 ECDH + HKDF-SHA256 +
+Frozen contract: 127-byte blob, raw P-256 ECDH + HKDF-SHA256 +
 AES-KW (RFC 3394), HKDF ``info`` binds every non-secret field for
 integrity (codex review HIGH-2 — AES-KW has no AAD).
 
@@ -59,7 +58,7 @@ def captured_audit() -> tuple[list[dict[str, Any]], AuditSink]:
 
 
 class TestWireFormat:
-    """SPEC.md §Wrap wire format & algorithm byte layout:
+    """Wire-format byte layout:
     ``MRKW|version(1)|alg_suite(1)|key_id_hash(16)|ephemeral_pub(65)|
     wrapped_dek(40)`` = 127 bytes."""
 
@@ -445,10 +444,9 @@ class TestKeyNotFoundIsPreAuthorization:
     """Review HIGH-1: ``WrapAuthCancelled`` docstring (``_exceptions.py:101-105``)
     promises that a ``NativeBackendError("key_not_found")`` mid-unwrap raises
     the more specific :class:`WrapKeyNotFound` (no audit entry, because
-    missing-key is pre-authorization per SPEC.md §Wrap wire format & algorithm
-    "Algorithm — unwrap_dek" step 2). The current code raises
+    missing-key is detected before authorization). The current code raises
     :class:`WrapAuthCancelled` unconditionally for every backend denial code,
-    contradicting both the docstring and SPEC. Branch on the code to fix.
+    contradicting the docstring. Branch on the code to fix.
     """
 
     def test_key_not_found_raises_wrap_key_not_found_not_auth_cancelled(
@@ -508,7 +506,7 @@ class TestNativeBackendProtocolRuntimeCheckable:
 class TestNativeBackendErrorClosedSet:
     """Review-fix-2 MEDIUM-1 (codex second pass on the implementation):
     ``NativeBackendError`` was accepting arbitrary ``str`` codes, leaving
-    POLICY.md's "never raw OSStatus into the audit log" guarantee as
+    the "never raw OSStatus into the audit log" guarantee as
     convention-only. A PR4 production backend bug that calls
     ``NativeBackendError(str(some_osstatus_int))`` would leak biometric-
     attempt state via the audit emit at ``wrap._emit_unwrap_denied``.
@@ -518,7 +516,7 @@ class TestNativeBackendErrorClosedSet:
     raise :class:`ValueError` at construction time — fail-fast at the
     backend boundary instead of leaking through the audit boundary.
 
-    The 5 frozen codes match POLICY.md code #20 ``native_error_code``:
+    The 5 frozen codes match the ``keyvault.unwrap_denied`` ``native_error_code``:
     ``user_cancelled`` / ``auth_failed`` / ``biometry_lockout`` /
     ``passcode_not_set`` / ``key_not_found``. ``key_not_found`` stays in
     the closed set because :func:`unwrap_dek` branches on it (raising

@@ -3,7 +3,7 @@
 Loaded lazily by hook handlers — keeps ``register(ctx)`` cheap and
 test-friendly. State is reset between tests via :func:`reset_state_for_tests`.
 
-H3 Path B (HOOK_PAYLOADS.md §2): sibling-disable detection prefers
+H3 Path B: sibling-disable detection prefers
 ``hermes_cli.plugins._get_disabled_plugins`` / ``_get_enabled_plugins``
 when available, falling back to direct ``~/.hermes/config.yaml`` reads.
 
@@ -453,7 +453,7 @@ def get_disabled_plugins(config_path: Path | None = None) -> set[str]:
 
     Production paths (``None`` or ``DEFAULT_HERMES_CONFIG_PATH``) prefer
     Hermes's private ``_get_disabled_plugins`` API and fall back to reading
-    the default YAML (HOOK_PAYLOADS §2). Explicit non-default paths
+    the default YAML. Explicit non-default paths
     (tests, scripted configs) read that path's YAML directly — never the
     user's real config.
     """

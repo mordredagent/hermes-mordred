@@ -3,8 +3,7 @@
 Binds (SeedPhrase, Passphrase, PoW) into a 32-byte digest used as the
 cross-machine recovery anti-mis-transcription anchor.
 
-Canonical algorithm is frozen in
-``docs/dev/SPEC.md §Key generation and verification digest``::
+Canonical algorithm (frozen)::
 
     H               := BLAKE3 (32-byte digest mode)
     seed_hash       := H(SeedPhrase as UTF-8 bytes)
@@ -19,8 +18,8 @@ split normalization in :mod:`mordred_hermes.keyvault.api`:
 seed phrase uses ``NFKD + strip-Cf + casefold + whitespace-collapse``,
 passphrase uses ``NFKD only``. See :func:`mordred_hermes.keyvault.api.verify_digest`
 and :func:`mordred_hermes.keyvault.api.prepare_generate` /
-:func:`mordred_hermes.keyvault.api.confirm_generate`, or SPEC.md
-§"PR4 API contract / Mordred normalization" for the canonical definitions.
+:func:`mordred_hermes.keyvault.api.confirm_generate` for the canonical
+definitions.
 PoW is precomputed by the caller; this module does not re-hash it.
 
 This module imports :mod:`blake3` from the cross-platform ``keyvault`` extra.
@@ -50,7 +49,7 @@ class VerificationDigestMismatch(ValueError):
 def top4(pow_bytes: bytes) -> bytes:
     """Return the first 4 bytes of a precomputed PoW artifact.
 
-    The SPEC notation ``top4(PoW)`` is deliberately narrow: only the
+    The notation ``top4(PoW)`` is deliberately narrow: only the
     first 4 bytes feed into the digest, so cross-machine recovery only
     needs to transmit 4 bytes of mask material rather than 32.
     """
@@ -62,7 +61,7 @@ def top4(pow_bytes: bytes) -> bytes:
 def compute_digest(seed_phrase: str, passphrase: str, pow_bytes: bytes) -> bytes:
     """Compute the 32-byte verification digest.
 
-    See module docstring for the canonical algorithm and SPEC reference.
+    See module docstring for the canonical algorithm.
     Inputs are encoded as UTF-8 as-is; Unicode normalization is the
     caller's responsibility.
     """

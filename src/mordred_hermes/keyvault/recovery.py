@@ -26,7 +26,7 @@ Order of operations inside :func:`import_backup`:
        propagates as-is.
 
 Audit sink contract (Codex review #9): a ``Callable[[dict], None]``
-that receives a single dict shaped like POLICY.md §Audit entry shape
+that receives a single audit-entry dict
 (``event`` / ``decision`` / ``reason`` / event-specific extras).
 The ``ts`` field is added by the upstream Writer, not here.
 """
@@ -98,8 +98,8 @@ def import_backup(
     # 1. Length-confusion guard (Codex review #6).
     if len(recomputed_digest) != _DIGEST_LEN:
         # We do NOT know the blob version yet (parse_header has not
-        # run), so emit with version=0 sentinel — POLICY.md entry #17
-        # Fields documents this as "pre-parse rejection".
+        # run), so emit with the version=0 sentinel, which means
+        # "pre-parse rejection".
         sink_exc = _emit_mismatch(audit_sink, blob_version=0)
         chain_and_raise(
             RecoveryDigestMismatch(f"recomputed_digest must be {_DIGEST_LEN} bytes, got {len(recomputed_digest)}"),

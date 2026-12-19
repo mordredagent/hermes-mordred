@@ -1,7 +1,6 @@
 """Secure-Enclave-backed DEK wrap/unwrap.
 
-Phase 4 PR3 step-B. The contract is frozen in SPEC.md §Wrap wire format
-& algorithm (2026-05-14):
+Frozen contract:
 
 - 127-byte blob: ``MRKW(4)|version(1)|alg_suite(1)|key_id_hash(16)|
   ephemeral_pub(65)|wrapped_dek(40)`` for ``version=1``.
@@ -85,7 +84,7 @@ AuditSink = Callable[[dict[str, Any]], None]
 
 
 # ---------------------------------------------------------------------------
-# Wire-format constants (SPEC.md §Wrap wire format & algorithm)
+# Wire-format constants
 # ---------------------------------------------------------------------------
 
 MAGIC: bytes = b"MRKW"
@@ -97,7 +96,7 @@ EPHEMERAL_PUB_LEN: int = 65  # SEC1 uncompressed P-256: 1 + 32 + 32
 WRAPPED_DEK_LEN: int = 40  # RFC 3394 AES-KW for 32-byte input
 HEADER_LEN: int = 127
 
-# Offsets (mirror the byte-layout table in SPEC.md):
+# Offsets (mirror the byte layout in the module docstring):
 _OFFSET_MAGIC = 0
 _OFFSET_VERSION = 4
 _OFFSET_ALG_SUITE = 5
@@ -120,8 +119,8 @@ NativeErrorCode = Literal[
 ]
 """Closed set of translated native-error codes.
 
-Matches POLICY.md code #20 ``native_error_code``. ``key_not_found`` is in
-the set because :func:`unwrap_dek` branches on it (raising
+Matches the ``keyvault.unwrap_denied`` audit field ``native_error_code``.
+``key_not_found`` is in the set because :func:`unwrap_dek` branches on it (raising
 :class:`WrapKeyNotFound` with no audit emit per review-fix-1 HIGH-1) —
 the check happens BEFORE the audit-emit decision, so the code is still
 the right way for a backend to signal "missing Keychain item."
@@ -144,8 +143,8 @@ log via ``_emit_unwrap_denied`` (codex review-fix-2 MEDIUM-1).
 class NativeBackendError(Exception):
     """Raised by :class:`NativeBackend` to signal an authorization failure.
 
-    ``code`` is one of the translated strings documented in POLICY.md
-    code #20 (:data:`NativeErrorCode`). The raw ``OSStatus`` from
+    ``code`` is one of the translated strings in
+    :data:`NativeErrorCode`. The raw ``OSStatus`` from
     pyobjc is **not** stored — it carries biometric-attempt-count state
     that should not cross the audit-log boundary.
 
@@ -163,7 +162,7 @@ class NativeBackendError(Exception):
                 f"{sorted(_NATIVE_ERROR_CODES)!r}; got {code!r}. "
                 "Production backends MUST translate raw OSStatus values to "
                 "one of these strings before raising — the audit log "
-                "(POLICY.md #20) must never see raw OS error ints."
+                "must never see raw OS error ints."
             )
         super().__init__(code)
         self.code: str = code
@@ -244,8 +243,8 @@ def _key_id_hash(key_id: str) -> bytes:
 def _audit_key_id_hex(key_id: str) -> str:
     """16-char hex prefix of ``SHA-256(key_id)`` for audit-log emission.
 
-    Never use the full ``key_id`` in the audit log — POLICY.md code #19
-    explicitly forbids it so consumers can rate-limit by hash without
+    Never use the full ``key_id`` in the audit log — it is forbidden
+    so consumers can rate-limit by hash without
     seeing the cleartext. A prefix of :func:`_key_id_hash` on purpose:
     operators grep audit entries against the blob/Keychain hashes, so the
     two derivations must never diverge.
@@ -347,7 +346,7 @@ def _parse_header(blob: bytes, key_id: str) -> _ParsedHeader:
     if blob_kid_hash != expected_kid_hash:
         # NOTE: we report mismatch but do NOT include the cleartext
         # ``key_id`` in the message. Leaking it via error text would
-        # defeat the POLICY.md #19 "never the cleartext key_id" rule.
+        # defeat the "never the cleartext key_id" audit rule.
         raise WrapParseError("key_id_hash mismatch — blob was wrapped for a different key_id")
 
     ephemeral_pub = blob[_OFFSET_EPHEMERAL_PUB:_OFFSET_WRAPPED_DEK]
@@ -393,7 +392,7 @@ def _emit_unwrap_denied(
 
 
 # ---------------------------------------------------------------------------
-# Public surface (PR3 step-0 SPEC freeze)
+# Public surface (frozen)
 # ---------------------------------------------------------------------------
 
 
@@ -477,7 +476,7 @@ def wrap_dek(
     different blob even for the same ``(dek, key_id)`` because the
     ephemeral keypair is fresh.
 
-    Returns the 127-byte blob documented in SPEC.md §Wrap wire format.
+    Returns the 127-byte blob documented in the module docstring.
 
     Raises :class:`WrapKeyNotFound` if the Keychain has no item for
     ``key_id``. Raises :class:`ValueError` if ``dek`` is not exactly
@@ -534,9 +533,8 @@ def unwrap_dek(
             from two paths: (a) a parse-time lookup miss when the
             backend exposes one, and (b) a mid-unwrap
             ``NativeBackendError("key_not_found")`` translated to
-            :class:`WrapKeyNotFound` because missing-key is pre-
-            authorization per SPEC.md §Wrap wire format & algorithm
-            "Algorithm — unwrap_dek" step 2 — NO audit entry is emitted
+            :class:`WrapKeyNotFound` because missing-key is detected
+            before authorization — NO audit entry is emitted
             in either case (review-fix-1 HIGH-1).
         WrapAuthCancelled: user denied the access-control prompt. The
             underlying :class:`NativeBackendError` is chained via

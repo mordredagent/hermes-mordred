@@ -1,8 +1,7 @@
 """IMAP mail sync: fetch new mail into ``mordred.db`` and report counts only.
 
 One implementation for ``hermes-mordred mail fetch`` and the Hermes tool
-``mordred_mail_sync`` (:func:`run_fetch`). Specified in SPEC.md
-"IMAP sync (2026-10-22)".
+``mordred_mail_sync`` (:func:`run_fetch`).
 
 Order of gates: supported native platform, sealed credentials present (flags only), memory
 encryption armed, the ``mordred.db`` protection gate, the per-home fetch lock

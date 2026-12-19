@@ -2,7 +2,7 @@
 
 Phase 4 PR4 (production backend). :class:`_SecKeyBackend` is the real
 implementation of the :class:`mordred_hermes.keyvault.wrap.NativeBackend`
-``Protocol`` frozen in SPEC.md §Wrap wire format & algorithm. Until this
+``Protocol``. Until this
 module landed, only the software ``FakeBackend`` (in the test suite)
 satisfied the Protocol, which left ``hermes mordred keyvault init`` /
 ``recover`` and ``audit decrypt`` raising ``NotImplementedError``.
@@ -26,8 +26,7 @@ Design — two layers (mirrors ``native.py``'s narrow-boundary convention):
    ``_SecKeyOps``. The production ops (:class:`_PyobjcSecKeyOps`) is
    covered only by the live integration test
    (``tests/integration/test_keyvault_macos.py``, gated by
-   ``MORDRED_KEYVAULT_LIVE=1``) — CI cannot satisfy a biometric prompt
-   (SPEC.md review HIGH-4).
+   ``MORDRED_KEYVAULT_LIVE=1``) — CI cannot satisfy a biometric prompt.
 
 Backend selection (see :func:`_default_ops`) — the in-process pyobjc ops
 in :mod:`._seckey_ops` are NOT the primary hardware path. When the

@@ -215,11 +215,11 @@ def ensure_initialised(
 ) -> int:
     """Create the vault if it is missing; no-op (return 0) if it already exists.
 
-    The high-level ``encryption enable`` path *drives* the vault (USAGE §4, "the
-    three storage layers"): a first enable on a fresh install creates the vault
-    inline — prompting once for a recovery passphrase via :func:`init` — instead
-    of failing with a "run ``vault init``" error. An already-initialised vault is
-    left untouched, so repeat enables never re-prompt.
+    The high-level ``encryption enable`` path *drives* the vault: a first enable
+    on a fresh install creates the vault inline — prompting once for a recovery
+    passphrase via :func:`init` — instead of failing with a "run ``vault init``"
+    error. An already-initialised vault is left untouched, so repeat enables
+    never re-prompt.
 
     Returns 0 when the vault exists (or was just created), 1 on a create failure
     (passphrase mismatch / empty, Secure-Enclave / Keychain error) or when the

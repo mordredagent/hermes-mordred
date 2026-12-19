@@ -9,8 +9,7 @@ Two propagation regimes (Codex review H2, Phase 2 PR1):
 - :class:`MordredHarnessRefused` and :class:`MordredSessionRefused`
   inherit :class:`BaseException` directly. They escape the
   ``except Exception:`` wrapper inside ``hermes_cli.plugins.invoke_hook``
-  (see ``docs/dev/HOOK_PAYLOADS.md`` §1) so strict-mode policy
-  refusals actually abort the session, and they are *not* :class:`SystemExit`
+  so strict-mode policy refusals actually abort the session, and they are *not* :class:`SystemExit`
   subclasses so cleanup-style ``except SystemExit:`` blocks do not mistake
   a policy refusal for an ordinary CLI exit.
 

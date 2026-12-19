@@ -1,6 +1,6 @@
 """Audit log writer — serialized NDJSON with daily + size rotation, gzip + retention.
 
-Implementation of SPEC.md §Audit log policy:
+Audit log policy:
 
 - File mode ``0o600``, parent dir mode ``0o700``
 - POSIX ``O_APPEND`` open per write with a short-write completion loop

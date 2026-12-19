@@ -5,7 +5,7 @@ Persists env-var REFERENCES (not secrets) plus non-secret network settings
 in ``~/.hermes/.env`` (see :mod:`env_file_writer`); this file just tells the
 runtime which env-var name to read.
 
-Contract (PATHS.md §192-§208 "credentials directory"):
+Contract:
 - Dir mode 0700, file mode 0600.
 - JSON shape::
 

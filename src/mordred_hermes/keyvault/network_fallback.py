@@ -1,8 +1,7 @@
 """OS-API network-blackout fallback for ``mordred_keyvault``.
 
 Phase 4 PR5. Before ``keyvault.seed_display`` (PR7) unmasks a Seed
-Phrase it must prove the host has no live network path. SPEC.md
-§Seed phrase display security:
+Phrase it must prove the host has no live network path:
 
 - The **primary** mechanism is :func:`mordred_hermes.network.api.blackout_assert`.
 - The **fallback**, implemented here, is used when the ``mordred_network``
@@ -24,7 +23,7 @@ Contract (mirrors :mod:`keyvault.native`):
    it raises :class:`BlackoutNotAsserted` rather than silently allowing a
    Seed display on an un-probeable host.
 
-Detection limits (SPEC.md §Seed phrase display security, M4 caveat): the
+Detection limits: the
 probe only sees paths the OS standard network stack exposes. Bluetooth /
 USB tethering / personal hotspots and hidden DMA-attached NICs are NOT
 detected — physical air-gap remains the user's responsibility, and

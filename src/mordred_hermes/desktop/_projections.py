@@ -52,7 +52,7 @@ IMPORT_STATE_CODES: Final = frozenset(
 )
 _IMPORT_FALLBACK: Final = "store_unavailable"
 
-#: ``ImapError.hint`` values (SPEC "IMAP failure hints"); any other hint is dropped.
+#: ``ImapError.hint`` values; any other hint is dropped.
 IMAP_HINTS: Final = frozenset({"authentication_failed", "server_alert", "login_disabled", "gmail_app_password_length"})
 
 #: ``MailSetupError`` codes plus the route's own refusals.

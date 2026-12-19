@@ -1,7 +1,6 @@
 """Step-wise IMAP mail setup shared by ``hermes-mordred mail setup`` and the Desktop page.
 
-SPEC "Desktop mail and ceremony pages (2026-10-23)", "Mail setup flow"; modelled on
-:mod:`mordred_hermes.extension.telegram.login_flow`. ``mail setup`` is a thin
+Modelled on :mod:`mordred_hermes.extension.telegram.login_flow`. ``mail setup`` is a thin
 terminal driver over :class:`MailSetupFlows`, so the two entry points cannot drift.
 
 :meth:`MailSetupFlows.start` validates what the owner typed (a Gmail app password

@@ -16,8 +16,8 @@
 #
 # Authentication is PyPI Trusted Publishing (OIDC) — NO API tokens are
 # stored. The project trusts workflow `release.yml`, with environment
-# `pypi` / `testpypi` for the respective index. Full operator runbook:
-# docs/dev/CI.md §"release.yml details" §"Initial setup".
+# `pypi` / `testpypi` for the respective index. Operator runbook:
+# .claude/skills/release/SKILL.md.
 
 name: Release (PyPI publish)
 
@@ -68,8 +68,8 @@ permissions:
 jobs:
   # Fail-closed CI gate. Branch protection and the `pypi` Environment's
   # required-reviewer gate are both unavailable on the current billing plan
-  # (private repo; see docs/dev/CI.md §"Initial setup" deviation note), so
-  # without this job a single workflow_dispatch could build and publish an
+  # (private repo), so without this job a single workflow_dispatch could
+  # build and publish an
   # untested commit straight to production PyPI. This job blocks `build`
   # (and transitively `publish`, via `needs`) unless the exact branch/SHA has
   # successful full-matrix ci.yml and windows.yml runs (push to main).

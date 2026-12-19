@@ -35,9 +35,7 @@ def test_unreachable_is_exception_subclass() -> None:
 def test_harness_refused_propagates_past_exception_wrapper() -> None:
     """Simulate Hermes ``invoke_hook`` ``except Exception:`` wrapper.
 
-    Mirrors the propagation contract documented in
-    ``docs/dev/HOOK_PAYLOADS.md`` §1 and the privacy_check
-    hook handler reasoning in
+    Mirrors the privacy_check hook handler reasoning in
     ``hermes-mordred/src/mordred_hermes/privacy_check/hooks.py:10-14``.
     """
     from mordred_hermes.llm_guard._exceptions import MordredHarnessRefused

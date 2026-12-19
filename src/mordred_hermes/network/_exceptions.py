@@ -12,8 +12,7 @@ H2, Phase 2 PR1):
   :class:`BaseException` directly. Phase 3 PR2 raises them from
   ``on_session_start`` and the liveness worker / ``pre_tool_call`` hook
   respectively. They escape the ``except Exception:`` filter inside
-  ``hermes_cli.plugins.invoke_hook`` (see
-  ``docs/dev/HOOK_PAYLOADS.md`` §1) so strict-mode network
+  ``hermes_cli.plugins.invoke_hook`` so strict-mode network
   refusals actually abort the session, and they are *not* :class:`SystemExit`
   subclasses so cleanup-style ``except SystemExit:`` blocks do not mistake
   a policy refusal for an ordinary CLI exit.
@@ -93,8 +92,7 @@ class MordredPathBringupFailed(BaseException):
     timeout, Mullvad CLI missing, etc.).
 
     BaseException-derived so it escapes the ``except Exception:`` filter
-    inside ``hermes_cli.plugins.invoke_hook`` (see
-    ``docs/dev/HOOK_PAYLOADS.md`` §1). Distinct from
+    inside ``hermes_cli.plugins.invoke_hook``. Distinct from
     :class:`BringupFailed` so ``except MordredNetworkError`` does not
     accidentally swallow a strict-mode abort.
     """

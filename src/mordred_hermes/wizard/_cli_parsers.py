@@ -6,7 +6,7 @@ and return an exit code. Extracted from :mod:`.cli` (which keeps the ``main`` /
 ``dispatch`` entry points and re-exports the names below) to keep each module
 under the size guideline. All subcommands below are implemented.
 
-Subcommand tree (SPEC.md §Plugin: ``mordred_wizard``):
+Subcommand tree:
 
 - ``configure``                                  — interactive Mordred setup (policy / LLM / harness)
 - ``upgrade [--reset|--non-interactive|...]``    — idempotent migration (detects ~/.openclaw)

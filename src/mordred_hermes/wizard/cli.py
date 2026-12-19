@@ -10,7 +10,7 @@ are unchanged (``wizard/__init__.py`` registers ``cli._setup_subparser`` with
 Hermes; tests import ``cli._setup_subparser`` / ``cli.dispatch`` / ``cli.main``
 and reference ``cli._handle_*`` directly).
 
-Subcommand tree (SPEC.md §Plugin: ``mordred_wizard``, now the ``mordred`` plugin's wizard component):
+Subcommand tree (the ``mordred`` plugin's wizard component):
 
 - ``setup``                                      — one-command orchestrator: runs every step below in
   order, resuming where it left off (never destroys state; never auto-resets the keyvault)

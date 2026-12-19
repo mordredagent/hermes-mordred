@@ -1,7 +1,7 @@
 """``hermes-mordred audit {tail,grep,decrypt,purge}`` -- audit log CLI.
 
 Wizard owns READS over ``~/.hermes/mordred/audit.log``; privacy_check
-remains the sole writer (PATHS.md). ``tail`` / ``grep`` read the Phase 1
+remains the sole writer. ``tail`` / ``grep`` read the Phase 1
 plaintext NDJSON format; ``decrypt`` reads the Phase 4 ``MRAL``
 AES-GCM-encrypted format through the Secure Enclave authorization
 boundary. The plaintext reader detects an encrypted (``MRAL``) or corrupt
@@ -362,7 +362,7 @@ def purge(*, before: str, audit_dir: Path | None = None) -> int:
     not a parseable date (e.g. ``audit.log.backup``) is left alone.
 
     This is the manual cleanup path for pre-Phase-4 plaintext audit
-    history (PATHS.md §Consumer CLI) — the operator picks the cutoff.
+    history — the operator picks the cutoff.
 
     Returns 0 on success (including "nothing matched"), 1 when the audit
     directory or a deletion candidate cannot be handled safely, and 2 when

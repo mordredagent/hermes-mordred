@@ -96,8 +96,8 @@ class _PyobjcSecKeyOps:
         """Build a ``SecAccessControl`` for the private key.
 
         ``biometry=True`` adds ``.biometryCurrentSet`` so the key is
-        invalidated when the user's enrolled biometrics change (SPEC.md
-        review MEDIUM-2). The capability probe passes ``biometry=False``
+        invalidated when the user's enrolled biometrics change. The
+        capability probe passes ``biometry=False``
         — ``.privateKeyUsage`` alone never prompts.
         """
         flags = sec.kSecAccessControlPrivateKeyUsage

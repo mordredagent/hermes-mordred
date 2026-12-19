@@ -2,7 +2,7 @@
 
 Gated by ``MORDRED_KEYVAULT_LIVE=1``. Skipped by default so CI and a
 plain ``pytest -q`` stay hermetic — CI cannot satisfy the Touch ID /
-passcode prompt that ``unwrap_dek`` triggers (SPEC.md review HIGH-4), so
+passcode prompt that ``unwrap_dek`` triggers, so
 this exercises the real ``Security.framework`` path only on a developer
 Mac with a Secure Enclave (Apple Silicon or T2 Intel).
 
@@ -14,7 +14,7 @@ Run manually:
 
 Approve the biometric prompt when it appears during ``unwrap_dek``.
 
-SPEC.md review HIGH-5: when the gate is ON we do NOT silently skip on a
+When the gate is ON we do NOT silently skip on a
 missing Enclave — that would let a regression that breaks capability
 detection pass unnoticed. We ``pytest.fail`` instead.
 """

@@ -60,7 +60,7 @@ __all__ = [
 
 #: The active log name; dated siblings are ``audit.log.<date>[.N][.gz]``.
 ACTIVE_NAME: Final = "audit.log"
-# C7a defaults (SPEC "Checked Windows audit sessions"); plain module attributes
+# Checked Windows audit session defaults; plain module attributes
 # so tests can shrink them. Readers refuse instead of truncating.
 #: Per-file snapshot bound for the active log.
 ACTIVE_READ_LIMIT = 16 * 1024 * 1024
