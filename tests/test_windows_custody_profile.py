@@ -72,7 +72,7 @@ def test_record_selector_fingerprint_and_journal_are_bound():
     record = p.new_record(manifest, "memory")
     journal = p.Pending(manifest.profile_nonce, "memory", "create", "intent", record)
     assert p.parse_pending(p.encode_pending(journal), manifest, "memory") == journal
-    forged = replace(record, native_key_id="mordred-hermes.windows.v1." + "0" * 64)
+    forged = replace(record, native_key_id="hermes-mordred.windows.v1." + "0" * 64)
     with pytest.raises(p.CustodyError):
         p.parse_pending(p.encode_pending(replace(journal, record=forged)), manifest, "memory")
     with pytest.raises(p.CustodyError):
@@ -161,3 +161,11 @@ def test_v2_mail_selector_keeps_v1_domain_for_existing_roles():
     for role in ("memory", "audit", "telegram"):
         assert p.native_selector(v1, role, "11" * 32) == p.native_selector(v2, role, "11" * 32)
     assert len({p.native_selector(v2, role, "11" * 32) for role in p.ROLES}) == 4
+
+
+def test_native_selector_uses_the_hermes_mordred_namespace():
+    p = module()
+    manifest = p.new_manifest(IDENTITY, SID, nonce=bytes(32))
+    selector = p.native_selector(manifest, "memory", "11" * 32)
+    assert selector.startswith("hermes-mordred.windows.v1.")
+    assert len(selector) == len("hermes-mordred.windows.v1.") + 64

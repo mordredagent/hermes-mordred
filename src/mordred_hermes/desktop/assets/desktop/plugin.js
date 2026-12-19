@@ -539,7 +539,7 @@ function FailureNote({ error }) {
 }
 
 // The only remedy text the grouped page renders, and only in exactly this form.
-const STALE_ANCHOR_REMEDY = /^security delete-generic-password -s mordred-hermes\.vault\.anchor -a mordred-hermes\.vault\.[0-9a-f]{16}$/
+const STALE_ANCHOR_REMEDY = /^security delete-generic-password -s hermes-mordred\.vault\.anchor -a hermes-mordred\.vault\.[0-9a-f]{16}$/
 
 // The grouped page's failure note: the code's fixed sentence (an IMAP hint refines
 // imap_auth_failed) and, for a stale vault anchor, the validated remedy command.

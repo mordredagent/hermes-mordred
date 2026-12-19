@@ -83,7 +83,7 @@ def test_wizard_preserves_unknown_windows_helper(tmp_path):
 
     directory = tmp_path / "bin"
     directory.mkdir()
-    binary = directory / "mordred-hermes-winkey.exe"
+    binary = directory / "hermes-mordred-winkey.exe"
     binary.write_bytes(b"MZ unknown")
     findings = env.classify_helpers(user_home=tmp_path, hermes_home=tmp_path, platform="win32")
     assert len(findings) == 1 and not findings[0].mordred_built

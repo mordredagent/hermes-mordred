@@ -1362,7 +1362,7 @@ def _missing_and_generation(root: Path) -> list[str]:
 
         backend = linux_memory_backend(root)
     try:
-        wrap.get_wrapping_key_public("mordred-hermes.task15.nonexistent.native.selector", backend=backend)
+        wrap.get_wrapping_key_public("hermes-mordred.task15.nonexistent.native.selector", backend=backend)
     except WrapKeyNotFound:
         pass
     else:

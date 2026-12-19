@@ -83,7 +83,7 @@ fn tag_requires_even_hex() {
 fn key_names_hash_decoded_bytes_and_are_case_stable() {
     assert_eq!(
         key_name("00").unwrap(),
-        "mordred-hermes:6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+        "hermes-mordred:6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
     );
     assert_eq!(key_name("aB").unwrap(), key_name("Ab").unwrap());
     assert_ne!(key_name("00").unwrap(), key_name("0000").unwrap());
@@ -205,7 +205,7 @@ fn process_returns_one_json_failure_without_echoing_input() {
         b"{}".to_vec(),
         b"\xff".to_vec(),
     ] {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_mordred-hermes-winkey"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_hermes-mordred-winkey"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

@@ -235,8 +235,8 @@ def test_credential_scope_never_authorizes_another_key(tmp_path, monkeypatch):
         p.credential_scope(tmp_path, "telegram", "current-source"),
     ):
         assert p.eligible(_application_tag("wallet-key")) is None
-        assert p.eligible(_application_tag("mordred-hermes.mail.credentials.v1")) is None
-        assert p.eligible(_application_tag("mordred-hermes.telegram.credentials.v1")) is not None
+        assert p.eligible(_application_tag("hermes-mordred.mail.credentials.v1")) is None
+        assert p.eligible(_application_tag("hermes-mordred.telegram.credentials.v1")) is not None
 
 
 def test_shared_failure_retains_no_traceback_or_decrypted_response(setup_pool):
@@ -307,14 +307,14 @@ def test_a_window_admits_the_operations_keys_but_never_credential_keys(tmp_path,
     from mordred_hermes.keyvault._seckey_errors import _application_tag
 
     monkeypatch.setattr(p, "_ensure_monitor", lambda: None)
-    vault, database = _application_tag("mordred-hermes.vault.0123"), _application_tag("default")
+    vault, database = _application_tag("hermes-mordred.vault.0123"), _application_tag("default")
     assert p.window_for(vault) is None
     with p.operation_window(tmp_path, "setup"):
         window = p.window_for(vault)
         assert window is not None and window.seconds == 300 and window.scope.purpose == "setup"
         assert p.window_for(database) is window
-        assert p.window_for(_application_tag("mordred-hermes.telegram.credentials.v1")) is None
-        assert p.window_for(_application_tag("mordred-hermes.mail.credentials.v1")) is None
+        assert p.window_for(_application_tag("hermes-mordred.telegram.credentials.v1")) is None
+        assert p.window_for(_application_tag("hermes-mordred.mail.credentials.v1")) is None
         with pytest.raises(_OpsError, match="already open"):
             p.open_window(tmp_path, "startup")
     assert p.window_for(vault) is None

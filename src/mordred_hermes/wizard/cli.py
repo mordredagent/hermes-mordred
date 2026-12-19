@@ -33,6 +33,7 @@ Subcommand tree (SPEC.md §Plugin: ``mordred_wizard``, now the ``mordred`` plugi
 from __future__ import annotations
 
 import argparse
+import itertools
 import os
 import sys
 from typing import Any
@@ -255,7 +256,20 @@ def main(argv: list[str] | None = None) -> int:
 
     Wired in ``pyproject.toml`` ``[project.scripts]`` as
     ``hermes-mordred = "mordred_hermes.wizard.cli:main"``.
+
+    ``hermes-mordred hermes ARGS...`` runs Hermes itself: everything after
+    ``hermes`` (``--help`` included) goes to Hermes unchanged. It is routed here,
+    before argparse, and never added to :func:`_setup_subparser`, because that
+    tree is also registered with Hermes as ``hermes mordred ...``.
     """
+    args = sys.argv[1:] if argv is None else argv
+    no_color = list(itertools.takewhile(lambda arg: arg == "--no-color", args))
+    if args[len(no_color) : len(no_color) + 1] == ["hermes"]:
+        if no_color:
+            os.environ["NO_COLOR"] = "1"
+        from . import hermes_cli
+
+        return hermes_cli.run(args[len(no_color) + 1 :])
     parser = argparse.ArgumentParser(
         prog="hermes-mordred",
         description="Mordred privacy layer (standalone CLI).",
@@ -284,6 +298,9 @@ def main(argv: list[str] | None = None) -> int:
             "  vault       underlying encrypted file store (advanced; separate recovery passphrase)\n"
             "  keyvault    separate wallet / API envelope store (portable backup recovery)\n"
             "\n"
+            "Hermes itself, in this Hermes home:\n"
+            "  hermes-mordred hermes ARGS...   run Hermes itself (chat, setup model, ...)\n"
+            "\n"
             "Remove Mordred (restores plaintext .env / config.yaml / memories first):\n"
             "  hermes-mordred uninstall --dry-run    show the plan\n"
             "  hermes-mordred uninstall              run it (data is kept unless --purge-data)"
@@ -299,7 +316,7 @@ def main(argv: list[str] | None = None) -> int:
     # is optional here and we print the quickstart help below. Hermes keeps it
     # required via the default.
     _setup_subparser(parser, required=False)
-    ns = parser.parse_args(argv)
+    ns = parser.parse_args(args)
     if getattr(ns, "no_color", False):
         # Flip the env var the shared `_term.should_color()` gate already honours,
         # so the flag reaches every command's renderer without threading a param.

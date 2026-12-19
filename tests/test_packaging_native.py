@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-#: ``mordred-hermes/`` — the directory holding the real package pyproject.
+#: Repository root — the directory holding the real package pyproject.
 _PKG_ROOT = Path(__file__).resolve().parent.parent
 
 #: Destination prefix the wheel must expose for the helper sources.

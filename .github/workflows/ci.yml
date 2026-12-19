@@ -187,13 +187,12 @@ jobs:
             tests/test_paths_tor.py \
             tests/extension/test_telegram_import.py
         id: feature_tests
-      - name: Build canonical and compatibility artifacts
+      - name: Build package artifacts
         id: package_build
         run: |-
           python -m venv "$RUNNER_TEMP/mordred-ci-package"
           "$RUNNER_TEMP/mordred-ci-package/bin/python" -m pip install build
           "$RUNNER_TEMP/mordred-ci-package/bin/python" -m build --outdir dist
-          "$RUNNER_TEMP/mordred-ci-package/bin/python" -m build --outdir compat-dist packaging/mordred-hermes-compat
       - name: Fresh-install and smoke entry points plus shipped assets
         env:
           SMOKE_VENV: ${{ runner.temp }}/mordred-wheel-smoke
@@ -273,32 +272,6 @@ jobs:
           print(f"Validated .pth: {pth}")
           PY
 
-          HERMES_HOME="$SMOKE_HOME" "$SMOKE_VENV/bin/hermes-mordred" --version
-
-          compat_wheel="$(find "$GITHUB_WORKSPACE/compat-dist" -maxdepth 1 -name '*.whl' -type f)"
-          compat_wheel_count="$(find "$GITHUB_WORKSPACE/compat-dist" -maxdepth 1 -name '*.whl' -type f | wc -l | tr -d ' ')"
-          if [ "$compat_wheel_count" -ne 1 ]; then
-            echo "::error::Expected exactly one compatibility wheel, found $compat_wheel_count"
-            exit 1
-          fi
-          "$SMOKE_VENV/bin/python" -m pip install --no-index "$compat_wheel"
-          "$SMOKE_VENV/bin/python" - <<'PY'
-          import importlib.metadata
-
-          canonical = importlib.metadata.distribution("hermes-mordred")
-          compat = importlib.metadata.distribution("mordred-hermes")
-          assert canonical.version == compat.version
-          assert not compat.entry_points
-          assert compat.files is not None
-          assert all(".dist-info/" in str(path) for path in compat.files), compat.files
-          PY
-          "$SMOKE_VENV/bin/python" -m pip uninstall --yes mordred-hermes
-          HERMES_HOME="$SMOKE_HOME" "$SMOKE_VENV/bin/python" - <<'PY'
-          import importlib.metadata
-          import mordred_hermes
-
-          assert importlib.metadata.version("hermes-mordred") == mordred_hermes.__version__
-          PY
           HERMES_HOME="$SMOKE_HOME" "$SMOKE_VENV/bin/hermes-mordred" --version
         id: package_smoke
       - name: Install integration extras in a clean environment
@@ -396,7 +369,7 @@ jobs:
           MORDRED_TPM_TEST: '1'
           HERMES_HOME: /tmp/mordred-ci-telegram-home
           MORDRED_LINUX_TELEGRAM_TEST: '1'
-          MORDRED_TPMKEY_HELPER: ${{ github.workspace }}/native/tpmkey-helper/target/debug/mordred-hermes-tpmkey
+          MORDRED_TPMKEY_HELPER: ${{ github.workspace }}/native/tpmkey-helper/target/debug/hermes-mordred-tpmkey
         run: |
           cargo build --locked --manifest-path native/tpmkey-helper/Cargo.toml
           python -m venv "$RUNNER_TEMP/mordred-ci-swtpm"

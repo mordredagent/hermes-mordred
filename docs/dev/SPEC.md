@@ -142,10 +142,17 @@ compatibility policy.
   probed. A scan that finds nothing is not a refusal, and
   `--force-runtime-unverified` seals without either check.
   The macOS package installer runs `setup` with `--standalone-installer` for its
-  own home (`~/.mordred-hermes`). Then only the primary runtime and the gateway
+  own home (`~/.hermes-mordred`). Then only the primary runtime and the gateway
   recorded in that home's `gateway_state.json` are probed, because the home is
   dedicated to the bundled Hermes. A user who points another Hermes at that home
   on purpose is not protected by the process-table scan.
+- The macOS package installer adds one command, `hermes-mordred`. The bundled
+  Hermes itself runs as `hermes-mordred hermes ...` (for example
+  `hermes-mordred hermes chat` or `hermes-mordred hermes setup model`), which
+  passes the remaining arguments unchanged to that home's Hermes. The installer
+  writes `<home>/mordred/pinned-hermes`, one line holding the pinned
+  hermes-agent commit, and `hermes-mordred hermes update` refuses while that
+  file exists; running the installer again updates the bundled Hermes.
 - A macOS package install that fails must not leave an existing home worse than
   it was (issue #374):
   - If the installer stopped this home's extension server, it starts the server
@@ -515,9 +522,9 @@ be described as providing the same permissive fallback.
 
 ### Naming Convention
 
-The canonical distribution name is `hermes-mordred`; `mordred-hermes` is a
-metadata-only compatibility shim. Python imports use `mordred_hermes`, the one
-Hermes entry point is `mordred`, config sections keep the pre-0.2.0a0
+The distribution name is `hermes-mordred`. Python imports use
+`mordred_hermes`, the one Hermes entry point is `mordred`, config sections keep
+the pre-0.2.0a0
 per-component names (`plugins.mordred_network`, ...), and audit reasons use
 stable dotted names. The `### Plugin: mordred_*` sections below describe the
 components by those historical names. The browser-facing gateway component
@@ -742,11 +749,11 @@ by the same user.
 
 Production backend selection is ordered and platform-specific:
 
-1. macOS installed `mordred-hermes-sekey` helper (Secure Enclave);
+1. macOS installed `hermes-mordred-sekey` helper (Secure Enclave);
 2. macOS legacy in-process Security-framework namespace when usable;
 3. macOS login-Keychain software P-256 namespace for compatibility when the
    interpreter lacks the entitlement needed to persist an Enclave key;
-4. Linux installed `mordred-hermes-tpmkey` helper (TPM 2.0), with no software
+4. Linux installed `hermes-mordred-tpmkey` helper (TPM 2.0), with no software
    fallback.
 
 Installing a helper does not migrate an existing key between namespaces.
@@ -1747,7 +1754,7 @@ recovery are outside this feature.
   127-byte format is stored at `<home>/mordred/memory-key.wrapped`, mode `0600`.
   The parent is private (`0700`); explicit provisioning tightens an existing
   safe non-private parent to this mode. Reject symlinks and non-regular files.
-- The logical wrapping key ID is `mordred-hermes.memory.v1.` followed by the
+- The logical wrapping key ID is `hermes-mordred.memory.v1.` followed by the
   first 16 hex characters of SHA-256 over the canonical absolute Hermes home.
   Native storage uses that home's `mordred/keyvault` root. Another profile may
   not read, overwrite, or delete this profile's memory key.
@@ -1973,7 +1980,7 @@ per-use presence, ARM64, or TPM-key recovery claim is part of this port.
 
 ### Windows hardware custody
 
-Implement a separate `mordred-hermes-winkey.exe` helper using Windows CNG and
+Implement a separate `hermes-mordred-winkey.exe` helper using Windows CNG and
 `Microsoft Platform Crypto Provider`. Preserve the existing helper commands,
 neutral error taxonomy, SEC1 P-256 public-key representation and 127-byte MRKW
 version-1 format. No changes to P-256 ECDH, HKDF-SHA256 or AES-256-KW are required
@@ -1991,7 +1998,7 @@ by the successful initial AWS wire-format experiment.
   and `NCryptDeriveKey(TRUNCATE)`, reverse the returned little-endian secret and
   return exactly 32 bytes, preserving leading zeroes. Test against independent
   Python/OpenSSL ECDH and the production wrapping functions.
-- Key names use `mordred-hermes:` followed by the lowercase SHA-256 hex digest
+- Key names use `hermes-mordred:` followed by the lowercase SHA-256 hex digest
   of the decoded application tag, keeping CNG names bounded and case-stable.
   Reject empty, odd-length, non-hex tags and tags larger than 256 decoded bytes
   before calling CNG; a
@@ -2603,7 +2610,7 @@ boolean. `roles` contains exactly `memory`, `audit`, and `telegram`, each with
 `current` (null or record) and `retained` (record array). A record has exactly
 `generation`, `epoch`, `key_id`, `native_key_id`, and `public_sha256`.
 Logical IDs are respectively `mordred.memory`, `mordred.audit-log`, and
-`mordred-hermes.telegram.credentials.v1`. Public fingerprints are full SHA-256
+`hermes-mordred.telegram.credentials.v1`. Public fingerprints are full SHA-256
 over validated uncompressed P-256 public bytes. Generation nonces are unique across all
 records. A current record's epoch does not change when another role changes.
 Duplicate JSON keys, unknown fields, invalid UTF-8, noncanonical hex, malformed
@@ -2623,8 +2630,8 @@ key subsequently cannot be opened. Explicit reconciliation never generates.
 Retained audit/Telegram records can be selected only by a validated generation
 lease; a new current role may retain its predecessor without deleting it.
 
-The native selector is `mordred-hermes.windows.v1.` plus full lowercase SHA-256
-of the domain `mordred-hermes.windows-custody.v1\0` followed by length-prefixed
+The native selector is `hermes-mordred.windows.v1.` plus full lowercase SHA-256
+of the domain `hermes-mordred.windows-custody.v1\0` followed by length-prefixed
 binary fields: big-endian 64-bit volume, 16-byte file ID, SID, profile nonce,
 ASCII role, and generation nonce. Each length is unsigned big-endian 32-bit.
 No pathname participates in native authority.
@@ -3355,7 +3362,7 @@ The store keeps the `TeeSecretStore` duck-typed contract (`load(fresh=)`,
 `MTC1 || u16 len || wrap_blob || nonce(12) || AES-256-GCM` with the existing
 AAD, and `credentials.meta.json` holds the same non-secret flags and sync
 scope. `wrap_blob` is the 127-byte MRKW wrap of a fresh data key under the
-logical id `mordred-hermes.telegram.credentials.v1` and the current telegram
+logical id `hermes-mordred.telegram.credentials.v1` and the current telegram
 generation's profile-scoped native selector. Every operation opens a load-only
 `windows_custody_session(home)`, refuses an unresolved telegram journal
 (`custody_uncertain`) or absent role (`telegram_not_enrolled`), validates the
@@ -5602,7 +5609,7 @@ OAuth and the Gmail API are not supported.
   read-only, chooses the mailboxes and seals `{address, app_password,
   imap_host, imap_port, own_addresses, account, gmail, mailboxes}` in
   `<home>/mordred/mail/credentials.sealed` under the Secure Enclave role
-  `mordred-hermes.mail.credentials.v1`, through the hardware-only backend of
+  `hermes-mordred.mail.credentials.v1`, through the hardware-only backend of
   the Telegram credentials (`extension/telegram/tee.py`). Every fetch unseals
   afresh (Touch ID unless the key was created with `--no-touch-id`, which
   cron needs). Status reads only `credentials.meta.json` (account label, Gmail
@@ -6322,9 +6329,9 @@ thin driver over it so the two entry points cannot drift. There is ONE contract:
   `HelperAnchorStore(ops, legacy=None).read(id)` (no legacy fallback, so no
   migration), and answers `{"ok": false, "error": "vault_anchor_stale",
   "anchor_store": "legacy" | "helper" | "unknown", "anchor_identity":
-  "mordred-hermes.vault.<16 hex>"}`; an old helper that cannot read answers
+  "hermes-mordred.vault.<16 hex>"}`; an old helper that cannot read answers
   `"unknown"`. The page shows `security delete-generic-password -s
-  mordred-hermes.vault.anchor -a <identity>` only when the anchor is in the legacy
+  hermes-mordred.vault.anchor -a <identity>` only when the anchor is in the legacy
   store AND the vault directory is absent or holds no `manifest.*.mvmf`, no
   `recovery.mrkv` and an empty or missing `blobs/` (stronger than
   `artifacts_present`). Otherwise the note is informational ("A Keychain anchor from an

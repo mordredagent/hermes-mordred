@@ -9,7 +9,7 @@ managed Python, a Python upgrade), so an anchor written by one interpreter made
 every later vault open in another interpreter ask again, several times per flow.
 
 The anchor now lives in an item created and read by the Secure Enclave helper
-(``mordred-hermes-sekey``) -- one stable binary for every Python process -- and
+(``hermes-mordred-sekey``) -- one stable binary for every Python process -- and
 each flow touches it fewer times. These tests replay the flows against
 :class:`tests._keychain_sim.SimKeychain` and pin both numbers.
 
@@ -61,7 +61,7 @@ def _legacy_store(kc: SimKeychain, binary: str) -> Any:
 def _helper_store(kc: SimKeychain, binary: str) -> Any:
     """The production store when the SE helper is installed."""
     return _anchor_keychain.HelperAnchorStore(
-        _anchor_keychain._HelperAnchorOps("mordred-hermes-sekey", runner=SimHelperRunner(kc)),
+        _anchor_keychain._HelperAnchorOps("hermes-mordred-sekey", runner=SimHelperRunner(kc)),
         legacy=_anchor_keychain.KeychainAnchorStore(ops=SimPyobjcOps(kc, binary)),
     )
 

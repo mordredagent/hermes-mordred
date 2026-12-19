@@ -31,7 +31,7 @@ Design — two layers (mirrors ``native.py``'s narrow-boundary convention):
 
 Backend selection (see :func:`_default_ops`) — the in-process pyobjc ops
 in :mod:`._seckey_ops` are NOT the primary hardware path. When the
-ad-hoc-signed ``mordred-hermes-sekey`` helper is installed it owns real
+ad-hoc-signed ``hermes-mordred-sekey`` helper is installed it owns real
 Secure-Enclave keys via CryptoKit (``SecureEnclave.P256``, storing the
 key's ``dataRepresentation`` as a file — no Keychain, so it sidesteps the
 ``keychain-access-groups`` entitlement an unsigned Python cannot carry; see
@@ -129,15 +129,15 @@ def _default_ops() -> _SecKeyOps:
     """Pick the primary hardware ops for this platform, or fail closed.
 
     - **macOS**: a separately Developer-ID- (or ad-hoc-) signed
-      ``mordred-hermes-sekey`` CLI when installed (the real Secure-Enclave
+      ``hermes-mordred-sekey`` CLI when installed (the real Secure-Enclave
       path via CryptoKit); otherwise the in-process pyobjc bridge, which
       itself degrades to software P-256 on ``errSecMissingEntitlement``.
-    - **Linux**: the ``mordred-hermes-tpmkey`` TPM 2.0 helper when
+    - **Linux**: the ``hermes-mordred-tpmkey`` TPM 2.0 helper when
       installed; otherwise :class:`WrapNativeUnavailable`. There is no
       software floor off macOS (codex review HIGH) — a host without a
       usable TPM fails closed rather than silently downgrading to a
       non-hardware key.
-    - **Windows**: the ``mordred-hermes-winkey`` CNG helper (TPM-backed via
+    - **Windows**: the ``hermes-mordred-winkey`` CNG helper (TPM-backed via
       the Platform Crypto Provider) when installed; otherwise
       :class:`WrapNativeUnavailable` — same fail-closed contract as Linux.
     - **Other platforms**: not supported.
@@ -172,7 +172,7 @@ def _default_ops_with_legacy() -> tuple[_SecKeyOps, _SecKeyOps | None]:
         if ops is not None:
             return ops, None
         raise WrapNativeUnavailable(
-            "Linux keyvault requires the mordred-hermes-tpmkey TPM 2.0 helper; "
+            "Linux keyvault requires the hermes-mordred-tpmkey TPM 2.0 helper; "
             "none found (set MORDRED_TPMKEY_HELPER or install it)."
         )
 
@@ -181,7 +181,7 @@ def _default_ops_with_legacy() -> tuple[_SecKeyOps, _SecKeyOps | None]:
         if ops is not None:
             return ops, None
         raise WrapNativeUnavailable(
-            "Windows keyvault requires the mordred-hermes-winkey CNG helper; "
+            "Windows keyvault requires the hermes-mordred-winkey CNG helper; "
             "none found (set MORDRED_WINKEY_HELPER or install it)."
         )
 
@@ -484,15 +484,15 @@ def probe_capability() -> bool:
 
     Platform-aware, mirroring :func:`_default_ops`:
 
-    - **macOS**: probe through the signed ``mordred-hermes-sekey`` helper
+    - **macOS**: probe through the signed ``hermes-mordred-sekey`` helper
       when installed (the real SE path); otherwise in-process pyobjc
       Secure Enclave, degrading to a software P-256 key in the login
       Keychain on ``errSecMissingEntitlement`` (-34018 — unsigned Python on
       macOS 15+).
-    - **Linux**: probe through the ``mordred-hermes-tpmkey`` TPM 2.0 helper
+    - **Linux**: probe through the ``hermes-mordred-tpmkey`` TPM 2.0 helper
       when installed; otherwise :class:`WrapNativeUnavailable` (no software
       floor off macOS).
-    - **Windows**: probe through the ``mordred-hermes-winkey`` CNG helper
+    - **Windows**: probe through the ``hermes-mordred-winkey`` CNG helper
       when installed; otherwise :class:`WrapNativeUnavailable` (same
       fail-closed contract as Linux).
 
@@ -507,14 +507,14 @@ def probe_capability() -> bool:
         if ops is not None:
             ops.probe()
             return True
-        raise WrapNativeUnavailable("Linux keyvault requires the mordred-hermes-tpmkey TPM 2.0 helper; none found.")
+        raise WrapNativeUnavailable("Linux keyvault requires the hermes-mordred-tpmkey TPM 2.0 helper; none found.")
 
     if sys.platform == "win32":
         ops = _seckey_helper._helper_ops_or_none(_seckey_helper.find_winkey_helper)
         if ops is not None:
             ops.probe()
             return True
-        raise WrapNativeUnavailable("Windows keyvault requires the mordred-hermes-winkey CNG helper; none found.")
+        raise WrapNativeUnavailable("Windows keyvault requires the hermes-mordred-winkey CNG helper; none found.")
 
     ops = _seckey_helper._helper_ops_or_none(_seckey_helper._find_helper)
     if ops is not None:

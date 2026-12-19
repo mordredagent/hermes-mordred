@@ -568,11 +568,17 @@ hermes-mordred extension serve              # run the extension WebSocket server
 hermes-mordred extension serve --port 7799  # bind a non-default port (default: 127.0.0.1:7788)
 hermes-mordred extension devices            # list the approved browsers
 hermes-mordred extension devices --remove ID  # remove one; its connections close
+hermes-mordred extension browsers install    # let the extension find this Mac (native host in Brave, Chrome)
+hermes-mordred extension browsers uninstall  # remove this home's native host from those browsers
 ```
 > There is no pairing code. Choose **Connect** in the extension popup: the popup
 > shows a check code, and the Mac asks for Touch ID (or the login password)
 > once, with the same code in the prompt. Approve only when the codes match.
 > Removing a browser needs no approval.
+>
+> `browsers uninstall` removes a browser's `com.mordred.hermes` manifest only
+> when it names this home's start script; a manifest of another Mordred home is
+> kept and reported.
 >
 > `serve` runs the plugin's own ported server (`mordred_hermes.extension`)
 > standalone. Install the `extension` extra to guarantee its dependencies.
@@ -2055,11 +2061,11 @@ these steps in order; each is safe to repeat, and a second run changes nothing:
    `<home>/mordred/uninstall/env-removed-<timestamp>.env` (mode 0600).
 3. **Launchers.** The `hermes-mordred` launcher the installer wrote is removed
    (only if it carries the installer's marker, or is a symlink to the console
-   script being uninstalled). The native helpers `~/.local/bin/mordred-hermes-sekey`
-   and `mordred-hermes-tpmkey` are kept unless you pass `--remove-helper` or
+   script being uninstalled). The native helpers `~/.local/bin/hermes-mordred-sekey`
+   and `hermes-mordred-tpmkey` are kept unless you pass `--remove-helper` or
    `--purge-data`, and are removed only when Mordred built them.
-4. **Package.** `uv pip uninstall hermes-mordred` (and the legacy
-   `mordred-hermes`) runs last in Hermes's own environment, found the same way
+4. **Package.** `uv pip uninstall hermes-mordred` runs last in Hermes's own
+   environment, found the same way
    the installer finds it (including the Hermes Desktop managed environment and
    its bundled `uv`).
 5. **Data.** By default nothing is deleted. The command lists what remains and
@@ -2067,9 +2073,9 @@ these steps in order; each is safe to repeat, and a second run changes nothing:
    and sealed credentials, the audit log, `<home>/extension/`, and the device
    keys: Secure Enclave keys (or, for a vault created before the Secure Enclave
    helper was installed, a software P-256 key in the login keychain whose tag
-   starts with `mordred-hermes.wrsw.`) and the vault's Keychain anchor
-   (services `mordred-hermes.vault.anchor.sekey` and legacy
-   `mordred-hermes.vault.anchor`).
+   starts with `hermes-mordred.wrsw.`) and the vault's Keychain anchor
+   (services `hermes-mordred.vault.anchor.sekey` and in-process
+   `hermes-mordred.vault.anchor`).
 
 `--purge-data` also deletes that data: it logs Telegram out (revoking the
 session), deletes the vault's device key and Keychain anchor, resets the

@@ -11,7 +11,7 @@ _ATTR_VOL_INFO = 0x80000000
 _ATTR_VOL_UUID = 0x00040000
 _UUID_SIZE = 16
 _LENGTH_SIZE = 4
-_VOLUME_ID_DOMAIN = b"mordred-hermes/macos-volume-uuid/v1\0"
+_VOLUME_ID_DOMAIN = b"hermes-mordred/macos-volume-uuid/v1\0"
 
 
 class _AttrList(c.Structure):

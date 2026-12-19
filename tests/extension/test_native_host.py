@@ -102,6 +102,133 @@ def test_install_registers_with_each_installed_browser(home, tmp_path):
     assert not (support / "Google").exists()  # no Chrome here: nothing written for it
 
 
+def _browsers(support: Path) -> tuple[Path, Path]:
+    brave = support / "BraveSoftware/Brave-Browser"
+    chrome = support / "Google/Chrome"
+    brave.mkdir(parents=True)
+    chrome.mkdir(parents=True)
+    return (
+        brave / "NativeMessagingHosts/com.mordred.hermes.json",
+        chrome / "NativeMessagingHosts/com.mordred.hermes.json",
+    )
+
+
+def test_uninstall_removes_this_homes_registration_and_start_script(home, tmp_path):
+    support = tmp_path / "support"
+    brave, chrome = _browsers(support)
+    native_host.install(home, tmp_path / "hermes-mordred", support=support)
+    removed, kept = native_host.uninstall(home, support=support)
+    assert sorted(removed) == sorted([brave, chrome]) and kept == []
+    assert not brave.exists() and not chrome.exists()
+    assert brave.parent.is_dir()  # the browser's folder stays
+    assert not (home / "bin" / "mordred-native-host").exists()
+    assert native_host.uninstall(home, support=support) == ([], [])  # a second run changes nothing
+
+
+def test_uninstall_keeps_a_registration_of_another_home(home, tmp_path):
+    support = tmp_path / "support"
+    brave, chrome = _browsers(support)
+    other = tmp_path / "other-home"
+    native_host.install(other, tmp_path / "hermes-mordred", support=support)
+    removed, kept = native_host.uninstall(home, support=support)
+    assert removed == []
+    assert sorted(path for path, _ in kept) == sorted([brave, chrome])
+    assert all("another Mordred home" in reason for _, reason in kept)
+    assert brave.exists() and chrome.exists()
+    assert (other / "bin" / "mordred-native-host").exists()
+
+
+def test_uninstall_keeps_symlinks_and_foreign_manifests(home, tmp_path):
+    support = tmp_path / "support"
+    brave, chrome = _browsers(support)
+    native_host.install(home, tmp_path / "hermes-mordred", support=support)
+    real = tmp_path / "elsewhere.json"
+    real.write_text(brave.read_text())
+    brave.unlink()
+    brave.symlink_to(real)
+    chrome.write_text(json.dumps({"name": "com.example.other", "path": str(home / "bin/mordred-native-host")}))
+    removed, kept = native_host.uninstall(home, support=support)
+    assert removed == []
+    assert dict(kept) == {brave: "not a regular file", chrome: "not a Mordred native host manifest"}
+    assert brave.is_symlink() and real.exists() and chrome.exists()
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"not json at all", b'{"name": "com.mordred.hermes", "path": "/x', b"[" * 100000],
+    ids=["not-json", "truncated", "deeply-nested"],
+)
+def test_uninstall_keeps_a_manifest_it_cannot_read(home, tmp_path, content):
+    support = tmp_path / "support"
+    brave, _chrome = _browsers(support)
+    brave.parent.mkdir()
+    brave.write_bytes(content)
+    removed, kept = native_host.uninstall(home, support=support)
+    assert removed == []
+    assert kept == [(brave, "not a Mordred native host manifest")]
+    assert brave.read_bytes() == content
+
+
+def test_uninstall_removes_a_manifest_naming_the_script_through_a_linked_folder(home, tmp_path):
+    support = tmp_path / "support"
+    brave, _chrome = _browsers(support)
+    native_host.install(home, tmp_path / "hermes-mordred", support=support)
+    alias = tmp_path / "alias"
+    alias.symlink_to(home)
+    data = json.loads(brave.read_text())
+    data["path"] = str(alias / "bin" / "mordred-native-host")
+    brave.write_text(json.dumps(data))
+    removed, kept = native_host.uninstall(home, support=support)
+    assert brave in removed and kept == []
+    assert not brave.exists()
+
+
+def test_plan_uninstall_changes_nothing_and_matches_uninstall(home, tmp_path):
+    support = tmp_path / "support"
+    brave, chrome = _browsers(support)
+    native_host.install(home, tmp_path / "hermes-mordred", support=support)
+    chrome.write_text(json.dumps({"name": "com.mordred.hermes", "path": "/elsewhere/bin/mordred-native-host"}))
+    before = {path: path.read_bytes() for path in (brave, chrome)}
+    owned, kept = native_host.plan_uninstall(home, support=support)
+    assert owned == [brave]
+    assert kept == [(chrome, "belongs to another Mordred home (/elsewhere/bin/mordred-native-host)")]
+    assert {path: path.read_bytes() for path in (brave, chrome)} == before
+    assert (home / "bin" / "mordred-native-host").exists()
+    assert native_host.uninstall(home, support=support) == (owned, kept)
+
+
+def test_browsers_uninstall_command_reports_an_error(home, monkeypatch, capsys):
+    from mordred_hermes.wizard import _cli_parsers
+
+    def refuse(_home, **_kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(native_host, "uninstall", refuse)
+    args = _cli_parsers.argparse.Namespace(action="uninstall", extension_id=[])
+    assert _cli_parsers._handle_extension_browsers(args) == 1
+    assert "error: could not unregister: Permission denied" in capsys.readouterr().err
+
+
+def test_browsers_uninstall_command(home, tmp_path, monkeypatch, capsys):
+    from mordred_hermes.wizard import _cli_parsers
+
+    support = tmp_path / "support"
+    brave, _chrome = _browsers(support)
+    native_host.install(home, tmp_path / "hermes-mordred", support=support)
+    monkeypatch.setattr(native_host.Path, "home", classmethod(lambda cls: tmp_path))
+    (tmp_path / "Library").mkdir()
+    (tmp_path / "Library" / "Application Support").symlink_to(support)
+
+    args = _cli_parsers.argparse.Namespace(action="uninstall", extension_id=[])
+    assert _cli_parsers._handle_extension_browsers(args) == 0
+    assert "Unregistered from Brave-Browser" in capsys.readouterr().out
+    assert not brave.exists()
+    assert _cli_parsers._handle_extension_browsers(args) == 0
+    assert "No browser has the Mordred native host registered." in capsys.readouterr().out
+    bad = _cli_parsers.argparse.Namespace(action="uninstall", extension_id=[DEV])
+    assert _cli_parsers._handle_extension_browsers(bad) == 2
+
+
 def test_install_without_ids_accepts_the_store_extension(home, tmp_path):
     native_host.install(home, tmp_path / "hermes-mordred", support=tmp_path / "none")
     assert native_host.allowed_extension_ids(home) == {STORE}

@@ -1,4 +1,4 @@
-// mordred-hermes-sekey — Secure Enclave helper CLI (CryptoKit file-store).
+// hermes-mordred-sekey — Secure Enclave helper CLI (CryptoKit file-store).
 //
 // One process invocation == one operation. Reads a single JSON request
 // object from stdin, performs the Secure Enclave operation, writes a single
@@ -243,7 +243,7 @@ func withStoreLock<T>(_ body: () throws -> T) throws -> T {
 }
 
 func emitStoreWarning(_ message: String) {
-    guard let data = "mordred-hermes-sekey: \(message)\n".data(using: .utf8) else { return }
+    guard let data = "hermes-mordred-sekey: \(message)\n".data(using: .utf8) else { return }
     FileHandle.standardError.write(data)
 }
 
@@ -652,7 +652,7 @@ func probe() throws {
 
 // MARK: - Vault anchor items (login keychain, owned by this binary)
 
-let anchorServiceBase = "mordred-hermes.vault.anchor.sekey"
+let anchorServiceBase = "hermes-mordred.vault.anchor.sekey"
 let anchorMaxValueBytes = 4096
 let anchorMaxAccountBytes = 128
 

@@ -71,8 +71,8 @@ the 80% coverage floor. This is the only job a PR needs to merge.
   3.14 takes Hermes from the installer's pinned commit (below).
 - **`linux-extras`** (Python 3.11): the Hermes floor install and version
   guard (below); feature-extra imports and suites (`ethereum`, `tor-control`, `telegram`), so
-  `importorskip` cannot hide missing coverage; canonical and compatibility
-  package build plus fresh-install smoke; Docker Tor + SOCKS5h integration;
+  `importorskip` cannot hide missing coverage; package build plus
+  fresh-install smoke; Docker Tor + SOCKS5h integration;
   the `tpmkey-helper` Rust checks (fmt, clippy, tests, MSRV) and the swtpm
   Linux memory/Telegram suite.
 - **`macos`** (`macos-26` ARM64, Python 3.11): reduced-extras strict typing
@@ -239,13 +239,10 @@ Publishing is `workflow_dispatch` only and uses PyPI Trusted Publishing (OIDC),
 not stored API tokens.
 
 - `target`: `testpypi` or `pypi`.
-- `mode=reserve` / `mode=reserve-rename`: the historical permanent
-  `0.0.0.dev0` name-reservation stubs for `mordred-hermes` and
-  `hermes-mordred`. Both are published; never dispatch them again.
+- `mode=reserve-rename`: the historical permanent `0.0.0.dev0`
+  name-reservation stub for `hermes-mordred`. It is published; never dispatch
+  it again.
 - `mode=release`: the real package.
-- `mode=compat`: the metadata-only legacy-name shim. The workflow refuses this
-  mode unless the matching `hermes-mordred` version already exists on the
-  selected index.
 - `expected-version`: exact PEP 440 version required in source, wheel metadata,
   and sdist metadata.
 - Production publishing accepts only `main` and never permits a CI-gate bypass.
@@ -311,18 +308,13 @@ claims with the new repository (same `release.yml` and environments).
    A plain install lacks the keyvault extras, so against the real profile the
    audit writer cannot load the keyvault crypto stack, rotates the encrypted
    audit log aside and falls back to plaintext (`privacy_check/audit.py`).
-6. Dispatch TestPyPI with `mode=compat` (same command, `-f mode=compat`);
-   install `mordred-hermes` in another fresh venv, verify that it resolves the
-   matching canonical package, then uninstall only the shim and confirm the
-   runtime package and CLI remain.
-7. Repeat steps 4–6 against production PyPI (`-f target=pypi`, plain
-   `pip install` from PyPI), preserving the same canonical-first order. The
-   `pypi` environment has no required reviewers, so each dispatch publishes
-   immediately and irreversibly. Every dispatch builds whatever `main` points
-   to: merge nothing into `main` until step 8 has finished, and confirm each
-   run's head SHA (`gh run view <id> --json headSha`) matches the release
-   merge SHA.
-8. After the production compatibility upload succeeds, `release.yml` creates
+6. Repeat steps 4–5 against production PyPI (`-f target=pypi`, plain
+   `pip install` from PyPI). The `pypi` environment has no required
+   reviewers, so the dispatch publishes immediately and irreversibly. Every
+   dispatch builds whatever `main` points to: merge nothing into `main` until
+   step 7 has finished, and confirm each run's head SHA
+   (`gh run view <id> --json headSha`) matches the release merge SHA.
+7. After the production release upload succeeds, `release.yml` creates
    annotated tag `v<version>` on that run's exact release commit and publishes
    the GitHub Release. Its notes and tag annotation come from the matching
    merged `dev` → `main` PR; include nonempty `### Changes` and/or `### Fixes`
@@ -331,8 +323,8 @@ claims with the new repository (same `release.yml` and environments).
    green and inspect the resulting Release.
 
 The finalizer (the only job with `contents: write`) runs only after a
-successful production `compat` publish. It requires an unyanked wheel and sdist
-for both distributions with PyPI-reported provenance for this repository's
+successful production `release` publish. It requires an unyanked wheel and
+sdist for `hermes-mordred` with PyPI-reported provenance for this repository's
 `release.yml` on `main` at the exact release SHA, so a `main` that moved
 between publishes stops tag creation. Existing tags are never moved; existing
 Releases are preserved.

@@ -11,8 +11,7 @@
 It is not a fork and has no shared Git history with Hermes.
 
 - Mordred code lives under `src/mordred_hermes/` and is published as the
-  `hermes-mordred` PyPI distribution. The old `mordred-hermes` name is a
-  metadata-only compatibility shim.
+  `hermes-mordred` PyPI distribution.
 - Hermes is a normal runtime dependency resolved from PyPI.
 - Compatibility work inspects an installed Hermes package, a read-only
   upstream checkout, or official upstream documentation.
@@ -152,7 +151,6 @@ Do not resurrect historical option tables as current guidance.
 - Hermes upstream URL: `https://github.com/NousResearch/hermes-agent`
 - Mordred repository: `mordredagent/hermes-mordred`
 - Distribution: `hermes-mordred` (PyPI; v1 is plugin-only)
-- Legacy distribution alias: `mordred-hermes` (metadata-only compatibility shim)
 - Current integration: one pip entry-point plugin (`mordred`) plus `hermes-mordred`
 - Upstream PRs: never submitted
 - Vendored/hard-lock extra: not implemented

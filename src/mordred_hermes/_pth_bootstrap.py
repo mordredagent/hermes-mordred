@@ -1,7 +1,7 @@
 """Interpreter-startup hook for config.yaml at-rest transparent decrypt.
 
 A ``.pth`` file shipped to the venv's site-packages root (see
-``mordred-hermes/packaging/pth/``) runs a one-line guard at *every* interpreter
+``hermes-mordred/packaging/pth/``) runs a one-line guard at *every* interpreter
 start in that environment and, only for a Hermes invocation, calls
 :func:`run` here. ``run`` materializes the vault-enrolled ``config.yaml`` onto
 disk *before* ``cli.py`` imports and eagerly reads it (the structural reason a

@@ -247,7 +247,7 @@ def test_a_legacy_anchor_over_an_empty_directory_gets_the_remedy(ceremony: Any, 
         "error": "vault_anchor_stale",
         "anchor_store": "legacy",
         "anchor_identity": identity,
-        "remedy": f"security delete-generic-password -s mordred-hermes.vault.anchor -a {identity}",
+        "remedy": f"security delete-generic-password -s hermes-mordred.vault.anchor -a {identity}",
     }
 
 
@@ -734,7 +734,7 @@ def keychain(desktop: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     _stub_runtime_probes(monkeypatch)
     kc = SimKeychain()
     runner = SimHelperRunner(kc)
-    monkeypatch.setattr(_seckey_helper, "find_sekey_helper", lambda: "mordred-hermes-sekey")
+    monkeypatch.setattr(_seckey_helper, "find_sekey_helper", lambda: "hermes-mordred-sekey")
     monkeypatch.setattr(_seckey_helper, "_run_helper", runner)
     monkeypatch.setattr(_anchor_keychain, "_PyobjcKeychainOps", lambda: SimPyobjcOps(kc, "python-hermes"))
     backend = FakeBackend()
@@ -782,10 +782,10 @@ def test_real_path_legacy_anchor_is_diagnosed_before_the_wizard_migrates_it(keyc
 def test_real_path_helper_anchor_is_reported_without_a_remedy(keychain: Any) -> None:
     from mordred_hermes.keyvault._anchor_keychain import HELPER_SERVICE
 
-    keychain.kc.seed(HELPER_SERVICE, keychain.identity, b"pin", creator="mordred-hermes-sekey")
+    keychain.kc.seed(HELPER_SERVICE, keychain.identity, b"pin", creator="hermes-mordred-sekey")
     answer = _real_commit(keychain)
     assert answer["error"] == "vault_anchor_stale" and answer["anchor_store"] == "helper" and "remedy" not in answer
-    assert keychain.kc.ops == [("mordred-hermes-sekey", "SecItemCopyMatching", HELPER_SERVICE)]  # one read only
+    assert keychain.kc.ops == [("hermes-mordred-sekey", "SecItemCopyMatching", HELPER_SERVICE)]  # one read only
 
 
 def test_real_path_old_helper_with_a_legacy_item_is_unknown(keychain: Any) -> None:
