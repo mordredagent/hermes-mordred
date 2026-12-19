@@ -37,9 +37,7 @@ UNTRUSTED = r"C:\Users\Public\Downloads\tor.exe"
 CHILD_READY_TIMEOUT = 10.0
 
 
-# --------------------------------------------------------------------------- #
-# Lifecycle with a real stub child process                                    #
-# --------------------------------------------------------------------------- #
+# --- Lifecycle with a real stub child process ---
 
 STUB_TOR = textwrap.dedent(
     r"""
@@ -81,14 +79,17 @@ def stub_script(tmp_path: Path) -> Path:
     return script
 
 
+def private_tor_data(home: Path) -> Path:
+    """Create checked private ``home`` and ``home/mordred``; return the (absent) tor-data path."""
+    for directory in (home, home / "mordred"):
+        with open_private_directory(directory, create=True):
+            pass
+    return home / "mordred" / "tor-data"
+
+
 @pytest.fixture
 def data_dir(tmp_path: Path) -> Path:
-    home = tmp_path / "ホーム home"
-    with open_private_directory(home, create=True):
-        pass
-    with open_private_directory(home / "mordred", create=True):
-        pass
-    return home / "mordred" / "tor-data"
+    return private_tor_data(tmp_path / "ホーム home")
 
 
 class StubPopen:
@@ -170,6 +171,12 @@ def torrc_for(data_dir: Path) -> str:
     )
 
 
+def start(data_dir: Path, system: wtor.WindowsTorSystem, policy_mode: str = "strict") -> Any:
+    return wtor.start_process(
+        binary="tor", torrc=torrc_for(data_dir), data_dir=data_dir, policy_mode=policy_mode, system=system
+    )
+
+
 def read_state(data_dir: Path, name: str) -> bytes | None:
     with open_private_directory(data_dir) as directory:
         try:
@@ -228,6 +235,54 @@ def spawn_sleeper(*args: str) -> subprocess.Popen[bytes]:
     return child
 
 
+def _reap(children: list[subprocess.Popen[Any]]) -> None:
+    for child in children:
+        if child.poll() is None:
+            child.kill()
+        child.wait(timeout=10)
+        if child.stdout is not None:
+            child.stdout.close()
+
+
+@pytest.fixture
+def scripted_popen(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[str], list[subprocess.Popen[Any]]]]:
+    """Make ``subprocess.Popen`` run ``python -c <script>``; reap every child afterwards."""
+    real_popen = subprocess.Popen
+    children: list[subprocess.Popen[Any]] = []
+
+    def install(script: str) -> list[subprocess.Popen[Any]]:
+        def launch(argv: Any, **kwargs: Any) -> subprocess.Popen[Any]:
+            child = real_popen([sys.executable, "-c", script], **kwargs)
+            children.append(child)
+            return child
+
+        monkeypatch.setattr(subprocess, "Popen", launch)
+        return children
+
+    try:
+        yield install
+    finally:
+        _reap(children)
+
+
+@pytest.fixture
+def sleeper() -> Iterator[Callable[..., subprocess.Popen[bytes]]]:
+    """``spawn_sleeper`` whose children are killed at teardown."""
+    children: list[subprocess.Popen[bytes]] = []
+
+    def spawn(*args: str) -> subprocess.Popen[bytes]:
+        children.append(spawn_sleeper(*args))
+        return children[-1]
+
+    try:
+        yield spawn
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+            child.wait(timeout=10)
+
+
 @pytest.mark.parametrize(
     "script, message",
     [
@@ -239,60 +294,27 @@ def spawn_sleeper(*args: str) -> subprocess.Popen[bytes]:
 )
 @pytest.mark.parametrize("launch_kind", ["sleeper", "stub"])
 def test_python_child_readiness_failure_reaps_child_and_closes_pipe(
-    monkeypatch, launcher, script, message, launch_kind
+    monkeypatch, scripted_popen, launcher, script, message, launch_kind
 ):
-    real_popen = subprocess.Popen
-    children = []
-
-    def launch(argv, **kwargs):
-        child = real_popen([sys.executable, "-c", script], **kwargs)
-        children.append(child)
-        return child
-
-    monkeypatch.setattr(subprocess, "Popen", launch)
+    children = scripted_popen(script)
     monkeypatch.setitem(globals(), "CHILD_READY_TIMEOUT", 0.1 if message == "readiness timed out" else 10.0)
-    try:
-        with pytest.raises(AssertionError, match=message):
-            if launch_kind == "sleeper":
-                spawn_sleeper()
-            else:
-                launcher([MANAGED])
-        [child] = children
-        assert child.poll() is not None
-        assert child.stdout.closed
-    finally:
-        for child in children:
-            if child.poll() is None:
-                child.kill()
-            child.wait(timeout=10)
-            if child.stdout is not None:
-                child.stdout.close()
+    with pytest.raises(AssertionError, match=message):
+        if launch_kind == "sleeper":
+            spawn_sleeper()
+        else:
+            launcher([MANAGED])
+    [child] = children
+    assert child.poll() is not None
+    assert child.stdout.closed
 
 
-def test_sleeper_accepts_the_windows_crlf_ready_line(monkeypatch):
-    real_popen = subprocess.Popen
-    children = []
-    script = (
+def test_sleeper_accepts_the_windows_crlf_ready_line(scripted_popen):
+    scripted_popen(
         "import sys, time; sys.stdout.buffer.write(b'ready\\r\\n'); sys.stdout.flush()\nwhile True: time.sleep(0.2)"
     )
-
-    def launch(argv, **kwargs):
-        child = real_popen([sys.executable, "-c", script], **kwargs)
-        children.append(child)
-        return child
-
-    monkeypatch.setattr(subprocess, "Popen", launch)
-    try:
-        child = spawn_sleeper()
-        assert child.poll() is None
-        assert child.stdout.closed
-    finally:
-        for child in children:
-            if child.poll() is None:
-                child.kill()
-            child.wait(timeout=10)
-            if child.stdout is not None:
-                child.stdout.close()
+    child = spawn_sleeper()
+    assert child.poll() is None
+    assert child.stdout.closed
 
 
 def identity_record(
@@ -371,50 +393,29 @@ def test_existing_unsafe_tor_data_refuses_before_any_spawn(data_dir: Path, launc
     data_dir.mkdir(mode=0o755)
     data_dir.chmod(0o755)
     with pytest.raises(BringupFailed, match="tor-data"):
-        wtor.start_process(
-            binary="tor",
-            torrc=torrc_for(data_dir),
-            data_dir=data_dir,
-            policy_mode="lenient",
-            system=make_system(launcher),
-        )
+        start(data_dir, make_system(launcher), "lenient")
     assert launcher.calls == []
 
 
 def test_unsafe_existing_torrc_refuses_before_any_spawn(data_dir: Path, launcher: StubPopen, tmp_path: Path) -> None:
-    write_record_dir = data_dir
-    with open_private_directory(write_record_dir, create=True) as directory, directory.transaction() as txn:
+    with open_private_directory(data_dir, create=True) as directory, directory.transaction() as txn:
         txn.create_bytes("torrc", b"SOCKSPort 0.0.0.0:9050\n")
     os.link(data_dir / "torrc", tmp_path / "torrc-alias")
     with pytest.raises(BringupFailed):
-        wtor.start_process(
-            binary="tor",
-            torrc=torrc_for(data_dir),
-            data_dir=data_dir,
-            policy_mode="strict",
-            system=make_system(launcher),
-        )
+        start(data_dir, make_system(launcher))
     assert launcher.calls == []
 
 
-def test_untrusted_image_refuses_in_strict_before_state_or_spawn(data_dir: Path, launcher: StubPopen) -> None:
-    system = make_system(launcher, resolve=lambda binary: wexec.ResolvedExecutable(UNTRUSTED, "untrusted"))
-    with pytest.raises(wexec.ExecutableRefused):
-        wtor.start_process(
-            binary="tor", torrc=torrc_for(data_dir), data_dir=data_dir, policy_mode="strict", system=system
-        )
-    assert launcher.calls == []
-    assert not data_dir.exists()
-
-
-def test_untrusted_image_warns_and_launches_in_lenient(
+def test_untrusted_image_refuses_in_strict_before_state_or_spawn_and_warns_in_lenient(
     data_dir: Path, launcher: StubPopen, caplog: pytest.LogCaptureFixture
 ) -> None:
     system = make_system(launcher, resolve=lambda binary: wexec.ResolvedExecutable(UNTRUSTED, "untrusted"))
+    with pytest.raises(wexec.ExecutableRefused):
+        start(data_dir, system)
+    assert launcher.calls == []
+    assert not data_dir.exists()
     with caplog.at_level("WARNING", logger="mordred.network"):
-        process = wtor.start_process(
-            binary="tor", torrc=torrc_for(data_dir), data_dir=data_dir, policy_mode="lenient", system=system
-        )
+        process = start(data_dir, system, "lenient")
     try:
         assert process.image_trust == "untrusted"
         assert any("untrusted" in record.getMessage() for record in caplog.records)
@@ -429,9 +430,7 @@ def test_stale_record_for_an_exited_tor_is_discarded(data_dir: Path, launcher: S
     record["tor"]["pid"] = gone.pid
     record["tor"]["create_time"] = 1.0
     write_record(data_dir, record)
-    process = wtor.start_process(
-        binary="tor", torrc=torrc_for(data_dir), data_dir=data_dir, policy_mode="strict", system=make_system(launcher)
-    )
+    process = start(data_dir, make_system(launcher))
     try:
         new_record = json.loads(read_state(data_dir, wtor.DAEMON_STATE) or b"{}")
         assert new_record["tor"]["pid"] == process.pid
@@ -440,76 +439,58 @@ def test_stale_record_for_an_exited_tor_is_discarded(data_dir: Path, launcher: S
 
 
 def test_stale_tor_of_a_dead_owner_is_terminated_only_after_identity_revalidation(
-    data_dir: Path, launcher: StubPopen
+    data_dir: Path, launcher: StubPopen, sleeper: Any
 ) -> None:
-    stale = spawn_sleeper("stale-tor")
+    stale = sleeper("stale-tor")
+    # The owner identity names this pid with an impossible creation time:
+    # that Mordred process no longer exists.
+    write_record(data_dir, identity_record(stale.pid, owner=(os.getpid(), 1.0)))
+    terminated: list[Any] = []
+
+    def recording_terminate(identity: Any, timeout: float) -> bool:
+        terminated.append(identity)
+        return wtor.terminate_identity(identity, timeout)
+
+    system = make_system(launcher, terminate=recording_terminate)
+    process = start(data_dir, system)
     try:
-        # The owner identity names this pid with an impossible creation time:
-        # that Mordred process no longer exists.
-        write_record(data_dir, identity_record(stale.pid, owner=(os.getpid(), 1.0)))
-        terminated: list[Any] = []
-
-        def recording_terminate(identity: Any, timeout: float) -> bool:
-            terminated.append(identity)
-            return wtor.terminate_identity(identity, timeout)
-
-        system = make_system(launcher, terminate=recording_terminate)
-        process = wtor.start_process(
-            binary="tor", torrc=torrc_for(data_dir), data_dir=data_dir, policy_mode="strict", system=system
-        )
-        try:
-            assert [identity.pid for identity in terminated] == [stale.pid]
-            assert stale.wait(timeout=10) is not None
-            assert json.loads(read_state(data_dir, wtor.DAEMON_STATE) or b"{}")["tor"]["pid"] == process.pid
-        finally:
-            process.stop(grace_seconds=5.0)
+        assert [identity.pid for identity in terminated] == [stale.pid]
+        assert stale.wait(timeout=10) is not None
+        assert json.loads(read_state(data_dir, wtor.DAEMON_STATE) or b"{}")["tor"]["pid"] == process.pid
     finally:
-        if stale.poll() is None:
-            stale.kill()
-        stale.wait(timeout=10)
+        process.stop(grace_seconds=5.0)
 
 
 @pytest.mark.parametrize("mismatch", ["exe", "username"])
 def test_identity_mismatch_refuses_without_stopping_anything(
-    data_dir: Path, launcher: StubPopen, mismatch: str, caplog: pytest.LogCaptureFixture
+    data_dir: Path, launcher: StubPopen, sleeper: Any, mismatch: str, caplog: pytest.LogCaptureFixture
 ) -> None:
-    stale = spawn_sleeper("not-our-tor")
-    try:
-        record = identity_record(stale.pid, owner=(os.getpid(), 1.0))
-        record["tor"][mismatch] = r"C:\Other\tor.exe" if mismatch == "exe" else "OTHER\\mallory"
-        write_record(data_dir, record)
-        before = read_state(data_dir, wtor.DAEMON_STATE)
-        system = make_system(launcher, terminate=_never("terminate"))
-        with caplog.at_level("WARNING", logger="mordred.network"), pytest.raises(BringupFailed, match="identity"):
-            wtor.start_process(
-                binary="tor", torrc=torrc_for(data_dir), data_dir=data_dir, policy_mode="lenient", system=system
-            )
-        # Lenient degrades with a warning; the runtime records the clearnet fallback.
-        assert any("degrades to clearnet" in entry.getMessage() for entry in caplog.records)
-        assert stale.poll() is None
-        assert read_state(data_dir, wtor.DAEMON_STATE) == before
-        assert launcher.calls == []
-    finally:
-        stale.kill()
-        stale.wait(timeout=10)
+    stale = sleeper("not-our-tor")
+    record = identity_record(stale.pid, owner=(os.getpid(), 1.0))
+    record["tor"][mismatch] = r"C:\Other\tor.exe" if mismatch == "exe" else "OTHER\\mallory"
+    write_record(data_dir, record)
+    before = read_state(data_dir, wtor.DAEMON_STATE)
+    system = make_system(launcher, terminate=_never("terminate"))
+    with caplog.at_level("WARNING", logger="mordred.network"), pytest.raises(BringupFailed, match="identity"):
+        start(data_dir, system, "lenient")
+    # Lenient degrades with a warning; the runtime records the clearnet fallback.
+    assert any("degrades to clearnet" in entry.getMessage() for entry in caplog.records)
+    assert stale.poll() is None
+    assert read_state(data_dir, wtor.DAEMON_STATE) == before
+    assert launcher.calls == []
 
 
-def test_tor_owned_by_a_live_mordred_process_is_never_stopped_or_reused(data_dir: Path, launcher: StubPopen) -> None:
-    stale = spawn_sleeper("live-tor")
-    owner = spawn_sleeper("live-owner")
-    try:
-        write_record(data_dir, identity_record(stale.pid, owner=(owner.pid, psutil.Process(owner.pid).create_time())))
-        system = make_system(launcher, terminate=_never("terminate"))
-        with pytest.raises(BringupFailed, match="live Mordred process"):
-            wtor.start_process(
-                binary="tor", torrc=torrc_for(data_dir), data_dir=data_dir, policy_mode="strict", system=system
-            )
-        assert stale.poll() is None
-        assert launcher.calls == []
-    finally:
-        for child in (stale, owner):
-            child.kill()
-            child.wait(timeout=10)
+def test_tor_owned_by_a_live_mordred_process_is_never_stopped_or_reused(
+    data_dir: Path, launcher: StubPopen, sleeper: Any
+) -> None:
+    stale = sleeper("live-tor")
+    owner = sleeper("live-owner")
+    write_record(data_dir, identity_record(stale.pid, owner=(owner.pid, psutil.Process(owner.pid).create_time())))
+    system = make_system(launcher, terminate=_never("terminate"))
+    with pytest.raises(BringupFailed, match="live Mordred process"):
+        start(data_dir, system)
+    assert stale.poll() is None
+    assert launcher.calls == []
 
 
 @pytest.mark.parametrize(
@@ -527,13 +508,7 @@ def test_malformed_or_oversized_daemon_state_refuses_without_echoing_bytes(
 ) -> None:
     write_record(data_dir, raw)
     with pytest.raises(BringupFailed) as caught:
-        wtor.start_process(
-            binary="tor",
-            torrc=torrc_for(data_dir),
-            data_dir=data_dir,
-            policy_mode="lenient",
-            system=make_system(launcher),
-        )
+        start(data_dir, make_system(launcher), "lenient")
     message = str(caught.value)
     assert "mordred-secret-bytes" not in message
     # Actionable: names the exact file and where it lives, never a directory.
@@ -562,53 +537,43 @@ def test_recorded_tor_that_cannot_be_inspected_refuses_and_keeps_the_record(
 
     system = make_system(launcher, identify=denied, owner_alive=_never("owner_alive"), terminate=_never("terminate"))
     with pytest.raises(BringupFailed, match=r"cannot be inspected \(process-access-denied\)"):
-        wtor.start_process(
-            binary="tor", torrc=torrc_for(data_dir), data_dir=data_dir, policy_mode="strict", system=system
-        )
+        start(data_dir, system)
     assert read_state(data_dir, wtor.DAEMON_STATE) == before
     assert launcher.calls == []
 
 
-def test_failed_stale_termination_refuses_and_keeps_the_record(data_dir: Path, launcher: StubPopen) -> None:
-    stale = spawn_sleeper("stale-tor")
-    try:
-        # Dead owner and a matching live identity: termination is attempted once.
-        write_record(data_dir, identity_record(stale.pid, owner=(os.getpid(), 1.0)))
-        before = read_state(data_dir, wtor.DAEMON_STATE)
-        attempts: list[int] = []
+def test_failed_stale_termination_refuses_and_keeps_the_record(
+    data_dir: Path, launcher: StubPopen, sleeper: Any
+) -> None:
+    stale = sleeper("stale-tor")
+    # Dead owner and a matching live identity: termination is attempted once.
+    write_record(data_dir, identity_record(stale.pid, owner=(os.getpid(), 1.0)))
+    before = read_state(data_dir, wtor.DAEMON_STATE)
+    attempts: list[int] = []
 
-        def failing(identity: Any, _timeout: float) -> bool:
-            attempts.append(identity.pid)
-            return False
+    def failing(identity: Any, _timeout: float) -> bool:
+        attempts.append(identity.pid)
+        return False
 
-        system = make_system(launcher, terminate=failing)
-        with pytest.raises(BringupFailed, match="could not be stopped after identity revalidation"):
-            wtor.start_process(
-                binary="tor", torrc=torrc_for(data_dir), data_dir=data_dir, policy_mode="strict", system=system
-            )
-        assert attempts == [stale.pid]
-        assert stale.poll() is None
-        assert read_state(data_dir, wtor.DAEMON_STATE) == before
-        assert launcher.calls == []
-    finally:
-        stale.kill()
-        stale.wait(timeout=10)
+    system = make_system(launcher, terminate=failing)
+    with pytest.raises(BringupFailed, match="could not be stopped after identity revalidation"):
+        start(data_dir, system)
+    assert attempts == [stale.pid]
+    assert stale.poll() is None
+    assert read_state(data_dir, wtor.DAEMON_STATE) == before
+    assert launcher.calls == []
 
 
-def test_an_unrecorded_tor_using_this_profile_is_refused_never_reused(data_dir: Path, launcher: StubPopen) -> None:
+def test_an_unrecorded_tor_using_this_profile_is_refused_never_reused(
+    data_dir: Path, launcher: StubPopen, sleeper: Any
+) -> None:
     torrc_path = str(data_dir / "torrc")
-    orphan = spawn_sleeper("-f", torrc_path)
-    try:
-        system = make_system(launcher, scan=wtor.scan_torrc_users)
-        with pytest.raises(BringupFailed, match=r"unrecorded process .* names this profile's torrc"):
-            wtor.start_process(
-                binary="tor", torrc=torrc_for(data_dir), data_dir=data_dir, policy_mode="strict", system=system
-            )
-        assert orphan.poll() is None
-        assert launcher.calls == []
-    finally:
-        orphan.kill()
-        orphan.wait(timeout=10)
+    orphan = sleeper("-f", torrc_path)
+    system = make_system(launcher, scan=wtor.scan_torrc_users)
+    with pytest.raises(BringupFailed, match=r"unrecorded process .* names this profile's torrc"):
+        start(data_dir, system)
+    assert orphan.poll() is None
+    assert launcher.calls == []
 
 
 def test_uncertain_process_inventory_refuses(data_dir: Path, launcher: StubPopen) -> None:
@@ -616,22 +581,14 @@ def test_uncertain_process_inventory_refuses(data_dir: Path, launcher: StubPopen
         raise wtor.ProcessStateUncertain("inventory-limit")
 
     with pytest.raises(BringupFailed, match="inventory-limit"):
-        wtor.start_process(
-            binary="tor",
-            torrc=torrc_for(data_dir),
-            data_dir=data_dir,
-            policy_mode="lenient",
-            system=make_system(launcher, scan=uncertain),
-        )
+        start(data_dir, make_system(launcher, scan=uncertain), "lenient")
     assert launcher.calls == []
 
 
 def test_job_assignment_failure_kills_the_child_and_records_nothing(data_dir: Path, launcher: StubPopen) -> None:
     system = make_system(launcher, new_job=lambda: FakeJob(assign_error=OSError(5, "access denied")))
     with pytest.raises(BringupFailed, match="job"):
-        wtor.start_process(
-            binary="tor", torrc=torrc_for(data_dir), data_dir=data_dir, policy_mode="lenient", system=system
-        )
+        start(data_dir, system, "lenient")
     [child] = launcher.children
     assert child.wait(timeout=10) is not None
     assert read_state(data_dir, wtor.DAEMON_STATE) is None
@@ -643,13 +600,7 @@ def test_spawn_failure_is_classified(data_dir: Path) -> None:
         raise FileNotFoundError(2, "not found", argv[0])
 
     with pytest.raises(BringupFailed, match="could not be spawned"):
-        wtor.start_process(
-            binary="tor",
-            torrc=torrc_for(data_dir),
-            data_dir=data_dir,
-            policy_mode="strict",
-            system=make_system(failing),
-        )
+        start(data_dir, make_system(failing))
     assert read_state(data_dir, wtor.DAEMON_STATE) is None
 
 
@@ -747,9 +698,7 @@ def test_tor_start_process_dispatches_to_the_windows_launcher(monkeypatch: pytes
         tor.start_process(binary="tor", torrc="x")
 
 
-# --------------------------------------------------------------------------- #
-# psutil-backed identity helpers with a fake psutil                           #
-# --------------------------------------------------------------------------- #
+# --- psutil-backed identity helpers with a fake psutil ---
 
 FAKE_PID = 31337
 _FAKE_DEFAULTS: dict[str, Any] = {

@@ -3,11 +3,22 @@
 from __future__ import annotations
 
 import argparse
+import json
+import os
+import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from mordred_hermes import dbcrypt
+from mordred_hermes._core._database_lifecycle import acquire_exclusive
+from mordred_hermes.dbcrypt import _migrate
+from mordred_hermes.dbcrypt._capability import DatabaseStatus
+from mordred_hermes.dbcrypt._cli import maintenance_process
+from mordred_hermes.keyvault import _config_bootstrap, _runtime_env
+from mordred_hermes.keyvault import _database_authority as custody
 from mordred_hermes.wizard import databases_cli, mail_cli, memory_cli
 from tests.test_dbcrypt_authority import native_root as native_root
 
@@ -17,9 +28,6 @@ def snapshot(root: Path):
 
 
 def test_cli_status_no_native_auth(native_root, monkeypatch, capsys):
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _migrate
-
     root, backend, _, _ = native_root
     before = snapshot(root)
     monkeypatch.setattr(_migrate, "discover", lambda *a, **k: pytest.fail("status opened SQL"))
@@ -31,9 +39,6 @@ def test_cli_status_no_native_auth(native_root, monkeypatch, capsys):
 
 
 def test_diagnose_auth_failure_is_not_ready(tmp_path, monkeypatch, capsys):
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt._capability import DatabaseStatus
-
     monkeypatch.setattr(
         dbcrypt,
         "diagnose_database",
@@ -114,82 +119,94 @@ def test_mail_status_does_not_open_store(tmp_path, monkeypatch, capsys):
     assert "null" in capsys.readouterr().out
 
 
+_MORDRED = "hermes-mordred"
+_ADMITTED = [
+    # Passive status commands.
+    [_MORDRED, "encryption", "status"],
+    [_MORDRED, "mail", "status", "--json"],
+    [_MORDRED, "status"],
+    ["hermes", "--profile", "work", "mordred", "encryption", "status"],
+    # Offline activity restore.
+    [_MORDRED, "activity", "restore", "--input", "/tmp/b", "--yes"],
+    [_MORDRED, "activity", "restore", "--input", "/tmp/b"],
+    ["hermes", "mordred", "activity", "restore", "--input", "/tmp/b", "--yes"],
+    # Explicit source ceremonies never install the ambient runtime.
+    [_MORDRED, "encryption", "disable", "memory"],
+    [_MORDRED, "encryption", "enable", "--non-interactive", "all"],
+    [_MORDRED, "encryption", "purge", "memory", "--yes"],
+    [_MORDRED, "vault", "set-memory-key", "--root", "/isolated/vault", "--rotate"],
+    [_MORDRED, "vault", "init"],
+    [_MORDRED, "vault", "recover", "--root=/isolated/vault"],
+    [_MORDRED, "keyvault", "init", "--paper-only"],
+    [_MORDRED, "keyvault", "reset", "-y"],
+    [_MORDRED, "keyvault", "recover", "--blob", "/isolated/backup"],
+    [_MORDRED, "keyvault", "native", "init", "--role", "memory"],
+    # Profiles and option values are parsed before admission.
+    ["hermes", "mordred", "encryption", "--profile", "work", "disable", "memory"],
+    ["hermes", "--model", "mordred encryption disable memory", "mordred", "databases", "status"],
+    [_MORDRED, "encryption", "status", "--help"],
+]
+_REFUSED = [
+    [_MORDRED, "activity", "restore", "--bogus"],
+    [_MORDRED, "activity", "restore"],
+    [_MORDRED, "activity", "backup", "--output", "/tmp/b"],
+    # Status words inside option values are not passive commands.
+    ["hermes", "--oneshot", "mordred encryption status"],
+    ["hermes", "--model", "mordred", "encryption", "status"],
+    [_MORDRED, "mail", "fetch"],
+    # Malformed commands must not disable runtime protection.
+    [_MORDRED, "encryption", "enable"],
+    [_MORDRED, "encryption", "disable", "memory", "--bogus"],
+    [_MORDRED, "vault", "recover", "--root"],
+    [_MORDRED, "keyvault", "recover"],
+    [_MORDRED, "keyvault", "native", "init", "--role", "mail"],
+    [_MORDRED, "mail", "status", "--password", "prompt"],
+    [_MORDRED, "databases", "unknown"],
+    [_MORDRED, "encryption", "status", "unexpected"],
+    [_MORDRED, "uninstall", "--unknown"],
+    # Only actual Hermes command boundaries admit maintenance.
+    ["python", "mordred", "encryption", "disable", "memory"],
+    ["hermes", "--model", "mordred", "encryption", "disable", "memory"],
+    ["hermes", "mordred", "vault", "set-memory-key", "--root", "encryption", "disable", "memory"],
+    # Malformed root option values.
+    ["hermes", "--profile", "--oneshot", "mordred", "encryption", "status"],
+    ["hermes", "--profile=", "mordred", "encryption", "status"],
+    ["hermes", "--model", "--oneshot", "mordred", "encryption", "status"],
+]
+
+
 @pytest.mark.parametrize(
-    "argv",
-    [
-        ["hermes-mordred", "encryption", "status"],
-        ["hermes-mordred", "mail", "status", "--json"],
-        ["hermes-mordred", "status"],
-        ["hermes", "--profile", "work", "mordred", "encryption", "status"],
-    ],
+    ("argv", "admitted"),
+    [(argv, True) for argv in _ADMITTED] + [(argv, False) for argv in _REFUSED],
+    ids=[" ".join(argv) for argv in _ADMITTED + _REFUSED],
 )
-def test_status_startup_classification(argv, monkeypatch):
-    from mordred_hermes.dbcrypt._cli import maintenance_process
-
+def test_maintenance_admission(argv, admitted, monkeypatch):
+    # An earlier test may have imported the Hermes bootstrap, which would make
+    # any process name a Hermes command boundary.
+    monkeypatch.delitem(sys.modules, "hermes_bootstrap", raising=False)
     monkeypatch.setattr("sys.argv", argv)
-    assert maintenance_process()
-
-
-def test_activity_restore_is_offline_maintenance_with_strict_grammar(monkeypatch):
-    from mordred_hermes.dbcrypt._cli import maintenance_process
-
-    for argv, expected in (
-        (["hermes-mordred", "activity", "restore", "--input", "/tmp/b", "--yes"], True),
-        (["hermes-mordred", "activity", "restore", "--input", "/tmp/b"], True),
-        (["hermes", "mordred", "activity", "restore", "--input", "/tmp/b", "--yes"], True),
-        (["hermes-mordred", "activity", "restore", "--bogus"], False),
-        (["hermes-mordred", "activity", "restore"], False),
-        (["hermes-mordred", "activity", "backup", "--output", "/tmp/b"], False),
-    ):
-        monkeypatch.setattr("sys.argv", argv)
-        assert maintenance_process() is expected, argv
-
-
-@pytest.mark.parametrize(
-    "argv",
-    [
-        ["hermes", "--oneshot", "mordred encryption status"],
-        ["hermes", "--model", "mordred", "encryption", "status"],
-        ["hermes-mordred", "mail", "fetch"],
-    ],
-)
-def test_status_words_in_values_are_not_passive(argv, monkeypatch):
-    from mordred_hermes.dbcrypt._cli import maintenance_process
-
-    monkeypatch.setattr("sys.argv", argv)
-    assert not maintenance_process()
+    assert maintenance_process() is admitted
 
 
 def test_explicit_encrypt_requires_enabled_root_even_when_bound(native_root, monkeypatch):
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _migrate
-    from mordred_hermes.dbcrypt._capability import DatabaseStatus
-
     root, backend, _, _ = native_root
-    marker = root / "mordred/memory-vault.marker"
-    marker.unlink(missing_ok=True)
+    (root / "mordred/memory-vault.marker").unlink(missing_ok=True)
     before = snapshot(root)
-    monkeypatch.setattr(dbcrypt, "database_status", lambda home: DatabaseStatus(True, 1, "unknown", False, None))
-    monkeypatch.setattr(
-        dbcrypt._runtime, "database_status", lambda home: DatabaseStatus(True, 1, "unknown", False, None)
-    )
+    unknown = DatabaseStatus(True, 1, "unknown", False, None)
+    monkeypatch.setattr(dbcrypt, "database_status", lambda home: unknown)
+    monkeypatch.setattr(dbcrypt._runtime, "database_status", lambda home: unknown)
     monkeypatch.setattr(_migrate, "migrate", lambda *a, **k: pytest.fail("disabled root entered conversion"))
     assert databases_cli.databases_encrypt(home=root) == 1
     assert snapshot(root) == before and backend.calls == []
 
 
 def test_fresh_source_requires_enabled_root_before_auth(tmp_path, monkeypatch):
-    from types import SimpleNamespace
-
+    from mordred_hermes._core import _database_locking_posix as locking
     from mordred_hermes._core._database_contracts import DatabaseRefused
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.keyvault import _database_authority as custody
     from mordred_hermes.keyvault import _memory_key as memory
     from tests._keyvault_fakes import FakeBackend
 
     monkeypatch.setattr(custody, "sys", SimpleNamespace(platform="linux"))
-    from mordred_hermes._core import _database_locking_posix as locking
-
     monkeypatch.setattr(locking, "sys", SimpleNamespace(platform="linux"))
     backend = FakeBackend()
     memory.ensure_linux_memory_key(home=tmp_path, backend=backend)
@@ -203,9 +220,6 @@ def test_fresh_source_requires_enabled_root_before_auth(tmp_path, monkeypatch):
 
 
 def test_bound_disabled_source_observation_does_not_repair(native_root):
-    from mordred_hermes._core._database_lifecycle import acquire_exclusive
-    from mordred_hermes.keyvault import _database_authority as custody
-
     root, backend, _, expected = native_root
     (root / "mordred/memory-vault.marker").unlink()
     with acquire_exclusive(root) as lease:
@@ -234,19 +248,10 @@ def test_explicit_source_mutations_refuse_before_vault_open(native_root, monkeyp
     assert snapshot(root) == before and backend.calls == []
 
 
-@pytest.mark.parametrize("command", [["databases", "status"], ["encryption", "status"], ["mail", "status", "--json"]])
-def test_real_dispatch_and_database_bootstrap_are_passive(tmp_path, command):
-    import json
-    import os
-    import subprocess
-    import sys
-
-    root = tmp_path / "home"
-    (root / "mordred").mkdir(parents=True, mode=0o700)
-    (root / "mordred/db-encryption.marker").write_bytes(b"retained unknown marker\n")
-    (root / "state.db").write_bytes(b"retained opaque database")
-    before = snapshot(root)
-    script = r"""
+# Real-startup subprocess scripts: silence the audit sink and make every
+# implicit custody path (runtime key provider, config materialization, env-vault
+# unwrap) raise before the real bootstraps run.
+_STARTUP_PRELUDE = r"""
 import json, os, sys, types
 from pathlib import Path
 sys.dont_write_bytecode = True
@@ -256,6 +261,33 @@ audit.safe_audit_append = lambda *args, **kwargs: None
 sys.modules[audit.__name__] = audit
 from mordred_hermes.dbcrypt import _key
 _key.KeyProvider = lambda *a, **k: (_ for _ in ()).throw(AssertionError('startup constructed provider'))
+"""
+_NO_VAULT_CUSTODY = r"""
+from mordred_hermes.keyvault import _config_bootstrap, _runtime_env
+_config_bootstrap.materialize_config = lambda **k: (_ for _ in ()).throw(AssertionError('startup materialized config'))
+_runtime_env.inject_vault_env = lambda **k: (_ for _ in ()).throw(AssertionError('startup unwrapped env vault'))
+"""
+
+
+def _run_startup(root: Path, command: list[str], body: str) -> None:
+    result = subprocess.run(
+        [sys.executable, "-c", _STARTUP_PRELUDE + body, json.dumps(command)],
+        env={**os.environ, "HERMES_HOME": str(root), "PYTHONDONTWRITEBYTECODE": "1"},
+        text=True,
+        capture_output=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("command", [["databases", "status"], ["encryption", "status"], ["mail", "status", "--json"]])
+def test_real_dispatch_and_database_bootstrap_are_passive(tmp_path, command):
+    root = tmp_path / "home"
+    (root / "mordred").mkdir(parents=True, mode=0o700)
+    (root / "mordred/db-encryption.marker").write_bytes(b"retained unknown marker\n")
+    (root / "state.db").write_bytes(b"retained opaque database")
+    before = snapshot(root)
+    audit_hook = r"""
 root = str(Path(os.environ['HERMES_HOME']))
 def observe(event, args):
     if event == 'sqlite3.connect':
@@ -267,9 +299,8 @@ def observe(event, args):
     if mutation and any(str(a).startswith(root) for a in args):
         raise AssertionError('status changed filesystem')
 sys.addaudithook(observe)
-from mordred_hermes.keyvault import _config_bootstrap, _runtime_env
-_config_bootstrap.materialize_config = lambda **k: (_ for _ in ()).throw(AssertionError('startup materialized config'))
-_runtime_env.inject_vault_env = lambda **k: (_ for _ in ()).throw(AssertionError('startup unwrapped env vault'))
+"""
+    dispatch = r"""
 from mordred_hermes import _pth_bootstrap, _runtime_bootstrap
 assert _pth_bootstrap.run() is True
 assert _runtime_env.install_vault_env_decrypt() == 0
@@ -277,20 +308,35 @@ _runtime_bootstrap._install_database_encryption()
 from mordred_hermes.wizard.cli import main
 assert main(sys.argv[1:]) == 0
 """
-    result = subprocess.run(
-        [sys.executable, "-c", script, json.dumps(command)],
-        env={**os.environ, "HERMES_HOME": str(root), "PYTHONDONTWRITEBYTECODE": "1"},
-        text=True,
-        capture_output=True,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
+    _run_startup(root, command, audit_hook + _NO_VAULT_CUSTODY + dispatch)
     assert snapshot(root) == before
 
 
-def test_dependency_appearing_after_windows_proof_refuses_final_guard(native_root, monkeypatch):
-    from types import SimpleNamespace
+@pytest.mark.parametrize(
+    "command",
+    [["encryption", "disable", "memory"], ["vault", "set-memory-key", "--rotate"], ["keyvault", "reset", "--yes"]],
+)
+def test_real_source_ceremony_startup_has_no_implicit_custody(tmp_path, command):
+    root = tmp_path / "home"
+    root.mkdir(mode=0o700)
+    # Exercise the public parser while leaving the explicit ceremony to its
+    # separately tested owning engine: startup must neither authorize nor run it.
+    parse = r"""
+from mordred_hermes import _runtime_bootstrap, _pth_bootstrap
+_runtime_bootstrap._install_database_encryption()
+assert _pth_bootstrap.run() is True
+assert _runtime_env.install_vault_env_decrypt() == 0
+import argparse
+from mordred_hermes.wizard._cli_parsers import _setup_subparser
+parser = argparse.ArgumentParser()
+_setup_subparser(parser)
+assert parser.parse_args(sys.argv[1:]).func is not None
+"""
+    _run_startup(root, command, _NO_VAULT_CUSTODY + parse)
+    assert list(root.iterdir()) == []
 
+
+def test_dependency_appearing_after_windows_proof_refuses_final_guard(native_root, monkeypatch):
     from mordred_hermes.keyvault import _memory_storage
     from mordred_hermes.wizard import _windows_memory
 
@@ -323,17 +369,15 @@ def test_dependency_appearing_after_windows_proof_refuses_final_guard(native_roo
 def test_native_offline_conversion_none_key_authenticates_once_per_ex_operation(native_root):
     import sqlite3
 
-    from mordred_hermes import dbcrypt
-    from mordred_hermes.dbcrypt import _migrate
     from mordred_hermes.dbcrypt._marker import Marker, read_marker
 
-    root, backend, _, snapshot = native_root
+    root, backend, _, source = native_root
     path = root / "state.db"
     with sqlite3.connect(path) as conn:
         conn.execute("CREATE TABLE sample (value TEXT)")
         conn.execute("INSERT INTO sample VALUES ('preserved')")
     report = _migrate.migrate(root, None, arm=dbcrypt.arm, holders_of=lambda paths: [])
-    assert report.converted == ["state.db"] and read_marker(root) == Marker(snapshot)
+    assert report.converted == ["state.db"] and read_marker(root) == Marker(source)
     assert sum(op == "ecdh" for op, _ in backend.calls) == 1
     backend.calls.clear()
     report = _migrate.decrypt_all(root, None, holders_of=lambda paths: [])
@@ -347,49 +391,6 @@ def test_native_offline_conversion_none_key_authenticates_once_per_ex_operation(
 @pytest.mark.parametrize(
     "args",
     [
-        ["encryption", "disable", "memory"],
-        ["encryption", "enable", "--non-interactive", "all"],
-        ["encryption", "purge", "memory", "--yes"],
-        ["vault", "set-memory-key", "--root", "/isolated/vault", "--rotate"],
-        ["vault", "init"],
-        ["vault", "recover", "--root=/isolated/vault"],
-        ["keyvault", "init", "--paper-only"],
-        ["keyvault", "reset", "-y"],
-        ["keyvault", "recover", "--blob", "/isolated/backup"],
-        ["keyvault", "native", "init", "--role", "memory"],
-    ],
-)
-def test_source_ceremonies_do_not_install_ambient_runtime(args, monkeypatch):
-    from mordred_hermes.dbcrypt._cli import maintenance_process
-
-    monkeypatch.setattr("sys.argv", ["hermes-mordred", *args])
-    assert maintenance_process()
-
-
-@pytest.mark.parametrize(
-    "args",
-    [
-        ["encryption", "enable"],
-        ["encryption", "disable", "memory", "--bogus"],
-        ["vault", "recover", "--root"],
-        ["keyvault", "recover"],
-        ["keyvault", "native", "init", "--role", "mail"],
-        ["mail", "status", "--password", "prompt"],
-        ["databases", "unknown"],
-        ["encryption", "status", "unexpected"],
-        ["uninstall", "--unknown"],
-    ],
-)
-def test_malformed_commands_do_not_disable_runtime_protection(args, monkeypatch):
-    from mordred_hermes.dbcrypt._cli import maintenance_process
-
-    monkeypatch.setattr("sys.argv", ["hermes-mordred", *args])
-    assert not maintenance_process()
-
-
-@pytest.mark.parametrize(
-    "args",
-    [
         ["encryption", "status"],
         ["mail", "status"],
         ["databases", "diagnose"],
@@ -398,10 +399,6 @@ def test_malformed_commands_do_not_disable_runtime_protection(args, monkeypatch)
     ],
 )
 def test_startup_vault_installers_do_not_unwrap_or_cache_ceremonies(tmp_path, monkeypatch, args):
-    from types import SimpleNamespace
-
-    from mordred_hermes.keyvault import _config_bootstrap, _runtime_env
-
     monkeypatch.setattr("sys.argv", ["hermes-mordred", *args])
     monkeypatch.setattr(_config_bootstrap, "sys", SimpleNamespace(platform="darwin"))
     monkeypatch.setattr(_runtime_env, "sys", SimpleNamespace(platform="darwin"))
@@ -411,102 +408,3 @@ def test_startup_vault_installers_do_not_unwrap_or_cache_ceremonies(tmp_path, mo
     assert _config_bootstrap.install_config_decrypt(home=tmp_path) == 0
     assert _runtime_env.install_vault_env_decrypt() == 0
     assert _runtime_env._INJECTED_INTO_OS_ENVIRON is False
-
-
-@pytest.mark.parametrize(
-    "argv",
-    [
-        ["hermes", "mordred", "encryption", "--profile", "work", "disable", "memory"],
-        ["hermes", "--model", "mordred encryption disable memory", "mordred", "databases", "status"],
-        ["hermes-mordred", "encryption", "status", "--help"],
-    ],
-)
-def test_profiles_and_option_values_are_parsed_before_maintenance_admission(argv, monkeypatch):
-    from mordred_hermes.dbcrypt._cli import maintenance_process
-
-    monkeypatch.setattr("sys.argv", argv)
-    assert maintenance_process()
-
-
-@pytest.mark.parametrize(
-    "argv",
-    [
-        ["python", "mordred", "encryption", "disable", "memory"],
-        ["hermes", "--model", "mordred", "encryption", "disable", "memory"],
-        ["hermes", "mordred", "vault", "set-memory-key", "--root", "encryption", "disable", "memory"],
-    ],
-)
-def test_only_actual_command_boundaries_admit_maintenance(argv, monkeypatch):
-    from mordred_hermes.dbcrypt._cli import maintenance_process
-
-    # An earlier test may have imported the Hermes bootstrap; this process is
-    # not a Hermes command boundary.
-    monkeypatch.delitem(sys.modules, "hermes_bootstrap", raising=False)
-    monkeypatch.setattr("sys.argv", argv)
-    assert not maintenance_process()
-
-
-@pytest.mark.parametrize(
-    "command",
-    [
-        ["encryption", "disable", "memory"],
-        ["vault", "set-memory-key", "--rotate"],
-        ["keyvault", "reset", "--yes"],
-    ],
-)
-def test_real_source_ceremony_startup_has_no_implicit_custody(tmp_path, command):
-    import json
-    import os
-    import subprocess
-    import sys
-
-    root = tmp_path / "home"
-    root.mkdir(mode=0o700)
-    script = r"""
-import json, os, sys, types
-sys.dont_write_bytecode = True
-sys.argv = ['hermes-mordred', *json.loads(sys.argv[1])]
-audit = types.ModuleType('mordred_hermes._core._audit_support')
-audit.safe_audit_append = lambda *a, **k: None
-sys.modules[audit.__name__] = audit
-from mordred_hermes.dbcrypt import _key
-_key.KeyProvider = lambda *a, **k: (_ for _ in ()).throw(AssertionError('implicit runtime custody'))
-from mordred_hermes.keyvault import _config_bootstrap, _runtime_env
-_config_bootstrap.materialize_config = lambda **k: (_ for _ in ()).throw(AssertionError('implicit config custody'))
-_runtime_env.inject_vault_env = lambda **k: (_ for _ in ()).throw(AssertionError('implicit env custody'))
-from mordred_hermes import _runtime_bootstrap, _pth_bootstrap
-_runtime_bootstrap._install_database_encryption()
-assert _pth_bootstrap.run() is True
-assert _runtime_env.install_vault_env_decrypt() == 0
-# Exercise the actual public parser while leaving the explicit ceremony to its
-# separately tested owning engine. Startup must neither authorize nor execute it.
-import argparse
-from mordred_hermes.wizard._cli_parsers import _setup_subparser
-parser = argparse.ArgumentParser()
-_setup_subparser(parser)
-assert parser.parse_args(sys.argv[1:]).func is not None
-"""
-    result = subprocess.run(
-        [sys.executable, "-c", script, json.dumps(command)],
-        env={**os.environ, "HERMES_HOME": str(root), "PYTHONDONTWRITEBYTECODE": "1"},
-        text=True,
-        capture_output=True,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert list(root.iterdir()) == []
-
-
-@pytest.mark.parametrize(
-    "argv",
-    [
-        ["hermes", "--profile", "--oneshot", "mordred", "encryption", "status"],
-        ["hermes", "--profile=", "mordred", "encryption", "status"],
-        ["hermes", "--model", "--oneshot", "mordred", "encryption", "status"],
-    ],
-)
-def test_malformed_root_option_values_do_not_grant_maintenance(argv, monkeypatch):
-    from mordred_hermes.dbcrypt._cli import maintenance_process
-
-    monkeypatch.setattr("sys.argv", argv)
-    assert not maintenance_process()

@@ -197,6 +197,15 @@ def refused(reason):
     return pytest.raises(proof_module().WindowsRuntimeProofError, match=rf"\({reason}\)")
 
 
+def transaction_class():
+    """The host's checked-transaction implementation, for fault injection."""
+    if os.name == "nt":
+        from mordred_hermes._private_fs import _windows_io as implementation
+    else:
+        from mordred_hermes._private_fs import _posix as implementation
+    return implementation._Transaction
+
+
 def test_proof_binds_installed_runtime_and_custody(proof_env, record_property):
     env = proof_env
     lease = enroll(env)
@@ -325,6 +334,20 @@ sys.stdout.flush()
 sys.exit(EXIT)
 """
 
+
+def crafted(env, lease, mutation="pass", output="json.dumps(report) + '\\n'", code=0):
+    """``CRAFTED`` bound to this profile's generation and wrapped-key digest."""
+    wrapped = hashlib.sha256((env.home / "mordred" / "memory-key.wrapped").read_bytes()).hexdigest()
+    return (
+        CRAFTED.replace("GENERATION_HELPER", repr(str(INJECTION)))
+        .replace("GENERATION", repr(lease.generation))
+        .replace("WRAPPED", repr(wrapped))
+        .replace("MUTATION", mutation)
+        .replace("OUTPUT", output)
+        .replace("EXIT", str(code))
+    )
+
+
 CASES = {
     "malformed": ("pass", "'{not json\\n'", 0, "output-malformed"),
     "oversized": ("pass", "json.dumps(report) + ' ' * 5000 + '\\n'", 0, "output-oversized"),
@@ -350,18 +373,8 @@ CASES = {
 @pytest.mark.parametrize("case", list(CASES))
 def test_child_protocol_violations_refuse(proof_env, monkeypatch, case):
     env = proof_env
-    lease = enroll(env)
-    wrapped = hashlib.sha256((env.home / "mordred" / "memory-key.wrapped").read_bytes()).hexdigest()
     mutation, output, code, reason = CASES[case]
-    source = (
-        CRAFTED.replace("GENERATION_HELPER", repr(str(INJECTION)))
-        .replace("GENERATION", repr(lease.generation))
-        .replace("WRAPPED", repr(wrapped))
-        .replace("MUTATION", mutation)
-        .replace("OUTPUT", output)
-        .replace("EXIT", str(code))
-    )
-    monkeypatch.setattr(proof_module(), "_CHILD_SOURCE", source)
+    monkeypatch.setattr(proof_module(), "_CHILD_SOURCE", crafted(env, enroll(env), mutation, output, code))
     with refused(reason):
         prove(env)
 
@@ -369,17 +382,7 @@ def test_child_protocol_violations_refuse(proof_env, monkeypatch, case):
 def test_crafted_control_case_is_accepted(proof_env, monkeypatch):
     """The crafted protocol driver itself is valid, so each violation is isolated."""
     env = proof_env
-    lease = enroll(env)
-    wrapped = hashlib.sha256((env.home / "mordred" / "memory-key.wrapped").read_bytes()).hexdigest()
-    source = (
-        CRAFTED.replace("GENERATION_HELPER", repr(str(INJECTION)))
-        .replace("GENERATION", repr(lease.generation))
-        .replace("WRAPPED", repr(wrapped))
-        .replace("MUTATION", "pass")
-        .replace("OUTPUT", "json.dumps(report) + '\\n'")
-        .replace("EXIT", "0")
-    )
-    monkeypatch.setattr(proof_module(), "_CHILD_SOURCE", source)
+    monkeypatch.setattr(proof_module(), "_CHILD_SOURCE", crafted(env, enroll(env)))
     assert prove(env).seam == "B"
 
 
@@ -610,17 +613,8 @@ def test_child_launch_failure_is_classified_and_cleaned(proof_env):
 def test_reader_alive_after_clean_exit_is_unterminated(proof_env, monkeypatch):
     """A grandchild holding stdout open cannot pass as a complete report."""
     env = proof_env
-    lease = enroll(env)
-    wrapped = hashlib.sha256((env.home / "mordred" / "memory-key.wrapped").read_bytes()).hexdigest()
     mutation = "import subprocess; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(3)'], stdout=1)"
-    source = (
-        CRAFTED.replace("GENERATION_HELPER", repr(str(INJECTION)))
-        .replace("GENERATION", repr(lease.generation))
-        .replace("WRAPPED", repr(wrapped))
-        .replace("MUTATION", mutation)
-        .replace("OUTPUT", "json.dumps(report) + '\\n'")
-        .replace("EXIT", "0")
-    )
+    source = crafted(env, enroll(env), mutation)
     module = proof_module()
     monkeypatch.setattr(module, "_CHILD_SOURCE", source)
     monkeypatch.setattr(module, "_DRAIN_SECONDS", 0.2)
@@ -633,18 +627,14 @@ def test_probe_cleanup_covers_script_creation_failure(proof_env, monkeypatch):
 
     env = proof_env
     enroll(env)
-    if os.name == "nt":
-        from mordred_hermes._private_fs import _windows_io as implementation
-    else:
-        from mordred_hermes._private_fs import _posix as implementation
-    real = implementation._Transaction.create_bytes
+    real = transaction_class().create_bytes
 
     def published_then_failed(tx, name, data):
         real(tx, name, data)
         if name == "hermes":
             raise PrivateFSError("io", "injected", commit_state="uncertain")
 
-    monkeypatch.setattr(implementation._Transaction, "create_bytes", published_then_failed)
+    monkeypatch.setattr(transaction_class(), "create_bytes", published_then_failed)
     with pytest.raises(PrivateFSError):
         prove(env)
     assert list(env.scratch.iterdir()) == [], "probe script or directory survived a creation failure"

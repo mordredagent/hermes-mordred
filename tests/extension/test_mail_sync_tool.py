@@ -83,20 +83,38 @@ def test_the_skill_says_when_to_call_it() -> None:
 # -- check_fn ------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("platform", ["darwin", "linux", "win32", "freebsd"])
+_LOOPBACK = "http://127.0.0.1:11434/v1"
+
+
+# ``mail_sync_available`` is a conjunction of four independent checks, so each case
+# flips one input away from the all-eligible baseline instead of crossing them all.
 @pytest.mark.parametrize(
-    "base_url", ["http://127.0.0.1:11434/v1", "https://api.venice.ai/api/v1", "https://api.openai.com/v1"]
+    ("platform", "base_url", "gate", "configured", "expected"),
+    [
+        ("darwin", _LOOPBACK, True, True, True),
+        ("linux", _LOOPBACK, True, True, True),
+        ("win32", _LOOPBACK, True, True, True),
+        ("freebsd", _LOOPBACK, True, True, False),
+        ("linux", "https://api.venice.ai/api/v1", True, True, True),
+        ("linux", "https://api.openai.com/v1", True, True, False),
+        ("linux", _LOOPBACK, False, True, False),
+        ("linux", _LOOPBACK, True, False, False),
+    ],
+    ids=["darwin", "linux", "win32", "unsupported-os", "venice", "openai", "gate-closed", "not-configured"],
 )
-@pytest.mark.parametrize("gate", [True, False])
-@pytest.mark.parametrize("configured", [True, False])
 def test_check_fn_matrix(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str, base_url: str, gate: bool, configured: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    platform: str,
+    base_url: str,
+    gate: bool,
+    configured: bool,
+    expected: bool,
 ) -> None:
     _hermes_model(tmp_path, base_url)
     monkeypatch.setattr(mail_tool, "_platform", lambda: platform)
     monkeypatch.setattr(_gate, "check_protection", lambda _home: None if gate else _gate.refusal("not_armed"))
     monkeypatch.setattr(mail_tool, "_mail_configured", lambda: configured)
-    expected = platform in {"darwin", "linux", "win32"} and "openai" not in base_url and gate and configured
     assert mail_tool.mail_sync_available() is expected
 
 

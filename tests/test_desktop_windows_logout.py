@@ -60,6 +60,17 @@ def forget(env):
     return post(env.http, "/telegram/logout", {"forget": True, "confirm": PURGE_PHRASE})
 
 
+def lose_native_deletion(env, monkeypatch):
+    """The native key is deleted, but the deletion result is lost (custody stays journaled)."""
+    real_delete = env.backend.delete_enclave_key
+
+    def lost(key_id):
+        real_delete(key_id)
+        raise RuntimeError("native deletion result lost")
+
+    monkeypatch.setattr(env.backend, "delete_enclave_key", lost)
+
+
 def assert_safe_result(result):
     text = json.dumps(result)
     for secret in ("WINDOWS-SESSION", "1BVtsOK8Bu-TELETHON-SESSION-SECRET", "VENICE-API-KEY-SECRET", "ab" * 16):
@@ -198,13 +209,7 @@ def test_successful_forget_wipes_before_remote_revoke_and_keeps_other_roles(logo
 
 
 def test_partial_forget_revokes_after_credentials_are_confirmed_gone(logout, monkeypatch):
-    real_delete = logout.backend.delete_enclave_key
-
-    def lost(key_id):
-        real_delete(key_id)
-        raise RuntimeError("native deletion result lost")
-
-    monkeypatch.setattr(logout.backend, "delete_enclave_key", lost)
+    lose_native_deletion(logout, monkeypatch)
     result = forget(logout)
     assert result["ok"] is False and result["error"] == "custody_uncertain"
     assert result["revoked"] is True
@@ -248,13 +253,7 @@ def test_unknown_post_wipe_credentials_never_revoke_and_show_manual_remedy(logou
 def test_failed_remote_revoke_preserves_local_outcome_and_manual_remedy(logout, monkeypatch, partial):
     logout.client.fail = True
     if partial:
-        real_delete = logout.backend.delete_enclave_key
-
-        def lost(key_id):
-            real_delete(key_id)
-            raise RuntimeError("native deletion result lost")
-
-        monkeypatch.setattr(logout.backend, "delete_enclave_key", lost)
+        lose_native_deletion(logout, monkeypatch)
     result = forget(logout)
     assert result["ok"] is not partial
     if partial:

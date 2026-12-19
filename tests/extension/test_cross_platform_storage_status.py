@@ -24,23 +24,41 @@ def _snapshot(home: Path) -> list[tuple[str, int, bytes | None]]:
     )
 
 
-def test_desktop_poll_does_not_prompt_or_enroll(desktop: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Opening SQL for counts or calling provider/custody during any repeated poll is a regression."""
-    from mordred_hermes.dbcrypt import _migrate
+def _forbid_passive_authority(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Any authority, SQL, size walk, schedule/cancel or enrollment during a poll is a regression."""
+    import sqlite3
+
+    from mordred_hermes.dbcrypt import _migrate, _startup
+    from mordred_hermes.dbcrypt._authority import Authority
 
     calls: list[str] = []
 
     def forbidden(*args: Any, **kwargs: Any) -> Any:
-        calls.append("authority or SQL")
-        raise AssertionError("passive status may not obtain authority, open SQL or enroll")
+        calls.append("authority or SQL")  # recorded too, in case a caller swallows the failure
+        pytest.fail("passive status may not obtain authority, open SQL, walk for size, schedule or cancel")
 
     monkeypatch.setattr("mordred_hermes.dbcrypt._key.KeyProvider", forbidden)
-    monkeypatch.setattr(_seams, "open_store_readonly", forbidden)
-    monkeypatch.setattr(_seams, "imap_status", forbidden)
-    monkeypatch.setattr(_migrate, "discover", forbidden)
-    monkeypatch.setattr(_migrate, "schedule", forbidden)
-    monkeypatch.setattr(dbcrypt, "arm", forbidden)
-    monkeypatch.setattr(dbcrypt._runtime, "arm", forbidden)
+    monkeypatch.setattr("sqlcipher3.dbapi2.connect", forbidden)
+    for owner, name in [
+        (Authority, "acquire"),
+        (Authority, "check"),
+        (sqlite3, "connect"),
+        (_seams, "open_store_readonly"),
+        (_seams, "imap_status"),
+        (_migrate, "discover"),
+        (_migrate, "database_paths"),
+        (_migrate, "schedule"),
+        (_migrate, "unschedule"),
+        (_startup, "conversion_too_large"),
+        (dbcrypt, "arm"),
+        (dbcrypt._runtime, "arm"),
+    ]:
+        monkeypatch.setattr(owner, name, forbidden)
+    return calls
+
+
+def test_desktop_poll_does_not_prompt_or_enroll(desktop: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = _forbid_passive_authority(monkeypatch)
     before = _snapshot(desktop.home)
     for _ in range(3):
         status = desktop.get("/status?client_version=4")
@@ -54,10 +72,7 @@ def test_desktop_poll_does_not_prompt_or_enroll(desktop: Any, monkeypatch: pytes
 
 def test_poll_reads_outcome_without_prompt_sql_or_write(desktop: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """The bounded record read and backup listing are the only additions; nothing else moves."""
-    import sqlite3
-
-    from mordred_hermes.dbcrypt import _migrate, _startup
-    from mordred_hermes.dbcrypt._authority import Authority
+    from mordred_hermes.dbcrypt import _startup
 
     home = desktop.home
     with open_private_directory(home / "mordred", create=True) as directory, directory.transaction() as tx:
@@ -66,24 +81,7 @@ def test_poll_reads_outcome_without_prompt_sql_or_write(desktop: Any, monkeypatc
     (home / "state.db").write_bytes(b"plain or not: polling never looks")
     (home / "backups").mkdir()
     (home / "backups" / "hermes-1.zip").write_bytes(b"not even a zip: opening it would fail")
-
-    def forbidden(*args: Any, **kwargs: Any) -> Any:
-        pytest.fail("passive status may not obtain authority, open SQL, walk for size, schedule or cancel")
-
-    monkeypatch.setattr("mordred_hermes.dbcrypt._key.KeyProvider", forbidden)
-    monkeypatch.setattr(Authority, "acquire", forbidden)
-    monkeypatch.setattr(Authority, "check", forbidden)
-    monkeypatch.setattr(sqlite3, "connect", forbidden)
-    monkeypatch.setattr("sqlcipher3.dbapi2.connect", forbidden)
-    monkeypatch.setattr(_seams, "open_store_readonly", forbidden)
-    monkeypatch.setattr(_seams, "imap_status", forbidden)
-    monkeypatch.setattr(_migrate, "discover", forbidden)
-    monkeypatch.setattr(_migrate, "database_paths", forbidden)
-    monkeypatch.setattr(_migrate, "schedule", forbidden)
-    monkeypatch.setattr(_migrate, "unschedule", forbidden)
-    monkeypatch.setattr(_startup, "conversion_too_large", forbidden)
-    monkeypatch.setattr(dbcrypt, "arm", forbidden)
-    monkeypatch.setattr(dbcrypt._runtime, "arm", forbidden)
+    calls = _forbid_passive_authority(monkeypatch)
     before = _snapshot(home)
     for _ in range(3):
         status = desktop.get("/status?client_version=4")["databases"]
@@ -99,6 +97,7 @@ def test_poll_reads_outcome_without_prompt_sql_or_write(desktop: Any, monkeypatc
             "plaintext_backups": 1,
             "startup_outcome": "busy",
         }
+    assert calls == []
     assert _snapshot(home) == before
 
 
@@ -200,26 +199,24 @@ def test_runtime_protected_observes_installed_authority_without_check_or_unwrap(
     assert backend.calls == calls and provider.current_authority is authority
 
 
-def test_terminal_authority_is_not_runtime_protected(protected_runtime: Any) -> None:
+@pytest.mark.parametrize("loss", ["terminal", "inherited"])
+def test_lost_authority_is_not_runtime_protected(
+    protected_runtime: Any, monkeypatch: pytest.MonkeyPatch, loss: str
+) -> None:
+    """A terminal authority, or one a forked child inherited (terminal only on next use), proves nothing."""
     from mordred_hermes.desktop import _databases
 
     root, provider, _ = protected_runtime
     authority = provider.authority
     assert _databases._runtime_protected(root) is True
-    authority.invalidate("terminal for the test")
-    assert authority.terminal and _databases._runtime_protected(root) is False
-
-
-def test_inherited_authority_is_not_runtime_protected(protected_runtime: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A forked child inherits the provider, but its authority only goes terminal on next use."""
-    from mordred_hermes.desktop import _databases
-
-    root, provider, _ = protected_runtime
-    authority = provider.authority
-    assert _databases._runtime_protected(root) is True
-    parent = authority._pid
-    monkeypatch.setattr(_databases.os, "getpid", lambda: parent + 1)
-    assert not authority.terminal and _databases._runtime_protected(root) is False
+    if loss == "terminal":
+        authority.invalidate("terminal for the test")
+        assert authority.terminal
+    else:
+        parent = authority._pid
+        monkeypatch.setattr(_databases.os, "getpid", lambda: parent + 1)
+        assert not authority.terminal
+    assert _databases._runtime_protected(root) is False
 
 
 def test_authority_for_another_root_is_not_runtime_protected(protected_runtime: Any, tmp_path_factory: Any) -> None:
@@ -240,23 +237,19 @@ def test_a_profile_home_observes_the_authority_of_its_root(protected_runtime: An
     assert _databases.status_object(root / "profiles" / "work")["runtime_protected"] is True
 
 
-def test_a_provider_that_is_not_native_is_not_runtime_protected(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("provider", ["not_native", "broken"])
+def test_a_non_native_or_broken_provider_is_not_runtime_protected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str
 ) -> None:
     from types import SimpleNamespace
 
     from mordred_hermes.desktop import _databases
 
-    # A non-native provider's key (an environment key) is exactly what must not count.
-    monkeypatch.setattr(dbcrypt._runtime, "_PROVIDER", SimpleNamespace(runtime_native=False))
+    # A non-native provider's key (an environment key) is exactly what must not count;
+    # a provider whose observation raises rather than answers fails closed.
+    observed = SimpleNamespace(runtime_native=False) if provider == "not_native" else object()
+    monkeypatch.setattr(dbcrypt._runtime, "_PROVIDER", observed)
     monkeypatch.setattr("mordred_hermes.dbcrypt._shim.is_installed", lambda: True)
-    assert _databases._runtime_protected(tmp_path) is False
-
-
-def test_a_broken_provider_observation_fails_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mordred_hermes.desktop import _databases
-
-    monkeypatch.setattr(dbcrypt._runtime, "_PROVIDER", object())  # raises rather than answers
     assert _databases._runtime_protected(tmp_path) is False
 
 

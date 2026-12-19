@@ -2,20 +2,29 @@
 
 Exercise flag defaults and refusals, native-helper adapters, graceful command
 failures, and top-level discovery through the public parser and dispatcher.
+Also covers the CLI's shared plumbing: terminal styling (``wizard._term``) and
+the lazy production-default seams (``wizard._defaults``).
 """
 
 from __future__ import annotations
 
 import argparse
+import io
 import os
+import subprocess
+import sys
+import textwrap
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from mordred_hermes.wizard import keyvault_native_cli, register, status_cli
+from mordred_hermes.wizard import _defaults, _term, keyvault_native_cli, register, status_cli
+from mordred_hermes.wizard._prompt_io import NonInteractiveAbort
 from mordred_hermes.wizard.cli import _setup_subparser, dispatch, main
+
+_ABSENT = object()
 
 
 class _CapturingContext:
@@ -32,15 +41,7 @@ class _CapturingContext:
         handler_fn: Callable[[argparse.Namespace], Any] | None = None,
         description: str = "",
     ) -> None:
-        self.calls.append(
-            {
-                "name": name,
-                "help": help,
-                "setup_fn": setup_fn,
-                "handler_fn": handler_fn,
-                "description": description,
-            }
-        )
+        self.calls.append({"name": name, "help": help, "setup_fn": setup_fn, "description": description})
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -52,16 +53,22 @@ def _build_parser() -> argparse.ArgumentParser:
     return root
 
 
-class TestRegister:
-    def test_register_calls_register_cli_command_once(self) -> None:
-        ctx = _CapturingContext()
-        register(ctx)
-        assert len(ctx.calls) == 1
-        call = ctx.calls[0]
-        assert call["name"] == "mordred"
-        assert "Mordred privacy layer" in call["help"]
-        assert call["setup_fn"] is _setup_subparser
-        assert call["description"]  # non-empty description for `--help` discoverability
+def _raising(exc: BaseException) -> Callable[[argparse.Namespace], int]:
+    def _handler(args: argparse.Namespace) -> int:
+        raise exc
+
+    return _handler
+
+
+def test_register_calls_register_cli_command_once() -> None:
+    ctx = _CapturingContext()
+    register(ctx)
+    assert len(ctx.calls) == 1
+    call = ctx.calls[0]
+    assert call["name"] == "mordred"
+    assert "Mordred privacy layer" in call["help"]
+    assert call["setup_fn"] is _setup_subparser
+    assert call["description"]  # non-empty description for `--help` discoverability
 
 
 class TestSubcommandTree:
@@ -70,221 +77,142 @@ class TestSubcommandTree:
     @pytest.mark.parametrize(
         "argv",
         [
-            ["mordred", "install", "some-skill"],
-            ["mordred", "network", "use", "tor"],
-            ["mordred", "network", "use", "vpn"],
-            ["mordred", "network", "use", "clearnet"],
-            ["mordred", "network", "status"],
-            ["mordred", "policy", "show"],
-            ["mordred", "policy", "explain", "skill-id"],
-            ["mordred", "policy", "dry-run", "/tmp/SKILL.md"],
-            ["mordred", "policy", "reload"],
-            ["mordred", "audit", "grep", "policy.strict"],
-            ["mordred", "audit", "decrypt", "--date", "2026-05-10"],
-            ["mordred", "audit", "purge", "--before", "2026-01-01"],
-            ["mordred", "keyvault", "list"],
-            ["mordred", "keyvault", "verify-digest"],
-            ["mordred", "keyvault", "export", "--output", "/tmp/keyvault-backup.mrkv"],
-            ["mordred", "keyvault", "recover", "--blob", "/tmp/x"],
-            ["mordred", "plugins", "list"],
+            "install some-skill",
+            "network use tor",
+            "network use vpn",
+            "network use clearnet",
+            "network status",
+            "policy show",
+            "policy explain skill-id",
+            "policy dry-run /tmp/SKILL.md",
+            "policy reload",
+            "audit grep policy.strict",
+            "audit decrypt --date 2026-05-10",
+            "audit purge --before 2026-01-01",
+            "keyvault list",
+            "keyvault verify-digest",
+            "keyvault export --output /tmp/keyvault-backup.mrkv",
+            "keyvault recover --blob /tmp/x",
+            "plugins list",
         ],
     )
-    def test_argv_parses_and_wires_a_handler(self, argv: list[str]) -> None:
-        parser = _build_parser()
-        ns = parser.parse_args(argv)
+    def test_argv_parses_and_wires_a_handler(self, argv: str) -> None:
+        ns = _build_parser().parse_args(["mordred", *argv.split()])
         assert hasattr(ns, "func"), f"set_defaults(func=...) missing for {argv!r}"
 
-    def test_upgrade_flags_map_to_handler_arguments(self) -> None:
-        ns = _build_parser().parse_args(["mordred", "upgrade", "--reset", "--non-interactive"])
-        assert ns.reset is True
-        assert ns.non_interactive is True
-        assert callable(ns.func)
-
-    def test_network_init_flags_map_to_handler_arguments(self) -> None:
-        ns = _build_parser().parse_args(
-            [
-                "mordred",
-                "network",
-                "init",
-                "--non-interactive",
-                "--path",
-                "tor",
-                "--clear-mullvad",
-                "--no-mullvad-killswitch",
-                "--tor-socks-port",
-                "9150",
-            ]
-        )
-        assert ns.non_interactive is True
-        assert ns.path == "tor"
-        assert ns.clear_mullvad is True
-        assert ns.mullvad_killswitch is False
-        assert ns.tor_socks_port == 9150
-        assert callable(ns.func)
-
-    def test_audit_tail_short_flag_sets_line_count(self) -> None:
-        ns = _build_parser().parse_args(["mordred", "audit", "tail", "-n", "5"])
-        assert ns.lines == 5
-        assert callable(ns.func)
-
-    def test_vault_migrate_maps_multiple_sources_and_root(self) -> None:
-        ns = _build_parser().parse_args(
-            ["mordred", "vault", "migrate", "/tmp/.env", "/tmp/config.yaml", "--root", "/tmp/vault"]
-        )
-        assert ns.source == ["/tmp/.env", "/tmp/config.yaml"]
-        assert ns.root == "/tmp/vault"
-        assert callable(ns.func)
-
     @pytest.mark.parametrize(
-        ("flags", "store_seed"),
+        ("argv", "expected"),
         [
-            pytest.param([], True, id="default"),
-            pytest.param(["--store-seed-for-hd"], True, id="legacy-store-seed"),
-            pytest.param(["--paper-only"], False, id="paper-only"),
+            ("upgrade --reset --non-interactive", {"reset": True, "non_interactive": True}),
+            *((f"upgrade --audit-merge {c}", {"audit_merge": c}) for c in ("skip", "append-all", "abort")),
+            *(
+                (f"upgrade --policy-conflict {c}", {"policy_conflict": c})
+                for c in ("keep-existing", "overwrite", "abort")
+            ),
+            (
+                "network init --non-interactive --path tor --clear-mullvad --no-mullvad-killswitch"
+                " --tor-socks-port 9150",
+                {
+                    "non_interactive": True,
+                    "path": "tor",
+                    "clear_mullvad": True,
+                    "mullvad_killswitch": False,
+                    "tor_socks_port": 9150,
+                },
+            ),
+            ("audit tail -n 5", {"lines": 5}),
+            (
+                "vault migrate /tmp/.env /tmp/config.yaml --root /tmp/vault",
+                {"source": ["/tmp/.env", "/tmp/config.yaml"], "root": "/tmp/vault"},
+            ),
+            ("keyvault init", {"store_seed_for_hd": True}),
+            ("keyvault init --store-seed-for-hd", {"store_seed_for_hd": True}),
+            ("keyvault init --paper-only", {"store_seed_for_hd": False}),
+            # configure reads one shared dest; the deprecated skip flag is a no-op
+            # and must not leave a separate Namespace attribute behind.
+            ("configure", {"with_hermes_setup": False, "skip_hermes_setup": _ABSENT}),
+            ("configure --with-hermes-setup", {"with_hermes_setup": True, "skip_hermes_setup": _ABSENT}),
+            ("configure --skip-hermes-setup", {"with_hermes_setup": False, "skip_hermes_setup": _ABSENT}),
+            # configure --non-interactive is flag-driven (like network init).
+            (
+                "configure --non-interactive --policy strict --harness codex --cloud-allowlist anthropic",
+                {"policy": "strict", "harness": "codex", "cloud_allowlist": "anthropic"},
+            ),
         ],
     )
-    def test_keyvault_init_seed_storage(self, flags: list[str], store_seed: bool) -> None:
-        ns = _build_parser().parse_args(["mordred", "keyvault", "init", *flags])
-        assert ns.store_seed_for_hd is store_seed
+    def test_flags_map_to_handler_arguments(self, argv: str, expected: dict[str, object]) -> None:
+        ns = _build_parser().parse_args(["mordred", *argv.split()])
         assert callable(ns.func)
+        for attr, value in expected.items():
+            if value is _ABSENT:
+                assert not hasattr(ns, attr)
+            else:
+                assert getattr(ns, attr) == value
 
     @pytest.mark.parametrize(
-        ("flags", "with_hermes_setup"),
+        "argv",
         [
-            pytest.param([], False, id="default"),
-            pytest.param(["--with-hermes-setup"], True, id="with-hermes-setup"),
-            pytest.param(["--skip-hermes-setup"], False, id="deprecated-skip-hermes-setup"),
+            # Mutually exclusive: both must error rather than silently pick a winner.
+            "configure --with-hermes-setup --skip-hermes-setup",
+            "upgrade --audit-merge bogus",
+            # Native helper installers never take unattended use.
+            "keyvault enable-se --unattended",
+            "keyvault enable-tpm --unattended",
         ],
     )
-    def test_configure_hermes_setup(self, flags: list[str], with_hermes_setup: bool) -> None:
-        # The handler reads this shared dest; the deprecated skip flag remains
-        # a no-op and must not leave a separate Namespace attribute behind.
-        ns = _build_parser().parse_args(["mordred", "configure", *flags])
-        assert ns.with_hermes_setup is with_hermes_setup
-        assert callable(ns.func)
-        assert not hasattr(ns, "skip_hermes_setup")
-
-    def test_configure_with_and_skip_hermes_setup_conflict(self) -> None:
-        # Mutually exclusive: passing both must error rather than silently
-        # picking a winner.
-        parser = _build_parser()
-        with pytest.raises(SystemExit):
-            parser.parse_args(["mordred", "configure", "--with-hermes-setup", "--skip-hermes-setup"])
+    def test_invalid_argv_is_a_usage_error(self, argv: str) -> None:
+        with pytest.raises(SystemExit) as exc:
+            _build_parser().parse_args(["mordred", *argv.split()])
+        assert exc.value.code == 2
 
 
-class TestUpgradeFlagShape:
-    """The H5 conflict-resolution flags must accept their documented choices."""
-
-    def test_audit_merge_choices(self) -> None:
-        parser = _build_parser()
-        for choice in ("skip", "append-all", "abort"):
-            ns = parser.parse_args(["mordred", "upgrade", "--audit-merge", choice])
-            assert ns.audit_merge == choice
-
-    def test_audit_merge_rejects_unknown_choice(self) -> None:
-        parser = _build_parser()
-        with pytest.raises(SystemExit):
-            parser.parse_args(["mordred", "upgrade", "--audit-merge", "bogus"])
-
-    def test_policy_conflict_choices(self) -> None:
-        parser = _build_parser()
-        for choice in ("keep-existing", "overwrite", "abort"):
-            ns = parser.parse_args(["mordred", "upgrade", "--policy-conflict", choice])
-            assert ns.policy_conflict == choice
-
-
-class TestDispatchWithoutFunc:
-    """Defensive: dispatch on a Namespace lacking ``func`` exits cleanly."""
-
+class TestDispatch:
     def test_missing_func_raises_systemexit(self) -> None:
         with pytest.raises(SystemExit):
             dispatch(argparse.Namespace())
 
-
-class TestDispatchInterruptGuard:
-    """A ^C at any interactive prompt aborts cleanly instead of dumping a
-    traceback (UX review 2026-07-07). The prompt layer re-raises
-    KeyboardInterrupt on purpose (see ``_prompt_io``); ``dispatch`` is the one
-    place every handler funnels through, so the guard lives there.
-    """
-
-    def test_keyboard_interrupt_prints_aborted_and_returns_130(self, capsys: pytest.CaptureFixture[str]) -> None:
-        def _boom(args: argparse.Namespace) -> int:
-            raise KeyboardInterrupt
-
-        rc = dispatch(argparse.Namespace(func=_boom))
-        assert rc == 130  # 128 + SIGINT, the shell convention
+    @pytest.mark.parametrize("exc", [KeyboardInterrupt, EOFError], ids=["ctrl-c", "ctrl-d"])
+    def test_prompt_interrupt_prints_aborted_and_returns_130(
+        self, capsys: pytest.CaptureFixture[str], exc: type[BaseException]
+    ) -> None:
+        """^C / ^D at a prompt aborts cleanly instead of dumping a traceback; the
+        prompt layer re-raises on purpose and every handler funnels through dispatch."""
+        assert dispatch(argparse.Namespace(func=_raising(exc()))) == 130  # 128 + SIGINT
         captured = capsys.readouterr()
         assert "Aborted." in captured.err
         assert captured.out == ""
 
     def test_non_interactive_abort_prints_error_and_returns_2(self, capsys: pytest.CaptureFixture[str]) -> None:
-        from mordred_hermes.wizard._prompt_io import NonInteractiveAbort
-
-        def _refuse(args: argparse.Namespace) -> int:
-            raise NonInteractiveAbort("--non-interactive set but prompt required: 'Passphrase'")
-
-        rc = dispatch(argparse.Namespace(func=_refuse))
-        assert rc == 2
-        err = capsys.readouterr().err
-        assert err.startswith("error:")
-
-    def test_eoferror_prints_aborted_and_returns_130(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """Ctrl-D at a prompt — prompt_toolkit raises EOFError — aborts cleanly
-        like Ctrl-C instead of dumping a traceback (found via `vault status`,
-        2026-07-09)."""
-
-        def _eof(args: argparse.Namespace) -> int:
-            raise EOFError
-
-        rc = dispatch(argparse.Namespace(func=_eof))
-        assert rc == 130
-        captured = capsys.readouterr()
-        assert "Aborted" in captured.err
-        assert captured.out == ""
-
-
-class TestDispatchMissingCryptoStack:
-    """A ModuleNotFoundError for the optional keyvault crypto stack becomes an
-    actionable install hint instead of a raw traceback.
-
-    On a minimal install (no ``[keyvault]`` extra) ``vault status`` died with
-    ``ModuleNotFoundError: No module named 'argon2'`` deep inside
-    ``_open_cold_path`` (found verifying the 0.1.0a1 TestPyPI wheel,
-    2026-07-09). ``dispatch`` is the chokepoint every vault / keyvault /
-    encryption handler funnels through, so the translation lives there —
-    but ONLY for the known crypto-stack modules; anything else must
-    propagate so real import bugs stay visible.
-    """
+        abort = NonInteractiveAbort("--non-interactive set but prompt required: 'Passphrase'")
+        assert dispatch(argparse.Namespace(func=_raising(abort))) == 2
+        assert capsys.readouterr().err.startswith("error:")
 
     @pytest.mark.parametrize("missing", ["argon2", "cryptography", "blake3", "argon2.low_level"])
-    def test_keyvault_stack_module_becomes_install_hint(self, capsys: pytest.CaptureFixture[str], missing: str) -> None:
-        def _boom(args: argparse.Namespace) -> int:
-            raise ModuleNotFoundError(f"No module named {missing!r}", name=missing)
-
-        rc = dispatch(argparse.Namespace(func=_boom))
-        assert rc == 1
+    def test_missing_keyvault_stack_becomes_install_hint(
+        self, capsys: pytest.CaptureFixture[str], missing: str
+    ) -> None:
+        """A minimal install (no ``[keyvault]`` extra) once died with a raw
+        ``No module named 'argon2'`` traceback inside ``vault status``."""
+        exc = ModuleNotFoundError(f"No module named {missing!r}", name=missing)
+        assert dispatch(argparse.Namespace(func=_raising(exc))) == 1
         err = capsys.readouterr().err
         assert err.startswith("error:")
         assert "hermes-mordred[keyvault]" in err
         assert missing.partition(".")[0] in err
 
-    def test_unrelated_module_not_found_propagates(self) -> None:
-        def _boom(args: argparse.Namespace) -> int:
-            raise ModuleNotFoundError("No module named 'numpy'", name="numpy")
-
-        with pytest.raises(ModuleNotFoundError, match="numpy"):
-            dispatch(argparse.Namespace(func=_boom))
-
-    def test_nameless_module_not_found_propagates(self) -> None:
-        """A ModuleNotFoundError with no ``name`` attribute (hand-raised) must
-        not be misclassified as a missing crypto dependency."""
-
-        def _boom(args: argparse.Namespace) -> int:
-            raise ModuleNotFoundError("mystery import failure")
-
-        with pytest.raises(ModuleNotFoundError, match="mystery"):
-            dispatch(argparse.Namespace(func=_boom))
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            ModuleNotFoundError("No module named 'numpy'", name="numpy"),
+            # Hand-raised, no ``name``: must not be misclassified as missing crypto.
+            ModuleNotFoundError("mystery import failure"),
+        ],
+        ids=["unrelated", "nameless"],
+    )
+    def test_other_module_not_found_propagates(self, exc: ModuleNotFoundError) -> None:
+        with pytest.raises(ModuleNotFoundError) as raised:
+            dispatch(argparse.Namespace(func=_raising(exc)))
+        assert raised.value is exc
 
 
 class TestMainStandaloneEntry:
@@ -295,93 +223,39 @@ class TestMainStandaloneEntry:
             main(["--help"])
         assert exc.value.code == 0
         out = capsys.readouterr().out
-        assert "configure" in out
-        assert "upgrade" in out
-        assert "--no-color" in out
-        assert "policy" in out
-        assert "Quickstart" in out
-        assert "hermes-mordred configure" in out
-        assert "hermes-mordred status" in out
-        assert "encryption" in out
+        for needle in (
+            "configure",
+            "upgrade",
+            "--no-color",
+            "policy",
+            "Quickstart",
+            "hermes-mordred configure",
+            "hermes-mordred status",
+            "encryption",
+            "--version",
+        ):
+            assert needle in out
 
     def test_no_args_prints_friendly_help(self, capsys: pytest.CaptureFixture[str]) -> None:
-        # Bare `hermes-mordred` is a discovery moment, not an error: print the
-        # quickstart help and exit 0 instead of an argparse usage error.
-        rc = main([])
-        assert rc == 0
+        # Bare `hermes-mordred` is a discovery moment, not an error.
+        assert main([]) == 0
         out = capsys.readouterr().out
         assert "Quickstart" in out
         assert "configure" in out
 
-    def test_no_color_flag_applies_with_a_subcommand(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        # The flag must take effect before dispatch so the command's renderer
-        # sees NO_COLOR. Stub the status handler so no real ~/.hermes is touched.
+    def test_no_color_flag_applies_with_a_subcommand(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # The flag must take effect before dispatch so the command's renderer sees NO_COLOR.
         monkeypatch.delenv("NO_COLOR", raising=False)
         monkeypatch.setattr(status_cli, "cli_status", lambda args: 0)
-        rc = main(["--no-color", "status"])
-        assert rc == 0
+        assert main(["--no-color", "status"]) == 0
         assert os.environ.get("NO_COLOR") == "1"
 
     def test_unknown_subcommand_argparse_exits_cleanly(self, capsys: pytest.CaptureFixture[str]) -> None:
         with pytest.raises(SystemExit) as exc:
             main(["bogus-subcommand"])
         assert exc.value.code == 2
-        err = capsys.readouterr().err
-        assert "invalid choice" in err
+        assert "invalid choice" in capsys.readouterr().err
 
-
-@pytest.mark.parametrize("helper", ["se", "tpm"])
-class TestNativeHelperWiring:
-    """Both native helper installers expose install-dir, never unattended use."""
-
-    def test_rejects_unattended_installer_flag(self, helper: str) -> None:
-        with pytest.raises(SystemExit) as exc:
-            _build_parser().parse_args(["mordred", "keyvault", f"enable-{helper}", "--unattended"])
-        assert exc.value.code == 2
-
-    @pytest.mark.parametrize("install_dir", [None, "/tmp/bin"], ids=["default", "explicit"])
-    def test_adapter_forwards_install_dir(
-        self, monkeypatch: pytest.MonkeyPatch, helper: str, install_dir: str | None
-    ) -> None:
-        captured: dict[str, Any] = {}
-
-        def _fake_enable(**kwargs: Any) -> int:
-            captured.update(kwargs)
-            return 0
-
-        monkeypatch.setattr(keyvault_native_cli, f"enable_{helper}", _fake_enable)
-        argv = ["mordred", "keyvault", f"enable-{helper}"]
-        if install_dir is not None:
-            argv.extend(["--install-dir", install_dir])
-        ns = _build_parser().parse_args(argv)
-        assert callable(ns.func)
-        assert getattr(keyvault_native_cli, f"cli_enable_{helper}")(ns) == 0
-        assert captured["install_dir"] == (Path(install_dir) if install_dir is not None else None)
-        assert "unattended" not in captured
-
-    def test_dispatch_routes_handler_to_native_cli(self, monkeypatch: pytest.MonkeyPatch, helper: str) -> None:
-        # Keep this separate from the direct adapter test: the parser's handler
-        # must import the post-split native module and propagate its return code.
-        seen: dict[str, Any] = {}
-
-        def _fake_cli_enable(args: argparse.Namespace) -> int:
-            seen["args"] = args
-            return 7
-
-        monkeypatch.setattr(keyvault_native_cli, f"cli_enable_{helper}", _fake_cli_enable)
-        ns = _build_parser().parse_args(["mordred", "keyvault", f"enable-{helper}"])
-        assert dispatch(ns) == 7
-        assert seen["args"] is ns
-
-
-# -----------------------------------------------------------------------------
-# Help information architecture (UX review 2026-06-11, Phase 3).
-# -----------------------------------------------------------------------------
-
-
-class TestVersionFlag:
     @pytest.mark.parametrize("integrated", [False, True], ids=["standalone", "hermes"])
     def test_version_prints_and_exits_zero(self, integrated: bool, capsys: pytest.CaptureFixture[str]) -> None:
         from mordred_hermes.__about__ import __version__
@@ -397,35 +271,169 @@ class TestVersionFlag:
         assert output.out == f"{prog} {__version__}\n"
         assert output.err == ""
 
-    @pytest.mark.parametrize("integrated", [False, True], ids=["standalone", "hermes"])
-    def test_help_lists_version(self, integrated: bool, capsys: pytest.CaptureFixture[str]) -> None:
+    def test_integrated_help_lists_version(self, capsys: pytest.CaptureFixture[str]) -> None:
         with pytest.raises(SystemExit) as excinfo:
-            if integrated:
-                _build_parser().parse_args(["mordred", "--help"])
-            else:
-                main(["--help"])
+            _build_parser().parse_args(["mordred", "--help"])
         assert excinfo.value.code == 0
         assert "--version" in capsys.readouterr().out
 
 
-class TestConfigureFlags:
-    """Phase 4: configure --non-interactive is flag-driven (like network init)."""
+@pytest.mark.parametrize("helper", ["se", "tpm"])
+class TestNativeHelperWiring:
+    """Both native helper installers expose install-dir, never unattended use."""
 
-    def test_configure_accepts_policy_flags(self) -> None:
-        parser = argparse.ArgumentParser(prog="hermes-mordred")
-        _setup_subparser(parser)
-        ns = parser.parse_args(
-            [
-                "configure",
-                "--non-interactive",
-                "--policy",
-                "strict",
-                "--harness",
-                "codex",
-                "--cloud-allowlist",
-                "anthropic",
-            ]
+    @pytest.mark.parametrize("install_dir", [None, "/tmp/bin"], ids=["default", "explicit"])
+    def test_adapter_forwards_install_dir(
+        self, monkeypatch: pytest.MonkeyPatch, helper: str, install_dir: str | None
+    ) -> None:
+        captured: dict[str, Any] = {}
+        monkeypatch.setattr(keyvault_native_cli, f"enable_{helper}", lambda **kw: (captured.update(kw), 0)[-1])
+        argv = ["mordred", "keyvault", f"enable-{helper}"]
+        if install_dir is not None:
+            argv.extend(["--install-dir", install_dir])
+        ns = _build_parser().parse_args(argv)
+        assert getattr(keyvault_native_cli, f"cli_enable_{helper}")(ns) == 0
+        assert captured["install_dir"] == (Path(install_dir) if install_dir is not None else None)
+        assert "unattended" not in captured
+
+    def test_dispatch_routes_handler_to_native_cli(self, monkeypatch: pytest.MonkeyPatch, helper: str) -> None:
+        # The parser's handler must import the post-split native module and propagate its return code.
+        seen: list[argparse.Namespace] = []
+        monkeypatch.setattr(keyvault_native_cli, f"cli_enable_{helper}", lambda args: (seen.append(args), 7)[-1])
+        ns = _build_parser().parse_args(["mordred", "keyvault", f"enable-{helper}"])
+        assert dispatch(ns) == 7
+        assert seen == [ns]
+
+
+# --- wizard._term -- the single TTY / NO_COLOR / FORCE_COLOR gate and styling ---
+class _FakeStream:
+    """Minimal stand-in for a stdout/stderr stream with controllable tty + encoding."""
+
+    def __init__(self, *, tty: bool, encoding: str | None = "utf-8") -> None:
+        self._tty = tty
+        self.encoding = encoding
+
+    def isatty(self) -> bool:
+        return self._tty
+
+
+class TestTerm:
+    @pytest.mark.parametrize(
+        ("stream", "env", "expected"),
+        [
+            pytest.param(_FakeStream(tty=False), {}, False, id="not-a-tty"),
+            pytest.param(_FakeStream(tty=True), {}, True, id="tty"),
+            pytest.param(_FakeStream(tty=True), {"NO_COLOR": "1"}, False, id="no-color"),
+            # https://no-color.org -- presence disables, regardless of value.
+            pytest.param(_FakeStream(tty=True), {"NO_COLOR": ""}, False, id="no-color-empty"),
+            pytest.param(_FakeStream(tty=False), {"FORCE_COLOR": "1"}, True, id="force-color"),
+            pytest.param(_FakeStream(tty=False), {"FORCE_COLOR": "0"}, False, id="force-color-zero"),
+            pytest.param(_FakeStream(tty=True), {"TERM": "dumb"}, False, id="term-dumb"),
+            # Fail-safe to plain output when both are set.
+            pytest.param(_FakeStream(tty=True), {"NO_COLOR": "1", "FORCE_COLOR": "1"}, False, id="no-color-wins"),
+            pytest.param(object(), {}, False, id="no-isatty"),
+        ],
+    )
+    def test_should_color(self, stream: object, env: dict[str, str], expected: bool) -> None:
+        assert _term.should_color(stream, env=env) is expected
+
+    @pytest.mark.parametrize("helper", ["success", "error", "warn", "hint", "bold", "heading"])
+    def test_string_helpers_are_byte_identical_when_disabled(self, helper: str) -> None:
+        assert getattr(_term, helper)("text", enabled=False) == "text"
+
+    @pytest.mark.parametrize("name", ["on", "off", "paused"])
+    def test_glyph_ascii_fallback(self, name: str) -> None:
+        assert _term.glyph(name, ascii_only=True).isascii()
+
+    @pytest.mark.parametrize(
+        ("stream", "expected"),
+        [
+            (_FakeStream(tty=True, encoding="UTF-8"), True),
+            (_FakeStream(tty=True, encoding="ascii"), False),
+            (_FakeStream(tty=True, encoding=None), False),
+            (object(), False),
+        ],
+        ids=["utf8", "ascii", "no-encoding", "no-attribute"],
+    )
+    def test_supports_unicode(self, stream: object, expected: bool) -> None:
+        assert _term.supports_unicode(stream) is expected
+
+    @pytest.mark.parametrize(
+        ("emit", "prefix"), [(_term.emit_error, "error: boom"), (_term.emit_warn, "warning: boom")]
+    )
+    def test_emit_writes_plain_prefix_to_non_tty(self, emit: Callable[..., None], prefix: str) -> None:
+        buf = io.StringIO()  # not a tty -> no colour
+        emit("boom", stream=buf, env={})
+        assert buf.getvalue().startswith(prefix)
+        assert "\033" not in buf.getvalue()
+
+    def test_emit_error_colours_when_forced(self) -> None:
+        buf = io.StringIO()
+        _term.emit_error("boom", stream=buf, env={"FORCE_COLOR": "1"})
+        assert buf.getvalue().startswith("\033[")
+        assert "\033[0m boom" in buf.getvalue()
+
+    def test_emit_note_defaults_to_stderr(self, capsys: pytest.CaptureFixture[str]) -> None:
+        # A note is a diagnostic: stdout stays reserved for primary command output.
+        _term.emit_note("fyi", env={})
+        captured = capsys.readouterr()
+        assert captured.err.startswith("note: fyi")
+        assert "\033" not in captured.err
+        assert captured.out == ""
+
+
+# --- wizard._defaults -- lazy production defaults ---
+class TestLazyProductionDefaults:
+    @pytest.mark.parametrize(
+        ("resolver", "module", "cls", "helper"),
+        [
+            ("resolve_backend", "mordred_hermes.keyvault._seckey_backend", "_SecKeyBackend", None),
+            ("resolve_store", "mordred_hermes.keyvault._anchor_keychain", "KeychainAnchorStore", None),
+            (
+                "resolve_store",
+                "mordred_hermes.keyvault._anchor_keychain",
+                "HelperAnchorStore",
+                "/x/mordred-hermes-sekey",
+            ),
+            ("resolve_prompt_io", "mordred_hermes.wizard.configure", "PromptToolkitIO", None),
+        ],
+        ids=["backend", "keychain-store", "helper-owned-store", "prompt-io"],
+    )
+    def test_none_builds_the_production_class_at_call_time(
+        self, monkeypatch: pytest.MonkeyPatch, resolver: str, module: str, cls: str, helper: str | None
+    ) -> None:
+        """Resolved at *call* time, so a monkeypatched class in the source module
+        is honoured (the import happens inside the function, not at module import)."""
+        from mordred_hermes.keyvault import _seckey_helper
+
+        class _Fake:
+            def __init__(self, *_a: object, **_kw: object) -> None:
+                pass
+
+        monkeypatch.setattr(sys, "platform", "darwin")
+        monkeypatch.setattr(_seckey_helper, "find_sekey_helper", lambda: helper)
+        monkeypatch.setattr(f"{module}.{cls}", _Fake)
+        assert isinstance(getattr(_defaults, resolver)(None), _Fake)
+
+    def test_defaults_imports_without_heavy_stacks(self) -> None:
+        """Importing ``_defaults`` must not require the ``[keyvault]`` extra.
+        Checked in a subprocess: blocking in-process would race copies other tests imported."""
+        script = textwrap.dedent(
+            """
+            import sys
+
+            class _Blocker:
+                BLOCKED = ("cryptography", "blake3", "argon2", "prompt_toolkit")
+
+                def find_spec(self, name, path=None, target=None):
+                    if name.split(".")[0] in self.BLOCKED:
+                        raise ModuleNotFoundError(f"No module named {name!r} (blocked by test)")
+                    return None
+
+            sys.meta_path.insert(0, _Blocker())
+
+            import mordred_hermes.wizard._defaults  # noqa: F401
+            """
         )
-        assert ns.policy == "strict"
-        assert ns.harness == "codex"
-        assert ns.cloud_allowlist == "anthropic"
+        proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60, check=False)
+        assert proc.returncode == 0, f"_defaults needs a heavy stack at import time:\n{proc.stderr}"

@@ -449,29 +449,33 @@ def test_page_sessions_cannot_ask_for_translations() -> None:
 
 
 class _FakeBackground(_FakeRecall):
+    paused = False
+
     def background_status(self) -> dict[str, Any]:
-        self.calls.append(("background", None))
         self._check()
-        return {"state": "running", "items_left": 3}
+        return {"state": "paused" if self.paused else "running", "items_left": 3}
 
     def set_background_paused(self, paused: bool) -> dict[str, Any]:
-        self.calls.append(("paused", paused))
         self._check()
-        return {"state": "paused" if paused else "running", "items_left": 3}
+        self.paused = paused
+        return self.background_status()
 
 
 def test_background_status_pause_and_resume_reach_the_service() -> None:
     svc = _FakeBackground()
-    for kind in ("recall_background", "recall_background_pause", "recall_background_resume"):
-        _dispatch(_conn(svc), {"id": kind, "type": kind})
-    assert svc.calls == [("background", None), ("paused", True), ("paused", False)]
-    [frame] = _dispatch(_conn(svc), {"id": "b", "type": "recall_background_pause"})
-    assert frame == {
-        "id": "b",
-        "type": "recall_background_result",
-        "ok": True,
-        "status": {"state": "paused", "items_left": 3},
-    }
+    for kind, state in (
+        ("recall_background", "running"),
+        ("recall_background_pause", "paused"),
+        ("recall_background", "paused"),  # the pause reached the service and stuck
+        ("recall_background_resume", "running"),
+    ):
+        [frame] = _dispatch(_conn(svc), {"id": kind, "type": kind})
+        assert frame == {
+            "id": kind,
+            "type": "recall_background_result",
+            "ok": True,
+            "status": {"state": state, "items_left": 3},
+        }
     [refused] = _dispatch(
         _conn(_FakeBackground(fail="recall_agent_unavailable")), {"id": "x", "type": "recall_background"}
     )

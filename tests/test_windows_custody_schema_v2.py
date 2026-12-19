@@ -1,26 +1,51 @@
 """Explicit schema migration preserves existing ownership and never calls native."""
 
 import json
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 
 import pytest
 
 from mordred_hermes._private_fs import open_private_directory
-from mordred_hermes.keyvault._database_mutation import database_key_mutation
+from tests.test_windows_custody import enrolled
 from tests.test_windows_custody import fs as fs
 
 
 def _populated(fs):
     c, _, home, backend = fs
-    with (
-        database_key_mutation(root=home, generation=None) as lease,
-        c.windows_custody_session(home, create=True, backend=backend) as session,
-    ):
-        session.enroll_memory(database_lease=lease)
-        session.enroll_role("audit")
-        session.enroll_role("telegram")
-        before = session._manifest()
-    return before
+    enrolled(c, home, backend, "memory", "audit", "telegram")
+    with c.windows_custody_session(home) as session:
+        return session._manifest()
+
+
+@pytest.fixture
+def held_authority(fs, monkeypatch):
+    """Populate v1 custody and observe its database source through checked custody."""
+    from mordred_hermes.dbcrypt import _authority as runtime
+    from mordred_hermes.keyvault import _database_authority as source
+
+    c, _, home, _ = fs
+    before = _populated(fs)
+    domain = source.resolve_database_domain(home)
+
+    def observe(*, root):
+        with c.windows_custody_session(root) as session:
+            return source._observe_windows(session, domain.identities[0])
+
+    monkeypatch.setattr(runtime, "observe_database_source", observe)
+    return before, domain, observe
+
+
+@contextmanager
+def runtime_authority(home, domain, snapshot, monkeypatch):
+    from mordred_hermes._core._database_lifecycle import acquire_runtime
+    from mordred_hermes.dbcrypt import _authority as runtime
+    from mordred_hermes.dbcrypt._key import derive
+    from mordred_hermes.dbcrypt._marker import Marker
+
+    monkeypatch.setattr(runtime, "read_marker", lambda root: Marker(snapshot))
+    with ExitStack() as resources:
+        lease = resources.enter_context(acquire_runtime(home))
+        yield runtime.Authority(domain, snapshot, derive(b"K" * 32), lease, resources)
 
 
 def test_v1_three_roles_upgrade_without_rekey(fs):
@@ -29,7 +54,6 @@ def test_v1_three_roles_upgrade_without_rekey(fs):
     raw = (home / "mordred" / c.MANIFEST).read_bytes()
     assert json.loads(raw)["version"] == 1
     calls = list(backend.calls)
-    assert hasattr(c, "upgrade_manifest_v2"), "explicit schema upgrade is missing"
     c.upgrade_manifest_v2(home=home)
     with c.windows_custody_session(home) as session:
         after = session._manifest()
@@ -53,7 +77,6 @@ def test_v1_three_roles_upgrade_without_rekey(fs):
 def test_schema_upgrade_crash_recovers_exactly_once(fs, monkeypatch, boundary):
     c, _, home, backend = fs
     before = _populated(fs)
-    assert hasattr(c, "upgrade_manifest_v2"), "explicit schema upgrade is missing"
     original = c.WindowsCustodySession._publish
     remove = c.WindowsCustodySession._remove
     interrupted = False
@@ -93,7 +116,6 @@ def test_schema_upgrade_crash_recovers_exactly_once(fs, monkeypatch, boundary):
 def test_upgrade_refuses_unknown_schema_and_pending_role_without_native(fs):
     c, _, home, backend = fs
     _populated(fs)
-    assert hasattr(c, "upgrade_manifest_v2"), "explicit schema upgrade is missing"
     path = home / "mordred" / c.MANIFEST
     original = path.read_bytes()
     value = json.loads(original)
@@ -112,28 +134,11 @@ def test_upgrade_refuses_unknown_schema_and_pending_role_without_native(fs):
     assert backend.calls == calls
 
 
-def test_mail_upgrade_preserves_database_authority_snapshot(fs, monkeypatch):
-    from mordred_hermes._core._database_lifecycle import acquire_runtime
-    from mordred_hermes.dbcrypt import _authority as runtime
-    from mordred_hermes.dbcrypt._key import derive
-    from mordred_hermes.dbcrypt._marker import Marker
-    from mordred_hermes.keyvault import _database_authority as source
-
+def test_mail_upgrade_preserves_database_authority_snapshot(fs, held_authority, monkeypatch):
     c, _, home, backend = fs
-    _populated(fs)
-    domain = source.resolve_database_domain(home)
-
-    def observe(*, root):
-        with c.windows_custody_session(root) as session:
-            return source._observe_windows(session, domain.identities[0])
-
+    _, domain, observe = held_authority
     before = observe(root=home)
-    monkeypatch.setattr(runtime, "observe_database_source", observe)
-    monkeypatch.setattr(runtime, "read_marker", lambda root: Marker(before))
-    assert hasattr(c, "upgrade_manifest_v2"), "explicit schema upgrade is missing"
-    with ExitStack() as resources:
-        lease = resources.enter_context(acquire_runtime(home))
-        authority = runtime.Authority(domain, before, derive(b"K" * 32), lease, resources)
+    with runtime_authority(home, domain, before, monkeypatch) as authority:
         authority.check()
         calls = list(backend.calls)
         c.upgrade_manifest_v2(home=home)
@@ -144,47 +149,22 @@ def test_mail_upgrade_preserves_database_authority_snapshot(fs, monkeypatch):
         assert backend.calls == calls
 
 
-def test_mail_enrollment_requires_explicit_upgrade(fs):
+def test_mail_creation_and_owned_deletion_preserve_held_database_authority(fs, held_authority, monkeypatch):
+    # Mail enrollment needs the explicit upgrade (refusal on v1 is covered by
+    # test_mail_enrollment_requires_checked_v2_before_backend_discovery[v1]).
     c, _, home, backend = fs
-    _populated(fs)
-    with c.windows_custody_session(home, backend=backend) as session, pytest.raises(c.CustodyError):
-        session.enroll_role("mail")
-    c.upgrade_manifest_v2(home=home)
-    with c.windows_custody_session(home, backend=backend) as session:
-        mail = session.enroll_role("mail")
-        assert mail.role == "mail"
-        session.delete_role(mail, erase_authorized=True)
-        assert session.role_status("mail").current is None
-
-
-def test_mail_creation_and_owned_deletion_preserve_held_database_authority(fs, monkeypatch):
-    from mordred_hermes._core._database_lifecycle import acquire_runtime
-    from mordred_hermes.dbcrypt import _authority as runtime
-    from mordred_hermes.dbcrypt._key import derive
-    from mordred_hermes.dbcrypt._marker import Marker
-    from mordred_hermes.keyvault import _database_authority as source
-
-    c, _, home, backend = fs
-    before = _populated(fs)
-    domain = source.resolve_database_domain(home)
-
-    def observe(*, root):
-        with c.windows_custody_session(root) as session:
-            return source._observe_windows(session, domain.identities[0])
-
+    before, domain, observe = held_authority
     snapshot = observe(root=home)
     marker = home / "mordred/db-encryption.marker"
     marker.write_bytes(b"1\n")
     marker.chmod(0o600)
-    monkeypatch.setattr(runtime, "observe_database_source", observe)
-    monkeypatch.setattr(runtime, "read_marker", lambda root: Marker(snapshot))
     c.upgrade_manifest_v2(home=home)
-    with ExitStack() as resources:
-        lease = resources.enter_context(acquire_runtime(home))
-        authority = runtime.Authority(domain, snapshot, derive(b"K" * 32), lease, resources)
+    with runtime_authority(home, domain, snapshot, monkeypatch) as authority:
         with c.windows_custody_session(home, backend=backend) as session:
             mail = session.enroll_role("mail")
+            assert mail.role == "mail"
             session.delete_role(mail, erase_authorized=True)
+            assert session.role_status("mail").current is None
             assert session._manifest().role("memory") == before.role("memory")
         authority.check()
         assert authority.snapshot == snapshot
@@ -195,8 +175,6 @@ def test_mail_creation_and_owned_deletion_preserve_held_database_authority(fs, m
 
 @pytest.mark.parametrize("damage", ["unknown-version", "duplicate", "phase", "before", "after", "published-old"])
 def test_schema_journal_refuses_conflicts_without_repair(fs, monkeypatch, damage):
-    import json
-
     c, _, home, backend = fs
     _populated(fs)
     original = c.WindowsCustodySession._publish
@@ -265,21 +243,23 @@ def test_fresh_mail_only_profile_uses_explicit_public_upgrade(fs):
     ],
 )
 def test_missing_manifest_with_retained_state_never_becomes_fresh(fs, artifact):
-    from mordred_hermes._private_fs import open_private_directory
-
     c, _, home, backend = fs
     with open_private_directory(home / "mordred", create=True) as directory, directory.transaction() as tx:
         tx.create_bytes(artifact, b"retain-for-reconciliation")
-    before = (home / "mordred" / artifact).read_bytes()
     with pytest.raises(c.CustodyError):
         c.upgrade_manifest_v2(home=home)
-    assert (home / "mordred" / artifact).read_bytes() == before
+    # A refused mail enrollment cannot bypass the retained fresh state either.
+    with c.windows_custody_session(home, backend=backend) as session, pytest.raises(c.CustodyError):
+        session.enroll_role("mail")
+    assert not (home / "mordred" / c.MANIFEST).exists()
+    with pytest.raises(c.CustodyError):
+        c.upgrade_manifest_v2(home=home)
+    assert (home / "mordred" / artifact).read_bytes() == b"retain-for-reconciliation"
     assert not (home / "mordred" / c.MANIFEST).exists()
     assert backend.calls == []
 
 
 def test_fresh_schema_refuses_lost_ownership_with_sealed_memory(fs):
-    from mordred_hermes._private_fs import open_private_directory
     from mordred_hermes.keyvault.memory_crypto import seal
 
     c, _, home, backend = fs
@@ -291,27 +271,8 @@ def test_fresh_schema_refuses_lost_ownership_with_sealed_memory(fs):
     assert backend.calls == []
 
 
-def test_refused_mail_enrollment_cannot_bypass_retained_fresh_state(fs):
-    from mordred_hermes._private_fs import open_private_directory
-
-    c, _, home, backend = fs
-    with open_private_directory(home / "mordred", create=True) as directory, directory.transaction() as tx:
-        tx.create_bytes("unknown-custody.json", b"retain-for-reconciliation")
-    with pytest.raises(c.CustodyError):
-        c.upgrade_manifest_v2(home=home)
-    with c.windows_custody_session(home, backend=backend) as session, pytest.raises(c.CustodyError):
-        session.enroll_role("mail")
-    assert not (home / "mordred" / c.MANIFEST).exists()
-    with pytest.raises(c.CustodyError):
-        c.upgrade_manifest_v2(home=home)
-    assert (home / "mordred/unknown-custody.json").read_bytes() == b"retain-for-reconciliation"
-    assert backend.calls == []
-
-
 @pytest.mark.parametrize("state", ["missing", "v1", "malformed", "pending-schema"])
 def test_mail_enrollment_requires_checked_v2_before_backend_discovery(fs, monkeypatch, state):
-    from mordred_hermes._private_fs import open_private_directory
-
     c, _, home, backend = fs
     if state == "v1":
         _populated(fs)

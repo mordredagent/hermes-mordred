@@ -31,39 +31,48 @@ def linux(tmp_path, monkeypatch):
     return tmp_path, backend
 
 
-def test_linux_disable_reenable_and_purge(linux):
+def test_linux_disable_reenable_and_purge(linux, monkeypatch):
     home, backend = linux
     root = home / "mordred" / "keyvault" / "vault"
     path = home / "memories" / "MEMORY.md"
     assert memory_cli.enable(home=home, root=root, platform="linux") == 0
     assert is_sealed(path.read_bytes())
     key = mk.load_linux_memory_key(home=home)
+    wrapped = mk.memory_key_path(home).read_bytes()
     assert not root.exists()
     assert memory_cli.disable(home=home, root=root) == 0
     assert path.read_text() == "synthetic private memory"
+    # Once TPM custody exists, a stale shell variable cannot block re-enable.
+    monkeypatch.setenv("HERMES_MEMORY_KEY", "obsolete-invalid-key")
     assert memory_cli.enable(home=home, root=root, platform="linux") == 0
     assert mk.load_linux_memory_key(home=home) == key
+    assert mk.memory_key_path(home).read_bytes() == wrapped
+    assert is_sealed(path.read_bytes())
     assert memory_cli.purge(home=home, root=root) == 0
     assert not mk.memory_key_path(home).exists()
     assert not backend._ops._keys
     assert path.read_text() == "synthetic private memory"
 
 
-def test_key_probe_failure_preserves_files(linux, monkeypatch):
-    home, _ = linux
-    monkeypatch.setattr(_runtime_probe, "runtime_memory_key_available", lambda **kw: (False, "unavailable"))
-    assert memory_cli.enable(home=home, root=home / "vault", platform="linux") == 1
-    assert not memory_marker_path(home).exists()
-    assert (home / "memories" / "MEMORY.md").read_text() == "synthetic private memory"
+def test_status_never_unwraps_and_refuses_unreadable_or_broken_custody(linux):
+    import os
 
-
-def test_status_never_unwraps_or_enables_env(linux, monkeypatch):
     home, backend = linux
     assert memory_cli.enable(home=home, root=home / "vault", platform="linux") == 0
     backend._ops._keys.clear()
     status = encryption_cli.memory_status(home=home, platform="linux")
     assert status.active
     assert "TPM" in status.detail
+    if os.geteuid() != 0:  # root bypasses directory permissions
+        memories = home / "memories"
+        memories.chmod(0)
+        try:
+            status = encryption_cli.memory_status(home=home, platform="linux")
+            assert not status.active
+            assert "unreadable" in status.detail
+            assert "written by this runtime are plaintext" not in status.detail
+        finally:
+            memories.chmod(0o700)
     mk.memory_key_path(home).write_bytes(b"broken")
     assert not encryption_cli.memory_status(home=home, platform="linux").active
 
@@ -138,19 +147,6 @@ def test_runtime_write_waits_for_purge_lock(linux, monkeypatch):
         future.result(timeout=5)
     assert path.read_text() == "concurrent update"
     assert not mk.memory_key_path(home).exists()
-
-
-def test_managed_reenable_ignores_invalid_ambient_key(linux, monkeypatch):
-    """Once TPM custody exists, a stale shell variable cannot block re-enable."""
-    home, _ = linux
-    root = home / "vault"
-    assert memory_cli.enable(home=home, root=root, platform="linux") == 0
-    wrapped = mk.memory_key_path(home).read_bytes()
-    assert memory_cli.disable(home=home, root=root) == 0
-    monkeypatch.setenv("HERMES_MEMORY_KEY", "obsolete-invalid-key")
-    assert memory_cli.enable(home=home, root=root, platform="linux") == 0
-    assert mk.memory_key_path(home).read_bytes() == wrapped
-    assert is_sealed((home / "memories/MEMORY.md").read_bytes())
 
 
 @pytest.mark.parametrize("operation", ["enable", "disable", "purge"])
@@ -272,24 +268,6 @@ def test_reset_waits_for_concurrent_memory_provisioning(linux, monkeypatch):
         assert future.result(timeout=5) == 1
     assert root.exists()
     assert mk.load_linux_memory_key(home=home, backend=backend) == key
-
-
-def test_status_refuses_unreadable_memory_tree(linux):
-    import os
-
-    if os.geteuid() == 0:
-        pytest.skip("root bypasses directory permissions")
-    home, _ = linux
-    assert memory_cli.enable(home=home, root=home / "vault", platform="linux") == 0
-    memories = home / "memories"
-    memories.chmod(0)
-    try:
-        status = encryption_cli.memory_status(home=home, platform="linux")
-        assert not status.active
-        assert "unreadable" in status.detail
-        assert "written by this runtime are plaintext" not in status.detail
-    finally:
-        memories.chmod(0o700)
 
 
 class NoPrompt:

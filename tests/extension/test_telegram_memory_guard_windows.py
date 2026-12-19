@@ -59,16 +59,26 @@ def arm(env, populated):
 
 
 @pytest.mark.parametrize("populated", [False, True])
-@pytest.mark.parametrize("explicit_home", [False, True])
-def test_armed_checked_memory_permits_telegram_without_native_operations(
-    windows_guard, monkeypatch, populated, explicit_home
-):
+def test_armed_checked_memory_permits_telegram_without_native_operations(windows_guard, monkeypatch, populated):
     env = windows_guard
     arm(env, populated)
     forbid_native(monkeypatch, env)
-    home = env.home if explicit_home else None
-    assert memory_guard.memory_encryption_active(home)
-    memory_guard.require_memory_encryption(home)
+    real = _windows_memory.observe
+    calls = []
+
+    def observed(home, *, blocking):
+        calls.append((home, blocking))
+        return real(home, blocking=blocking)
+
+    monkeypatch.setattr(_windows_memory, "observe", observed)
+    for home in (env.home, None):  # explicit home and the HERMES_HOME default
+        # Each public guard scans memory exactly once, non-blocking.
+        calls.clear()
+        assert memory_guard.memory_encryption_active(home)
+        assert calls == [(env.home, False)]
+        calls.clear()
+        memory_guard.require_memory_encryption(home)
+        assert calls == [(env.home, False)]
 
 
 @pytest.mark.parametrize(
@@ -207,21 +217,3 @@ def test_canonical_release_failure_cannot_permit_telegram(windows_guard, monkeyp
     with pytest.raises(memory_guard.MemoryEncryptionRequired) as exc:
         memory_guard.require_memory_encryption(windows_guard.home)
     assert exc.value.code == "memory_encryption_required"
-
-
-def test_each_public_guard_scans_memory_once(windows_guard, monkeypatch):
-    env = windows_guard
-    arm(env, True)
-    real = _windows_memory.observe
-    calls = []
-
-    def observed(home, *, blocking):
-        calls.append((home, blocking))
-        return real(home, blocking=blocking)
-
-    monkeypatch.setattr(_windows_memory, "observe", observed)
-    assert memory_guard.memory_encryption_active(env.home)
-    assert calls == [(env.home, False)]
-    calls.clear()
-    memory_guard.require_memory_encryption(env.home)
-    assert calls == [(env.home, False)]

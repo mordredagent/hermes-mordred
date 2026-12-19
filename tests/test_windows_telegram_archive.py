@@ -276,14 +276,42 @@ with open_private_directory(sys.argv[1]) as d, d.transaction():
     assert not (root / "index.enc").exists()
 
 
-def test_service_start_sync_holds_the_checked_lock_until_the_task_ends(archive, monkeypatch):
+class _AuthorizedClient:
+    async def connect(self):
+        return None
+
+    async def is_user_authorized(self):
+        return True
+
+    async def disconnect(self):
+        return None
+
+
+def _sync_service(archive, monkeypatch, fake_sync):
+    """An enrolled Telegram service whose sync body is ``fake_sync``; no network."""
+    from mordred_hermes.extension.telegram import service
+
     c, home, backend, root = archive
+    enroll(c, home, backend, "telegram")
+    windows_store(home, backend).store(_value(store_key=KEY))
+    monkeypatch.setattr(service, "sync_archive", fake_sync)
+    monkeypatch.setattr(service, "_audit", lambda *args, **kwargs: None)
+    return service.TelegramService(
+        secret_store=windows_store(home, backend),
+        archive_root=root,
+        home=home,
+        client_factory=lambda *a, **k: _AuthorizedClient(),
+        installed=lambda: True,
+        memory_guard=lambda: None,
+    )
+
+
+def test_service_start_sync_holds_the_checked_lock_until_the_task_ends(archive, monkeypatch):
     import asyncio
 
     from mordred_hermes.extension.telegram import service
 
-    enroll(c, home, backend, "telegram")
-    windows_store(home, backend).store(_value(store_key=KEY))
+    root = archive[3]
     gate = asyncio.Event()
     observed = []
 
@@ -292,26 +320,7 @@ def test_service_start_sync_holds_the_checked_lock_until_the_task_ends(archive, 
         await gate.wait()
         return service.SyncProgress()
 
-    class Client:
-        async def connect(self):
-            return None
-
-        async def is_user_authorized(self):
-            return True
-
-        async def disconnect(self):
-            return None
-
-    monkeypatch.setattr(service, "sync_archive", fake_sync)
-    monkeypatch.setattr(service, "_audit", lambda *args, **kwargs: None)
-    svc = service.TelegramService(
-        secret_store=windows_store(home, backend),
-        archive_root=root,
-        home=home,
-        client_factory=lambda *a, **k: Client(),
-        installed=lambda: True,
-        memory_guard=lambda: None,
-    )
+    svc = _sync_service(archive, monkeypatch, fake_sync)
 
     async def run():
         await svc.start_sync()
@@ -501,7 +510,17 @@ def _intact(home, root):
     assert not (home / "mordred" / "windows-telegram.pending.json").exists()
 
 
-@pytest.mark.parametrize("failure", ["helper", "journal", "native", "epoch"])
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "helper",
+        "journal",
+        "native",
+        "epoch",
+        pytest.param("unsafe:credentials.sealed", marks=posix_only),
+        pytest.param("unsafe:credentials.meta.json", marks=posix_only),
+    ],
+)
 def test_forget_preflight_refuses_with_nothing_deleted(archive, monkeypatch, failure):
     c, home, backend, root = archive
     leases = seed(home, backend, root, c)
@@ -521,6 +540,10 @@ def test_forget_preflight_refuses_with_nothing_deleted(archive, monkeypatch, fai
         expected = "custody_broken"
     elif failure == "native":
         del backend._keys[leases["telegram"].native_key_id]
+    elif failure.startswith("unsafe:"):
+        # Unsafe credentials leave the archive untouched and are never repaired.
+        os.chmod(root / failure.partition(":")[2], 0o644)
+        expected = "custody_unsafe"
     else:
         from mordred_hermes.keyvault import _windows_profile
 
@@ -534,20 +557,8 @@ def test_forget_preflight_refuses_with_nothing_deleted(archive, monkeypatch, fai
     assert code(excinfo) == expected
     _intact(home, root)
     assert ops(backend, "delete") == 0
-
-
-@posix_only
-@pytest.mark.parametrize("name", ["credentials.sealed", "credentials.meta.json"])
-def test_forget_with_unsafe_credentials_leaves_the_archive_untouched(archive, name):
-    c, home, backend, root = archive
-    seed(home, backend, root, c)
-    os.chmod(root / name, 0o644)
-    with pytest.raises(secrets.TelegramSecretsError) as excinfo:
-        store.wipe_archive(root, forget=True, backend=backend)
-    assert code(excinfo) == "custody_unsafe"
-    _intact(home, root)
-    assert stat_mode(root / name) == 0o644
-    assert ops(backend, "delete") == 0
+    if failure.startswith("unsafe:"):
+        assert stat_mode(root / failure.partition(":")[2]) == 0o644
 
 
 def test_forget_without_a_telegram_directory_creates_nothing_and_resets_the_role(tg):
@@ -585,38 +596,15 @@ def test_sync_lock_release_failure_is_a_classified_store_error(archive, monkeypa
 
 
 def test_service_sync_still_finishes_when_the_lock_release_fails(archive, monkeypatch):
-    c, home, backend, root = archive
     import asyncio
 
     from mordred_hermes.extension.telegram import _windows_archive, service
 
-    enroll(c, home, backend, "telegram")
-    windows_store(home, backend).store(_value(store_key=KEY))
-
     async def fake_sync(client, archive_store, *, options, progress):
         return service.SyncProgress()
 
-    class Client:
-        async def connect(self):
-            return None
-
-        async def is_user_authorized(self):
-            return True
-
-        async def disconnect(self):
-            return None
-
-    monkeypatch.setattr(service, "sync_archive", fake_sync)
-    monkeypatch.setattr(service, "_audit", lambda *args, **kwargs: None)
+    svc = _sync_service(archive, monkeypatch, fake_sync)
     monkeypatch.setattr(_windows_archive, "sync_lock", lambda path: _release_fails())
-    svc = service.TelegramService(
-        secret_store=windows_store(home, backend),
-        archive_root=root,
-        home=home,
-        client_factory=lambda *a, **k: Client(),
-        installed=lambda: True,
-        memory_guard=lambda: None,
-    )
 
     async def run():
         await svc.start_sync()

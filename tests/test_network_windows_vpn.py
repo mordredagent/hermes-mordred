@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import ast
 import dataclasses
-import json
 import ntpath
 import subprocess
 import sys
@@ -24,8 +23,7 @@ import psutil
 import pytest
 
 import mordred_hermes.network as network
-from mordred_hermes._core import _config_io as cio
-from mordred_hermes._core._config_io import CanonicalPaths, canonical_session
+from mordred_hermes._core._config_io import CanonicalPaths
 from mordred_hermes._private_fs import FileIdentity, FileMetadata, PrivateFSError
 from mordred_hermes.network import _windows_exec as wexec
 from mordred_hermes.network import api, hooks
@@ -41,6 +39,7 @@ from mordred_hermes.network.vpn_providers import (
 from mordred_hermes.network.vpn_providers.registry import NOT_PORTED_ON_WINDOWS, ProviderCapability
 from tests._network_hooks_helpers import _reset_api
 from tests._network_runtime_fakes import _FakeAudit, _FakeTorProcess, _make_runtime, _TorFakes, _VpnFakes
+from tests.test_network_windows_policy import profile as profile
 
 pytestmark = pytest.mark.usefixtures(_reset_api.__name__)
 
@@ -89,9 +88,7 @@ def images(monkeypatch: pytest.MonkeyPatch, windows: None) -> WindowsImages:
     return WindowsImages(monkeypatch)
 
 
-# --------------------------------------------------------------------------- #
-# Capability table                                                            #
-# --------------------------------------------------------------------------- #
+# --- Capability table ---
 
 
 @pytest.mark.parametrize("name", ["mullvad", "wireguard"])
@@ -120,26 +117,21 @@ def test_windows_custom_capability_with_validated_executables(images: WindowsIma
 
 
 @pytest.mark.parametrize(
-    ("command", "reason"),
+    ("commands", "reason"),
     [
-        (("vpnctl.cmd", "connect"), "executable-not-exe"),
-        (("missing", "connect"), "executable-not-found"),
-        ((r"tools\vpnctl.exe",), "executable-path-relative"),
-        ((r"\\server\share\vpnctl.exe",), "executable-path-unsupported"),
+        ({"policy_mode": "lenient", "custom_up_cmd": ("vpnctl.cmd", "connect")}, "executable-not-exe"),
+        ({"policy_mode": "lenient", "custom_up_cmd": ("missing", "connect")}, "executable-not-found"),
+        ({"policy_mode": "lenient", "custom_up_cmd": (r"tools\vpnctl.exe",)}, "executable-path-relative"),
+        ({"policy_mode": "lenient", "custom_up_cmd": (r"\\server\share\vpnctl.exe",)}, "executable-path-unsupported"),
+        ({"custom_up_cmd": ("vpnctl",), "custom_down_cmd": ("down.bat",)}, "executable-not-exe"),
     ],
+    ids=["not-exe", "missing", "relative", "unc", "teardown-not-exe"],
 )
 def test_windows_custom_capability_reports_unusable_executables(
-    images: WindowsImages, command: tuple[str, ...], reason: str
+    images: WindowsImages, commands: dict[str, Any], reason: str
 ) -> None:
     images.add(VPNCTL, "managed")
-    capability = provider_capability("custom", policy_mode="lenient", custom_up_cmd=command)
-    assert capability == ProviderCapability(True, False, reason)
-
-
-def test_windows_custom_capability_with_an_unusable_teardown_command(images: WindowsImages) -> None:
-    images.add(VPNCTL, "managed")
-    capability = provider_capability("custom", custom_up_cmd=("vpnctl",), custom_down_cmd=("down.bat",))
-    assert capability == ProviderCapability(True, False, "executable-not-exe")
+    assert provider_capability("custom", **commands) == ProviderCapability(True, False, reason)
 
 
 def test_windows_custom_capability_untrusted_image_depends_on_policy(images: WindowsImages) -> None:
@@ -177,9 +169,7 @@ def test_posix_capabilities_report_installation_only() -> None:
     )
 
 
-# --------------------------------------------------------------------------- #
-# Providers refuse before any subprocess                                      #
-# --------------------------------------------------------------------------- #
+# --- Providers refuse before any subprocess ---
 
 
 class NeverRunner:
@@ -280,9 +270,8 @@ def test_windows_custom_provider_strict_refuses_untrusted_images_lenient_warns(
     assert any("untrusted" in record.getMessage() for record in caplog.records)
 
 
-def test_windows_default_runner_passes_argv_lists_with_an_explicit_image(
-    windows: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def record_subprocess_run(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, dict[str, Any]]]:
+    """Replace ``subprocess.run`` with a recorder that reports success."""
     calls: list[tuple[Any, dict[str, Any]]] = []
 
     def fake_run(args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -290,6 +279,13 @@ def test_windows_default_runner_passes_argv_lists_with_an_explicit_image(
         return subprocess.CompletedProcess(args, 0, "", "")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
+    return calls
+
+
+def test_windows_default_runner_passes_argv_lists_with_an_explicit_image(
+    windows: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = record_subprocess_run(monkeypatch)
     vpn_mod._default_runner((VPNCTL, "connect"), timeout=5.0)
     [(args, kwargs)] = calls
     assert args == [VPNCTL, "connect"]
@@ -302,26 +298,23 @@ def test_windows_default_runner_passes_argv_lists_with_an_explicit_image(
 
 def test_posix_default_runner_is_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "platform", "linux")
-    calls: list[tuple[Any, dict[str, Any]]] = []
-
-    def fake_run(args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        calls.append((args, kwargs))
-        return subprocess.CompletedProcess(args, 0, "", "")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    calls = record_subprocess_run(monkeypatch)
     vpn_mod._default_runner(("/usr/bin/mullvad", "status"), timeout=5.0)
     assert calls == [
         (["/usr/bin/mullvad", "status"], {"check": False, "capture_output": True, "text": True, "timeout": 5.0})
     ]
 
 
-# --------------------------------------------------------------------------- #
-# Runtime gates: strict refuses, never clearnet                               #
-# --------------------------------------------------------------------------- #
+# --- Runtime gates: strict refuses, never clearnet ---
 
 
 def _no_fallback(audit: _FakeAudit) -> bool:
     return not any(entry.get("decision") == "fallback" for entry in audit.entries)
+
+
+def _only_fallback(audit: _FakeAudit) -> dict[str, Any]:
+    [fallback] = [entry for entry in audit.entries if entry.get("decision") == "fallback"]
+    return fallback
 
 
 @pytest.mark.parametrize("name", ["mullvad", "wireguard"])
@@ -348,8 +341,7 @@ def test_windows_lenient_vpn_records_the_classified_fallback(windows: None, capl
     assert any("degrades to clearnet" in entry.getMessage() for entry in caplog.records)
     assert rt.status().active_path == "clearnet"
     assert rt._state is State.DEGRADED
-    [fallback] = [entry for entry in audit.entries if entry.get("decision") == "fallback"]
-    assert NOT_PORTED_ON_WINDOWS in fallback["error"]
+    assert NOT_PORTED_ON_WINDOWS in _only_fallback(audit)["error"]
     assert vpn.bring_up_calls == []
 
 
@@ -381,13 +373,7 @@ def test_windows_lenient_custom_vpn_runs_the_validated_image(
     images: WindowsImages, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     images.add(VPNCTL, "managed")
-    calls: list[tuple[Any, dict[str, Any]]] = []
-
-    def fake_run(args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        calls.append((args, kwargs))
-        return subprocess.CompletedProcess(args, 0, "", "")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    calls = record_subprocess_run(monkeypatch)
     rt = _custom_runtime("lenient", _FakeAudit(), {})
     rt.use("vpn")
     assert rt.status().active_path == "vpn"
@@ -401,8 +387,7 @@ def test_windows_lenient_custom_vpn_with_unusable_command_degrades(images: Windo
     rt = _custom_runtime("lenient", audit, {})
     rt.use("vpn")
     assert rt._state is State.DEGRADED
-    [fallback] = [entry for entry in audit.entries if entry.get("decision") == "fallback"]
-    assert "executable-not-found" in fallback["error"]
+    assert "executable-not-found" in _only_fallback(audit)["error"]
 
 
 class _StartRecorder:
@@ -484,46 +469,22 @@ def test_windows_lenient_tor_refusal_degrades_with_an_audited_fallback(windows: 
     rt = _tor_runtime("lenient", _StartRecorder(raises=refusal), audit, {}, tmp_path)
     rt.use("tor")
     assert rt._state is State.DEGRADED
-    [fallback] = [entry for entry in audit.entries if entry.get("decision") == "fallback"]
-    assert "executable-not-found" in fallback["error"]
+    assert "executable-not-found" in _only_fallback(audit)["error"]
 
 
-# --------------------------------------------------------------------------- #
-# Liveness: a dropped Tor in strict refuses; no clearnet fallback             #
-# --------------------------------------------------------------------------- #
-
-
-def _publish(paths: CanonicalPaths, *, policy: Any, config: Any) -> None:
-    with canonical_session(paths, scope="policy", create=True) as session, session.policy_update() as update:
-        update.put_config(json.dumps(config).encode())
-        update.put_policy(json.dumps(policy).encode())
-        update.commit()
+# --- Liveness: a dropped Tor in strict refuses; no clearnet fallback ---
 
 
 @pytest.fixture
-def strict_tor_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> CanonicalPaths:
-    import os
-
-    if os.name != "nt":
-        from mordred_hermes._private_fs import open_private_directory
-
-        monkeypatch.setattr(cio, "open_confidential_directory", open_private_directory)
-        monkeypatch.setattr(cio, "open_optional_confidential_directory", open_private_directory)
-        monkeypatch.setattr(cio, "open_optional_private_directory", open_private_directory)
-    paths = CanonicalPaths(tmp_path / "home")
-    _publish(
-        paths,
-        policy={"policy": "strict"},
-        config={"plugins": {"mordred_network": {"default_path": "tor"}}, "model": {"provider": "anthropic"}},
-    )
+def strict_tor_profile(profile: CanonicalPaths, monkeypatch: pytest.MonkeyPatch) -> CanonicalPaths:
+    """The checked strict-Tor profile with a fast liveness loop."""
     original = network._registration._runtime_config
 
     def fast_liveness(**kwargs: Any) -> RuntimeConfig:
         return dataclasses.replace(original(**kwargs), liveness_interval_seconds=0.01, liveness_failure_threshold=2)
 
     monkeypatch.setattr(network._registration, "_runtime_config", fast_liveness)
-    monkeypatch.setattr(sys, "platform", "win32")
-    return paths
+    return profile
 
 
 def test_windows_strict_liveness_drop_refuses_tool_calls_without_clearnet_fallback(
@@ -562,9 +523,7 @@ def test_windows_strict_liveness_drop_refuses_tool_calls_without_clearnet_fallba
     assert fakes.stop_calls == []
 
 
-# --------------------------------------------------------------------------- #
-# Process inventory and process-only proxy environment                         #
-# --------------------------------------------------------------------------- #
+# --- Process inventory and process-only proxy environment ---
 
 
 def test_windows_subprocess_counter_counts_children_through_psutil(

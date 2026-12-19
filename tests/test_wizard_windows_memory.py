@@ -5,6 +5,13 @@ proofs from the proof slice's child harness (``tests/_windows_proof_runtime.py``
 with the native CNG boundary, principal and platform admission injected. Each
 refusal asserts the step it names and that memory files, markers and custody
 are exactly as before. Key bytes never appear in an assertion operand.
+
+``TestNative`` routes the same wizard verbs over real NTFS confidential/private
+admission, binary SID, physical home identity and the real ``win32`` decision
+(nothing patches ``_platform``); only the CNG backend, C4 helper presence and
+structural runtime admission and the gateway inventory are injected. It is
+host-skipped off Windows. The real installed-runtime proof is the gated live
+recipe (``tests/test_wizard_windows_memory_live.py``).
 """
 
 from __future__ import annotations
@@ -15,13 +22,30 @@ import json
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from mordred_hermes._private_fs import PrivateFSError, open_private_directory
-from mordred_hermes.keyvault import _seckey_helper, _windows_capability, _windows_processes
+from mordred_hermes.keyvault import (
+    _memory_storage,
+    _seckey_helper,
+    _windows_capability,
+    _windows_custody,
+    _windows_processes,
+)
 from mordred_hermes.keyvault._runtime_probe import GatewayRuntime
-from mordred_hermes.wizard import _windows_gates, cli, keyvault_windows_cli, memory_cli
+from mordred_hermes.wizard import (
+    _vault_lifecycle,
+    _windows_gates,
+    cli,
+    encryption_cli,
+    keyvault_windows_cli,
+    memory_cli,
+)
+from tests._keyvault_fakes import FakeBackend
+from tests.test_private_fs_confidential_windows import descriptor
+from tests.test_private_fs_confidential_windows import shared_home as shared_home
 from tests.test_windows_custody import fs as fs
 from tests.test_windows_memory_lifecycle import (
     MARKER,
@@ -105,6 +129,15 @@ def snapshot(env):
     return files(env.home), markers(env.home), entries
 
 
+def copy_custody(home, copied, names=("windows-custody.json", "memory-key.wrapped")):
+    """A copied profile: the custody files byte-for-byte under another home."""
+    with open_private_directory(copied, create=True):
+        pass
+    with open_private_directory(copied / "mordred", create=True) as directory, directory.transaction() as tx:
+        for name in names:
+            tx.create_bytes(name, (home / "mordred" / name).read_bytes())
+
+
 # -----------------------------------------------------------------------------
 # keyvault native init — the explicit ceremony
 # -----------------------------------------------------------------------------
@@ -160,11 +193,7 @@ def test_ceremony_refuses_a_copied_profile_without_generating(win, capsys):
     env = win
     assert keyvault_windows_cli.native_init(home=env.home, roles=["memory"]) == 0
     copied = env.home.parent / "copied"
-    with open_private_directory(copied, create=True):
-        pass
-    with open_private_directory(copied / "mordred", create=True) as directory, directory.transaction() as tx:
-        for name in ("windows-custody.json", "memory-key.wrapped"):
-            tx.create_bytes(name, (env.home / "mordred" / name).read_bytes())
+    copy_custody(env.home, copied)
     before = generated(env)
     assert keyvault_windows_cli.native_init(home=copied, roles=["memory", "audit"]) == 1
     err = capsys.readouterr().err
@@ -566,8 +595,6 @@ def test_unknown_inventory_error_is_classified_not_raised(seeded, monkeypatch, c
 @pytest.mark.parametrize("selected", ["linux", "darwin"])
 @pytest.mark.parametrize("entrance", ["all", "direct"])
 def test_windows_host_override_cannot_escape_force_refusal(seeded, monkeypatch, selected, entrance, capsys):
-    from mordred_hermes.wizard import encryption_cli
-
     before = snapshot(seeded)
     monkeypatch.setattr(encryption_cli, "memory_runtime_available", lambda: pytest.fail("Windows consulted Unix seam"))
     if entrance == "all":
@@ -585,8 +612,6 @@ def test_windows_host_override_cannot_escape_force_refusal(seeded, monkeypatch, 
 
 @pytest.mark.parametrize("selected", ["linux", "darwin"])
 def test_windows_enable_all_override_keeps_installed_runtime_proof(seeded, monkeypatch, selected):
-    from mordred_hermes.wizard import encryption_cli
-
     monkeypatch.setattr(encryption_cli, "memory_runtime_available", lambda: pytest.fail("Windows consulted Unix seam"))
     assert encryption_cli._dispatch_all("enable", platform=selected) == 0
     assert_all_sealed(seeded)
@@ -666,3 +691,79 @@ def test_memory_creation_rechecks_role_after_acquiring_database_lease(win, monke
     assert keyvault_windows_cli._enroll_one(env.home, "memory") == (winner[0], False)
     assert generated(env) == 1
     assert memory_lease(env) == winner[0]
+
+
+# -----------------------------------------------------------------------------
+# Native NTFS (host-skipped off Windows)
+# -----------------------------------------------------------------------------
+@pytest.fixture
+def native(shared_home, monkeypatch):
+    home = shared_home
+    backend = FakeBackend()
+    helper = str(home.parent / "bin" / "mordred-hermes-winkey.exe")
+    monkeypatch.setattr(_seckey_helper, "find_winkey_helper", lambda: helper)
+    monkeypatch.setattr(_memory_storage, "windows_memory_runtime_admitted", lambda executable=None: True)
+    monkeypatch.setattr(_windows_custody, "windows_backend", lambda: backend)
+    monkeypatch.setattr(
+        _windows_processes,
+        "inspect_windows_gateway_runtimes",
+        lambda path, **kwargs: _windows_processes.GatewayInventory("known", (), ()),
+    )
+    return SimpleNamespace(custody=_windows_custody, home=home, backend=backend)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="actual NTFS wizard custody routing")
+class TestNative:
+    def test_native_ceremony_through_a_case_alias_enrolls_once(self, native, capsys):
+        home = native.home
+        parent = descriptor(home)
+        alias = home.with_name(home.name.upper())
+        assert keyvault_windows_cli.native_init(home=alias, roles=["memory", "audit"]) == 0
+        assert keyvault_windows_cli.native_init(home=home, roles=["memory", "audit"]) == 0
+        out = capsys.readouterr().out
+        assert out.count("enrolled now") == 2 and out.count("already enrolled (unchanged)") == 2
+        assert generated(native) == 2
+        assert not (home / "mordred" / "memory-vault.marker").exists()
+        assert descriptor(home) == parent, "no ACL repair on the inherited home"
+
+    def test_native_status_is_load_only(self, native, monkeypatch):
+        home = native.home
+        assert keyvault_windows_cli.native_init(home=home) == 0
+        calls = list(native.backend.calls)
+
+        def forbidden():
+            raise AssertionError("status constructed a native backend")
+
+        monkeypatch.setattr(_windows_custody, "windows_backend", forbidden)
+        statuses = encryption_cli.collect_status(
+            home=home.with_name(home.name.upper()), root=home / "mordred" / "vault", platform="win32", workspace=None
+        )  # type: ignore[arg-type]
+        memory = next(item for item in statuses if item.target == "memory")
+        assert "memory custody enrolled (inert)" in memory.detail
+        assert native.backend.calls == calls
+
+    def test_native_copied_home_refuses_the_ceremony(self, native, capsys):
+        assert keyvault_windows_cli.native_init(home=native.home) == 0
+        copied = native.home.parent / "copied wizard home"
+        copy_custody(native.home, copied)
+        calls = list(native.backend.calls)
+        assert keyvault_windows_cli.native_init(home=copied) == 1
+        assert "(custody-broken)" in capsys.readouterr().err
+        assert native.backend.calls == calls
+
+    def test_native_purge_refuses_an_inert_profile_without_native_calls(self, native, capsys):
+        home = native.home
+        assert keyvault_windows_cli.native_init(home=home) == 0
+        calls = list(native.backend.calls)
+        assert memory_cli.purge(home=home, root=home / "mordred" / "vault") == 1
+        assert "memory has not been explicitly disabled" in capsys.readouterr().err
+        assert native.backend.calls == calls
+
+    def test_native_vault_init_refuses_before_backend(self, native, monkeypatch, capsys):
+        def reached(*args, **kwargs):
+            raise AssertionError("a vault backend/store was resolved on Windows")
+
+        monkeypatch.setattr(_vault_lifecycle, "resolve_backend", reached)
+        monkeypatch.setattr(_vault_lifecycle, "resolve_store", reached)
+        assert _vault_lifecycle.init(root=native.home / "mordred" / "vault") == 1
+        assert "file_vault is excluded on Windows" in capsys.readouterr().err
