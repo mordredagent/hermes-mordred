@@ -24,8 +24,7 @@ Auto-recovery and silent fallback are intentionally absent. Strict-mode
 bring-up failure re-raises :class:`BringupFailed`; the PR2 hook layer
 translates that to the :class:`BaseException`-derived
 :class:`MordredPathBringupFailed` so Hermes' ``except Exception`` filter
-in ``hermes_cli.plugins.invoke_hook`` cannot swallow the refusal
-(``HOOK_PAYLOADS.md`` §1).
+in ``hermes_cli.plugins.invoke_hook`` cannot swallow the refusal.
 """
 
 from __future__ import annotations
@@ -74,7 +73,7 @@ class State(Enum):
     DEGRADED = "degraded"
 
 
-# Audit reason codes (Phase 3 PR1 freeze, POLICY.md §Audit log reason enum).
+# Audit reason codes (``ReasonCode`` in ``privacy_check/_audit_reasons.py``).
 _REASON_USE: Final[str] = "network.use"
 _REASON_USE_FAILED: Final[str] = "network.use_failed"
 _REASON_BRINGUP_FAILED: Final[str] = "network.bringup_failed"
@@ -744,7 +743,7 @@ class Runtime:
         return _ActiveHandle("tor", tor_handle)
 
     def _bring_up_vpn(self) -> _ActiveHandle:
-        # Fail-closed kill-switch gate (design §6): strict mode demands a
+        # Fail-closed kill-switch gate: strict mode demands a
         # provider that can guarantee a verifiable kill-switch / in-tunnel
         # DNS. A provider without that capability (a bring-your-own
         # WireGuard config, an opaque vendor CLI) is refused here BEFORE

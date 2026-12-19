@@ -1,7 +1,7 @@
 """Tests for ``hermes mordred audit {tail,grep}``.
 
 The wizard audit CLI is read-only over ``~/.hermes/mordred/audit.log``
-(privacy_check is the sole writer per PATHS.md). Tests seed an audit
+(privacy_check is the sole writer). Tests seed an audit
 log under ``tmp_path`` and assert tail / grep output shape.
 
 Phase 4 encryption is out of scope for PR2 -- the v1 read path detects
@@ -440,7 +440,7 @@ class TestPurge:
 
     Deletes rotated audit-log files (``audit.log.<date>[...]``) dated
     strictly before the ``--before`` cutoff — the manual cleanup path for
-    pre-Phase-4 plaintext history (PATHS.md §Consumer CLI). The active
+    pre-Phase-4 plaintext history. The active
     ``audit.log`` is never touched. Backend-free.
     """
 

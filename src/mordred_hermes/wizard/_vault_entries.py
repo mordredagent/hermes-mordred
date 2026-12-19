@@ -334,7 +334,7 @@ def migrate(
     can still leave the files committed before it enrolled; each
     :meth:`enroll_file` is its own crash-safe generation.) A consequence is that
     all source plaintexts coexist in RAM from the read phase until return —
-    acceptable under the §2 threat model, which excludes live-RAM attackers.
+    acceptable because the threat model excludes live-RAM attackers.
     Like :func:`add`, the plaintext sources are **not** removed — the operator
     owns shredding them.
 

@@ -1,6 +1,6 @@
 """Owner classification of a mail message from its headers.
 
-:func:`classify` applies the SPEC rules in order; the first match wins and its
+:func:`classify` applies these rules in order; the first match wins and its
 evidence code is stored as ``owner_evidence``:
 
 1. Labels ``Draft``/``Chat``/``Spam``/``Trash`` → skipped.

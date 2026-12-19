@@ -1,6 +1,6 @@
 """Tests for Story 1.5 OpenClaw migration conflict resolution.
 
-Row policy (PATHS.md §Migration from legacy OpenClaw paths):
+Row policy:
 
 | OpenClaw path | New path | Conflict policy |
 |---|---|---|
@@ -502,7 +502,7 @@ class TestKeyvaultCredentialsNeverOverwrite:
 
     def test_keyvault_content_collision_still_aborts(self, tmp_path: Path) -> None:
         """Idempotency must NOT swallow real data conflicts -- different content
-        at dest still aborts (data-loss protection per PATHS.md H5)."""
+        at dest still aborts (data-loss protection)."""
         base = tmp_path / "openclaw" / "mordred"
         _seed_openclaw(base, keyvault=True)
         # Pre-existing Hermes keyvault with DIFFERENT content

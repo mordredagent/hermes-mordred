@@ -149,8 +149,7 @@ LOCAL_TOOLS = frozenset(
 # block in a browser result and the turn-start context) are not tool calls and
 # do not enter reader mode: by construction they carry no typed text and no
 # page text (only task and correction text attributed to the user, page titles
-# inside Hermes's untrusted wrapper, routes, outcomes and times; see SPEC
-# "History for Hermes").
+# inside Hermes's untrusted wrapper, routes, outcomes and times).
 TELEGRAM_TOOLS = frozenset({"telegram_ask", "telegram_chats"})
 BROWSER_HISTORY_TOOLS = frozenset({"mordred_browser_history", "mordred_browser_history_episode"})
 #: Events from mordred.db (``mordred_hermes.recall.tools``): imported text, like the history search.

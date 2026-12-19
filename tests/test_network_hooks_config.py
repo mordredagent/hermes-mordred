@@ -378,7 +378,7 @@ class TestRegisterLoadsDisableIPv6FromDisk:
 
     def test_strict_policy_user_pin_false_is_honoured(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """User explicitly opting out of IPv6-disable in strict is allowed.
-        Documented caveat in POLICY.md - lets IPv6-only providers work but
+        Accepted caveat - lets IPv6-only providers work but
         the flagger emits a strict-mode warning."""
         policy = _write_policy(tmp_path, "strict", disable_ipv6=False)
         config = _write_config(tmp_path, "clearnet")

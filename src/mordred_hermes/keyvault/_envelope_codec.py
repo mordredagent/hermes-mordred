@@ -7,8 +7,8 @@ wire format are independently readable and testable. api.py re-imports these
 symbols, so ``api._encode_envelope`` etc. remain valid.
 
 No filesystem, storage, or :class:`NativeBackend` dependency — every function
-here is a pure transform over ``bytes``. Wire format is frozen in SPEC.md
-§"PR4 API contract / MREN envelope".
+here is a pure transform over ``bytes``. The MREN wire format is frozen;
+:func:`_build_envelope` documents the layout.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from ._exceptions import WrapParseError
 from .wrap import KEY_ID_HASH_LEN, _key_id_hash
 
 # ----------------------------- MREN envelope constants -----------------------------
-# Wire format frozen in SPEC.md §"PR4 API contract / MREN envelope".
+# Wire format frozen; changing it breaks every stored envelope.
 
 _ENVELOPE_MAGIC = b"MREN"
 _ENVELOPE_VERSION = 1
@@ -31,7 +31,7 @@ _ENVELOPE_VERSION = 1
 # produced width and the slicing math cannot desynchronize.
 _KEY_ID_HASH_LEN = KEY_ID_HASH_LEN
 _PURPOSE_HASH_LEN = KEY_ID_HASH_LEN
-_WRAPPED_DEK_LEN = 127  # PR3 MRKW blob, SPEC §"Wrap wire format & algorithm"
+_WRAPPED_DEK_LEN = 127  # MRKW blob, see wrap.py
 _AES_BLOB_LEN_FIELD_LEN = 4
 _ENVELOPE_AAD_LEN = 4 + 1 + _KEY_ID_HASH_LEN + _PURPOSE_HASH_LEN + _WRAPPED_DEK_LEN  # 164
 _ENVELOPE_HEADER_LEN = _ENVELOPE_AAD_LEN + _AES_BLOB_LEN_FIELD_LEN  # 168
@@ -61,7 +61,7 @@ def _encode_envelope_from_hashes(
 ) -> bytes:
     """Build an MREN envelope from the pre-hashed key_id / purpose.
 
-    Layout (SPEC.md §"PR4 API contract / MREN envelope"):
+    Layout:
 
         magic(4) || version(1) || key_id_hash(16) || purpose_hash(16) ||
         wrapped_dek(127) || aes_blob_len(4 BE) ||

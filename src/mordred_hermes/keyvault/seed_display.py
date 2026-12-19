@@ -1,7 +1,5 @@
 """mordred_keyvault.seed_display — Seed phrase display flow orchestrator.
 
-The current contract is documented in SPEC.md §Seed phrase display security.
-
 :func:`display_seed` runs the security-critical flow that puts a BIP39
 seed phrase on screen exactly once:
 
@@ -63,13 +61,13 @@ from .wrap import AuditSink
 _LOG = logging.getLogger("mordred.keyvault.seed_display")
 
 DEFAULT_TTL_SECONDS: float = 60.0
-"""Seconds the seed stays on screen before auto-clear (SPEC §M5).
+"""Seconds the seed stays on screen before auto-clear.
 
-Tracks the same SPEC §M5 "60 seconds" as ``api._SEED_DISPLAY_DEFAULT_TTL_SECONDS``,
+Tracks the same "60 seconds" as ``api._SEED_DISPLAY_DEFAULT_TTL_SECONDS``,
 but the two are deliberately independent knobs, not one value duplicated:
 api's constant bounds how long the *handle* may sit unconsumed, this one
 bounds how long the seed stays *on screen* after ``consume()``. Keep both
-at the SPEC value if it ever changes.
+at the same value if it ever changes.
 """
 
 DEFAULT_POLL_INTERVAL: float = 0.5
@@ -172,7 +170,7 @@ _CAPTURE_PROBE_WARNED = False
 
 
 def _default_capture_probe() -> str | None:
-    """Best-effort macOS screenshot-capture probe (SPEC §M5).
+    """Best-effort macOS screenshot-capture probe.
 
     Returns :data:`_DETECTOR_SCREEN_CAPTURE` when ``CGScreenIsBeingCaptured``
     reports the main display is being captured, else ``None``.
@@ -384,7 +382,7 @@ def display_seed(
             sleep(max(0.0, min(poll_interval, deadline - clock())))
             detector = probe()
             if detector is not None:
-                # Clear immediately on detection, THEN audit (SPEC: the
+                # Clear immediately on detection, THEN audit (the
                 # seed must leave the screen before anything else).
                 surface.clear()
                 _abort(audit_sink, detector=detector)

@@ -11,30 +11,23 @@ Three invariants are pinned here:
 2. **Release routing.** ``packaging/release-projects.toml`` maps each
    ``release.yml`` mode to the on-disk project it builds.
 
-3. **Single-source version consistency.** The real package no
-   longer hardcodes its version in pyproject. It is sourced dynamically from
+3. **Single-source version consistency.** The real package does not
+   hardcode its version in pyproject. The version is sourced only from
    ``src/mordred_hermes/__about__.py`` (Hatch ``[tool.hatch.version] path``),
-   which lives inside the importable package so sdist->wheel builds resolve it
-   without the docs tree. The docs marker (``docs/dev/VERSION``) and the
-   copy-paste ``--reinstall`` pin in
-   ``docs/dev/setup.md`` must all match that single source — otherwise a release
-   bump that touches only some of them ships an inconsistent version.
-   ``tools/bump_version.py`` rewrites all of them in lockstep; these tests are
-   the net that catches a hand-edit that forgets one. The top-level README is
+   which lives inside the importable package so sdist->wheel builds resolve
+   it. ``tools/bump_version.py`` rewrites it. The top-level README is
    intentionally version-agnostic and relies on the PyPI badge.
 """
 
 from __future__ import annotations
 
 import ast
-import re
 import tomllib
 from pathlib import Path
 
-import pytest
 from packaging.version import Version
 
-#: Repository root — holds the real package pyproject and the docs tree.
+#: Repository root — holds the real package pyproject.
 _PKG_ROOT = Path(__file__).resolve().parent.parent
 
 #: The historical empty stub that reserved the distribution name before the
@@ -50,18 +43,6 @@ _REAL_PYPROJECT = _PKG_ROOT / "pyproject.toml"
 
 #: The importable package's single source of version truth (Hatch reads this).
 _ABOUT = _PKG_ROOT / "src" / "mordred_hermes" / "__about__.py"
-
-#: Human-facing version marker in the docs tree (a mirror of ``_ABOUT``).
-_DOC_VERSION = _PKG_ROOT / "docs" / "dev" / "VERSION"
-
-#: Dev-setup doc with a version-pinned ``--reinstall`` example. Absent from
-#: the installed-package context (docs tree not shipped), same as
-#: ``_DOC_VERSION``.
-_SETUP_MD = _PKG_ROOT / "docs" / "dev" / "setup.md"
-
-#: Matches ``hermes-mordred[extra1,extra2]==<version>`` install pins and
-#: captures the version.
-_INSTALL_PIN_RE = re.compile(r"hermes-mordred\[[^\]]*\]==([0-9][^\s\"'#]*)")
 
 
 def _read(pyproject: Path) -> dict[str, object]:
@@ -139,16 +120,6 @@ def test_release_project_contract_matches_package_metadata() -> None:
         assert _read(pyproject)["name"] == project["name"]
 
 
-def test_doc_version_marker_matches_package_version() -> None:
-    """The docs-tree VERSION marker must mirror the package's single source."""
-    if not _DOC_VERSION.exists():
-        pytest.skip("docs tree absent (installed-package context, not a source checkout)")
-    marker = _DOC_VERSION.read_text(encoding="utf-8").strip()
-    assert marker == _real_version(), (
-        f"docs VERSION {marker!r} != package {_real_version()!r}; run tools/bump_version.py to sync"
-    )
-
-
 def test_no_plugin_yaml_manifests_ship() -> None:
     """Mordred is one entry-point plugin; Hermes never reads plugin.yaml for it.
 
@@ -156,17 +127,3 @@ def test_no_plugin_yaml_manifests_ship() -> None:
     nothing consumed. A new one would drift silently, so none may return.
     """
     assert _plugin_manifests() == []
-
-
-def test_setup_install_pin_matches_package_version() -> None:
-    """The version-pinned development reinstall command tracks the package."""
-    version = _real_version()
-    if not _SETUP_MD.exists():
-        pytest.skip("docs tree absent (installed-package context, not a source checkout)")
-    setup_pins = _INSTALL_PIN_RE.findall(_SETUP_MD.read_text(encoding="utf-8"))
-    assert len(setup_pins) >= 1, f"expected >=1 install pin in docs/dev/setup.md, found {len(setup_pins)}"
-    mismatched_setup = [p for p in setup_pins if p != version]
-    assert not mismatched_setup, (
-        f"docs/dev/setup.md install pin out of sync with package version {version!r}: {mismatched_setup}; "
-        "run tools/bump_version.py to sync"
-    )

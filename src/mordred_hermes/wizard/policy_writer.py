@@ -1,6 +1,6 @@
 """Round-trip writer for ``~/.hermes/config.yaml`` and ``~/.hermes/mordred/policy.json``.
 
-Sole writer for the wizard-owned policy files (PATHS.md §Overview).
+Sole writer for the wizard-owned policy files.
 Preserves user comments, key order, and anchors in ``config.yaml`` via
 ``ruamel.yaml`` round-trip mode. Writes ``policy.json`` as the
 debugger-friendly mirror that other Mordred plugins read directly.
@@ -9,8 +9,8 @@ Three core operations:
 
 - :meth:`PolicyWriter.upsert_mordred_sections` — mutate ``plugins.mordred_*``
   blocks in ``~/.hermes/config.yaml``. Also ensures the Mordred entry-point
-  plugin names appear in ``plugins.enabled`` (HOOK_PAYLOADS.md §1 mandate
-  -- Hermes loader will not invoke ``register()`` otherwise).
+  plugin names appear in ``plugins.enabled`` (the Hermes loader will not
+  invoke ``register()`` otherwise).
 - :meth:`PolicyWriter.emit_policy_json` -- serialise the resolved policy
   snapshot to ``policy.json`` (file mode ``0o600``, atomic via tmp + replace).
 - :meth:`PolicyWriter.write` -- convenience composition that does both.
@@ -375,8 +375,7 @@ def _finish_policy_transaction(marker: Path) -> None:
 def _ensure_plugins_enabled(root: Any, *, log_notes: bool = True) -> PluginListMigration:
     """Ensure ``mordred`` appears in ``plugins.enabled`` (and migrate legacy names).
 
-    Per HOOK_PAYLOADS.md §1, Hermes's
-    entry-point plugins are NOT auto-loaded; their names must be listed
+    Hermes's entry-point plugins are NOT auto-loaded; their names must be listed
     in ``plugins.enabled`` for ``register()`` to be invoked.
 
     No-op if the section is already complete. If ``plugins.enabled`` is
@@ -676,7 +675,7 @@ class PolicyWriter:
         by other code paths or by hand.
 
         Also ensures all Mordred plugin names appear in ``plugins.enabled``
-        (Hermes entry-point loader requires this -- HOOK_PAYLOADS §1).
+        (the Hermes entry-point loader requires this).
         """
         if _windows():
             with self._checked_edit() as edit:

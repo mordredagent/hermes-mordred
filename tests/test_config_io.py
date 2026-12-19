@@ -656,7 +656,7 @@ def test_policy_backup_verification_failure_poisoned(fs):
     assert error.value.commit_state == "uncertain"
 
 
-# C2b (SPEC R-C2b-1): a nonblocking session waits a bounded time for another
+# A nonblocking session waits a bounded time for another
 # thread's in-process session; the cross-process file lock stays nonblocking.
 # Windows timed waits may end up to one timer tick before the monotonic clock
 # shows the full timeout, so the lower bound allows that tick but no more.

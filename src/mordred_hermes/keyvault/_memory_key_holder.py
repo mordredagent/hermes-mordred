@@ -4,7 +4,7 @@ The database key is HKDF-derived from this value, so it must not be observable
 through ``os.environ``: Hermes's terminal environment does not strip the name,
 and raw ``dict(os.environ)`` copies pass it to every child process. The runtime
 shim therefore never puts a vault-sourced key there, a plaintext-sourced one is
-evicted at the points SPEC.md lists, and consumers read it through
+evicted at the hook points, and consumers read it through
 :func:`memory_key_value`.
 
 This does not defend against same-UID memory inspection. Scope is this one name;

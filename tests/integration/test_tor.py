@@ -9,8 +9,8 @@ expose 9050 (SOCKS) on ``127.0.0.1``, and verify three contracts:
    container and checking the response.
 3. :func:`mordred_hermes.network.proxy_env.desired_env` produces a
    config string that an :mod:`httpx` client picks up via the
-   ``HTTPS_PROXY`` env var when constructed AFTER the switch — the
-   contract Phase 0.8 §8.1 documents (Regime A / B).
+   ``HTTPS_PROXY`` env var when constructed AFTER the switch (clients
+   capture proxy configuration at construction).
 
 These tests run by default on Linux when ``docker`` (and the compose
 plugin) is on ``$PATH``. macOS, Windows, and CI runners without Docker
@@ -142,8 +142,7 @@ class TestProxyEnvRoundTrip:
     HTTPS_PROXY value that an httpx client constructed AFTER applying
     the env vars actually uses to route through the container.
 
-    Documents the Regime A pattern from Phase 0.8 §8.1 — child
-    processes spawned after ``Runtime.use("tor")`` inherit the proxy.
+    Child processes spawned after ``Runtime.use("tor")`` inherit the proxy.
     """
 
     def test_httpx_constructed_after_env_apply_routes_through_tor(
@@ -212,8 +211,8 @@ class TestTorSkillEndToEnd:
         probe = _load_tor_skill_probe()
 
         # Apply the proxy env `hermes mordred network use tor` installs;
-        # the probe builds its httpx client afterwards (Phase 0.8 §8.1
-        # Regime A — a child process spawned after Runtime.use("tor")).
+        # the probe builds its httpx client afterwards (like a child process
+        # spawned after Runtime.use("tor")).
         env = proxy_env.desired_env(path="tor", tor_socks_port=_SOCKS_PORT)
         for key, value in env.items():
             monkeypatch.setenv(key, value)

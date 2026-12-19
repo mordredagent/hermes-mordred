@@ -11,8 +11,7 @@ Phase 2 PR1 (Codex review H2):
   :class:`BaseException` directly. They are raised from
   ``on_session_start`` and the liveness worker / ``pre_tool_call`` hook
   respectively. They must escape the ``except Exception:`` filter inside
-  ``hermes_cli.plugins.invoke_hook`` (see
-  ``docs/dev/HOOK_PAYLOADS.md`` §1) so strict-mode network
+  ``hermes_cli.plugins.invoke_hook`` so strict-mode network
   refusals actually abort the session. They are *not* :class:`SystemExit`
   subclasses so cleanup-style ``except SystemExit:`` blocks do not mistake
   a strict-mode refusal for an ordinary CLI exit.

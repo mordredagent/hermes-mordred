@@ -49,8 +49,8 @@ BLOCKER_CODES = (
     "needs_question_model",
 )
 IMAP_HINT_CODES = ("authentication_failed", "server_alert", "login_disabled", "gmail_app_password_length")
-# `status.imports.code`: the read-only status path's complete refusal mapping (SPEC
-# "Imports status"); each has an overview phrase and a MESSAGES entry.
+# `status.imports.code`: the read-only status path's complete refusal mapping;
+# each has an overview phrase and a MESSAGES entry.
 STORE_GATE_CODES = (
     "not_armed",
     "conversion_pending",

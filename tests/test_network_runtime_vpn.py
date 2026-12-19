@@ -51,7 +51,7 @@ class TestVpnUse:
 
 
 class TestStrictKillswitchGate:
-    """Fail-closed strict mode (approved design §6): a provider that
+    """Fail-closed strict mode: a provider that
     cannot guarantee a verifiable kill-switch is refused under ``strict``
     policy rather than running without leak protection. ``lenient`` / ``off``
     allow it — a third-party VPN is fine for normal use, just not for the

@@ -157,7 +157,7 @@ class Verdict(StrEnum):
 
 @dataclass(frozen=True)
 class Thresholds:
-    """Release gates (SPEC "Release thresholds and header A/B")."""
+    """Release gates for the provenance evaluation."""
 
     max_critical_swaps: int = 0
     min_grounded_correct: float = 0.95

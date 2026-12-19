@@ -17,7 +17,7 @@ from tests._keyvault_lifecycle_helpers import (
 
 # ============================ prepare_generate (in-memory phase) ============================
 #
-# Contract frozen in SPEC.md §"PR4 API contract / Two-phase generate":
+# Frozen contract:
 #
 #     def prepare_generate(
 #         seed_phrase: str,
@@ -28,7 +28,7 @@ from tests._keyvault_lifecycle_helpers import (
 #         # NO Keychain creation, NO meta.json write, NO digests/ commit,
 #         # NO audit emit. Pure function with respect to disk state.
 #
-# Normalization split (SPEC.md §"Mordred normalization", codex HIGH #1):
+# Normalization split (codex HIGH #1):
 #   - seed_phrase: NFKD + strip Cf chars + casefold + collapse whitespace
 #   - passphrase: NFKD only — case and whitespace are entropy, must NOT collapse
 
@@ -109,7 +109,7 @@ class TestPrepareGeneratePassphraseNormalization:
 
 class TestPrepareGenerateHandleBehavior:
     """The returned ``SeedDisplayHandle`` holds the *normalized* seed and
-    expires roughly 60s from the call site (default TTL from SPEC).
+    expires roughly 60s from the call site (default TTL).
     """
 
     def test_handle_consume_returns_normalized_seed(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -129,7 +129,7 @@ class TestPrepareGenerateHandleBehavior:
         assert digest == _SPEC_DIGEST
 
     def test_handle_deadline_is_approximately_60s_in_future(self) -> None:
-        """Default TTL per SPEC: ``time.monotonic() + 60.0``. White-box
+        """Default TTL: ``time.monotonic() + 60.0``. White-box
         check against ``_deadline`` so the wipe-on-expiry path is
         actually reachable from the value baked in here.
         """

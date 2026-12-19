@@ -1,6 +1,6 @@
 """RED tests for Phase 4 PR5: ``keyvault.network_fallback``.
 
-SPEC.md §Seed phrase display security:
+Seed phrase display security:
 
 - The primary blackout mechanism is ``mordred_network.api.blackout_assert``.
 - **Fallback**: when ``mordred_network`` is not importable, ``keyvault``

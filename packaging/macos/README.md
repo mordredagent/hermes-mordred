@@ -2,7 +2,7 @@
 
 How the package is put together, how to build and check it, and how to try the
 installer without touching a real install. For what the person installing sees,
-see [`docs/user/QUICKSTART.md`](../../docs/user/QUICKSTART.md).
+see [`docs/USAGE.md`](../../docs/USAGE.md#mac-package-mordredpkg).
 
 ## How it works
 
@@ -71,7 +71,7 @@ stopped from a dialog. Every error dialog has **Show Log**.
 
 `hermes-mordred uninstall`, run as the user who installed, removes all of it in
 one go (see
-[`USAGE.md` § Uninstall safely](../../docs/user/USAGE.md#uninstall-safely)).
+[`USAGE.md` § Uninstall safely](../../docs/USAGE.md#uninstall-safely)).
 It recognizes the folder by the command the installer wrote for it, or by the
 record file `<home>/.mordred-standalone` (`version=1`,
 `bin_dir=<folder of the hermes-mordred command>`, `home_created=0|1`: 1 when the

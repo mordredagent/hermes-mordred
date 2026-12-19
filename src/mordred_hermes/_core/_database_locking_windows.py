@@ -1,8 +1,7 @@
 """Checked Windows database lease adapter, independent of SQL and custody.
 
-Portable tests verify policy and resource ownership. Admission is
-source-controlled; actual LockFileEx and rename exclusion acceptance is
-recorded separately in docs/dev/CI.md.
+Portable tests verify policy and resource ownership, not actual LockFileEx
+and rename exclusion. Admission is source-controlled.
 """
 
 from __future__ import annotations
@@ -21,8 +20,7 @@ from .._private_fs._windows_paths import CheckedDirectory, checked_directory, ch
 from .._private_fs._windows_security import current_user_sid, validate_private
 from ._database_contracts import DatabaseBusy, DatabaseRefused, RootIdentity
 
-# Source-controlled admission, never granted by an environment flag; native
-# acceptance is recorded separately in docs/dev/CI.md.
+# Source-controlled admission, never granted by an environment flag.
 WINDOWS_LEASE_QUALIFIED: Final = True
 _LOCK_NAME = "db-encryption.lock"
 

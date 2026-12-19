@@ -2,8 +2,8 @@
 
 Phase 4 PR4 step-C (2026-05-15).
 
-The MREN envelope wire format is frozen in SPEC.md §"PR4 API contract /
-MREN envelope (managed storage, decrypt requires purpose)":
+The MREN envelope wire format is frozen (managed storage, decrypt requires
+purpose):
 
     offset  bytes  field
     0       4      magic = b"MREN"

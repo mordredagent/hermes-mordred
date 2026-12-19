@@ -5,7 +5,7 @@ Centralises the few constants that ``policy_writer.py``, ``upgrade.py``,
 all need so they share a single source of truth (and tests can override
 via explicit kwargs).
 
-PATHS.md row owners (Phase 1):
+Path owners:
 
 - ``~/.hermes/config.yaml``           — read+write (round-trip via ruamel)
 - ``~/.hermes/mordred/policy.json``   — sole writer (privacy_check / llm_guard / network read)
@@ -27,5 +27,5 @@ DEFAULT_MORDRED_DIR: Final = HERMES_BASE / "mordred"
 DEFAULT_POLICY_JSON_PATH: Final = DEFAULT_MORDRED_DIR / "policy.json"
 DEFAULT_AUDIT_LOG_PATH: Final = DEFAULT_MORDRED_DIR / "audit.log"
 
-# OpenClaw legacy source (PATHS.md §Migration from legacy OpenClaw paths).
+# OpenClaw legacy source (read-only migration input).
 DEFAULT_OPENCLAW_BASE: Final = Path.home() / ".openclaw" / "mordred"

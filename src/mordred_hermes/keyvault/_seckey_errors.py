@@ -35,8 +35,8 @@ errSecAuthFailed = -25293
 errSecUserCanceled = -128
 errSecInteractionNotAllowed = -25308
 errSecMissingEntitlement = -34018
-# Authorization Services cancel — SPEC.md §Wrap "unwrap_dek" step 4 lists
-# it in the prompt-denial set. Distinct from errSecUserCanceled (-128).
+# Authorization Services cancel — part of the unwrap_dek prompt-denial set.
+# Distinct from errSecUserCanceled (-128).
 errSecAuthorizationCanceled = -60006
 
 # LocalAuthentication LAError domain ("com.apple.LocalAuthentication").
@@ -52,8 +52,7 @@ LAErrorBiometryNotAvailable = -6
 LAErrorBiometryNotEnrolled = -7
 LAErrorBiometryLockout = -8
 
-# Keychain tag namespace — SPEC.md §Wrap wire format "Access-control
-# attributes": kSecAttrApplicationTag = b"hermes-mordred.wrap." + key_id_hash.
+# Keychain tag namespace: kSecAttrApplicationTag = b"hermes-mordred.wrap." + key_id_hash.
 _TAG_PREFIX = b"hermes-mordred.wrap."
 
 # Reserved tag suffix for the capability probe (native._probe_*). A
@@ -171,7 +170,7 @@ _OPS_REASONS: Final = frozenset({OPS_NOT_FOUND, OPS_EXISTS, OPS_UNAVAILABLE, OPS
 # conservative default): the frozen :data:`NativeErrorCode` set has no
 # "hardware went away" member, so a mid-operation ``UNAVAILABLE`` surfaces as
 # :class:`NativeBackendError`, not :class:`WrapNativeUnavailable`. A dedicated
-# code would be a SPEC change.
+# code would change the frozen NativeErrorCode set.
 _REASON_ERROR_TABLE: dict[str, NativeErrorCode] = {
     OPS_NOT_FOUND: "key_not_found",
     OPS_AUTH_DENIED: "auth_failed",
@@ -184,8 +183,9 @@ def _translate_error(status: int, domain: str, reason: str | None = None) -> Nat
     ``reason`` — to a frozen code.
 
     The frozen set is :data:`mordred_hermes.keyvault.wrap.NativeErrorCode`.
-    Raw ints MUST NOT cross the audit boundary (SPEC.md / POLICY.md #20:
-    they carry biometric-attempt-count state), so every native failure
+    Raw ints MUST NOT cross the audit boundary (the ``keyvault.unwrap_denied``
+    ``native_error_code`` field: they carry biometric-attempt-count state),
+    so every native failure
     is collapsed here into one of five closed strings. A non-macOS helper
     supplies ``reason`` and is dispatched through :data:`_REASON_ERROR_TABLE`,
     ignoring ``status`` entirely.

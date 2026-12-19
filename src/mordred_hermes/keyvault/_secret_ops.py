@@ -89,8 +89,8 @@ _DEK_LEN = 32
 _ENVELOPE_ID_RAND_BYTES = 16
 
 # ----------------------------- backup manifest constants (step-E) -----------------------------
-# Frozen in SPEC.md §"export_backup / import_backup (ciphertext-rewrap
-# manifest)". The portable manifest AAD deliberately OMITS the per-device
+# Frozen ciphertext-rewrap manifest format. The portable manifest AAD
+# deliberately OMITS the per-device
 # MRKW wrapped-DEK prefix that the MREN envelope AAD carries — that prefix
 # changes on every machine, so a manifest entry decrypted on the import
 # device could never reconstruct it. ``manifest_aad`` instead binds only

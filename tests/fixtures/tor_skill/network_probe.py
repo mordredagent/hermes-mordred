@@ -38,7 +38,7 @@ def probe_exit_ip(
     When *client* is ``None`` a fresh :class:`httpx.Client` is built
     here, so it picks up whatever proxy env vars are currently set —
     mirroring a child process spawned after ``Runtime.use("tor")``
-    (Phase 0.8 §8.1, Regime A). Tests inject a client backed by a mock
+    (proxy configuration is captured at construction). Tests inject a client backed by a mock
     transport to exercise the response handling without a network.
 
     Raises :class:`httpx.HTTPStatusError` on a non-2xx response.

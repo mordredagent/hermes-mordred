@@ -68,7 +68,7 @@ def register(ctx: Any) -> None:
     which must return ``None``: anything else is injected as context) and on
     ``pre_tool_call``, before the terminal tool builds its child environment. A spawn
     between a reload and the next eviction can still copy it; a vault-sourced key
-    never enters ``os.environ``. SPEC.md lists the accepted limitations.
+    never enters ``os.environ``.
     """
     from ._memory_hook import install_memory_hook
 

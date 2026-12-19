@@ -2,9 +2,8 @@
 
 The agentskills.io spec defines ``metadata`` as a flat ``string -> string``
 map; Mordred deviates by using a nested ``metadata.mordred`` block with
-typed values (string enum, bool, list[str]). The deviation is documented
-in POLICY.md. ``skills-ref validate`` may reject Mordred-flavoured skills
-— this is acceptable because Mordred users go through ``hermes mordred install``.
+typed values (string enum, bool, list[str]). ``skills-ref validate`` may
+reject Mordred-flavoured skills — this is acceptable because Mordred users go through ``hermes mordred install``.
 
 This module reads files but does not write. ``ruamel.yaml`` ``safe`` mode
 is used for parsing because it is already a declared dependency

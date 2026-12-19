@@ -1,8 +1,7 @@
 """Map the legacy encrypted Telegram archive (``.enc``) onto canonical import records.
 
 A legacy row knows only a display name, the ``out`` flag, the text and a
-media placeholder, so the mapping claims no more than that (SPEC "Record
-contract"):
+media placeholder, so the mapping claims no more than that:
 
 - ``out=True`` is the account owner (evidence ``out_flag_legacy``); a named
   sender is ``other``; an empty sender is ``unknown``. The name never decides

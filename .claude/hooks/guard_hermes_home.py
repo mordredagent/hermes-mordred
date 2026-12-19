@@ -3,7 +3,7 @@
 
 Almost every ``hermes-mordred`` command reads *and writes* the real
 ``~/.hermes/`` profile unless ``HERMES_HOME`` points elsewhere (see
-docs/dev/setup.md, "Verifying the local build"). This hook blocks every
+AGENTS.md, "Critical gotchas"). This hook blocks every
 invocation that is not on the read-only allowlist below unless the command
 string gives it an isolated ``HERMES_HOME``.
 
@@ -191,8 +191,8 @@ BLOCK_MESSAGE = (
     "Re-run with an isolated home in the same command, e.g.:\n"
     '  env HERMES_HOME="$(cd "$(mktemp -d)" && pwd -P)" .venv/bin/hermes-mordred {subcommand}\n'
     "(use the physical path: a home reached through a symlink, e.g. macOS /tmp or /var, is refused)\n"
-    "(an export in an earlier Bash call is not seen; see docs/dev/setup.md, "
-    "'Verifying the local build')\n"
+    "(an export in an earlier Bash call is not seen; see AGENTS.md, "
+    "'Critical gotchas')\n"
 )
 
 

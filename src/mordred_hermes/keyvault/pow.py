@@ -1,7 +1,6 @@
 """mordred_keyvault.pow — Proof-of-Work artifact for ``keyvault init``.
 
-Canonical algorithm frozen in
-``docs/dev/SPEC.md §"Proof-of-Work (PoW) algorithm"``::
+Canonical algorithm (frozen)::
 
     H                    := BLAKE3 (32-byte digest mode; unkeyed)
     POW_PREFIX           := b"MRPOW\\x01"
@@ -28,7 +27,7 @@ from blake3 import blake3
 #: Domain-separation tag (``MRPOW``) followed by the format version byte.
 POW_PREFIX = b"MRPOW\x01"
 
-#: v1 baseline difficulty. Tunable — see the SPEC caveat. ``compute_pow``
+#: v1 baseline difficulty. Tunable. ``compute_pow``
 #: callers may override it for tests; production passes the default.
 POW_DIFFICULTY_BITS = 20
 
@@ -42,7 +41,7 @@ class PowExhausted(RuntimeError):
 
     Astronomically improbable at any sane difficulty (a 64-bit search
     space versus a ~20-bit target) — defined only so the contract
-    frozen in SPEC has a named failure mode rather than an infinite loop.
+    frozen here has a named failure mode rather than an infinite loop.
     """
 
 

@@ -1,8 +1,9 @@
 """Windows canonical config/policy coordination over checked capabilities.
 
 Never enter this coordinator while holding a lower-level mordred transaction.
-Success is established only when the outermost session exits successfully. See
-``docs/dev/WINDOWS_CONFIG_IO.md`` for caller and recovery obligations.
+Success is established only when the outermost session exits successfully.
+Prompts, provider calls and long helpers belong outside sessions; callers parse
+and validate whole documents before commit, since bytes are transported as-is.
 """
 
 from __future__ import annotations

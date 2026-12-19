@@ -19,7 +19,7 @@ PR2 additions:
 
 3. **Session-scoped enforce** — a second ``on_session_start`` callback
    registered AFTER ``harness_detect`` so harness refusals take precedence
-   (HOOK_PAYLOADS.md §1: callbacks fire in registration order). Reads the
+   (callbacks fire in registration order). Reads the
    active provider via :func:`_resolve_active_provider` and applies the
    refuse-only decision matrix in :func:`enforce.check_session_provider`.
 
@@ -255,7 +255,7 @@ def _resolve_active_provider(*, auth_json_path: Path, config_path: Path) -> str 
 
     Returns ``None`` when neither source yields a usable string. The
     caller (enforce) treats ``None`` as the degraded
-    ``no_resolved_provider`` path (POLICY.md row 6).
+    ``mordred.degraded.no_resolved_provider`` path.
     """
     resolved = resolve_disk_provider(
         config_path=config_path,

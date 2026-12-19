@@ -2,7 +2,7 @@
 
 Phase 4 PR4 step-B (2026-05-15). Private to the keyvault module; api.py
 and the encrypt/decrypt/generate/backup layers consume these helpers.
-Frozen contract: SPEC.md §"PR4 API contract / File-safety semantics".
+These file-safety semantics are a frozen contract.
 
 Codex pre-implementation review HIGH #4 demanded:
 
@@ -205,7 +205,7 @@ def _check_dir_mode(path: Path) -> None:
     could in principle swap the directory for a symlink. Closing that
     window cleanly would require ``O_DIRECTORY | O_NOFOLLOW`` open +
     ``fdopen``-backed reads on every helper, which is not portable
-    across Python versions on macOS. The SPEC threat model excludes
+    across Python versions on macOS. The threat model excludes
     same-UID attackers (mode ``0o700`` already gates non-owner access),
     so the project accepts this gap.
     """
@@ -267,7 +267,7 @@ def _check_file_mode(path: Path) -> None:
 def ensure_layout(root: Path) -> None:
     """Idempotently create the keyvault directory tree.
 
-    Layout (PATHS.md §Expected substructure):
+    Layout:
 
     - ``root/`` (mode ``0o700``)
     - ``root/.lock`` (mode ``0o600``, empty; fcntl.flock target)
@@ -1132,7 +1132,7 @@ def load_meta(root: Path) -> dict[str, Any]:
     - ``"version"`` is not ``1``.
 
     The exception's ``str()`` never includes the corrupted file contents
-    (audit safety per SPEC.md §"File-safety semantics").
+    (audit safety).
     """
     meta_path = root / "meta.json"
     if not meta_path.exists():

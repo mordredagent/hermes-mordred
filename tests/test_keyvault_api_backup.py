@@ -1,8 +1,7 @@
 """Phase 4 PR4 step-E — ``api.export_backup`` / ``api.import_backup``.
 
 The ciphertext-rewrap manifest
-contract is defined in SPEC.md §"export_backup / import_backup
-(ciphertext-rewrap manifest, codex BLOCKER #1)":
+contract (codex BLOCKER #1):
 
 - ``export_backup`` walks every ``.gcm`` envelope, unwraps each DEK,
   re-encrypts the plaintext under a *portable* manifest AAD (no per-device
@@ -95,7 +94,7 @@ def _key_id_hash_hex(key_id: str) -> str:
 
 class TestExportBlob:
     def test_export_sink_failure_on_backup_exported_is_suppressed(self, tmp_path: Path) -> None:
-        """POLICY.md #24: success-path emit suppressed via
+        """Success-path emit suppressed via
         contextlib.suppress — the blob is already in hand."""
         backend = FakeBackend()
         home = tmp_path / "deviceA"
@@ -898,7 +897,7 @@ class TestImportRejection:
 def test_backup_exported_is_now_in_freeze() -> None:
     """Step-E lands the ``api.export_backup`` emit site, so #24
     ``keyvault.backup_exported`` graduates into the ``ReasonCode`` Literal
-    (POLICY.md freeze discipline: freeze a code only once it has an emit
+    (a code is frozen only once it has an emit
     site). This replaces the prior
     ``test_backup_exported_deliberately_not_frozen_yet``."""
     from typing import get_args

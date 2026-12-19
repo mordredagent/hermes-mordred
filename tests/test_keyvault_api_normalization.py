@@ -5,8 +5,7 @@ Phase 4 PR4 step-A (2026-05-15).
 Codex review HIGH #1 corrected the original "BIP39-style" normalization plan:
 applying NFKD + casefold + whitespace-collapse uniformly to *passphrase* weakens
 entropy (casefold conflates distinct Unicode strings; whitespace collapse drops
-information). The freeze (see SPEC.md §"PR4 API contract" / "Mordred
-normalization") splits the two:
+information). The frozen normalization splits the two:
 
 - ``_normalize_seed_phrase`` — BIP39 word-list tolerance: NFKD decompose,
   casefold, collapse runs of whitespace.
@@ -35,7 +34,7 @@ _JP_PASSWORD_PRECOMPOSED = "パスワード"  # パスワード, fully precompos
 _JP_PASSWORD_DECOMPOSED = "パスワード"  # パスワート゛, fully decomposed
 _JP_CAFE_PRECOMPOSED = "カフェ"  # カフェ (no combining marks; here only for completeness)
 
-# SPEC.md §Key generation and verification digest canonical regression vector;
+# Canonical digest regression vector (tests/test_keyvault_digest.py);
 # ASCII inputs are unaffected by split normalization.
 _SPEC_SEED = "test seed"
 _SPEC_PASS = "test pass"
@@ -163,8 +162,8 @@ class TestSeedPhraseStripsFormatChars:
 class TestPassphrasePreservesFormatChars:
     """The passphrase normalizer is BIP39-reference (NFKD-only) and explicitly
     preserves Cf-category chars. Rationale: passphrase entropy must not be
-    trimmed. A user who chose an embedded ZWSP did so intentionally; the
-    SPEC mandates that distinct inputs produce distinct keys."""
+    trimmed. A user who chose an embedded ZWSP did so intentionally;
+    distinct inputs must produce distinct keys."""
 
     def test_zwj_preserved(self) -> None:
         assert api._normalize_passphrase("a‍b") == "a‍b"

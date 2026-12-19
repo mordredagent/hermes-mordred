@@ -6,7 +6,7 @@ to manage nonce uniqueness manually. Wire format:
     nonce(12) || ciphertext || tag(16)
 
 AES-GCM key sizes accepted: 128 / 192 / 256 bit. The keyvault uses 256-bit
-data-encryption keys (DEKs) per SPEC §Plugin: ``mordred_keyvault``.
+data-encryption keys (DEKs).
 
 ``cryptography`` is supplied by the cross-platform ``keyvault`` extra. Native
 key custody is selected separately (Secure Enclave on macOS or TPM 2.0 on

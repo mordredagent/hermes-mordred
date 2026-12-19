@@ -8,7 +8,6 @@ derived from the existing agent-memory key. When not armed nothing changes.
 
 The implementation and the process-wide key-provider state (``_PROVIDER``)
 live in :mod:`._runtime`; this package module only re-exports the public API.
-See ``docs/dev/STATE_DB_ENCRYPTION.md``.
 """
 
 from __future__ import annotations

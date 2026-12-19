@@ -2,7 +2,7 @@
 
 JSONCredentialsWriter persists ``~/.hermes/mordred/credentials/network.json``
 with env-var REFERENCES (not the secrets themselves). The dir is 0700 + the
-file 0600 to match PATHS.md §192 (Phase 3 credentials directory contract).
+file 0600 (the credentials directory contract).
 
 Tests cover:
 - Creates the credentials directory at mode 0700 when absent

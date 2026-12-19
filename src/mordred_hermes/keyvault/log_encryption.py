@@ -1,8 +1,5 @@
 """mordred_keyvault.log_encryption — AES-GCM encryption layer for the audit log.
 
-The current format contract is documented in SPEC.md §Audit log policy and
-§Encrypted audit-log wire format.
-
 :class:`EncryptedWriter` is an AES-GCM-encrypting implementation of the
 Phase 1 ``Writer`` Protocol frozen in
 :mod:`mordred_hermes.privacy_check.audit`. At Phase 4 launch the audit

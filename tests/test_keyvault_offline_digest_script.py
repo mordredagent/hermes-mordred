@@ -1,7 +1,7 @@
 """Tests for ``scripts/keyvault_offline_digest.py`` — operator-facing tool.
 
 The standalone script is what an operator runs on an air-gapped second
-device during ``keyvault init`` step 4 (SPEC §"keyvault init flow"). It
+device during ``keyvault init`` step 4. It
 must reproduce the canonical ``digest.compute_digest`` output without
 importing any ``mordred_hermes`` code, so it can be carried to an
 isolated machine that only has ``python3`` + ``blake3`` installed.
@@ -154,7 +154,7 @@ class TestOfflinePortability:
     def test_script_imports_no_other_third_party_beyond_blake3(self) -> None:
         """Allow-list: stdlib + ``blake3`` only. If a future change
         pulls in ``cryptography``, ``argon2``, …, the operator-prep
-        instructions in setup.md break silently."""
+        instructions in the script docstring break silently."""
         imports = self._import_statements()
         allowed = {*sys.stdlib_module_names, "blake3"}
         offenders = [m for m in imports if m.split(".", 1)[0] not in allowed]

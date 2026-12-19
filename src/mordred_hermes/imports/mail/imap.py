@@ -1,6 +1,6 @@
 """Read-only IMAP client for the mail collector: route, TLS, command allowlist, bounded session.
 
-Transport (SPEC "IMAP sync (2026-10-22)"):
+Transport:
 
 - The route comes from :func:`mordred_hermes.extension.egress.resolve_route` for
   the sealed host, the same resolver Mordred's Telegram and Venice clients use

@@ -1,8 +1,6 @@
 """Phase 4 PR2 + PR3 step-0 freeze of ``keyvault.*`` audit reason codes.
 
-Per ``docs/dev/POLICY.md`` §Phase 4 step-0 freeze (added
-2026-05-14, PR2 + PR3): only codes with an emit site OR already
-referenced by frozen SPEC text are included.
+Only codes with an emit site are included.
 
 PR2 adds 2 codes (already landed):
 
@@ -12,10 +10,8 @@ PR2 adds 2 codes (already landed):
   Codex review #4: verify-before-decrypt prevents secret materialization
   on mismatch. Decision ``block``. Fields: ``blob_version``,
   ``event="keyvault.import_backup"``.
-- ``keyvault.seed_display_aborted_screenshot`` — SPEC §Seed phrase display
-  security requires this stable reason at the ``seed_display.py`` emit site.
-  Decision
-  ``block``. Fields: ``event="keyvault.seed_display"``, ``detector``.
+- ``keyvault.seed_display_aborted_screenshot`` — a stable reason at the
+  ``seed_display.py`` emit site. Decision ``block``. Fields: ``event="keyvault.seed_display"``, ``detector``.
 
 PR3 adds 2 codes (this PR) for Secure-Enclave-authorized DEK unwrap.
 Authorization happens on **unwrap** only — wrap uses the Enclave public
@@ -37,8 +33,8 @@ PR4 step-D (``keyvault.init_*``) and step-E (``keyvault.backup_exported``)
 reason codes graduate into the freeze as each emit site lands — the
 "freeze a code only once it has an emit site" discipline that avoids the
 "frozen but unused" footgun Phase 2 hit with
-``policy.strict.local_stream_interrupted`` (POLICY.md entry #12).
-``keyvault.backup_exported`` (#24) is frozen as of step-E because
+``policy.strict.local_stream_interrupted``.
+``keyvault.backup_exported`` is frozen as of step-E because
 ``api.export_backup`` now emits it; the membership assertion lives in
 ``test_keyvault_api_backup.test_backup_exported_is_now_in_freeze``
 alongside the emit-site behavior tests.

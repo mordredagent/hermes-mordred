@@ -1,6 +1,6 @@
 """Who an answer says said something: speaker labels, sentence mentions, categories.
 
-Free-text rule (SPEC): a token counts as attributed to the asked person
+Free-text rule: a token counts as attributed to the asked person
 unless its sentence names the true author; a sentence that names exactly one
 other person attributes the token to that person; a name shared by several
 people, or several people named without the true author, is *ambiguous* and

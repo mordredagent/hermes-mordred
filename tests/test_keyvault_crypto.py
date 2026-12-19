@@ -10,7 +10,7 @@ Wire format (returned by :func:`encrypt`, consumed by :func:`decrypt`):
     nonce(12) || ciphertext || tag(16)
 
 AES-GCM key sizes accepted: 128 / 192 / 256 bit. The keyvault uses 256-bit
-data-encryption keys (DEKs) per SPEC §Plugin: ``mordred_keyvault``.
+data-encryption keys (DEKs).
 """
 
 from __future__ import annotations

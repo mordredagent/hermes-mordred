@@ -79,8 +79,7 @@ cleanup. Without the explicit gate the hardware cases remain ignored. The
 Python production MRKW gate is `tests/integration/test_keyvault_windows.py`;
 set `MORDRED_WINKEY_HELPER` to the compiled executable and use `pytest -m integration`.
 Build/install tests use `MORDRED_WINKEY_BUILD_TEST=1` and `tests/test_winkey_build.py`.
-Use an isolated Hermes home for every test. Actual AWS validation and remaining
-Windows limits are recorded in `docs/dev/CI.md` and `docs/dev/SPEC.md`.
+Use an isolated Hermes home for every test.
 
 Wizard-owned builds read Cargo's release image through the shared bounded
 public-source capability, which permits Cargo hardlinks while rejecting reparse

@@ -17,7 +17,7 @@ source of truth used by every plugin's audit emit sites. Network reasons cover:
   ``path`` / ``consecutive_failures`` / ``last_health_at``.
 
 Names use dotted form (``network.use``, not ``network_use``), consistently with
-the ``policy.*`` and ``mordred.*`` families documented in POLICY.md.
+the ``policy.*`` and ``mordred.*`` families.
 """
 
 from __future__ import annotations
@@ -70,9 +70,6 @@ def test_total_freeze_size_after_transport_gate_followup() -> None:
     ``audit.make_audit_writer``'s encrypted→plaintext fallback branch. The
     prompt-once codes have their emit site in
     ``llm_guard.enforce._resolve_cloud_attempt``.
-
-    If a future PR bumps this, update POLICY.md's "Total freeze becomes N"
-    statement in the same commit so the doc and the type stay in lockstep.
     """
     from mordred_hermes.privacy_check._audit_reasons import ReasonCode
 

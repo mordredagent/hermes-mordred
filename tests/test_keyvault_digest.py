@@ -5,8 +5,7 @@ primitives in PR1).
 
 The digest binds together SeedPhrase + Passphrase + PoW so cross-machine
 recovery can detect mis-transcription before unwrapping the secret.
-Canonical algorithm is frozen in
-``docs/dev/SPEC.md §Key generation and verification digest``:
+Canonical algorithm (frozen in ``mordred_hermes.keyvault.digest``):
 
     H               := BLAKE3 (32-byte digest mode)
     seed_hash       := H(SeedPhrase as UTF-8 bytes)
@@ -27,8 +26,7 @@ from __future__ import annotations
 import pytest
 
 # SPEC fixed vector (canonical regression anchor for the digest algorithm).
-# Any future change that perturbs these values requires a SPEC update + PR
-# description note.
+# Any future change that perturbs these values requires a PR description note.
 SPEC_SEED = "test seed"
 SPEC_PASS = "test pass"
 SPEC_POW = bytes.fromhex("deadbeef" + "00" * 28)
@@ -39,10 +37,10 @@ SPEC_DIGEST = bytes.fromhex("25c17b1e1b249dd278f6de52e6e0dddf855fe9943177c99c542
 
 
 class TestSpecFixedVector:
-    """SPEC §Key generation and verification digest pinned vector.
+    """Pinned verification-digest vector.
 
     Regression anchor for the digest algorithm. If this ever breaks,
-    the PR must explicitly update SPEC.md alongside the code.
+    the PR must explicitly call out the algorithm change.
     """
 
     def test_compute_digest_matches_spec_vector(self) -> None:
@@ -85,7 +83,7 @@ class TestComputeDigestSensitivity:
         assert a != b
 
     def test_pow_bytes_4_onward_do_not_affect_digest(self) -> None:
-        """SPEC algorithm uses ONLY ``PoW_bytes[:4]`` — any change to bytes
+        """The algorithm uses ONLY ``PoW_bytes[:4]`` — any change to bytes
         beyond index 3 must be ignored. Protects against attackers
         crafting PoWs with mismatched tails."""
         from mordred_hermes.keyvault import digest
@@ -96,7 +94,7 @@ class TestComputeDigestSensitivity:
 
 
 class TestXorWidth:
-    """Codex review #1 BLOCKER: SPEC formula ``hash(Passphrase) ⊕ top4(PoW)``
+    """Codex review #1 BLOCKER: the formula ``hash(Passphrase) ⊕ top4(PoW)``
     was ambiguous (XOR top 4 bytes only, or extend to 32). Canonical
     answer: XOR affects ONLY the first 4 bytes of pass_hash.
 

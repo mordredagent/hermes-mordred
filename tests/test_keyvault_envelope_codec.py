@@ -6,7 +6,7 @@ round-trip in isolation from the api.py orchestration layer
 byte-layout half of the keyvault API; api.py keeps the storage / id /
 validation orchestration and re-imports these symbols.
 
-Wire format is frozen in SPEC.md §"PR4 API contract / MREN envelope".
+The MREN wire format is frozen.
 """
 
 from __future__ import annotations

@@ -119,7 +119,7 @@ class Inventory:
         monkeypatch.setattr(_windows_processes, "inspect_windows_gateway_runtimes", inspect)
 
 
-#: The SPEC-frozen substance of the notice printed whenever a CNG custody key is created.
+#: The frozen substance of the notice printed whenever a CNG custody key is created.
 NO_PRESENCE_NO_RECOVERY = "There is no per-use presence and no portable recovery: losing the TPM"
 
 

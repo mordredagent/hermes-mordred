@@ -27,7 +27,7 @@ Visibility checks inspect metadata only and never acquire database authority
 or unseal credentials. Foreground archive access uses the platform's existing
 Telegram credential role, independently of the shared database root authority.
 
-**Reader mode** (SPEC "Reader mode (requirement 7)"): once a session has read
+**Reader mode**: once a session has read
 imported history it may no longer write files, run commands, send messages,
 schedule or delegate. The order is fixed: Mordred's ``pre_tool_call`` hook
 (``privacy_check``) records the session durably and marks it in

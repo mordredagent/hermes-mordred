@@ -72,7 +72,7 @@ class TestEmitPolicyJson:
         # cloud_attempt_action) land here with defaults so llm_guard can
         # read them without needing wizard rerun. Phase 3 PR3a Task #7
         # added ``disable_ipv6`` so the network reader doesn't have to
-        # rerun the mode-default heuristic. See POLICY.md §Phase 2 / §Phase 3.
+        # rerun the mode-default heuristic.
         assert body == {
             "policy": "lenient",
             "allow_cloud_llm": False,

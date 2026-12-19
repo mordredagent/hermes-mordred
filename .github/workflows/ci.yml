@@ -1,6 +1,6 @@
 # CI: one `check` job on every pull request; the full matrix (Linux 3.11/3.13/
 # 3.14, Linux extras, macOS) on pushes to main, the weekly schedule and manual
-# dispatch. Windows lives in windows.yml. Policy: docs/dev/CI.md.
+# dispatch. Windows lives in windows.yml.
 name: CI
 'on':
   pull_request:
@@ -88,7 +88,7 @@ jobs:
         run: |-
           python -m venv .venv
           if [ "$CI_PYTHON" = "3.14" ]; then
-            # PyPI's current hermes-agent excludes 3.14: use the commit the installer ships (docs/dev/CI.md).
+            # PyPI's current hermes-agent excludes 3.14: use the commit the installer ships (tools/ci_pinned_hermes.py).
             .venv/bin/python tools/ci_pinned_hermes.py --checkout "$RUNNER_TEMP/hermes-agent" --extras dev,keyvault,extension uv pyyaml
           else
             .venv/bin/python -m pip install -e ".[dev,keyvault,extension]" uv

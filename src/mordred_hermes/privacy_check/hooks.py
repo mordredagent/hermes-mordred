@@ -5,7 +5,7 @@ must accept arbitrary kwargs because Hermes adds new payload fields
 without breaking the existing call-site contract — the handler should
 ignore unknown kwargs.
 
-Return shape contracts (HOOK_PAYLOADS.md §1, §4):
+Return shape contracts:
 
 - ``on_session_start`` — return value ignored.
   :class:`MordredIntegrityRefused` propagates past Hermes's
@@ -227,7 +227,7 @@ def on_session_start(**kwargs: Any) -> None:
     """Run the shared integrity gate and emit one-shot degraded markers.
 
     Always emits ``mordred.degraded.no_origin_skill`` once per process
-    (HOOK_PAYLOADS §4: ``origin_skill`` absent from ``pre_tool_call`` payload).
+    (``origin_skill`` is absent from the ``pre_tool_call`` payload).
     """
     if _runtime._platform == "nt":
         # The marker belongs to the already checked startup decision. A second
@@ -413,7 +413,7 @@ def pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
     """Evaluate the generic strict-mode tool-name allowlist.
 
     Per-skill enforcement is not possible at runtime — ``origin_skill``
-    is absent from the payload (HOOK_PAYLOADS §4). Strict-mode
+    is absent from the payload. Strict-mode
     per-skill checks live in :mod:`install_wrapper`.
     """
     try:

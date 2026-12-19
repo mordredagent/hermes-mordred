@@ -1,13 +1,12 @@
 """mordred_llm_guard.enforce — Phase 2 PR2 session-scoped policy enforcement.
 
 **v1 = refuse-only** (Codex B2 / Phase 2 PR1 prep findings). Hermes resolves
-the active provider BEFORE ``on_session_start`` fires
-(``HOOK_PAYLOADS.md`` §5), so a mid-session config patch cannot redirect
-the current turn. The v1 contract is therefore: refuse the session at
+the active provider BEFORE ``on_session_start`` fires, so a mid-session
+config patch cannot redirect the current turn. The v1 contract is therefore: refuse the session at
 startup when policy says the user shouldn't be reaching the resolved
 provider. Automatic provider replacement is not implemented
-(``policy.strict.provider_override_at_session_start`` is a reserved code in
-POLICY.md with no emit site).
+(``policy.strict.provider_override_at_session_start`` is a reserved code
+with no emit site).
 
 Cycle A surface: off / lenient → silent no-op; strict + cloud provider in
 ``cloud_provider_allowlist`` with ``allow_cloud_llm: true`` → ``allow``
@@ -59,13 +58,13 @@ _LOG = logging.getLogger("mordred.llm_guard.enforce")
 # never touch a real TTY.
 PromptFn: TypeAlias = Callable[[str], bool | None]
 
-# Audit reasons — POLICY.md §Audit log reason enum (frozen 12 codes).
+# Audit reasons (``ReasonCode`` in ``privacy_check/_audit_reasons.py``).
 _REASON_CLOUD_ALLOWLISTED: Final = "policy.strict.cloud_allowlisted"
 _REASON_CLOUD_NOT_ALLOWLISTED: Final = "policy.strict.cloud_not_allowlisted"
 _REASON_SESSION_REFUSED: Final = "policy.strict.session_refused"
 _REASON_UNCONDITIONAL_OVERRIDE: Final = "policy.strict.unconditional_override"
 _REASON_NO_RESOLVED_PROVIDER: Final = "mordred.degraded.no_resolved_provider"
-# prompt-once decision records (POLICY.md — emitted by _resolve_cloud_attempt).
+# prompt-once decision records (emitted by _resolve_cloud_attempt).
 _REASON_CLOUD_PROMPTED_ALLOW: Final = "policy.strict.cloud_prompted_allow"
 _REASON_CLOUD_PROMPTED_DENY: Final = "policy.strict.cloud_prompted_deny"
 _REASON_CLOUD_ENDPOINT_MISMATCH: Final = "policy.strict.cloud_endpoint_mismatch"
@@ -74,7 +73,7 @@ _REASON_CLOUD_ENDPOINT_MISMATCH: Final = "policy.strict.cloud_endpoint_mismatch"
 # this module and the profile constructor share a single source of truth.
 _LOCAL_PROVIDER_NAME: Final = LOCAL_PROVIDER_NAME
 
-# One-shot flag for the degraded "no provider info" path (POLICY.md row 6).
+# One-shot flag for the degraded "no provider info" path.
 # Module-level state — tests reset via :func:`_reset_state`.
 _no_resolved_provider_emitted = False
 
@@ -168,10 +167,10 @@ def _refuse_degraded(*, audit: _AuditWriter, settings: _PolicySettings) -> None:
 
     Emits two audit entries:
 
-    1. ``mordred.degraded.no_resolved_provider`` (one-shot per process,
-       POLICY.md row 6) — observers can correlate the degradation with
+    1. ``mordred.degraded.no_resolved_provider`` (one-shot per process)
+       — observers can correlate the degradation with
        the resulting refusal.
-    2. ``policy.strict.unconditional_override`` (action, POLICY.md row 9)
+    2. ``policy.strict.unconditional_override`` (action)
        — a legacy name: no provider swap happens; the session is refused
        because the live provider has already been resolved upstream
        (Codex B2).
@@ -216,7 +215,7 @@ def _refuse_cloud_not_allowlisted(
 ) -> None:
     """Strict + cloud provider not allowed → classification + action audit + raise.
 
-    Codex N1 (POLICY.md row 8): the classification reason
+    The classification reason
     ``policy.strict.cloud_not_allowlisted`` is emitted as its own audit
     entry alongside (immediately before) the action
     ``policy.strict.session_refused``. Consumers can filter on either

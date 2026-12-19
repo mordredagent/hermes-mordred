@@ -3,8 +3,7 @@ manifest, export direction).
 
 Split out of ``_secret_ops`` (June sweep PR-6 follow-up) to keep that module
 under the repo's LOC guideline. Owns the export half of the whole-keyvault
-backup manifest described in SPEC.md §"export_backup / import_backup
-(ciphertext-rewrap manifest)":
+ciphertext-rewrap backup manifest:
 
 - ``_portable_backup_entry`` — authenticate one ciphertext envelope and
   rewrap its DEK under the portable ``manifest_aad``.
@@ -221,8 +220,7 @@ def export_backup(
     Cross-machine recovery is non-trivial because the Secure Enclave
     wrapping key is non-exportable (codex BLOCKER #1): an envelope's
     Enclave-wrapped DEK can never be unwrapped on a second device. So
-    ``export_backup`` builds a *ciphertext-rewrap manifest* — see SPEC.md
-    §"export_backup / import_backup":
+    ``export_backup`` builds a *ciphertext-rewrap manifest*:
 
     1. Walk every ``ciphertexts/<key_id_hash>/<purpose_hash>/*.gcm``
        envelope; unwrap each DEK through :func:`wrap.unwrap_dek` (one
@@ -250,9 +248,8 @@ def export_backup(
     The returned bytes are the caller's to persist (the wizard's
     ``hermes mordred keyvault export`` writes them to a user-chosen path).
 
-    Emits exactly one ``keyvault.backup_exported`` audit entry (POLICY.md
-    #24); a sink failure on that emit is suppressed since the blob is
-    already in hand.
+    Emits exactly one ``keyvault.backup_exported`` audit entry; a sink
+    failure on that emit is suppressed since the blob is already in hand.
     """
     from ._windows_capability import refuse_excluded_on_windows
 
@@ -365,7 +362,7 @@ def export_backup(
     del manifest_json
 
     # Success-path emit — the blob is already built, so a sink failure must
-    # not lose it (POLICY.md #24: suppress via contextlib.suppress).
+    # not lose it (suppressed via contextlib.suppress).
     with contextlib.suppress(Exception):
         audit_sink(
             {

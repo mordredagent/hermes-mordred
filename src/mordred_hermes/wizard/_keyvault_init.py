@@ -859,7 +859,7 @@ def init_keyvault(
 ) -> int:
     """Initialise the keyvault: generate the key, display the Seed, finalize.
 
-    Flow (SPEC.md §"``keyvault init`` flow"):
+    Flow:
 
     1. Re-init guard — v1 keyvault is single-key.
     1a. Air-gap pre-check — refuse fast if the host is online, *before* the

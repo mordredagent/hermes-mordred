@@ -11,16 +11,15 @@ running the Argon2id KDF or the AES-GCM decryption. This means:
    ciphertext ever decrypted, no secret materialized in memory.
 2. Mismatched digest with an ``audit_sink`` supplied → emit a single
    audit entry with reason ``keyvault.recovery_digest_mismatch`` and
-   decision ``block`` (POLICY.md Phase 4 freeze table entry #17),
-   THEN raise.
+   decision ``block``, THEN raise.
 3. Matching digest → proceed to ``backup.decrypt_body`` and return the
    secret on success. ``InvalidTag`` from the AES layer (wrong
    passphrase, header tamper, ciphertext tamper) propagates as-is —
    recovery does NOT swallow or remap it.
 
 The audit_sink contract intentionally accepts a single ``dict`` so it
-matches POLICY.md's audit entry shape (event/decision/reason/extras)
-rather than a POLICY-incompatible (reason, extras) tuple form (Codex
+matches the audit entry shape (event/decision/reason/extras)
+rather than an incompatible (reason, extras) tuple form (Codex
 review #9).
 """
 
@@ -171,7 +170,7 @@ class TestVerifyBeforeDecrypt:
 
 class TestAuditSink:
     """Codex review #9: audit_sink receives a single ``dict`` shaped like
-    POLICY.md §Audit entry shape, not a (reason, extras) tuple.
+    an audit entry, not a (reason, extras) tuple.
 
     PR2 only emits ``keyvault.recovery_digest_mismatch`` from recovery —
     success path is silent (the actual ``keyvault.backup_exported`` /
@@ -193,7 +192,7 @@ class TestAuditSink:
 
         assert len(captured) == 1
         entry = captured[0]
-        # Fields required by POLICY.md §Audit entry shape (excluding
+        # Fields required by the audit entry shape (excluding
         # ``ts`` which the upstream Writer auto-adds).
         assert entry["event"] == "keyvault.import_backup"
         assert entry["decision"] == "block"
@@ -203,7 +202,7 @@ class TestAuditSink:
         from mordred_hermes.privacy_check._audit_reasons import ReasonCode
 
         assert entry["reason"] in get_args(ReasonCode)
-        # Phase 4 event-specific extras (POLICY.md entry #17 Fields):
+        # Event-specific extras for keyvault.recovery_digest_mismatch:
         assert entry["blob_version"] == 1
 
     def test_audit_sink_exception_does_not_mask_recovery_digest_mismatch(self, valid_blob: bytes) -> None:
