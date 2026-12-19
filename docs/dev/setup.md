@@ -266,7 +266,7 @@ and run `lefthook install` once per clone (worktrees share the hooks).
   reduced extras (`dev,keyvault,extension`; catches the ethereum / tor-control
   / macos leaks described in `CI.md`), the critical test preset, a
   security-core test set (llm_guard, privacy_check, network, keyvault crypto,
-  dbcrypt, plugin wiring), the test files changed in the push, and the docs link test when Markdown changed.
+  dbcrypt, plugin wiring), the test files the branch changes relative to `dev`, and the docs link test when Markdown changed.
 
 Skip everything once with `LEFTHOOK=0 git push`, or one command with
 `LEFTHOOK_EXCLUDE=critical-tests git push`. The hooks do not replace CI's

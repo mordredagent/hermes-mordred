@@ -35,12 +35,17 @@ pre-push:
         UV_PROJECT_ENVIRONMENT=.venv-ci uv sync -q --frozen --python 3.11 --extra dev --extra keyvault --extra extension
         .venv-ci/bin/python -m mypy --strict --platform linux --cache-dir .mypy_cache_ci src tools scripts/keyvault_offline_digest.py hatch_build.py
     critical-tests:
-      run: uv run python tools/run_critical_tests.py
+      # Git exports GIT_DIR and friends to hooks; tests that run git in a temp
+      # repo would otherwise act on this checkout.
+      env: &clean-git
+        PYTEST_CLEAN_GIT: "env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_QUARANTINE_PATH"
+      run: $PYTEST_CLEAN_GIT uv run python tools/run_critical_tests.py
     # Security-core modules the critical preset does not cover (llm_guard,
     # privacy_check, network, keyvault crypto, dbcrypt, plugin wiring).
     core-tests:
+      env: *clean-git
       run: >-
-        uv run pytest -q -n 4 --dist=loadfile
+        $PYTEST_CLEAN_GIT uv run pytest -q -n 4 --dist=loadfile
         tests/test_llm_guard_register.py
         tests/test_llm_auxiliary_guard.py
         tests/test_privacy_check_egress.py
@@ -66,12 +71,16 @@ pre-push:
         tests/test_imports.py
         tests/extension/test_extension_api_server.py
         tests/extension/test_extension_rpc.py
+    # Test files this branch adds or changes relative to dev (the PR scope).
     changed-tests:
-      glob: "tests/**/test_*.py"
-      run: uv run pytest -q {push_files}
+      env: *clean-git
+      run: |
+        files=$(git diff --name-only --diff-filter=AMR origin/dev...HEAD -- 'tests/*test_*.py')
+        [ -z "$files" ] || $PYTEST_CLEAN_GIT uv run pytest -q $files
     docs-links:
+      env: *clean-git
       glob: "*.md"
-      run: uv run pytest -q tests/test_docs_links.py
+      run: $PYTEST_CLEAN_GIT uv run pytest -q tests/test_docs_links.py
     skill-drift:
       glob: "skills/**"
       run: uv run hermes-mordred policy dry-run skills/mordred-status
