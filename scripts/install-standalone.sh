@@ -682,6 +682,14 @@ EOF
   chmod 755 "$path"
 }
 
+# The record `hermes-mordred uninstall` reads: this folder is a Mordred.pkg install, and its commands are in BIN_DIR.
+write_install_record() {
+  local record="$MORDRED_HOME/.mordred-standalone"
+  mkdir -p "$MORDRED_HOME"
+  (umask 077 && printf 'version=1\nbin_dir=%s\n' "$BIN_DIR" >"$record")
+  chmod 600 "$record"
+}
+
 install_wrappers() {
   say "Adding mordred-hermes and hermes-mordred to $BIN_DIR"
   write_wrapper mordred-hermes hermes "if [ \"\${1:-}\" = update ]; then
@@ -689,6 +697,7 @@ install_wrappers() {
   exit 1
 fi"
   write_wrapper hermes-mordred hermes-mordred ""
+  write_install_record
   case ":$PATH:" in
     *":$BIN_DIR:"*) ;;
     *) info "note: $BIN_DIR is not on your PATH; add it to use the two commands by name" ;;
@@ -1125,8 +1134,9 @@ resolve_backup_file() {
 }
 
 # A file is already where this install's new backup would go: most likely the
-# backup of an earlier install, which an uninstall keeps. A backup is never
-# replaced, so this install saves its own next to it under a dated name.
+# backup of an earlier install, which `hermes-mordred uninstall --keep-backup-file`
+# keeps. A backup is never replaced, so this install saves its own next to it
+# under a dated name.
 use_new_backup_file() {
   local earlier="$BACKUP_FILE"
   BACKUP_FILE="${earlier%.mrkv}-$(date +%Y%m%d-%H%M%S).mrkv"

@@ -203,6 +203,17 @@ def test_an_install_sh_launcher_is_kept_under_another_name(tmp_path: Path, marke
     assert ran.stdout == "old install: uninstall\n"
 
 
+def test_the_wrappers_leave_a_record_for_uninstall(tmp_path: Path) -> None:
+    result = _call(tmp_path, tmp_path / "none", "install_wrappers")
+
+    assert result.returncode == 0, result.stderr
+    home = tmp_path / "home"
+    record = home / ".mordred-hermes" / ".mordred-standalone"
+    assert record.read_text() == f"version=1\nbin_dir={home / '.local' / 'bin'}\n"
+    if os.name == "posix":
+        assert record.stat().st_mode & 0o777 == 0o600
+
+
 def test_a_checkout_that_is_not_hermes_mordred_is_refused(tmp_path: Path) -> None:
     result = _run(tmp_path, "--from-source", str(tmp_path))
     assert result.returncode == 1
