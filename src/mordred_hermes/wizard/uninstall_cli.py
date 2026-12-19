@@ -33,7 +33,7 @@ d. **The package.** ``uv pip uninstall`` in Hermes's environment, last, because
 
 A Mordred.pkg folder (see :mod:`._uninstall_standalone`) is removed completely
 instead: all data is deleted as with ``--erase-encrypted``, this folder's
-services are stopped first, and after the guarded steps above the commands,
+services are stopped first, and after the guarded steps above the command,
 login services, browser registrations, backup file and the folder itself go.
 
 Every step is idempotent: a second run finds nothing left and changes nothing.
@@ -1030,7 +1030,7 @@ def _run_standalone(
     fresh.standalone = shown
     rc = _execute(ctx, fresh, opts)
     if rc != 0:
-        print("The commands, login services and folder of this install were not removed.", file=sys.stderr)
+        print("The command, login services and folder of this install were not removed.", file=sys.stderr)
         _restart_hint(shown)
         return rc
     return _uninstall_standalone.finish(ctx, shown)

@@ -2126,16 +2126,15 @@ What `uninstall` cannot restore:
 
 #### A Mac package (Mordred.pkg) install
 
-A folder the Mac package made (default `~/.mordred-hermes`) holds its own
+A folder the Mac package made (default `~/.hermes-mordred`) holds its own
 Hermes Agent, so nothing in it is kept for later: `hermes-mordred uninstall`
 removes the whole install. The command recognizes such a folder only on macOS,
 only when it is a real folder of yours (not `~/.hermes`, not a link), holds its
-own Hermes Agent checkout, and either a `mordred-hermes` / `hermes-mordred`
-command the installer wrote names it as `HERMES_HOME` or the folder holds the
-installer's record file `.mordred-standalone`. Any other home gets the steps
-above. For a folder installed before the installer wrote that record,
-`uninstall` writes it into the folder before it removes the commands, so a
-second run still recognizes the folder.
+own Hermes Agent checkout, and either the `hermes-mordred` command the
+installer wrote names it as `HERMES_HOME` or the folder holds the installer's
+record file `.mordred-standalone`. Any other home gets the steps above. For a
+folder without that record, `uninstall` writes it into the folder before it
+removes the command, so a second run still recognizes the folder.
 
 The plan adds step 6, "Mac package install", with every item and whether it is
 removed, renamed or kept. The command asks you to type `delete my data`, then:
@@ -2144,7 +2143,7 @@ removed, renamed or kept. The command asks you to type `delete my data`, then:
    extension server, `com.mordred.hermes.extension.<hash>`, and the small model,
    `com.mordred.hermes.model-small.<hash>`) are stopped with `launchctl
    bootout`, and model servers started from `<home>/models/runtime` are asked
-   to quit. Any other program running from the folder (a `mordred-hermes` chat,
+   to quit. Any other program running from the folder (a `hermes-mordred hermes` chat,
    a gateway) stops the uninstall before anything is removed: quit it and run
    the command again. A running Mordred installer stops it too. Login services
    already stopped stay stopped until your next login; the command prints the
@@ -2152,7 +2151,7 @@ removed, renamed or kept. The command asks you to type `delete my data`, then:
 2. **Deletes keys and data** with the guarded steps above, as with
    `--erase-encrypted` (implied, nothing is decrypted): the device keys, the
    keyvault, the vault, the databases and Mordred's data. The login service
-   files stay until this step succeeded: a failure leaves the commands, the
+   files stay until this step succeeded: a failure leaves the command, the
    login service files and the folder in place, and the services stay stopped
    until your next login or the printed `launchctl bootstrap` lines.
 3. **Removes the rest, last:** with the administrator password (`sudo` asks in
@@ -2160,8 +2159,8 @@ removed, renamed or kept. The command asks you to type `delete my data`, then:
    package receipt `com.mordred.installer`; then the login service files in
    `~/Library/LaunchAgents`, this folder's `com.mordred.hermes.json` browser
    registrations (Brave, Chrome), `~/Library/Caches/com.mordred.installer`,
-   `~/Library/Logs/Mordred`, the keyvault backup file, the two commands, and
-   the folder itself. A `hermes-mordred-previously-installed` launcher of an
+   `~/Library/Logs/Mordred`, the keyvault backup file, the `hermes-mordred`
+   command, and the folder itself. A `hermes-mordred-previously-installed` launcher of an
    earlier `install.sh` install gets its name back when that name is free.
 
 The backup file is the one this folder's setup wrote (its path is in
@@ -2176,7 +2175,7 @@ kept.
 
 The caches, logs, `/Library` files and receipt belong to the default folder:
 for a folder installed with `--home` they are not touched. The folder itself is
-deleted as a whole only when it is the default `~/.mordred-hermes` or the
+deleted as a whole only when it is the default `~/.hermes-mordred` or the
 installer's record says the installer created it (`home_created=1`). Otherwise
 everything else is removed, the folder is kept, and the command prints the
 `rm -rf` line for it and exits with status 1. Login services,

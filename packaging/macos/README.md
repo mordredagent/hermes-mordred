@@ -36,7 +36,7 @@ Mordred.pkg
    - the `hermes-mordred` command in `~/.local/bin` (a launcher from `scripts/install.sh`
      is kept there as `hermes-mordred-previously-installed`; a file Mordred did not make stops
      the installer before it installs anything), and the record file
-     `~/.mordred-hermes/.mordred-standalone` that `uninstall` reads;
+     `~/.hermes-mordred/.mordred-standalone` that `uninstall` reads;
    - the Bonsai runtime and models;
    - the setup (keys and encryption);
    - the login agents;
@@ -72,10 +72,10 @@ stopped from a dialog. Every error dialog has **Show Log**.
 `hermes-mordred uninstall`, run as the user who installed, removes all of it in
 one go (see
 [`USAGE.md` § Uninstall safely](../../docs/user/USAGE.md#uninstall-safely)).
-It recognizes the folder by the commands the installer wrote for it, or by the
-record file `<home>/.mordred-standalone` (`version=1`, `bin_dir=<folder of the
-commands>`, `home_created=0|1`: 1 when the installer created the folder or found
-it empty). The rows marked "default folder" belong to `~/.mordred-hermes`
+It recognizes the folder by the command the installer wrote for it, or by the
+record file `<home>/.mordred-standalone` (`version=1`,
+`bin_dir=<folder of the hermes-mordred command>`, `home_created=0|1`: 1 when the
+installer created the folder or found it empty). The rows marked "default folder" belong to `~/.hermes-mordred`
 only; an install with `--home` leaves them to the default one. The files in
 `/Library` and the receipt serve every user of the Mac: Mordred installed for
 another user keeps working without them.
@@ -84,8 +84,8 @@ another user keeps working without them.
 |---|---|---|
 | The package's files | `/Library/Application Support/Mordred/installer` | `sudo rm -rf`, then `rmdir` of the empty `Mordred` folder (default folder) |
 | Package receipt | `com.mordred.installer` | `sudo pkgutil --forget` (default folder) |
-| Hermes Agent, tools, helper, models, settings, keys' data, logs | `~/.mordred-hermes` | keys and data through the guarded steps, then `rm -rf` of the folder, last (default folder, or a `--home` folder the installer created; another folder is kept and named) |
-| Commands | `~/.local/bin/mordred-hermes`, `~/.local/bin/hermes-mordred` | removed when they carry the installer's marker and name this folder |
+| Hermes Agent, tools, helper, models, settings, keys' data, logs | `~/.hermes-mordred` | keys and data through the guarded steps, then `rm -rf` of the folder, last (default folder, or a `--home` folder the installer created; another folder is kept and named) |
+| Command | `~/.local/bin/hermes-mordred` | removed when it carries the installer's marker and names this folder |
 | An earlier `install.sh` launcher | `~/.local/bin/hermes-mordred-previously-installed` | renamed back to `hermes-mordred` when that name is free |
 | Login services | `~/Library/LaunchAgents/com.mordred.hermes.extension.<hash>.plist`, `com.mordred.hermes.model-small.<hash>.plist` | `launchctl bootout` first; the files go after the keys and data |
 | Browser registrations | `~/Library/Application Support/{BraveSoftware/Brave-Browser,Google/Chrome}/NativeMessagingHosts/com.mordred.hermes.json` | removed when they name this folder's start script |
@@ -110,18 +110,18 @@ launchctl bootout "gui/$(id -u)/com.mordred.hermes.extension.<hash>"
 launchctl bootout "gui/$(id -u)/com.mordred.hermes.model-small.<hash>"
 rm -f ~/Library/LaunchAgents/com.mordred.hermes.extension.<hash>.plist \
       ~/Library/LaunchAgents/com.mordred.hermes.model-small.<hash>.plist
-rm -f ~/.local/bin/mordred-hermes ~/.local/bin/hermes-mordred
+rm -f ~/.local/bin/hermes-mordred
 rm -f ~/Library/Application\ Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.mordred.hermes.json \
       ~/Library/Application\ Support/Google/Chrome/NativeMessagingHosts/com.mordred.hermes.json
-rm -rf ~/Library/Caches/com.mordred.installer ~/Library/Logs/Mordred ~/.mordred-hermes
+rm -rf ~/Library/Caches/com.mordred.installer ~/Library/Logs/Mordred ~/.hermes-mordred
 sudo rm -rf "/Library/Application Support/Mordred/installer"
 sudo rmdir "/Library/Application Support/Mordred"
 sudo pkgutil --forget com.mordred.installer
 ```
 
-Check each browser file names `~/.mordred-hermes/bin/mordred-native-host`
+Check each browser file names `~/.hermes-mordred/bin/mordred-native-host`
 before you delete it. Removing the folder by hand leaves the keys in the Secure
-Enclave and the login keychain (items whose names start with `mordred-hermes`);
+Enclave and the login keychain (items whose names start with `hermes-mordred`);
 `hermes-mordred uninstall` deletes them, so prefer it while the folder still
 works. Rename `~/.local/bin/hermes-mordred-previously-installed` back to
 `hermes-mordred` if you use that earlier install.

@@ -521,16 +521,15 @@ and retains audit/Telegram data and keys. `--erase-encrypted` is unsupported.
 
 **Mac package (Mordred.pkg):** `hermes-mordred uninstall` removes everything
 the package installed. It recognizes the package's folder (default
-`~/.mordred-hermes`) by the commands the installer wrote for it, shows the whole
+`~/.hermes-mordred`) by the command the installer wrote for it, shows the whole
 plan, and asks you to type `delete my data`. Then it stops the folder's login
 services and model servers, deletes the keys and all data (as with
 `--erase-encrypted`: nothing is decrypted), and removes the `/Library` files and
 the package receipt (`sudo` asks for your administrator password in the
 terminal), the login services, the browser registrations, the installer's
-caches and logs, the keyvault backup file, the `mordred-hermes` and
-`hermes-mordred` commands, and the folder itself, last. A command of an earlier
-install that the installer renamed to `hermes-mordred-previously-installed`
-gets its name back.
+caches and logs, the keyvault backup file, the `hermes-mordred` command, and
+the folder itself, last. A command of an earlier install that the installer
+renamed to `hermes-mordred-previously-installed` gets its name back.
 
 The backup file (`~/Downloads/mordred-keyvault-backup.mrkv` unless you chose
 another place) alone restores the keyvault on another Mac, and it is deleted:

@@ -191,7 +191,7 @@ def _wrapper(path: Path, home: Path, target: str) -> None:
     path.write_text(
         f"#!/bin/sh\n{standalone.WRAPPER_MARKER}\n# {path.name}: {target} in {home}, never ~/.hermes.\n"
         f'HERMES_HOME="{home}"\n'
-        f'MORDRED_SEKEY_HELPER="{home}/bin/mordred-hermes-sekey"\nexport HERMES_HOME\n'
+        f'MORDRED_SEKEY_HELPER="{home}/bin/hermes-mordred-sekey"\nexport HERMES_HOME\n'
         f'exec "{home}/hermes-agent/.hermes/bin/{target}" "$@"\n'
     )
     path.chmod(0o755)
@@ -226,7 +226,7 @@ def _manifest(path: Path, script: Path) -> None:
 
 
 def _make(
-    tmp: Path, *, home_name: str = ".mordred-hermes", record: bool = False, home_created: str | None = None
+    tmp: Path, *, home_name: str = ".hermes-mordred", record: bool = False, home_created: str | None = None
 ) -> Pkg:
     user_home = tmp / "user"
     home = user_home / home_name if not home_name.startswith("/") else Path(home_name)
@@ -240,7 +240,7 @@ def _make(
     (home / "hermes-agent" / ".git").mkdir(parents=True)
     agent_bin.mkdir(parents=True)
     (agent_bin / "hermes").write_text("#!/bin/sh\n")
-    (agent_bin / "hermes-mordred").write_text(_INSTALL_SH)  # what the wrappers run; it goes with the folder
+    (agent_bin / "hermes-mordred").write_text(_INSTALL_SH)  # what the wrapper runs; it goes with the folder
     (home / "bin").mkdir()
     (home / "bin" / "mordred-native-host").write_text("#!/bin/sh\n")
     (home / "models" / "runtime" / "bin").mkdir(parents=True)
@@ -250,8 +250,8 @@ def _make(
     backup.parent.mkdir(parents=True)
     backup.write_bytes(_backup_bytes(DIGEST))
     (home / "mordred" / "backup-file-location").write_text(f"{backup}\n")
+    (home / "mordred" / "pinned-hermes").write_text("0" * 40 + "\n")
     bin_dir = user_home / ".local" / "bin"
-    _wrapper(bin_dir / "mordred-hermes", home, "hermes")
     _wrapper(bin_dir / "hermes-mordred", home, "hermes-mordred")
     if record:
         created = f"home_created={home_created}\n" if home_created is not None else ""
@@ -302,7 +302,7 @@ class TestDetect:
         found = standalone.detect(pkg.context())
         assert found is not None
         assert found.package_scope and found.whole_home  # the default folder, even without a record
-        assert found.wrappers == (pkg.bin_dir / "mordred-hermes", pkg.bin_dir / "hermes-mordred")
+        assert found.wrappers == (pkg.bin_dir / "hermes-mordred",)
         assert found.bin_dirs == (pkg.bin_dir,)
 
     def test_another_platform_is_not(self, pkg: Pkg) -> None:
@@ -320,7 +320,7 @@ class TestDetect:
 
     def test_a_wrapper_for_another_home_is_no_proof(self, pkg: Pkg) -> None:
         for name in standalone.WRAPPER_NAMES:
-            _wrapper(pkg.bin_dir / name, pkg.tmp / "elsewhere", "hermes")
+            _wrapper(pkg.bin_dir / name, pkg.tmp / "elsewhere", "hermes-mordred")
         assert standalone.detect(pkg.context()) is None
 
     def test_the_record_file_alone_is_proof(self, tmp_path: Path) -> None:
@@ -330,6 +330,10 @@ class TestDetect:
         found = standalone.detect(pkg.context())
         assert found is not None
         assert found.wrappers == () and found.bin_dirs == (pkg.bin_dir,)
+
+    def test_a_renamed_command_is_no_proof(self, pkg: Pkg) -> None:
+        (pkg.bin_dir / "hermes-mordred").rename(pkg.bin_dir / "hermes")
+        assert standalone.detect(pkg.context()) is None
 
     def test_a_desktop_like_home_without_proof_is_not(self, pkg: Pkg) -> None:
         for name in standalone.WRAPPER_NAMES:
@@ -344,7 +348,7 @@ class TestDetect:
         other = pkg.tmp / "bin"
         for name in standalone.WRAPPER_NAMES:
             (pkg.bin_dir / name).unlink()
-            _wrapper(other / name, pkg.home, "hermes")
+            _wrapper(other / name, pkg.home, "hermes-mordred")
         monkeypatch.setenv("PATH", f"{other}{os.pathsep}/usr/bin")
         found = standalone.detect(pkg.context())
         assert found is not None and found.bin_dirs == (other,)
@@ -438,8 +442,8 @@ class TestHomeIsRemovable:
 
     def test_accepts_a_plain_folder_of_this_user(self, tmp_path: Path) -> None:
         user = tmp_path / "user"
-        (user / ".mordred-hermes").mkdir(parents=True)
-        assert standalone.home_is_removable(user / ".mordred-hermes", user)
+        (user / ".hermes-mordred").mkdir(parents=True)
+        assert standalone.home_is_removable(user / ".hermes-mordred", user)
 
 
 # -----------------------------------------------------------------------------
@@ -455,7 +459,7 @@ class TestPlan:
     def test_lists_everything_the_package_installed(self, pkg: Pkg) -> None:
         plan = _plan(pkg)
         assert [agent.plist for agent in plan.agents] == sorted(pkg.agents.values())
-        assert plan.wrappers == [pkg.bin_dir / "mordred-hermes", pkg.bin_dir / "hermes-mordred"]
+        assert plan.wrappers == [pkg.bin_dir / "hermes-mordred"]
         assert plan.manifests == [pkg.manifest()]
         assert plan.backup == pkg.backup
         assert plan.user_dirs == [
@@ -544,7 +548,8 @@ class TestPlan:
         plan = _plan(pkg)
         assert plan.renames == [(earlier, pkg.bin_dir / "hermes-mordred")]
 
-    def test_a_taken_slot_keeps_the_earlier_launcher(self, pkg: Pkg) -> None:
+    def test_a_taken_slot_keeps_the_earlier_launcher(self, tmp_path: Path) -> None:
+        pkg = _make(tmp_path, record=True)  # the record proves the folder once its command is replaced
         earlier = pkg.bin_dir / "hermes-mordred-previously-installed"
         earlier.write_text(_INSTALL_SH)
         (pkg.bin_dir / "hermes-mordred").write_text("#!/bin/sh\necho mine\n")
@@ -618,7 +623,7 @@ class TestUninstall:
     ) -> None:
         earlier = pkg.bin_dir / "hermes-mordred-previously-installed"
         earlier.write_text(_INSTALL_SH)
-        helper = pkg.bin_dir / "mordred-hermes-sekey"  # another install's helper
+        helper = pkg.bin_dir / "hermes-mordred-sekey"  # another install's helper
         helper.write_text("helper")
         pkg.mac.processes = {_RUNTIME_PID: f"{pkg.home}/models/runtime/bin/python -m mlx_vlm.server"}
         ctx = pkg.context()
@@ -636,7 +641,6 @@ class TestUninstall:
         assert not (pkg.user_home / "Library/Logs/Mordred").exists()
         assert not (pkg.system_root / standalone.PACKAGE_DIR).exists()
         assert not pkg.mac.receipt
-        assert not (pkg.bin_dir / "mordred-hermes").exists()
         assert (pkg.bin_dir / "hermes-mordred").read_text() == _INSTALL_SH
         assert not earlier.exists()
         assert helper.read_text() == "helper"
@@ -744,7 +748,7 @@ class TestUninstall:
         self._assert_install_intact(pkg)
         assert pkg.mac.elevated == []
         err = capsys.readouterr().err
-        assert "The commands, login services and folder of this install were not removed." in err
+        assert "The command, login services and folder of this install were not removed." in err
         _assert_restart_hint(pkg, err)
 
     def test_declined_password_continues_and_lists_the_commands(
@@ -864,17 +868,29 @@ class TestUninstall:
         out, err = capsys.readouterr()
         assert f"keep the folder {pkg.home}: the installer's record does not say it created this folder" in out
         assert pkg.home.is_dir() and (pkg.home / "notes.txt").read_text() == "mine\n"
-        assert not (pkg.bin_dir / "hermes-mordred").exists() and not (pkg.bin_dir / "mordred-hermes").exists()
+        assert not (pkg.bin_dir / "hermes-mordred").exists()
         assert not any(path.exists() for path in pkg.agents.values()) and not pkg.manifest().exists()
         assert f"{pkg.home} was kept (the installer's record does not say it created this folder)." in err
         assert f"rm -rf -- {pkg.home}" in err
         assert "everything listed in step 6. It cannot be undone." in err
         assert not ctx.home_removed and pkg.mac.removed_trees == []
 
+    def test_a_kept_folder_loses_the_pinned_hermes_marker(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        pkg = _make(tmp_path, home_name="mordred-test")
+        marker = pkg.home / "mordred" / "pinned-hermes"
+
+        assert run_uninstall(pkg.context(), UninstallOptions()) == 1
+
+        out = capsys.readouterr().out
+        assert f"{marker}  -- marker: the Mac installer pinned this home's Hermes" in out
+        assert pkg.home.is_dir() and not marker.exists()
+
     def test_a_wrapper_edited_after_the_plan_is_kept(self, pkg: Pkg, capsys: pytest.CaptureFixture[str]) -> None:
         plan = _plan(pkg)
-        wrapper = pkg.bin_dir / "mordred-hermes"
-        _wrapper(wrapper, pkg.tmp / "another-home", "hermes")
+        wrapper = pkg.bin_dir / "hermes-mordred"
+        _wrapper(wrapper, pkg.tmp / "another-home", "hermes-mordred")
 
         assert standalone.finish(pkg.context(), plan) == 1
 
@@ -956,7 +972,7 @@ class TestUninstall:
         err = capsys.readouterr().err
         assert "A removal step failed (RuntimeError: boom)" in err
         assert f"rm -f -- '{pkg.manifest()}'" in err
-        assert not pkg.backup.exists() and not (pkg.bin_dir / "mordred-hermes").exists()
+        assert not pkg.backup.exists() and not (pkg.bin_dir / "hermes-mordred").exists()
 
     def test_rmdir_is_skipped_when_the_package_folder_gained_a_file(
         self, pkg: Pkg, capsys: pytest.CaptureFixture[str]
@@ -1039,7 +1055,7 @@ class TestUninstall:
     def _assert_install_intact(pkg: Pkg) -> None:
         assert pkg.home.is_dir() and (pkg.home / "mordred" / "keyvault").is_dir()
         assert all(path.is_file() for path in pkg.agents.values())
-        assert (pkg.bin_dir / "hermes-mordred").is_file() and (pkg.bin_dir / "mordred-hermes").is_file()
+        assert (pkg.bin_dir / "hermes-mordred").is_file()
         assert pkg.manifest().is_file() and pkg.backup.is_file()
         assert pkg.mac.removed_trees == []
 

@@ -1899,7 +1899,7 @@ def test_a_home_without_mac_package_proof_gets_the_ordinary_uninstall(installed:
 
 
 def test_a_mac_package_folder_leaves_launchers_and_helpers_to_the_folder(installed: Installed) -> None:
-    helper = installed.user_home / ".local" / "bin" / "mordred-hermes-sekey"  # another install's helper
+    helper = installed.user_home / ".local" / "bin" / "hermes-mordred-sekey"  # another install's helper
     helper.write_text("helper", encoding="utf-8")
     ctx = installed.context()
     opts = UninstallOptions(purge_data=True, erase_encrypted=True)

@@ -704,8 +704,8 @@ note_home_created() {
   fi
 }
 
-# The record `hermes-mordred uninstall` reads: this folder is a Mordred.pkg install, its commands
-# are in BIN_DIR, and whether this installer created the folder (home_created=1: `uninstall` may
+# The record `hermes-mordred uninstall` reads: this folder is a Mordred.pkg install, its command
+# is in BIN_DIR, and whether this installer created the folder (home_created=1: `uninstall` may
 # then delete a folder other than the default one as a whole; otherwise it keeps that folder).
 write_install_record() {
   local record="$MORDRED_HOME/.mordred-standalone"

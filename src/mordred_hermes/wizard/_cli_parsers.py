@@ -131,7 +131,7 @@ def _add_uninstall(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> 
             "launcher, then uninstall the package from Hermes's environment. Mordred's data (vault, keyvault, "
             "Telegram archive, audit log) is kept unless --purge-data is given. A Mordred.pkg install is removed "
             "completely: all data, its keyvault backup file (unless --keep-backup-file), its login services, "
-            "browser registrations and commands, and its folder; an earlier install's command gets its name back."
+            "browser registrations and command, and its folder; an earlier install's command gets its name back."
         ),
     )
     p.add_argument("--dry-run", action="store_true", help="Print the plan and change nothing")
