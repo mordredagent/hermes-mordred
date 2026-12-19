@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import replace
 
 import pytest
@@ -186,6 +187,23 @@ def test_unrelated_vault_update_preserves_database_source_binding(source):
     snapshot = enroll(authority, root)
     (root / "mordred/unrelated.env").write_bytes(b"unrelated ciphertext update")
     assert authority.observe_database_source(root=root) == snapshot
+
+
+@pytest.mark.skipif(os.name != "posix", reason="creating a symlink needs a Windows privilege")
+def test_aliased_home_is_refused_with_actionable_message(tmp_path):
+    from mordred_hermes.keyvault._database_authority import resolve_database_domain
+
+    real = tmp_path / "real"
+    (real / "home").mkdir(parents=True, mode=0o700)
+    alias = tmp_path / "alias"
+    alias.symlink_to(real, target_is_directory=True)
+    # A link as the home itself, and as an ancestor (macOS /tmp and /var are such links).
+    for aliased in (alias, alias / "home"):
+        with pytest.raises(DatabaseRefused, match="canonical physical path") as refused:
+            resolve_database_domain(aliased)
+        assert "HERMES_HOME" in str(refused.value)
+        assert str(tmp_path) not in str(refused.value)
+    assert resolve_database_domain(real.resolve()).home == real.resolve()
 
 
 def test_explicit_child_home_is_rejected_before_native_access(source):
