@@ -17,8 +17,9 @@ connection. Stay logged in and keep Mordred.pkg until then. If the setup stops,
 for example after a restart, open Mordred.pkg again: it continues where it
 stopped. The log is `~/Library/Logs/Mordred/install.log`.
 
-It puts everything in one folder, `~/.mordred-hermes`, that no other Hermes
-uses:
+It puts everything in one folder, `~/.hermes-mordred`, that no other Hermes
+uses. A Mac that Mordred 0.3.0a7 to 0.3.0a9 installed keeps using
+`~/.mordred-hermes`: its keys are tied to that folder, so it is not moved.
 
 - a Hermes Agent pinned to a commit Mordred is tested with (an existing
   `~/.hermes`, Hermes Desktop, or `hermes` on `PATH` is left alone, and
@@ -29,7 +30,7 @@ uses:
   topics) after a dialog asks. Models already in `~/models/bonsai/models` (the pinned
   revisions) are used where they are, never downloaded again; a model there
   that is another revision or unfinished is left alone and downloaded into
-  `~/.mordred-hermes` instead. Hermes's own chat model is set to the small one.
+  `~/.hermes-mordred` instead. Hermes's own chat model is set to the small one.
 
 Then it creates the keys and turns on the encryption of `.env`, memory and the
 databases. The keys confirm with Touch ID when the servers start and for

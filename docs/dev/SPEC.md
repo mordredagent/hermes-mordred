@@ -142,7 +142,8 @@ compatibility policy.
   probed. A scan that finds nothing is not a refusal, and
   `--force-runtime-unverified` seals without either check.
   The macOS package installer runs `setup` with `--standalone-installer` for its
-  own home (`~/.mordred-hermes`). Then only the primary runtime and the gateway
+  own home (`~/.hermes-mordred`, or `~/.mordred-hermes` for an install made by
+  0.3.0a7 to 0.3.0a9). Then only the primary runtime and the gateway
   recorded in that home's `gateway_state.json` are probed, because the home is
   dedicated to the bundled Hermes. A user who points another Hermes at that home
   on purpose is not protected by the process-table scan.

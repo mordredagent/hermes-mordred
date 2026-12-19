@@ -98,7 +98,7 @@ def test_only_apple_silicon_macs_are_supported(tmp_path: Path, system: str, mach
     result = _run(tmp_path, system=system, machine=machine)
     assert result.returncode == 1
     assert "macOS" in result.stderr or "Apple silicon" in result.stderr
-    assert not (tmp_path / "home" / ".mordred-hermes").exists()
+    assert not (tmp_path / "home" / ".hermes-mordred").exists()
 
 
 NEEDS_TOOLS = "Mordred needs Apple's Command Line Tools."
@@ -109,7 +109,7 @@ def test_missing_command_line_tools_open_apples_installer_once_and_stop(tmp_path
     assert result.returncode == 1
     assert (tmp_path / "home" / "xcode-select").read_text().splitlines().count("--install") == 1
     assert NEEDS_TOOLS in (tmp_path / "home" / "osascript").read_text()
-    assert not (tmp_path / "home" / ".mordred-hermes").exists()
+    assert not (tmp_path / "home" / ".hermes-mordred").exists()
 
 
 def test_missing_command_line_tools_without_dialogs_stop_with_instructions(tmp_path: Path) -> None:
@@ -118,7 +118,7 @@ def test_missing_command_line_tools_without_dialogs_stop_with_instructions(tmp_p
     assert "xcode-select --install" in result.stderr
     assert "--install" not in (tmp_path / "home" / "xcode-select").read_text()
     assert not (tmp_path / "home" / "osascript").exists()
-    assert not (tmp_path / "home" / ".mordred-hermes").exists()
+    assert not (tmp_path / "home" / ".hermes-mordred").exists()
 
 
 def test_installed_command_line_tools_pass_the_check(tmp_path: Path) -> None:
@@ -167,7 +167,7 @@ def test_a_file_mordred_did_not_make_stops_the_install_before_it_starts(tmp_path
     assert (bin_dir / in_the_way).read_text() == "#!/bin/sh\necho mine\n"
     if in_the_way != "hermes-mordred":
         assert launcher.read_text() == old
-    assert not (tmp_path / "home" / ".mordred-hermes").exists()
+    assert not (tmp_path / "home" / ".hermes-mordred").exists()
 
 
 @pytest.mark.parametrize("name", ["hermes-mordred", "hermes-mordred-previously-installed"])
@@ -503,14 +503,88 @@ def test_unattended_keys_get_no_touch_id_notice(tmp_path: Path) -> None:
     [
         ("", True),
         ('MORDRED_HOME="$HOME/custom"', False),
-        ('mkdir -p "$HOME/real"; ln -s "$HOME/real" "$HOME/.mordred-hermes"', False),
+        ('mkdir -p "$HOME/real"; ln -s "$HOME/real" "$HOME/.hermes-mordred"', False),
+        ('mkdir -p "$HOME/.mordred-hermes/mordred"; use_earlier_home', True),
+        ('mkdir -p "$HOME/real/mordred"; ln -s "$HOME/real" "$HOME/.mordred-hermes"; use_earlier_home', False),
     ],
-    ids=["default-home", "custom-home", "linked-default-home"],
+    ids=["default-home", "custom-home", "linked-default-home", "earlier-default-home", "linked-earlier-default-home"],
 )
 def test_setup_checks_only_its_own_gateway_in_the_default_home(tmp_path: Path, home_line: str, flagged: bool) -> None:
     result = _setup_call(tmp_path, home_line, "run_setup")
     assert result.returncode == 0, result.stderr
     assert ("--standalone-installer" in (tmp_path / "home" / "calls").read_text()) is flagged
+
+
+KEYS = "mordred/keyvault/meta.json"
+VAULT = "mordred/vault/"
+
+
+@pytest.mark.parametrize(
+    ("earlier", "current", "args", "chosen"),
+    [
+        (["hermes-agent/"], None, "", ".mordred-hermes"),
+        (["mordred/"], None, "", ".mordred-hermes"),
+        ([], None, "", ".hermes-mordred"),
+        (None, None, "", ".hermes-mordred"),
+        (["hermes-agent/", KEYS], ["mordred/"], "", ".mordred-hermes"),
+        (["hermes-agent/", VAULT], ["hermes-agent/"], "", ".mordred-hermes"),
+        (["hermes-agent/"], ["mordred/"], "", ".hermes-mordred"),
+        (["hermes-agent/", KEYS], [KEYS], "", ".hermes-mordred"),
+        (["hermes-agent/"], None, '--home "$HOME/x"', "x"),
+    ],
+    ids=[
+        "earlier-hermes",
+        "earlier-mordred",
+        "earlier-empty",
+        "no-earlier",
+        "earlier-keys-current-bare",
+        "earlier-vault-current-unfinished",
+        "neither-has-keys",
+        "both-have-keys",
+        "home-given",
+    ],
+)
+def test_an_install_in_the_earlier_default_folder_stays_there(
+    tmp_path: Path, earlier: list[str] | None, current: list[str] | None, args: str, chosen: str
+) -> None:
+    """0.3.0a7 to 0.3.0a9 installed into ~/.mordred-hermes; its keys are named after that path, so it is never moved.
+
+    Regression: a bare ``mordred/`` that a command made in the new folder took an install with keys away from it.
+    """
+    home = tmp_path / "home"
+    for folder, entries in ((".mordred-hermes", earlier), (".hermes-mordred", current)):
+        if entries is None:
+            continue
+        (home / folder).mkdir(parents=True)
+        for entry in entries:
+            path = home / folder / entry
+            if entry.endswith("/"):
+                path.mkdir(parents=True, exist_ok=True)
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("{}")
+    result = _call(tmp_path, tmp_path / "none", f"parse_args {args}", "use_earlier_home", 'echo "home: $MORDRED_HOME"')
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().splitlines()[-1] == f"home: {home / chosen}"
+    assert ("its login items still run" in result.stdout) is (current == [KEYS])
+
+
+@pytest.mark.parametrize(
+    ("earlier", "chosen"),
+    [(True, ".mordred-hermes"), (False, ".hermes-mordred")],
+    ids=["earlier-install", "first-install"],
+)
+def test_main_installs_into_the_earlier_folder_only_when_an_install_is_there(
+    tmp_path: Path, earlier: bool, chosen: str
+) -> None:
+    home = tmp_path / "home"
+    if earlier:
+        (home / ".mordred-hermes" / "hermes-agent").mkdir(parents=True)
+    result = _reinstall_call(tmp_path, 'install_hermes() { echo "installing into: $MORDRED_HOME"; }')
+    assert result.returncode == 0, result.stderr
+    assert f"installing into: {(home / chosen).parent.resolve() / chosen}" in result.stdout
+    other = ".hermes-mordred" if earlier else ".mordred-hermes"
+    assert not (home / other).exists()
 
 
 def test_a_missed_touch_id_without_dialogs_stops_the_install(tmp_path: Path) -> None:
@@ -557,7 +631,7 @@ def test_an_earlier_installs_backup_is_kept_and_a_new_name_is_used(tmp_path: Pat
     assert second
     assert Path(second.group(1)).parent == downloads
     assert re.fullmatch(DATED_BACKUP, Path(second.group(1)).name)
-    remembered = tmp_path / "home" / ".mordred-hermes" / "mordred" / "backup-file-location"
+    remembered = tmp_path / "home" / ".hermes-mordred" / "mordred" / "backup-file-location"
     assert remembered.read_text() == second.group(1) + "\n"  # the next run and the final dialog use it
     assert earlier.read_bytes() == b"the earlier install's backup"
     assert (tmp_path / "home" / "dialogs").read_text().count("Next, confirm with Touch ID") == 1
@@ -591,7 +665,7 @@ def test_the_backup_option_is_remembered_as_chosen(tmp_path: Path) -> None:
 
 def test_a_later_run_reuses_the_new_name(tmp_path: Path) -> None:
     dated = tmp_path / "home" / "Downloads" / "mordred-keyvault-backup-20261218-101500.mrkv"
-    remembered = tmp_path / "home" / ".mordred-hermes" / "mordred" / "backup-file-location"
+    remembered = tmp_path / "home" / ".hermes-mordred" / "mordred" / "backup-file-location"
     remembered.parent.mkdir(parents=True)
     remembered.write_text(f"{dated}\n")
     result = _call(tmp_path, tmp_path / "none", "resolve_backup_file", 'echo "$BACKUP_FILE"')
@@ -608,7 +682,7 @@ def test_the_downloads_question_is_announced_when_macos_may_ask_it(
     tmp_path: Path, backup: str, vault: bool, told: bool
 ) -> None:
     if vault:
-        (tmp_path / "home" / ".mordred-hermes" / "mordred" / "vault").mkdir(parents=True)
+        (tmp_path / "home" / ".hermes-mordred" / "mordred" / "vault").mkdir(parents=True)
     result = _setup_call(
         tmp_path,
         f'resolve_backup_file() {{ BACKUP_FILE="$HOME/{backup}"; }}',
@@ -1030,7 +1104,7 @@ def test_an_unreadable_encryption_status_stops_before_recall_settings_are_writte
 def test_hermes_installer_leaves_no_env_template_in_a_home_with_a_vault(
     tmp_path: Path, before: str | None, vault: bool, upstream: str, after: str | None
 ) -> None:
-    home = tmp_path / "home" / ".mordred-hermes"
+    home = tmp_path / "home" / ".hermes-mordred"
     home.mkdir(parents=True)
     if vault:
         (home / "mordred" / "vault").mkdir(parents=True)
