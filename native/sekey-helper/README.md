@@ -273,8 +273,8 @@ uses new test keys and a retained synthetic home, counts authorized decrypts and
 asks the operator for the actual OS prompt count. Lock/sleep must kill the old
 child before another read; denial must not retry. Separately verify ordinary
 and HD wallet signatures each prompt independently (two decrypts per approved
-operation), then record exact candidate/device evidence in
-`docs/dev/VALIDATION_LOG.md`. Never enable a production profile if reuse or lock
+operation), then record exact candidate/device evidence in the PR
+description. Never enable a production profile if reuse or lock
 invalidation has not been verified. `swift test --package-path
 native/sekey-helper` tests the deadline, revocation, denial and authentication
 versus ECDH counts without requiring Touch ID.

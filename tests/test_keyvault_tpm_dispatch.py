@@ -1,4 +1,4 @@
-"""Phase 1 of v2-OS2 (Linux TPM 2.0 backend): platform-neutral error
+"""Linux TPM 2.0 keyvault backend, phase 1: platform-neutral error
 taxonomy + fail-closed dispatch + split helper discovery.
 
 These tests pin the cross-platform decoupling that lets a non-macOS
@@ -18,7 +18,7 @@ hardware helper (TPM on Linux, CNG on Windows later) drive the existing
    directly, never a software-Keychain lookup.
 3. ``_default_ops`` is platform-aware: Darwin keeps the Secure-Enclave
    helper/pyobjc path; Linux requires a TPM helper or fails closed with
-   ``WrapNativeUnavailable``; other platforms are not yet supported.
+   ``WrapNativeUnavailable``; other platforms are not supported.
 4. Helper discovery is split per backend: ``find_sekey_helper`` (macOS)
    and ``find_tpmkey_helper`` (Linux TPM), each with its own env override
    and binary name.
@@ -260,7 +260,7 @@ def test_default_ops_unsupported_platform_fails_closed(monkeypatch: pytest.Monke
 
 def test_default_ops_win32_without_winkey_helper_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     # Windows fails closed (no software floor off macOS) when the CNG helper
-    # is absent — same contract as Linux without the TPM helper (v2-OS2).
+    # is absent — same contract as Linux without the TPM helper.
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(_seckey_helper, "find_winkey_helper", lambda: None)
     with pytest.raises(WrapNativeUnavailable):

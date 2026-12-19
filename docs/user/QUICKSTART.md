@@ -10,7 +10,8 @@
 On a Mac with Apple silicon, open **Mordred.pkg** and follow the installer.
 Nothing has to be installed first, and nothing is typed: you confirm with
 Touch ID twice, near the end. The installer runs for the person logged in at the
-screen. Its window finishes soon, and the setup continues in the background: a
+screen. Its window finishes soon, and the setup continues in the background. A
+small window shows how far it is; closing it does not stop the setup. A
 message tells you when Mordred is installed. How long it takes depends on your
 connection. Stay logged in and keep Mordred.pkg until then. If the setup stops,
 for example after a restart, open Mordred.pkg again: it continues where it
@@ -26,8 +27,9 @@ uses:
 - the local models: the small Bonsai 2B (about 1 GB, translation and
   recommendations) always, the larger Gemma 4 E4B (about 7 GB, headlines and
   topics) after a dialog asks. Models already in `~/models/bonsai/models` (the pinned
-  revisions) are used where they are, never downloaded again. Hermes's own chat
-  model is set to the small one.
+  revisions) are used where they are, never downloaded again; a model there
+  that is another revision or unfinished is left alone and downloaded into
+  `~/.mordred-hermes` instead. Hermes's own chat model is set to the small one.
 
 Then it creates the keys and turns on the encryption of `.env`, memory and the
 databases. The keys confirm with Touch ID when the servers start and for
@@ -56,7 +58,7 @@ Other running Hermes gateways, for example Hermes Desktop, do not block the
 installer. With a custom `--home`, the installer still checks every running
 gateway and may ask you to stop one.
 
-The package is not signed yet: macOS asks you to allow it once in System
+The package is not signed: macOS asks you to allow it once in System
 Settings > Privacy & Security ("Open Anyway").
 
 Developers can run the same installer from a checkout,
@@ -84,7 +86,7 @@ You need:
 - an installed [Hermes Agent](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/getting-started/installation.md).
 
 Linux supports the hardware-backed keyvault, but the transparent env/config
-startup lifecycle is not active there yet. On Linux those encryption targets
+startup lifecycle is not active there. On Linux those encryption targets
 report inactive and plaintext remains the runtime source. Dedicated TPM memory
 and Private Telegram do work: see [`TELEGRAM.md`](./TELEGRAM.md). General
 `setup` and `encryption enable all` enable Linux memory through the dedicated
@@ -95,8 +97,8 @@ Native Windows has scoped installer, CNG memory, Telegram and Desktop code;
 it is not general product or Windows 11 acceptance. Use the native PowerShell
 instructions in [`setup.md`](../dev/setup.md#native-windows-installer-and-helper-validation-c4)
 and the [Windows TPM workflow](./USAGE.md#native-windows-tpm-workflow).
-Capability-specific contracts and remaining gates are in
-[`SPEC.md`](../dev/SPEC.md#platform-support-v1), [`TODO.md`](../dev/TODO.md), and
+Capability-specific contracts are in
+[`SPEC.md`](../dev/SPEC.md#platform-support-v1) and
 [`CI.md`](../dev/CI.md). The shell installer below is for macOS/Linux.
 
 If `hermes` is not installed yet, use its official installer, then reload your
@@ -309,7 +311,7 @@ Final `hermes-mordred status` is outside the numbered steps. Linux skips
 step 6 and enables memory without a file vault or recovery-passphrase prompt.
 Windows setup uses `enable-winkey`, skips the
 unported secret-store keyvault ceremony and excluded env target, and uses its
-proof-bound CNG memory flow; the Windows gates remain separate.
+proof-bound CNG memory flow.
 
 On macOS, a successful final status includes an `env [on] enrolled` row. On
 Linux the row is inactive even if enrolled; that is an explicit platform

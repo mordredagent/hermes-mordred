@@ -2,8 +2,8 @@
 
 Mullvad is the recommended default and the only provider that satisfies
 strict mode out of the box (a Mordred-driven, verifiable kill-switch).
-Later phases add a generic WireGuard (bring-your-own config) provider and
-a custom-command provider so any VPN can be driven. Select a provider via
+A generic WireGuard (bring-your-own config) provider and a custom-command
+provider let any VPN be driven. Select a provider via
 ``plugins.mordred_network.vpn_provider`` in ``config.yaml``.
 """
 

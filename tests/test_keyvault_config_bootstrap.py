@@ -1,4 +1,4 @@
-"""Tests for the config.yaml at-rest transparent-decrypt bootstrap (design §8.2 / v2-F8).
+"""Tests for the config.yaml at-rest transparent-decrypt bootstrap (design §8.2).
 
 Unlike the ``.env`` shim (:mod:`mordred_hermes.keyvault._runtime_env`), which
 injects secrets into ``os.environ`` lazily, ``config.yaml`` is read *eagerly at

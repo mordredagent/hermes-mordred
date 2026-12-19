@@ -189,7 +189,7 @@ def test_rollback_wal_temp_vacuum_and_bootstrap_lifetime(fixture: tuple[Any, Any
         connection.execute("CREATE TEMP TABLE sorted AS SELECT * FROM data ORDER BY value")
         assert connection.execute("SELECT count(*) FROM sorted").fetchone() == (2000,)
         connection.commit()
-        # VACUUM's internal ATTACH cannot yet be distinguished from a user
+        # VACUUM's internal ATTACH cannot be distinguished from a user
         # ATTACH safely. Refusal must precede changing the main database.
         before_vacuum = (root / "synthetic.db").read_bytes()
         with pytest.raises(driver.DatabaseError):

@@ -35,16 +35,16 @@ def test_baseline_verification_state() -> None:
     by ``tests/integration/test_provider_transport.py`` have
     ``unverified_baseline`` cleared. ``bedrock`` is only partially verified
     (``respects_socks5h=False`` confirmed; the ``dns_quirk`` / IPv6 facts
-    still need a real AWS packet capture) and ``vertex`` is untested (heavy
+    have no AWS packet capture) and ``vertex`` is untested (heavy
     SDK + GCP-side behaviour) — both stay flagged."""
     from mordred_hermes.network.provider_transport_flagger import KNOWN_PROVIDERS
 
     verified = {"anthropic", "openai", "gemini", "mordred-local"}
-    deferred = {"bedrock", "vertex"}
+    unverified = {"bedrock", "vertex"}
     for name in verified:
         assert KNOWN_PROVIDERS[name].unverified_baseline is False, f"{name} should be verified"
-    for name in deferred:
-        assert KNOWN_PROVIDERS[name].unverified_baseline is True, f"{name} verify still deferred"
+    for name in unverified:
+        assert KNOWN_PROVIDERS[name].unverified_baseline is True, f"{name} should stay unverified"
 
 
 def test_anthropic_respects_socks5h() -> None:

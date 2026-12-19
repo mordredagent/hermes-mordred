@@ -33,6 +33,26 @@
     "unexpected": "یکی از مراحل به‌طور غیرمنتظره متوقف شد (خط {line}). گزارش را باز کنید تا ببینید کدام مرحله بود؛ سپس نصب‌کنندهٔ Mordred را دوباره باز کنید: از همان جایی که متوقف شده بود ادامه می‌دهد.",
     "unfinishedKeys": "کلیدهای یک راه‌اندازی قبلیِ ناتمام حذف نشدند. نصب‌کنندهٔ Mordred را دوباره باز کنید."
   },
+  "progress": {
+    "title": "در حال نصب Mordred",
+    "step": "مرحلهٔ {index} از {total}: {label}",
+    "stepHermes": "در حال نصب Hermes Agent",
+    "stepMordred": "در حال نصب Mordred",
+    "stepHelper": "در حال ساخت برنامهٔ کمکی Secure Enclave",
+    "stepRuntime": "در حال نصب محیط اجرای محلی هوش مصنوعی",
+    "stepSmallModel": "در حال دانلود مدل کوچک",
+    "stepLargeModel": "در حال دانلود مدل بزرگ",
+    "stepConfigure": "در حال اعمال تنظیمات Mordred",
+    "stepSetup": "در حال راه‌اندازی کلیدها و رمزگذاری",
+    "stepServices": "در حال اجرای Mordred",
+    "takesMinutes": "این کار ممکن است چند دقیقه طول بکشد.",
+    "touchId": "هر وقت از شما خواسته شد، با Touch ID تأیید کنید.",
+    "downloadDetail": "{done} از حدود {size} MB ({percent}٪)",
+    "elapsed": "زمان سپری‌شده: {time}",
+    "note": "می‌توانید این پنجره را ببندید: نصب ادامه می‌یابد و پس از پایان، پیامی به شما اطلاع می‌دهد.",
+    "done": "Mordred نصب شد.",
+    "closeWindow": "بستن پنجره"
+  },
   "touchId": {
     "approveBrowser": "اجازه به مرورگر «{label}» برای اتصال به Mordred. کد {code}",
     "credentials": "خواندن اطلاعات ورود Mordred به Telegram یا ایمیل",

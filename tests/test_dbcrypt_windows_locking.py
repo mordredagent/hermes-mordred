@@ -1,4 +1,4 @@
-"""Portable lease policy tests; native Windows rename qualification is deferred."""
+"""Portable lease policy tests; native Windows rename qualification is not covered."""
 
 from __future__ import annotations
 

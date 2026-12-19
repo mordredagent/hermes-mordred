@@ -19,7 +19,7 @@ It is not a fork and has no shared Git history with Hermes.
 - Normal development never merges or rebases Hermes history into this repo.
 
 The single `hermes_agent.plugins` entry point in `pyproject.toml`, `mordred`, is
-the public integration boundary. A future optional vendored layer would be separately
+the public integration boundary. Any optional vendored layer would be separately
 version-pinned and would not turn this repository into an upstream fork.
 
 ## Zero-PR commitment
@@ -28,8 +28,8 @@ version-pinned and would not turn this repository into an upstream fork.
 
 Use public plugin hooks and standalone wrappers where they provide an honest
 boundary. If a security requirement cannot be enforced there, keep the
-limitation explicit and move a version-pinned vendored-layer proposal through
-ROADMAP → SPEC/PLAN before implementation. Do not describe a desired upstream
+limitation explicit and move a version-pinned vendored-layer proposal into
+SPEC before implementation. Do not describe a desired upstream
 hook as if Mordred controls or has requested it.
 
 Issues created by the upstream-drift workflow are local Mordred issues. They
@@ -118,14 +118,13 @@ no plugin callback can run. Those are explicit Tier A limits.
 
 ### Tier B: Vendored fork extra (v2, deferred)
 
-No `hard-lock` extra or vendored Hermes module ships today. A future Tier B
-could enforce a mandatory boundary before plugin disablement or skill process
-launch, but only after:
+No `hard-lock` extra or vendored Hermes module ships. A Tier B layer that
+enforces a mandatory boundary before plugin disablement or skill process launch
+requires:
 
-1. its exact security property and supported Hermes version are specified;
-2. a package/update/recovery strategy is designed;
-3. the ordinary plugin-only install remains independent; and
-4. [`ROADMAP.md`](./ROADMAP.md) security gates have been satisfied.
+1. its exact security property and supported Hermes version to be specified;
+2. a designed package/update/recovery strategy; and
+3. the ordinary plugin-only install to remain independent.
 
 Tier B remains Mordred-owned distribution code. The zero-PR commitment still
 applies.
@@ -145,7 +144,7 @@ public plugin package and the cost of maintaining a narrowly pinned vendored
 layer is understood. A broader fork would require a new project decision; it
 must not emerge incrementally from compatibility fixes.
 
-Record an approved change in SPEC, PLAN, ROADMAP, CI, and packaging metadata.
+Record an approved change in SPEC, CI, and packaging metadata.
 Do not resurrect historical option tables as current guidance.
 
 ## Quick reference
@@ -154,7 +153,6 @@ Do not resurrect historical option tables as current guidance.
 - Mordred repository: `mordredagent/hermes-mordred`
 - Distribution: `hermes-mordred` (PyPI; v1 is plugin-only)
 - Legacy distribution alias: `mordred-hermes` (metadata-only compatibility shim)
-- v2 candidate extra: `hermes-mordred[hard-lock]` (vendored fork, Tier B)
 - Current integration: one pip entry-point plugin (`mordred`) plus `hermes-mordred`
 - Upstream PRs: never submitted
-- Vendored/hard-lock extra: not implemented; deferred
+- Vendored/hard-lock extra: not implemented

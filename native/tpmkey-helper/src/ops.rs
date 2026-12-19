@@ -110,13 +110,13 @@ pub fn dispatch<O: KeyOps>(req: &Request, ops: &O) -> Response {
 
 /// A [`KeyOps`] that answers every command with `UNAVAILABLE`.
 ///
-/// Used until Phase 2b wires the real `tss-esapi` backend (and on any non-Linux
-/// host, where a TPM helper has no business running).
+/// Used on any non-Linux host, where a TPM helper has no business running
+/// (Linux uses the real `tss-esapi` backend in `tpm`).
 pub struct UnavailableOps;
 
 impl UnavailableOps {
     fn unavailable() -> OpError {
-        OpError::unavailable("TPM backend not built (Phase 2b); helper is non-functional")
+        OpError::unavailable("TPM backend is Linux-only; helper is non-functional on this platform")
     }
 }
 

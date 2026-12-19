@@ -353,5 +353,4 @@ plugins:
 ## Related references
 
 - [`USAGE.md` — extension command](./USAGE.md#extension--browser-extension-approval-and-server-preview)
-- [`ROADMAP.md` — lifecycle integration](../dev/ROADMAP.md#remaining-browser-extension-gateway-integration)
 - Server entry point: `src/mordred_hermes/extension/api.py`

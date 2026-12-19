@@ -1,6 +1,6 @@
 """Tests for ``mordred_hermes.keyvault._storage`` — file-safety helpers.
 
-Phase 4 PR4 step-B RED (2026-05-15) — implementation lands in step-B GREEN.
+Phase 4 PR4 step-B (2026-05-15).
 
 Codex pre-implementation review HIGH #4 demanded explicit file-safety
 semantics for keyvault state:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import plistlib
 import re
@@ -46,7 +47,12 @@ def _run(
         shim.chmod(0o755)
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
-    env = {"HOME": str(home), "PATH": f"{shims}{os.pathsep}{os.environ.get('PATH', '')}", "LANG": "C"}
+    env = {
+        "HOME": str(home),
+        "PATH": f"{shims}{os.pathsep}{os.environ.get('PATH', '')}",
+        "LANG": "C",
+        "MORDRED_PROGRESS_WINDOW": "0",  # never build or open a real window
+    }
     return subprocess.run(
         ["bash", str(INSTALLER), *args], env=env, capture_output=True, text=True, timeout=60, check=False
     )
@@ -256,6 +262,7 @@ def _call(tmp_path: Path, model_dir: Path, *lines: str) -> subprocess.CompletedP
         "PATH": os.environ.get("PATH", ""),
         "LANG": "C",
         "MORDRED_HOME": str(home / "mordred"),
+        "MORDRED_PROGRESS_WINDOW": "0",  # never build or open a real window
     }
     return subprocess.run(
         ["bash", str(script), str(model_dir)], env=env, capture_output=True, text=True, timeout=60, check=False
@@ -297,12 +304,77 @@ def test_another_revision_in_model_dir_is_refused(tmp_path: Path) -> None:
     result = _call(
         tmp_path,
         models,
-        'MODEL_DIR="$1"; MORDRED_HOME="$HOME/mordred"',
+        'MODEL_DIR="$1"; MODEL_DIR_GIVEN=1; MORDRED_HOME="$HOME/mordred"',
+        "skip_unusable_default_models",
         'download_model "$SMALL_MODEL_REPO" "$SMALL_MODEL_REVISION" 1100',
     )
     assert result.returncode == 1
     assert "is not revision" in result.stderr
     assert not (tmp_path / "home" / "mordred" / "models" / SMALL[1]).exists()
+
+
+_DOWNLOAD = 'dest="${@: -1}"; mkdir -p "$dest"; echo "{}" >"$dest/config.json"'
+
+
+@pytest.mark.parametrize("damage", ["revision", "incomplete"])
+def test_an_unusable_copy_in_the_default_folder_is_downloaded_instead(tmp_path: Path, damage: str) -> None:
+    # The Mac package cannot pass --model-dir: a copy it finds by itself must not stop it.
+    models = tmp_path / "models"
+    revision = "0" * 40 if damage == "revision" else _revision("SMALL_MODEL_REVISION")
+    src = _model_copy(models, SMALL[1], revision)
+    if damage == "incomplete":
+        (src / "model.safetensors").unlink()
+    before = sorted(p.relative_to(src) for p in src.rglob("*"))
+    _fake_hf(tmp_path, _DOWNLOAD)
+    result = _call(
+        tmp_path,
+        models,
+        'MODEL_DIR="$1"; MORDRED_HOME="$HOME/mordred"',
+        "skip_unusable_default_models",
+        'download_model "$SMALL_MODEL_REPO" "$SMALL_MODEL_REVISION" 1100',
+        'model_path "$SMALL_MODEL_REPO"',
+    )
+    assert result.returncode == 0, result.stderr
+    downloaded = tmp_path / "home" / "mordred" / "models" / SMALL[1]
+    assert f"{src} is not" in result.stdout
+    assert "downloaded instead" in result.stdout
+    assert result.stdout.strip().splitlines()[-1] == str(downloaded)
+    assert (downloaded / "config.json").is_file()
+    assert sorted(p.relative_to(src) for p in src.rglob("*")) == before  # left as it was
+
+
+def test_a_download_never_goes_through_a_link_an_earlier_installer_left(tmp_path: Path) -> None:
+    models = tmp_path / "models"
+    src = _model_copy(models, SMALL[1], "0" * 40)
+    old_link = tmp_path / "home" / "mordred" / "models" / SMALL[1]
+    old_link.parent.mkdir(parents=True)
+    old_link.symlink_to(src)
+    _fake_hf(tmp_path, _DOWNLOAD)
+    (src / "config.json").write_text("mine")
+    result = _call(
+        tmp_path,
+        models,
+        'MODEL_DIR="$1"; MORDRED_HOME="$HOME/mordred"',
+        "skip_unusable_default_models",
+        'download_model "$SMALL_MODEL_REPO" "$SMALL_MODEL_REVISION" 1100',
+    )
+    assert result.returncode == 0, result.stderr
+    assert not old_link.is_symlink() and (old_link / "config.json").read_text() == "{}\n"
+    assert (src / "config.json").read_text() == "mine"
+
+
+def test_another_revision_of_the_large_model_in_the_default_folder_is_asked_for(tmp_path: Path) -> None:
+    models = tmp_path / "models"
+    _model_copy(models, "gemma-4-E4B-it-qat-4bit", "0" * 40)
+    result = _call(
+        tmp_path,
+        models,
+        'MODEL_DIR="$1"; MORDRED_HOME="$HOME/mordred"',
+        "skip_unusable_default_models",
+        "if want_large_model </dev/null; then echo wanted; else echo skipped; fi",
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().splitlines()[-1] == "skipped"  # asked, and no terminal answers
 
 
 def test_a_downloaded_copy_is_left_alone_and_reported(tmp_path: Path) -> None:
@@ -968,3 +1040,270 @@ def test_hermes_installer_leaves_no_env_template_in_a_home_with_a_vault(
 
     assert result.returncode == (7 if "exit 7" in upstream else 0), result.stdout + result.stderr
     assert ((home / ".env").read_text() if (home / ".env").exists() else None) == after
+
+
+# The progress window's status file (progress_* in the installer). The window itself is
+# tests/test_install_progress_window.py; here only what the installer writes.
+
+PROGRESS_STEPS = "hermes mordred helper runtime smallModel largeModel configure setup services"
+STATUS_FILE = Path("Library") / "Caches" / "com.mordred.installer" / "progress" / "status.json"
+
+
+def _progress_call(tmp_path: Path, *lines: str) -> subprocess.CompletedProcess[str]:
+    """Installer functions with a status file in the home and English texts whatever this Mac's language is."""
+    return _call(tmp_path, tmp_path / "none", "defaults() { :; }", 'PROGRESS_FILE="$HOME/status.json"', *lines)
+
+
+def _status(path: Path) -> dict[str, object]:
+    loaded = json.loads(path.read_text(encoding="utf-8"))
+    assert isinstance(loaded, dict)
+    return loaded
+
+
+def test_the_status_file_is_json_whatever_the_text(tmp_path: Path) -> None:
+    persian = "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"  # with a zero-width non-joiner
+    text = f'a "quote" \\ back\nnext\tline \x01\x1b[0m {persian} $HOME `tick`'
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home" / "detail").write_text(text, encoding="utf-8")
+    result = _progress_call(
+        tmp_path,
+        "PROGRESS_STEPS=(hermes); PROGRESS_STEP=hermes",
+        'PROGRESS_DETAIL="$(cat "$HOME/detail")"',
+        "progress_write",
+    )
+    assert result.returncode == 0, result.stderr
+    status = _status(tmp_path / "home" / "status.json")
+    assert status["detail"] == f'a "quote" \\ back\nnext\tline [0m {persian} $HOME `tick`'
+    assert status["step_line"] == "Step 1 of 1: Installing Hermes Agent"
+    assert not (tmp_path / "home" / "status.json.tmp").exists()
+
+
+def test_the_bar_only_moves_forward_and_ends_full(tmp_path: Path) -> None:
+    result = _progress_call(
+        tmp_path,
+        f"PROGRESS_STEPS=({PROGRESS_STEPS})",
+        'n=0; snap() { n=$((n + 1)); cp "$PROGRESS_FILE" "$HOME/s.$n"; }',
+        "for key in hermes mordred helper runtime; do progress_step $key; snap; done",
+        "progress_step smallModel; snap",
+        'progress_sub 50 "550 of about 1100 MB (50%)"; snap',
+        "progress_skip largeModel; snap",
+        "for key in configure setup services; do progress_step $key; snap; done",
+        'progress_finish "done"; snap',
+    )
+    assert result.returncode == 0, result.stderr
+    snaps = sorted((tmp_path / "home").glob("s.*"), key=lambda path: int(path.suffix[1:]))
+    statuses = [_status(path) for path in snaps]
+    permilles = [int(str(status["permille"])) for status in statuses]
+    assert permilles == sorted(permilles)
+    assert permilles[0] == 0 and permilles[-1] == 1000
+    assert statuses[-1]["state"] == "done"
+    assert statuses[-1]["step_line"] == "Mordred is installed."
+    small, halfway, skipped, configure = statuses[4:8]
+    assert (small["step_index"], small["step_total"]) == (5, 9)
+    assert small["step_line"] == "Step 5 of 9: Downloading the small model"
+    assert halfway["detail"] == "550 of about 1100 MB (50%)"
+    assert (skipped["step_index"], skipped["step_total"]) == (5, 8)
+    assert (configure["step_index"], configure["step_total"]) == (6, 8)
+
+
+@pytest.mark.parametrize(
+    ("args", "total"),
+    [("", 9), ("--no-setup", 8), ("--no-services", 8), ("--no-large-model", 8), ("--no-setup --no-services", 7)],
+)
+def test_steps_that_will_not_run_are_not_counted(tmp_path: Path, args: str, total: int) -> None:
+    lines = ("defaults() { :; }", f"parse_args {args}", "DIALOGS=1", "progress_start")
+    result = _call(tmp_path, tmp_path / "none", *lines)
+    assert result.returncode == 0, result.stderr
+    status = _status(tmp_path / "home" / STATUS_FILE)
+    assert (status["state"], status["permille"], status["step_index"], status["step_total"]) == ("running", 0, 0, total)
+    assert status["title"] == "Installing Mordred"
+    assert status["elapsed"] == "Elapsed: {time}"  # the window fills in the time
+
+
+def test_the_weights_cover_every_step(tmp_path: Path) -> None:
+    result = _progress_call(
+        tmp_path,
+        f'for key in {PROGRESS_STEPS}; do progress_weight "$key"; echo "$key $REPLY $(progress_label "$key")"; done',
+    )
+    assert result.returncode == 0, result.stderr
+    rows = [line.split(" ", 2) for line in result.stdout.splitlines()]
+    assert [row[0] for row in rows] == PROGRESS_STEPS.split()
+    assert all(int(row[1]) > 0 and row[2] for row in rows)
+    assert sum(int(row[1]) for row in rows) == 100
+
+
+def test_a_failure_tells_the_window(tmp_path: Path) -> None:
+    result = _progress_call(
+        tmp_path,
+        "DIALOGS=1",
+        "PROGRESS_STEPS=(hermes); PROGRESS_STEP=hermes",
+        'dialog() { echo "$1" >>"$HOME/dialogs"; }',
+        'fail "the network is down"',
+    )
+    assert result.returncode == 1
+    status = _status(tmp_path / "home" / "status.json")
+    assert (status["state"], status["message"]) == ("failed", "the network is down")
+
+
+def test_an_exit_without_a_message_still_ends_the_status(tmp_path: Path) -> None:
+    result = _progress_call(
+        tmp_path, "PROGRESS_STEPS=(hermes); PROGRESS_STEP=hermes", 'WORK_DIR="$HOME/w"', "trap clean_up EXIT", "exit 3"
+    )
+    assert result.returncode == 3
+    assert _status(tmp_path / "home" / "status.json")["state"] == "failed"
+
+
+def test_without_dialogs_no_status_file_is_written(tmp_path: Path) -> None:
+    result = _call(
+        tmp_path,
+        tmp_path / "none",
+        "defaults() { :; }",
+        "progress_start; progress_step hermes; progress_finish failed",
+        'echo "[$PROGRESS_FILE]"',
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "[]\n"
+    assert not (tmp_path / "home" / "Library").exists()
+
+
+#: The window started on its own, not through ``progress_start`` (whose ``|| true`` would hide a missing guard).
+START_DIRECTLY = (
+    "MORDRED_PROGRESS_WINDOW=0 progress_start",
+    "start_progress_window",
+)
+
+
+@pytest.mark.parametrize(
+    "broken",
+    ["msg() { false; }", "defaults() { return 1; }"],
+    ids=["text-fails", "language-fails"],
+)
+def test_a_failing_text_does_not_run_the_installers_err_trap(tmp_path: Path, broken: str) -> None:
+    # With `set -E`, bash runs the inherited ERR trap inside $(...) even under `|| true`:
+    # it would show "a step stopped unexpectedly" while the install goes on.
+    result = _call(
+        tmp_path,
+        tmp_path / "none",
+        broken,
+        "DIALOGS=1",
+        "set -eE",
+        # A file, not stdout: inside $(...) the trap's output would land in the variable.
+        'trap \'echo "$LINENO" >>"$HOME/err-trap"\' ERR',
+        "progress_start || true",
+        "progress_step setup",
+        "progress_sub 50 half",
+        'progress_finish "done"',
+        "echo alive",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not (tmp_path / "home" / "err-trap").exists()
+    assert result.stdout.splitlines()[-1] == "alive"
+    assert _status(tmp_path / "home" / STATUS_FILE)["state"] == "done"
+
+
+def _window_call(
+    tmp_path: Path, *lines: str, start: tuple[str, ...] = ("progress_start",)
+) -> subprocess.CompletedProcess[str]:
+    """Start the window in the Mac installer's job (the ERR trap as ``main`` sets it), with a stand-in source."""
+    source = tmp_path / "source"
+    swift = source / "packaging" / "macos" / "progress" / "MordredProgress.swift"
+    swift.parent.mkdir(parents=True)
+    swift.write_text("// stand-in\n")
+    return _call(
+        tmp_path,
+        tmp_path / "none",
+        "defaults() { :; }",
+        "unset MORDRED_PROGRESS_WINDOW",
+        f'SOURCE_DIR="{source}"',
+        "DIALOGS=1",
+        'dialog() { echo "$1" >>"$HOME/dialogs"; }',
+        "set -E",
+        "trap 'unexpected_failure \"$LINENO\"' ERR",
+        *lines,
+        *start,
+        'wait "$PROGRESS_WINDOW_PID"',
+        "echo alive",
+    )
+
+
+@pytest.mark.parametrize(
+    ("broken", "start"),
+    [
+        ("swiftc() { return 1; }", ("progress_start",)),
+        # A command that fails while the build runs: with `set -E` it would run the installer's ERR trap.
+        ("swiftc() { command sleep 1; return 1; }; sleep() { return 1; }", START_DIRECTLY),
+    ],
+    ids=["compile-fails", "step-fails-during-build"],
+)
+def test_a_window_that_cannot_be_built_does_not_stop_the_install(
+    tmp_path: Path, broken: str, start: tuple[str, ...]
+) -> None:
+    result = _window_call(tmp_path, broken, start=start)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.splitlines()[-1] == "alive"
+    assert "could not be built; the install goes on without it" in result.stdout
+    assert not (tmp_path / "home" / "dialogs").exists()
+    assert _status(tmp_path / "home" / STATUS_FILE)["state"] == "running"
+
+
+#: A stand-in compiler whose "binary" records how it was started.
+FAKE_SWIFTC = r"""swiftc() {
+  local out=""
+  while [[ $# -gt 0 ]]; do
+    [[ "$1" != -o ]] || out="$2"
+    shift
+  done
+  printf '#!/bin/bash\nprintf "%%s\\n" "$@" >"$HOME/window-args"\n' >"$out"
+  chmod +x "$out"
+}"""
+
+
+@pytest.mark.parametrize(
+    ("language", "extra"),
+    [("en", []), ("ar", ["-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES"])],
+)
+def test_the_window_is_started_with_the_status_file(tmp_path: Path, language: str, extra: list[str]) -> None:
+    result = _window_call(tmp_path, FAKE_SWIFTC, f"UI_LANGUAGE={language}")
+    assert result.returncode == 0, result.stdout + result.stderr
+    status = str(tmp_path / "home" / STATUS_FILE)
+    assert (tmp_path / "home" / "window-args").read_text().splitlines() == [status, *extra]
+    assert (tmp_path / "home" / STATUS_FILE).with_name("Mordred Installer").is_file()
+
+
+@pytest.mark.parametrize("window", [True, False], ids=["window", "no-window"])
+def test_a_download_shows_in_the_window_instead_of_notifications(tmp_path: Path, window: bool) -> None:
+    _fake_hf(
+        tmp_path,
+        'dest="${@: -1}"; mkdir -p "$dest"; head -c 2097152 /dev/zero >"$dest/a"; sleep 3; '
+        'echo "{}" >"$dest/config.json"',
+    )
+    result = _progress_call(
+        tmp_path,
+        'MORDRED_HOME="$HOME/mordred"',
+        "DIALOGS=1",
+        'osascript() { echo "$2" >>"$HOME/notifications"; cat >/dev/null; }',
+        "PROGRESS_STEPS=(smallModel); PROGRESS_STEP=smallModel",
+        f"PROGRESS_WINDOW_PID={'$$' if window else ''}",
+        'download_model "$SMALL_MODEL_REPO" "$SMALL_MODEL_REVISION" 4',
+    )
+    assert result.returncode == 0, result.stderr
+    assert re.fullmatch(r"\d+ of about 4 MB \(\d+%\)", str(_status(tmp_path / "home" / "status.json")["detail"]))
+    assert (tmp_path / "home" / "notifications").exists() is not window
+
+
+@pytest.mark.parametrize(
+    ("failure", "status", "state"),
+    [("", 0, "done"), ('run_setup() { fail "Touch ID was not confirmed"; }', 1, "failed")],
+    ids=["success", "failure"],
+)
+def test_the_install_job_ends_its_status(tmp_path: Path, failure: str, status: int, state: str) -> None:
+    result = _reinstall_call(tmp_path, failure)
+    assert result.returncode == status, result.stdout + result.stderr
+    written = _status(tmp_path / "home" / STATUS_FILE)
+    assert written["state"] == state
+    assert written["step_total"] == 9
+    if state == "done":
+        assert written["permille"] == 1000
+    else:
+        assert written["step_line"] == "Step 8 of 9: Setting up keys and encryption"
+        assert written["message"] == "Touch ID was not confirmed"

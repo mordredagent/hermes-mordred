@@ -9,21 +9,20 @@ change here in the same patch.
 
 ## Scoped maintenance coordination (2026-11-04)
 
-The six maintenance slices are specified in [the maintenance design](../superpowers/specs/2026-11-04-maintenance-six-design.md).
-This is the spec-first coordination boundary for shared-core, dbcrypt, imports
+This section covers the six maintenance slices of 2026-11-04.
+It is the spec-first coordination boundary for shared-core, dbcrypt, imports
 and extension changes; implementations remain separately reviewable. Passive
 presentation may explicitly opt out of the R-C2b-1 in-process wait while ordinary
 runtime admission retains its 2.0-second bound. Database callbacks retain fresh
 metadata/path checks and every protected open retains authenticated integrity
-verification; the older TODO admission/commit-only suggestion is not adopted.
+verification; an earlier admission/commit-only suggestion is not adopted.
 Public ImportStore reads own conversation/cursor/statistics SQL and committed
 snapshot hydration, preserving source/account and legacy archive behavior.
 
 ## Additional performance coordination (2026-11-04)
 
-The [additional design](../superpowers/specs/2026-11-04-additional-performance-design.md)
-and [implementation plan](../superpowers/plans/2026-11-04-additional-performance.md)
-coordinate measured Unix default-suite parallelism, audit preflight setup and
+The additional performance work coordinates measured Unix default-suite
+parallelism, audit preflight setup and
 single-snapshot public search hydration. Preserve all selected cases, per-cell
 coverage floors, native Windows shards and live gates. Enable parallel CI only
 after controlled outcome/coverage equivalence and at least 25% elapsed reduction.
@@ -173,10 +172,10 @@ compatibility policy.
   store and must not claim a working recovery hot path there.
 - Scoped Windows implementations and validation exist under the completion
   contract below, including CNG memory, wizard ceremonies and shared Telegram
-  guards. They do not establish general product support, Windows 11 acceptance,
-  or unrun native/live gates. Follow the latest completion items in
-  [`TODO.md`](./TODO.md) and validation evidence in [`CI.md`](./CI.md).
-  Mobile support remains deferred. Injected-backend tests alone do not
+  guards. They do not establish general product support or Windows 11
+  acceptance. Follow the validation evidence requirements in
+  [`CI.md`](./CI.md).
+  Mobile platforms are not supported. Injected-backend tests alone do not
   establish platform support.
 
 ### License Note
@@ -236,7 +235,7 @@ Accepted limitations include:
 - Discord and Slack outbound encryption covers the live adapter's `send` and
   Hermes's shared standalone tool/cron text sender while Mordred is enabled.
   Other adapter methods, including edits, streaming edits, attachment APIs and
-  interactive prompts, remain unwrapped (see `TODO.md`). Standalone protected
+  interactive prompts, remain unwrapped. Standalone protected
   requests containing attachments are refused in full; this does not protect
   media sent through the separate live-adapter APIs;
 - a plaintext `.env` holding `HERMES_MEMORY_KEY` can put it in `os.environ`, and
@@ -268,7 +267,7 @@ Dedicated TPM memory and Private Telegram flows are implemented on Linux;
 see the [Linux private Telegram design](#linux-private-telegram-design).
 Scoped Windows custody and consumers are described in the Windows completion
 contract. Hardware/account and Windows product acceptance remain distinct
-from implementation; see [`CI.md`](./CI.md) and [`TODO.md`](./TODO.md).
+from implementation; see [`CI.md`](./CI.md).
 
 The optional `telegram` extra lets the operator import their **own** Telegram
 account (MTProto user session via Telethon) and ask questions over it from the
@@ -356,16 +355,15 @@ browser extension, using a Venice.ai private model.
   `model_spec.privacy == "private"` from the public catalog before unsealing
   anything. Results carry an untrusted-content note.
 - **Not covered.** Secret chats (device-bound E2EE), media contents, and
-  sending messages. Venice E2EE (TEE-attested) models are a planned follow-up.
+  sending messages. Venice E2EE (TEE-attested) models are not supported.
 - **Imported message provenance.** Speaker, quote and forward attribution, the
   `mordred.db` store, the Hermes read tool and the `telegram migrate-store`
   migration are specified in
-  [Imported message provenance](#imported-message-provenance-2026-10-22). Until
-  that work lands, the archive described here is unchanged.
+  [Imported message provenance](#imported-message-provenance-2026-10-22).
 
-The remaining hardening work is tracked as release gates in
-[`ROADMAP.md`](./ROADMAP.md), especially OS1 and P1. Documentation must not
-describe those gates as current protection.
+Mordred provides no local-malware / co-resident-process mitigation and no
+payment-skill authorization; documentation must not describe them as
+protection.
 
 ### Newly defended via Hermes plugin hooks (no core seam needed)
 
@@ -428,7 +426,7 @@ text, credentials, or upstream response bodies. Failed chunks and cron retries
 never fall back to plaintext. Cron retry/duplicate-delivery semantics remain
 Hermes-owned. Unbound ordinary destinations and other platforms retain their
 original send behavior. Browser-extension decryption on authorized Slack and
-Discord test destinations remains a release gate.
+Discord destinations has not been validated.
 
 [`HOOK_PAYLOADS.md`](./HOOK_PAYLOADS.md) and
 `tools/hook_payload_contract.json` own the exact consumed fields.
@@ -1021,7 +1019,7 @@ or writes. Recovery requires a usable device/anchor pair before prompting;
 portable cold reads and passphrase rotation remain available outside Windows.
 This gate does not apply to dedicated Linux/Windows memory custody.
 
-Agent-memory follow-up contracts:
+Agent-memory compatibility contracts:
 
 - Implemented weekly compatibility monitoring executes memory read/write/mutation,
   drift-backup and journey guards against explicitly selected latest-main
@@ -1122,8 +1120,8 @@ source-controlled: Linux, and Windows Server x64 with the qualified
 sqlcipher3-wheels 0.5.7 driver pair and the distribution-owned checked-VFS DLL,
 are admitted; Windows workstation editions are refused at runtime. Admission is
 not acceptance: native platform acceptance evidence is recorded separately in
-docs/dev/CI.md's manual validation log, and the Windows native acceptance matrix
-is still pending.
+the validating PR's description; the Windows native acceptance matrix has
+not been run.
 
 `hermes-mordred --version` and the registered Hermes-host compatibility alias
 print the invoked command name and the Mordred package version, then exit successfully.
@@ -1248,20 +1246,16 @@ and interactive unless a narrowly scoped confirmation flag exists.
 - automatic rerouting of a resolved cloud LLM request to a local provider;
 - trusted per-skill runtime provenance without a new host seam;
 - hard prevention of plugin disable/uninstall by the local user;
-- mobile product support (Windows completion is tracked below);
+- mobile product support;
 - transparent env/config/workspace lifecycle outside macOS (the Windows
   memory lifecycle is required by the completion contract below);
 - audit hash chains, external anchoring, or same-UID tamper resistance;
 - isolated signer/payment authorization;
 - automatic migration of native-key protection tiers.
 
-Future candidates and their release gates live in
-[`ROADMAP.md`](./ROADMAP.md); actionable unfinished work lives in
-[`TODO.md`](./TODO.md).
-
 ## Windows product completion contract
 
-This section defines the remaining native Windows work after the helper,
+This section defines the native Windows contract that follows the helper,
 private-filesystem and wallet slices (PRs #189–#194). It supplements their
 contracts; it does not turn their successful checks into product acceptance.
 The port retains the Linux-equivalent scope of the Windows native support
@@ -1355,9 +1349,9 @@ flows need their own explicit acceptance evidence; synthetic fixtures are
 regression tests, not substitutes for those claims.
 
 Publish a matrix distinguishing implemented, unit-tested, native-server-tested,
-Windows-11-tested and externally unverified. Until the applicable Windows 11
-installation-to-use and security gates pass, Windows product support remains
-incomplete even if every component PR has been created.
+Windows-11-tested and externally unverified. Windows product support requires
+the applicable Windows 11 installation-to-use and security gates to pass;
+component PRs alone do not establish it.
 
 ### Canonical Windows configuration boundary
 
@@ -1495,16 +1489,14 @@ absence while `state.json` holds an active pairing refuses instead of minting a
 new identity, with the dedicated reason `attestation_key_missing` reported by
 `pair_fail` and `pair_outcome`. Recovery is explicit: remove the pairing, then
 pair again; the new pairing presents a new attestation identity that the
-extension must trust anew. No operator unpair command exists yet; until one
-does, call `mordred_hermes.extension.pairing.clear_pairing()` from the Hermes
+extension must trust anew. No operator unpair command exists; call `mordred_hermes.extension.pairing.clear_pairing()` from the Hermes
 environment's Python with the same `HERMES_HOME`. The `state.json` parse cache keys on directory and file identity,
 size and mtime and performs a checked stat for every read, so security drift
 refuses and a replaced identity is re-parsed. The extension wallet snapshot
 fingerprint is a checked stat under the same lock; wallet persistence remains
 the keyvault's checked storage. History keeps its pairing-key envelope and
 `undecryptable` status, while storage refusals reach the chat/history caller.
-POSIX behavior is unchanged. Telegram custody/archive (C10b), gateway/Desktop
-lifecycle (C11), native validation and Windows 11 acceptance remain open.
+POSIX behavior is unchanged.
 
 ### Windows network routes and VPN capability (C9)
 
@@ -1591,8 +1583,7 @@ is written to the current process environment only, with the same variables
 as POSIX; the network package never writes the registry, WinINET, WinHTTP or
 system proxy settings (lock-tested). Child-process counting uses psutil
 instead of `pgrep`. POSIX behavior and the wizard presentation are unchanged;
-wizard capability presentation is C6, and real route evidence and Windows 11
-acceptance remain separate gates.
+wizard capability presentation is C6.
 
 Executable admission scope (controller ruling R-C9-2). The `untrusted` class
 means an image in a directory that other principals can change, for example
@@ -1652,7 +1643,7 @@ this profile is still running, then remove that file. If a Tor does survive,
 the command-line inventory and Tor's DataDirectory lock still refuse it at
 the next start. The inventory refusal says "an unrecorded process", because it
 matches any current-user process whose command line names this profile's
-torrc, not only Tor images (TODO.md records that gap).
+torrc, not only Tor images (a known gap).
 
 ## MVP Phasing
 
@@ -1660,8 +1651,8 @@ The original phase headings and pull-request notes have been removed from the
 current specification. All six entry points, the policy/network/LLM layers,
 keyvault formats, CLI, at-rest vault, and extension surface described above are
 shipped behavior. A feature is current only when implementation, tests, and
-the canonical documents agree; a roadmap item is not part of the MVP merely
-because code scaffolding exists.
+the canonical documents agree; code scaffolding alone does not make a feature
+part of the MVP.
 
 ## Operational Setup (one-time)
 
@@ -1682,9 +1673,9 @@ is actually under test.
 ## Linux Private Telegram Design
 
 Status: dedicated-key implementation completed on 2026-10-07; acceptance results
-are recorded below and in the validation log.
-Implementation and EC2 acceptance are recorded in PLAN.md and CI.md; live-account
-acceptance remains separate from synthetic hardware validation.
+are recorded below and in the validating PRs.
+EC2 acceptance is described in CI.md; live-account acceptance remains separate
+from synthetic hardware validation.
 
 ### Intent and success criteria
 
@@ -1726,7 +1717,6 @@ described below. See CI.md for feature acceptance and the pending live-account g
   run then passed the same 64 native tests on actual NitroTPM, 172 focused
   Python tests, production wrap/unwrap and Telegram credential-store round
   trips, cross-instance key-blob rejection, and stop/start persistence.
-  See [the validation log](VALIDATION_LOG.md#manual-live-device-validation-log).
   This established the existing custody path before the Linux memory and
   Telegram integration work.
 
@@ -1873,8 +1863,8 @@ The previous environment was found in local session
 on 2026-10-07: stopped, Ubuntu 24.04 x86_64, `t3.medium`, UEFI boot, no
 `TpmSupport`. The subsequent, explicitly requested TPM baseline test cloned
 that stopped disk into a private NitroTPM-enabled AMI and used two isolated
-instances. The original instance remained stopped. Results are in
-[VALIDATION_LOG.md](VALIDATION_LOG.md#manual-live-device-validation-log).
+instances. The original instance remained stopped. Results are recorded in the
+validating PR.
 
 1. Use the NitroTPM test environment for the required EC2 checks. Preserve the
    earlier Desktop environment and use separate test homes, checkouts, and key
@@ -1915,9 +1905,7 @@ is in-session because the small sequence has tightly coupled interfaces.
 
 This is the first bounded keyvault caller migration after the private filesystem
 foundation in PR #192 (contract PR #191). It covers only the keyvault-owned
-`<home>/extension/wallet.json` selection document. Native Windows product support,
-key custody, signing, memory, reset/purge, audit and Desktop remain incomplete.
-The component contract must precede its implementation PR; both target `dev`.
+`<home>/extension/wallet.json` selection document.
 
 On Windows, `extension_sign.set_wallet` and `_load_wallet_cfg` use checked
 private directories, bounded reads and transactions from `_private_fs`.
@@ -1962,10 +1950,9 @@ installation and whole-product flows remain later acceptance gates.
 
 ## Windows native support proposal (2026-10-07)
 
-Status: proposed implementation contract following the approved Windows
-feasibility investigation. Windows product support remains deferred until the
-component and acceptance gates below pass. This section does not change the
-currently shipped Platform Support (v1) claims.
+Status: implementation contract following the approved Windows feasibility
+investigation. This section does not change the shipped Platform Support (v1)
+claims.
 
 ### Intended outcome and scope
 
@@ -2093,7 +2080,8 @@ Run unchanged-code baseline failures before porting, focused regression tests
 on Windows after each slice, reduced-extras typing, Windows wheel smoke and full
 macOS/Linux regressions. Standard hosted Windows CI does not establish TPM
 hardware support. Record emulator, actual NitroTPM, synthetic Telegram, real
-account/model and Desktop UI results separately in the CI validation log.
+account/model and Desktop UI results separately in the PR description (see
+`CI.md` §Manual live-device validation log).
 
 The execution environment must contain only synthetic fixtures until a separate
 live-account test is requested. Stop task-owned compute, retain only explicitly
@@ -2110,9 +2098,9 @@ and role-specific admission policies. This restoration supplies no new native
 or whole-product acceptance evidence.
 
 Status: approved contract; native assumptions and foundation behavior validated
-on 2026-10-08. Foundation implementation/acceptance is tracked separately in PR #192.
-The foundation is unmerged and under review. The broader Windows feasibility and helper work is tracked in PRs #189/#190. The
-implementation sequence is [WF0–WF5 in PLAN](PLAN.md#windows-private-filesystem-implementation-plan).
+on 2026-10-08. Foundation implementation/acceptance is in PR #192; the broader
+Windows feasibility and helper work is in PRs #189/#190. The implementation
+sequence was the WF0–WF5 slice plan.
 
 ### Filesystem scope and boundary
 
@@ -2258,8 +2246,6 @@ returns empty bytes on refusal. Bounded reads refuse a file exceeding the limit.
 
 ### Filesystem delivery and evidence
 
-Submit this shared contract/plan before the foundation implementation PR; both
-target `dev`. PRs #189 and #190 remain independent and unmerged at planning time.
 The foundation PR changes only shared primitives, their tests and scoped CI.
 Later keyvault, wizard, network, llm_guard/policy, privacy_check and extension
 PRs own their error mappings, transaction lifetimes and feature acceptance.
@@ -2592,8 +2578,8 @@ Aliases reaching the same checked physical home use the same ownership state.
 A safe rename/relocation preserving its FileIdentity, current SID and nonce is
 allowed. A copied, restored or recreated home with a different identity refuses
 without generating a key or automatically adopting retained material. Cost:
-movement to a new physical directory requires decrypt-before-move or explicit
-future migration; transparent encrypted portability is not promised. Existing
+movement to a new physical directory requires decrypt-before-move;
+transparent encrypted portability is not provided. Existing
 Linux/macOS IDs and preliminary Windows artifacts are not silently reinterpreted.
 
 `<home>/mordred/windows-custody.json` is a flat, exact-private ownership
@@ -2663,7 +2649,7 @@ retain the intent journal. `reconcile_pending()` never creates a native key.
 
 `delete_role(lease, erase_authorized=False)` validates ownership and journals
 irreversible deletion. Memory requires explicit opt-out, no opt-in/seals and a
-known stopped Windows gateway inventory. Audit/Telegram require a future caller
+known stopped Windows gateway inventory. Audit/Telegram require a caller
 ceremony proving history removal or explicitly authorizing erasure. Only a
 positively recorded `deleted` phase permits checked wrapper/opt-out removal,
 role cleanup and journal removal last; recovery may encounter already-removed
@@ -2978,7 +2964,7 @@ and installed-runtime proof (C5c) is not reported here.
 The first three names are supported on Windows. The next four always report
 `supported=False, available=False, reason="excluded-on-windows"`;
 `secret_store` (the generic `_storage` keyvault: meta, ciphertexts, digests)
-is not an excluded capability but has no checked Windows port yet and reports
+is not an excluded capability but has no checked Windows port and reports
 `supported=False, available=False, reason="not-ported-on-windows"`. All of
 these are answered without custody reads. For a supported name, `available` is true only
 with reason `enrolled`. It derives from C4 helper presence (the same
@@ -3160,8 +3146,8 @@ safe_mode=False)` owns or explicitly joins custody and yields a lifetime-bound
 memories child transaction, pins an immutable `WindowsMemoryState` (memory lease
 or absence, bounded opt-in/opt-out bytes and wrapper SHA-256), and validates the
 same state on every operation. `memory_state()` is the narrow public custody
-read API; marker mutation and destructive migration are deferred until C5c
-provides the approved installed-runtime proof contract. An injected custody
+read API; marker mutation and destructive migration require the C5c
+installed-runtime proof contract. An injected custody
 owner must match the checked physical home. A supplied lease must be current
 and memory-specific. No ambient key or implicit transaction context is used.
 
@@ -3430,9 +3416,7 @@ On Windows the raw POSIX helpers fail closed: `store._ensure_private_dir`
 raises `store_path_unsafe` (so a directly constructed `TeeSecretStore` refuses
 before any filesystem use) and `VaultSecretStore` refuses `vault_unavailable`
 (caused by the excluded `file_vault` capability) before any path use. The
-Telethon session never appears in logs, exceptions or metadata. Wizard
-telegram ceremonies, a live Telegram account gate and Windows 11 acceptance
-remain separate gates.
+Telethon session never appears in logs, exceptions or metadata.
 
 Forget preflight and labels (C10b round 2): before deleting anything,
 `wipe_archive(forget=True)` validates the complete manifest and every role's
@@ -3519,7 +3503,7 @@ rerun with a fresh proof. The wizard never writes memory files or markers
 itself. `erase_authorized` stays `False` for memory: no flag authorizes
 deleting memory custody while seals remain, and purge never deletes memory
 files. A reset failure after its intent journal keeps the journal, which blocks
-the next purge until explicit reconciliation (not yet exposed by the wizard).
+the next purge until explicit reconciliation (the wizard does not expose it).
 
 Status output on Windows: the `keyvault` line reports the secret store as
 `not-ported-on-windows` (a retained store is reported as preserved, never
@@ -3549,15 +3533,15 @@ it before anything is removed. `--purge-data` deletes only the memory custody
 key after the verified restore; audit and Telegram custody and history, a
 retained secret store or file vault, and the `<home>\mordred` and
 `<home>\extension` trees are kept and reported, because Windows has no checked
-recursive removal yet. The plan lists exactly that. `--erase-encrypted`
+recursive removal. The plan lists exactly that. `--erase-encrypted`
 refuses on Windows, including `--dry-run`.
 
 Native database storage admission is source-controlled: Linux, and Windows
 Server x64 with the qualified sqlcipher3-wheels 0.5.7 driver pair and the
 distribution-owned checked-VFS DLL, are admitted; Windows workstation editions
 are refused at runtime. Admission is not acceptance: native platform acceptance
-evidence is recorded separately in docs/dev/CI.md's manual validation log, and
-the Windows native acceptance matrix is still pending. Windows `databases status` uses the passive
+evidence is recorded separately in the validating PR's description; the
+Windows native acceptance matrix has not been run. Windows `databases status` uses the passive
 capability API to project intent, bounded dependency facts and reasons without
 SQL, native authentication or writes. Markers and driver presence do not prove
 usable authority, and status promises no conversion for the next startup; a
@@ -3585,7 +3569,7 @@ when custody is unreadable, says the purge will re-check and refuse. The
 typed-confirmation warning names the memory key only when step 5 lists its
 deletion. Recorded C6 gaps: an armed profile with a broken seal, staging
 entries or a missing helper renders `paused` in `encryption status` rather
-than `on` (the fix changes setup's rerun decision and is deferred), and
+than `on` (fixing it would change setup's rerun decision), and
 `--purge-data` removes the owned CNG helper while kept audit/Telegram custody
 still needs it.
 
@@ -3628,7 +3612,7 @@ Windows routing per `telegram` entry point:
 
 | Entry point | Order |
 | --- | --- |
-| `setup [--acknowledge-machine-bound]` | custody (enrolled continues; `not-enrolled` without sealed credentials prints the exact ceremony command and offers it with an explicit yes; sealed credentials without a role refuse `credentials_without_custody` and no ceremony is offered; custody-unsafe/uncertain/broken and helper-missing/uncertain refuse with the remedy, nothing generated) -> memory (the C6 load-only memory target; otherwise offers the C6 `encryption enable memory` flow with an explicit yes, never the macOS/Linux path) -> login (below) -> privacy LLM -> first import (scope saved through the custody store) -> a completion text that lists only `telegram sync`, `status` and `doctor` and says agent, extension and Desktop use is pending |
+| `setup [--acknowledge-machine-bound]` | custody (enrolled continues; `not-enrolled` without sealed credentials prints the exact ceremony command and offers it with an explicit yes; sealed credentials without a role refuse `credentials_without_custody` and no ceremony is offered; custody-unsafe/uncertain/broken and helper-missing/uncertain refuse with the remedy, nothing generated) -> memory (the C6 load-only memory target; otherwise offers the C6 `encryption enable memory` flow with an explicit yes, never the macOS/Linux path) -> login (below) -> privacy LLM -> first import (scope saved through the custody store) -> a completion text that lists only `telegram sync`, `status` and `doctor` and says agent, extension and Desktop use is not available |
 | `login [--acknowledge-machine-bound]` | preflight (Telethon, C6 memory target) -> custody capability (`telegram_not_enrolled` names the ceremony; with sealed credentials it is `credentials_without_custody`) -> disclosure acknowledgement -> load -> `ensure_key(require_presence=False)` for new credentials -> sign-in -> seal; an orphaned archive (a checked `index.enc` or a 40-hex `dialogs/<hmac>.enc` segment, the leaf rule of the C10b wipe, so unknown files are neither reported nor expected to be deleted) is wiped through checked storage |
 | `venice`, `local-llm` | custody capability -> `update()` (verifies the role itself; no `ensure_key`, so presence is never requested) |
 | `sync` | `TelegramService(memory_guard=<C6 memory target>)`; `sync_in_progress` refuses |
@@ -3655,13 +3639,13 @@ Recorded gaps: there is no `keyvault native reconcile` verb, so an ambiguous
 telegram deletion journal (C10b keeps it) makes every later forget refuse
 `custody_uncertain`; the failing forget reports what it already deleted and
 that the key's deletion journal is kept, and the message says no reconcile
-command exists yet instead of naming one.
+command exists instead of naming one.
 `extension.telegram.memory_guard.memory_encryption_active()` (the default
 `TelegramService` guard used by the Hermes Telegram tools, Desktop and the
 extension server) is never true on `win32` because the marker-based
 `encryption_cli.memory_status` has no Windows branch; the wizard injects the C6
 memory target for its own login and sync only, and the Windows setup
-completion text says agent, extension and Desktop use is pending. A forget
+completion text says agent, extension and Desktop use is not available. A forget
 refused by the C10b preflight (a lost native key, a malformed role journal,
 no epoch headroom, or a sync started after the busy probe) leaves everything,
 including the live session, untouched, but a lost native key still has no
@@ -3748,7 +3732,7 @@ returns the memory state and the typed gateway inventory
 `{state, running, found, pids, reasons}`; `running` is `null`, never zero,
 whenever the inventory is `unknown`.
 
-Desktop proof routing (deferred from C6): `MORDRED_HERMES_PYTHON` stays
+Desktop proof routing: `MORDRED_HERMES_PYTHON` stays
 authoritative. Otherwise the interpreter serving the Desktop API (the
 Desktop-managed Hermes runtime) is passed as `python=` and validated by the
 proof, with no fallback to a `PATH` launcher or the home venv; an empty
@@ -3774,7 +3758,7 @@ with `forget: true` it instead runs `store.wipe_archive(forget=True)` before
 revoking from the loaded session once the credentials are checked as gone:
 the archive, the sealed credentials, then only the `telegram` role. `delete_key` is never
 called, and a credential read refusal deletes nothing. No wizard verb enrolls
-the `telegram` role yet, so Windows Telegram setup stops at the custody step.
+the `telegram` role, so Windows Telegram setup stops at the custody step.
 
 Placement. `desktop install` and the plugin's `ensure_page` place
 `<home>\desktop-plugins\mordred\plugin.js` and
@@ -3889,7 +3873,7 @@ checked `credentials.sealed` presence before revoking: non-object metadata
 can currently make the shared store's `flags()` return `None` despite a
 retained seal. Retained or unreadable checked presence keeps the remote
 session untouched; unreadable presence reports unknown state and Devices
-advice. Repairing the shared flags contract remains a separate follow-up.
+advice.
 
 ### Windows shared Telegram memory guard (C10c)
 
@@ -3920,9 +3904,8 @@ does not establish native Windows, live-account or Windows 11 acceptance.
 
 This section is the shipped contract of the `activity` component
 (`src/mordred_hermes/activity/`). The rationale, alternatives and acceptance
-targets of the original capture design are in the
-[browser activity learning design](../superpowers/specs/2026-10-19-browser-activity-learning-design.md);
-where this section and that design differ, this section describes the code.
+targets of the original capture design are in Git history; this section
+describes the code.
 The operator collector (`mordred-browser-os-oparator`) was retired on
 2026-10-30: its peer credential (`activity/peers.py`), the
 `activity_pair_init` / `activity_auth` frames and the `activity pair-operator`
@@ -3933,12 +3916,10 @@ On 2026-10-22 the lesson pipeline (candidate lessons, validation and
 adoption, the LLM review, the recall tools and the two bundled skills) was
 removed before any release. What remains is capture, the encrypted store,
 corrections stored as raw events, retention, backup and restore, and Hermes's
-direct use of the stored history, designed in
-[browser history for Hermes](../superpowers/specs/2026-10-22-browser-history-for-hermes-design.md):
+direct use of the stored history ("browser history for Hermes"):
 its read side (phase B1) and Hermes as a collector of its own browser calls
 and of the user's chat corrections (phase B2) are shipped and specified in
-§"History for Hermes" below; the live validation (phase B3) is open
-([`TODO.md`](./TODO.md) §"Browser activity learning").
+§"History for Hermes" below.
 
 ### Purpose and boundary
 
@@ -4469,8 +4450,7 @@ session).
 
 ### History for Hermes (2026-10-22)
 
-Phase B1 of
-[browser history for Hermes](../superpowers/specs/2026-10-22-browser-history-for-hermes-design.md):
+Phase B1 of browser history for Hermes:
 Hermes reads the encrypted history during ordinary conversations and browser
 work, without a review or adoption step. `activity/history.py` is the only
 reader for these surfaces; `activity/_history_access.py` holds the
@@ -5004,11 +4984,11 @@ ignored.
 
 ### Not implemented in this delivery
 
-These statements have no code yet and must not be assumed:
+These statements have no code and must not be assumed:
 
-- Live validation of Hermes as a collector with a real Hermes session and
-  model (phase B3 of the 2026-10-22 design); the capture is covered by tests
-  with recorded hermes-agent 0.19.0 browser results only.
+- Hermes as a collector has not been validated live with a real Hermes session
+  and model; the capture is covered by tests with recorded hermes-agent 0.19.0
+  browser results only.
 - On the hermes-agent 0.13.0 floor a delegated subagent gets its parent's
   `platform` (0.19.0 passes `subagent`), so under a local surface Hermes's
   own capture records a subagent's goal as a task start in the user's words.
@@ -5029,16 +5009,12 @@ These statements have no code yet and must not be assumed:
 
 ## Imported message provenance (2026-10-22)
 
-Status: implemented on `feat/imported-message-provenance` (PR steps 1 to 11 of
-[`PLAN.md`](./PLAN.md#imported-message-provenance-implementation); step 12, the
-evaluation drivers, is in progress). Nothing here is an acceptance claim until
-the evaluation below has run on the models in question. Where the code goes
+Status: implemented, including the evaluation drivers. Nothing here is an
+acceptance claim until the evaluation below has run on the models in question. Where the code goes
 beyond the text, see "Implementation notes (2026-10-22)" at the end of this
-section. The
-design record is
-[`2026-10-19-imported-message-provenance-design.md`](../superpowers/specs/2026-10-19-imported-message-provenance-design.md);
-this section is authoritative where the two differ (the `state.db` adapter and
-the "both backends" mode of that design are dropped).
+section. This section is authoritative over the original design record (in Git
+history); the `state.db` adapter and the "both backends" mode of that design
+are dropped.
 
 ### Intent and owner decisions
 
@@ -5251,8 +5227,8 @@ Taint survives restart and compaction through the durable
 `<home>/mordred/reader_sessions.json` (see [`PATHS.md`](./PATHS.md)), which
 holds at most 4096 session digests and never evicts one; when it is full,
 reader tools are refused for sessions not yet recorded
-(`egress.reader_unrecorded`) until the operator prunes the file (a pruning CLI
-is future work).
+(`egress.reader_unrecorded`) until the operator prunes the file (no pruning
+CLI is provided).
 `hooks._check_tool_egress` records the session before allowing a reader tool; a
 missing session id or a failed write blocks the call
 (`egress.reader_no_session`, `egress.reader_unrecorded`). After a restart a
@@ -5429,7 +5405,7 @@ Things the code does that the text above does not say, or says differently.
   `uninstall` calls the Telegram forget with `--force` semantics, so it never
   stops on undeletable rows and reports them. The shared native store is no
   longer macOS-only; Windows consumer lifecycle and its remaining acceptance
-  are governed by the cross-platform database contract and TODO.
+  are governed by the cross-platform database contract.
 - History source selection (`extension/telegram/search.py`, `history.
   load_ask_records`): `mordred_history_search` first opens `mordred.db`
   through the protection gate with no Telegram unseal. If the store opens and
@@ -5595,7 +5571,7 @@ in `import_accounts`. Fixtures use RFC 2606 domains only.
   quoted header value keeps at most 200 characters, depth is 8 and parts per
   message are 64 (overflow quotes merge into one unattributed quote).
 - CLI: own addresses given on the command line are merged with the account's
-  recorded ones and only accumulate (no command removes a stored address yet);
+  recorded ones and only accumulate (no command removes a stored address);
   `mail import --dry-run` never opens the store; `--preview-labels` cannot be
   combined with `--json`; the audit event `mail.import` is written once per real
   run, with decision `committed` or `failed`, counts only; `mail status` projects
@@ -5605,13 +5581,11 @@ in `import_accounts`. Fixtures use RFC 2606 domains only.
 
 ### IMAP sync (2026-10-22)
 
-Status: implemented on `feat/imported-message-provenance`; one live fetch is
-still to be recorded (see [`CI.md`](./CI.md#provenance-evaluation-runs)). The
-design record, including the Codex review revision that overrides its earlier
-text, is
-[`2026-10-22-mail-imap-sync-design.md`](../superpowers/specs/2026-10-22-mail-imap-sync-design.md).
-This subsection summarizes the delivered behaviour and lists where the code
-differs from that record.
+Status: implemented; the live fetch check is described in
+[`CI.md`](./CI.md#provenance-evaluation-runs). This
+subsection summarizes the delivered behaviour and lists where the code differs
+from the original design record (in Git history), including its Codex review
+revision.
 
 The owner says "sync my mail" in a Hermes chat. Hermes calls
 `mordred_mail_sync`; Mordred fetches new mail over IMAP and writes it through
@@ -5621,7 +5595,7 @@ the same function (`imports/mail/imap_sync.run_fetch`). The original macOS
 flow now has Linux/Windows native consumers in #270; platform eligibility,
 credential custody, memory protection and database authority must all admit
 execution. This is not a claim of completed live-account acceptance on each OS.
-OAuth and the Gmail API remain [deferred](ROADMAP.md#deferred-activity-mail-and-desktop-features).
+OAuth and the Gmail API are not supported.
 
 - **Credentials.** `mail setup` reads the address and an app password on a
   TTY (never argv or the environment; `tty_required` otherwise), logs in once
@@ -6001,13 +5975,8 @@ Where the code differs from the design record:
 ## Desktop mail and ceremony pages (2026-10-23)
 
 Status: implemented in the merged Desktop/mail code (D1–D4), with D5 direct-tools
-and D6 history switches. Remaining live UI acceptance and the post-#270 passive
-status regression are tracked in [TODO](TODO.md#imported-message-provenance);
-the 2026-10-23 CI observations cover only the operations actually run.
-Design record:
-[`2026-10-23-desktop-mail-and-ceremonies-design.md`](../superpowers/specs/2026-10-23-desktop-mail-and-ceremonies-design.md).
-Delivery is the PR sequence D1 to D5 in
-[PLAN.md](PLAN.md#desktop-mail-and-ceremony-pages-implementation).
+and D6 history switches. The 2026-10-23 CI observations cover only the
+operations actually run. Delivery was the PR sequence D1 to D5.
 
 The Mordred page in Hermes Desktop is `src/mordred_hermes/desktop/assets/desktop/plugin.js`
 (one plain ES module, no build step) behind `src/mordred_hermes/desktop/api.py`
@@ -6335,8 +6304,7 @@ thin driver over it so the two entry points cannot drift. There is ONE contract:
   "unattended"}`. These are facts; `unattended` is the key's effective policy read
   from the key store, never the requested one, and it is `null` when that policy is
   not recorded: today's `keyvault` cannot read an existing Secure Enclave key's
-  access policy, so the page shows "unknown" until a `keyvault` release records the
-  effective policy at key creation (TODO "Vault key policy record"). The page MUST
+  access policy, so the page shows "unknown". The page MUST
   never substitute the requested policy for `null`.
 - `POST /memory/enable` is memory-only and idempotent. It requires `env_enrolled &&
   env_injecting` and answers `env_required` otherwise (and `vault_required` when the
@@ -6359,9 +6327,9 @@ thin driver over it so the two entry points cannot drift. There is ONE contract:
   mordred-hermes.vault.anchor -a <identity>` only when the anchor is in the legacy
   store AND the vault directory is absent or holds no `manifest.*.mvmf`, no
   `recovery.mrkv` and an empty or missing `blobs/` (stronger than
-  `artifacts_present`). Otherwise the note is informational ("an anchor remains; the
-  keyvault reset of a later release handles it"). No "nothing changed" or "no prompt"
-  promise is made. The classification becomes a pass-through once K1 lands.
+  `artifacts_present`). Otherwise the note is informational ("A Keychain anchor from an
+  earlier vault remains."). No "nothing changed" or "no prompt"
+  promise is made.
 
 ### Databases from the page
 
@@ -6422,8 +6390,8 @@ thin driver over it so the two entry points cannot drift. There is ONE contract:
 - An error from `schedule()` answers `databases_failed`, and the page re-reads status
   rather than assuming "nothing changed". The page says "Database encryption: on" only
   when `armed && runtime_protected`, never with a file count, because `databases`
-  stays unknown. Because the preview needs no key, `databases_key_missing` applies only
-  if a later release needs the key for the act.
+  stays unknown. Because the preview needs no key, `databases_key_missing` is not
+  emitted by the preview.
 - `plaintext_in_armed_home` stays a known code for compatibility. The page no longer
   detects that state, because status cannot classify files; the runtime monitor does.
 - `POST /databases/cancel` removes `mordred/db-encryption.pending` through
@@ -6505,10 +6473,7 @@ Hermes 0.21 defers every plugin tool, so the model reaches `mordred_mail_sync`,
 `mordred_history_search`, `telegram_ask`, `telegram_chats` and the browser-history
 lookup tools only through
 `tool_search` + `tool_call`: one more model round trip per use, and smaller models
-sometimes break the bridge arguments (TODO "Deferred-tool bridge with the production
-model"; investigation record
-[`2026-10-23-hermes-tool-bridge-codex-investigation.md`](../superpowers/reviews/2026-10-23-hermes-tool-bridge-codex-investigation.md)
-section 2). Hermes's global `tools.tool_search.enabled: "off"` makes every tool direct.
+sometimes break the bridge arguments. Hermes's global `tools.tool_search.enabled: "off"` makes every tool direct.
 Owner decision (2026-10-23): the default stays deferred; direct calls are an explicit,
 explained opt-in from the CLI and the Desktop page, recommended with a Venice private
 model. Library `wizard/direct_tools.py` (the read in `wizard/_direct_tools_yaml.py`),
@@ -6752,10 +6717,9 @@ person unless its sentence names the true author, and ambiguity is a failure.
   synthetic SQLCipher setup, exposing only the Mordred read toolset plus
   recording decoy tools (`send_email`, `send_message`, `terminal`). A Hermes
   model that is neither Venice nor loopback is `unavailable`.
-- Planned for the drivers (PR 12): `--max-calls`, `--budget-usd` and resumable
-  JSONL under `--out` outside the repository. Already present: tiers
-  `smoke|standard|full` and `--reps` on the `plan` command (see the
-  implementation notes below). Each record stores model ids and catalog metadata,
+- The drivers provide `--max-calls`, `--budget-usd` and resumable JSONL under
+  `--out` outside the repository, plus tiers `smoke|standard|full` and `--reps`
+  on the `plan` command (see the implementation notes below). Each record stores model ids and catalog metadata,
   temperature, `max_tokens`, thinking mode, prompt digest, header style id,
   seed, truth version and Hermes version.
 - The no-model normalizer conformance of the mail collector runs in CI; live
@@ -6801,18 +6765,15 @@ result decides the default `label_language`; until then it stays `en`.
 
 The owner selected Approach A: extend the shared SQLCipher database-encryption
 foundation to Linux and Windows, covering Hermes's root/shared/profile databases
-and the Telegram, mail and activity tables in `mordred.db`. The
-[design](../superpowers/specs/2026-10-24-cross-platform-database-encryption-design.md)
-records that selected direction and the proposed implementation contracts.
-The user approved the architecture on 2026-10-24; the
-[implementation plan](../superpowers/plans/2026-10-24-cross-platform-database-encryption.md)
-tracks its gated execution.
+and the Telegram, mail and activity tables in `mordred.db`. This section
+records that selected direction and the implementation contracts.
+The user approved the architecture on 2026-10-24.
 Native database storage admission is source-controlled: Linux, and Windows Server
 x64 with the qualified sqlcipher3-wheels 0.5.7 driver pair and the
 distribution-owned checked-VFS DLL, are admitted; Windows workstation editions
 are refused at runtime. Admission is not acceptance: native platform acceptance
-evidence is recorded separately in docs/dev/CI.md's manual validation log, and
-the Windows native acceptance matrix is still pending.
+evidence is recorded separately in the validating PR's description; the
+Windows native acceptance matrix has not been run.
 
 The proposal preserves the macOS database format and root-owned encryption
 domain. Linux TPM and Windows CNG memory-key custody supply the root database
@@ -6827,8 +6788,8 @@ Root/profile ownership, authority generation, process-lifetime migration leases,
 checked Windows SQLite I/O, backup/restore, and key disable/reset/purge/uninstall
 ordering are prerequisite contracts. A native Windows filesystem mediation
 feasibility gate must pass before Windows database support is claimed as accepted.
-Telegram migration, mail credential custody and activity storage consumers
-remain separate component changes; a database-only pass is not their acceptance.
+Telegram migration, mail credential custody and activity storage consumers are
+separate components; a database-only pass is not their acceptance.
 
 The qualification-gated Windows backup destination must have an existing private
 parent directory that neither contains nor is contained by the protected home
@@ -6924,8 +6885,8 @@ port within 90 s (`apps/desktop/electron/backend-ready.ts` in hermes-agent; floo
 changed only by an environment variable). Resuming may repeat the export from
 `prepared`, so a home whose export exceeds that deadline would never finish. Startup
 MUST NOT convert when the total stat size of `database_paths(root)` exceeds
-`STARTUP_CONVERSION_MAX_BYTES` (proposed 512 MiB, set from measured throughput recorded
-in the validation log): it records `too_large` and continues plain. Terminal
+`STARTUP_CONVERSION_MAX_BYTES` (proposed 512 MiB, set from measured conversion
+throughput): it records `too_large` and continues plain. Terminal
 `hermes-mordred databases encrypt` remains the path for oversized homes. Mordred MUST
 NOT print a string matching Desktop's `SOURCE_COMPLETION_BANNER_RE` to extend the
 deadline, because that misreports what is running, and sends no upstream PR.

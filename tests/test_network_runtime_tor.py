@@ -163,7 +163,7 @@ class TestTorUse:
 
     def test_use_tor_with_isolation_token_sets_credential(self) -> None:
         """A configured isolation_token rides into the SOCKS proxy URL so Tor's
-        IsolateSOCKSAuth gives this session its own circuit (v2-N1 wiring)."""
+        IsolateSOCKSAuth gives this session its own circuit."""
         env: dict[str, str] = {}
         tor = _TorFakes(pick_port_return=9050)
         rt = _make_runtime(tor_fakes=tor, env=env, isolation_token="sess-42")

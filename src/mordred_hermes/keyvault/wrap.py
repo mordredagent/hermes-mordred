@@ -21,7 +21,7 @@ Phase 4 PR3 step-B. The contract is frozen in SPEC.md §Wrap wire format
 
 The Enclave authorization boundary is abstracted by the
 :class:`NativeBackend` ``Protocol``. Production code uses a backend
-that lazy-loads pyobjc on first call (lands in step-C); tests inject a
+that lazy-loads pyobjc on first call; tests inject a
 software ``FakeBackend`` that uses ``cryptography`` for a real P-256
 keypair so the HKDF / AES-KW / wire-format code paths are exercised
 with real crypto — codex review MEDIUM-4 (mocks must not hide format

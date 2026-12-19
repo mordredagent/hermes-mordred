@@ -1,6 +1,6 @@
 """Tests for ``mordred_hermes.keyvault.api`` MREN envelope + encrypt/decrypt.
 
-Phase 4 PR4 step-C RED (2026-05-15) — implementation lands in step-C GREEN.
+Phase 4 PR4 step-C (2026-05-15).
 
 The MREN envelope wire format is frozen in SPEC.md §"PR4 API contract /
 MREN envelope (managed storage, decrypt requires purpose)":

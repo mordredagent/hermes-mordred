@@ -15,7 +15,7 @@ module. Every answer comes from public keyvault, wizard and Telegram APIs:
   reason. The gate is the C5c typed gateway inventory (unknown or running
   refuses; there is no force flag). The proof routes to the interpreter serving
   this Desktop API unless ``MORDRED_HERMES_PYTHON`` is set (Desktop launcher
-  routing, deferred from C6).
+  routing).
 - **Telegram** — the C10b store selected by ``default_secret_store()``. Login
   and the question model refuse until the ``telegram`` custody role is enrolled
   and the client acknowledged that Windows has no per-use presence; only then is

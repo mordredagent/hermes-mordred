@@ -70,7 +70,7 @@ class TestHttpx:
         _assert_meets_baseline("httpx")
 
     def test_socks5_scheme_also_defers_dns(self) -> None:
-        """Empirical finding (TODO §0.8): httpx's socksio transport hands
+        """Empirical finding: httpx's socksio transport hands
         the hostname to the proxy for **both** ``socks5://`` and
         ``socks5h://`` — the scheme distinction is a no-op in httpx. A
         safety property: even a misconfigured plain-``socks5://`` URL
@@ -141,7 +141,7 @@ class TestUrllib3:
 class TestAiohttp:
     """``aiohttp`` SOCKS support via ``aiohttp-socks`` + ``python-socks``.
 
-    Empirical finding (TODO §0.8): ``python-socks`` (the engine under
+    Empirical finding: ``python-socks`` (the engine under
     ``aiohttp-socks``) does **not** recognise the ``socks5h://`` URL
     scheme — ``ProxyConnector.from_url`` raises ``ValueError``. Remote
     DNS is opted into with the explicit ``rdns=True`` argument on a

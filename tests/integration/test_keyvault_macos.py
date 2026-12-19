@@ -204,7 +204,7 @@ def test_enable_se_builds_installs_and_verifies_helper(tmp_path: Path, monkeypat
 
 
 def test_config_decrypt_lifecycle_through_real_enclave(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """v2-F8 end-to-end on a real Secure Enclave (ROADMAP v2-F8 final item).
+    """config.yaml at-rest decrypt end-to-end on a real Secure Enclave.
 
     Exercises the full ``config.yaml`` at-rest lifecycle through the CryptoKit SE
     helper — startup decrypt (``materialize_config``) and shutdown reseal
@@ -298,7 +298,7 @@ def test_config_decrypt_lifecycle_through_real_enclave(tmp_path: Path, monkeypat
 def test_config_decrypt_fail_closed_on_missing_anchor_through_real_enclave(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """v2-F8 fail-closed on a real Enclave: when config.yaml is marked
+    """config.yaml at-rest decrypt fails closed on a real Enclave: when config.yaml is marked
     vault-managed but the device anchor is gone (deletion), the startup
     materialize refuses (``VaultError``) rather than booting Hermes on a
     default / stale config.

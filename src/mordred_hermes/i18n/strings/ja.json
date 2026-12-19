@@ -33,6 +33,26 @@
     "unexpected": "途中の手順が予期せず止まりました（{line} 行目）。ログを開くとどの手順か分かります。Mordred のインストーラーをもう一度開くと、止まったところから続けます。",
     "unfinishedKeys": "前に途中で止まった準備の鍵を消せませんでした。Mordred のインストーラーをもう一度開いてください。"
   },
+  "progress": {
+    "title": "Mordred をインストール中",
+    "step": "ステップ {index}/{total}: {label}",
+    "stepHermes": "Hermes Agent をインストールしています",
+    "stepMordred": "Mordred をインストールしています",
+    "stepHelper": "Secure Enclave ヘルパーをビルドしています",
+    "stepRuntime": "ローカル AI ランタイムをインストールしています",
+    "stepSmallModel": "小さいモデルをダウンロードしています",
+    "stepLargeModel": "大きいモデルをダウンロードしています",
+    "stepConfigure": "Mordred の設定を適用しています",
+    "stepSetup": "鍵と暗号化を準備しています",
+    "stepServices": "Mordred を起動しています",
+    "takesMinutes": "数分かかることがあります。",
+    "touchId": "求められたら Touch ID で確認してください。",
+    "downloadDetail": "{done} / 約 {size} MB（{percent}%）",
+    "elapsed": "経過時間: {time}",
+    "note": "このウインドウは閉じてもかまいません。インストールは続き、終わったらメッセージでお知らせします。",
+    "done": "Mordred のインストールが完了しました。",
+    "closeWindow": "ウインドウを閉じる"
+  },
   "touchId": {
     "approveBrowser": "ブラウザー「{label}」を Mordred に接続します。コード {code}",
     "credentials": "Mordred の Telegram またはメールのサインイン情報を読む",

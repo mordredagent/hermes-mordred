@@ -8,7 +8,7 @@ Phase 2 PR2 — v1 refuse-only decision matrix. Cycle A covers the three
 - strict + cloud provider in allowlist AND ``allow_cloud_llm: true``:
   passthrough with an ``allow``-decision audit entry
 
-Later cycles (B/C/D) extend this file with the refuse paths, the
+Cycles B/C/D extend this file with the refuse paths, the
 mordred-local probe path, and policy.json fallbacks. Audit-reason shape
 gets its own dedicated file (``test_enforce_audit.py``, Cycle E).
 
@@ -159,9 +159,7 @@ class TestNonStrictModes:
         policy_mode: str,
         provider: str | None,
     ) -> None:
-        """v1 emits nothing under lenient — future versions may emit an
-        allow-with-reason; revisit then.
-        """
+        """v1 emits nothing under lenient."""
         cfg = _write_policy_json(tmp_path, policy=policy_mode)
         audit = _FakeAuditWriter()
 

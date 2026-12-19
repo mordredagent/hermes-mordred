@@ -7,8 +7,7 @@ should start with the repository [`README.md`](../../README.md) or the
 [`Quickstart`](../user/QUICKSTART.md).
 
 This is the operational source for building and verifying the editable
-development environment. [`PLAN.md`](./PLAN.md) describes the implementation
-shape, and [`TODO.md`](./TODO.md) lists only open work.
+development environment. [`SPEC.md`](./SPEC.md) describes supported behavior.
 
 ---
 
@@ -20,7 +19,8 @@ shape, and [`TODO.md`](./TODO.md) lists only open work.
 - [uv](https://docs.astral.sh/uv/) — used to create the dev venv (`.venv/`) and reproduce `uv.lock`
 - git 2.30+
 - macOS / Linux for established workflows; native Windows for scoped component
-  development and validation, with product/Windows 11 acceptance still open.
+  development and validation (product/Windows 11 acceptance has not been
+  validated).
   macOS uses Secure Enclave/login Keychain, Linux uses the fail-closed TPM 2.0
   helper, and Windows memory uses dedicated CNG custody. See
   [`SPEC.md`](./SPEC.md) §Platform Support (v1).
@@ -44,7 +44,7 @@ hermes-mordred/
 │   ├── keyvault/
 │   └── extension/                    # e2e component (gateway_plugin.py) + extension server
 ├── tests/                            # default suite + integration/ (opt-in) + fixtures/
-├── docs/dev/                         # SPEC / PLAN / TODO / ROADMAP / CI / setup, etc.
+├── docs/dev/                         # SPEC / CI / PATHS / POLICY / setup, etc.
 ├── docs/user/                        # QUICKSTART / USAGE / EXTENSION
 ├── tools/                            # bump_version.py / check_hook_payload_drift.py
 ├── scripts/                          # keyvault_offline_digest.py (air-gapped verification)
@@ -199,7 +199,7 @@ released package:
 
 ```sh
 uv pip install --python ~/.hermes/hermes-agent/venv/bin/python3 \
-  --reinstall "hermes-mordred[macos,extension,ethereum]==0.3.0a8"
+  --reinstall "hermes-mordred[macos,extension,ethereum]==0.3.0a9"
 
 uv pip check --python ~/.hermes/hermes-agent/venv/bin/python3
 ~/.hermes/hermes-agent/venv/bin/python3 -c \
@@ -336,7 +336,7 @@ See `SPEC.md §Key generation and verification digest` for the detailed algorith
 
 ## Development workflow guidelines
 
-- One-plugin-one-PR principle: don't touch `mordred_privacy_check` and `mordred_wizard` in the same change. If a cross-plugin change is needed, PR the SPEC/PLAN side first
+- One-plugin-one-PR principle: don't touch `mordred_privacy_check` and `mordred_wizard` in the same change. If a cross-plugin change is needed, PR the SPEC side first
 - Don't send PRs to Hermes upstream. [`UPSTREAM.md`](./UPSTREAM.md)
   owns the zero-PR commitment and the optional vendored-layer boundary.
 - Put operator documentation under `docs/user/`, current developer contracts and
@@ -346,9 +346,9 @@ See `SPEC.md §Key generation and verification digest` for the detailed algorith
 
 ## Next steps
 
-- Pick an unchecked item from [`TODO.md`](./TODO.md), then read its behavior in
-  [`SPEC.md`](./SPEC.md) and implementation boundary in [`PLAN.md`](./PLAN.md).
-- For an individual plugin, read the matching SPEC/PLAN sections and focused
+- Read the behavior in [`SPEC.md`](./SPEC.md) and the implementation
+  boundary in the code and its tests.
+- For an individual plugin, read the matching SPEC sections and focused
   tests before changing code.
 - AI coding agents and contributors should follow [`AGENTS.md`](../../AGENTS.md)
   at the repository root (`CLAUDE.md` is a thin include shim pointing at it).
@@ -359,12 +359,9 @@ See `SPEC.md §Key generation and verification digest` for the detailed algorith
 
 - `README.md` — index and status of the developer document set
 - `SPEC.md` — what to build (functional spec)
-- `PLAN.md` — how to build it (implementation plan)
-- `TODO.md` — task ordering and checklist
 - `PATHS.md` — filesystem paths Mordred touches
 - `UPSTREAM.md` — relationship with Hermes upstream
 - `CI.md` — CI workflow details
-- `ROADMAP.md` — deferred candidates and release gates
 
 ## Linux Private Telegram validation
 
@@ -404,12 +401,12 @@ A separate operator-assisted acceptance gate uses the operator's own Telegram
 account: enter API credentials, OTP and 2FA directly in the login screen, then
 perform a small read-only sync, one query, cancellation and logout. Never put
 those credentials or real message content into logs or test fixtures. Report
-this gate as pending when it has not run.
+this gate as not run when it has not run.
 
 ### Native Windows installer and helper validation (C4)
 
-This wizard slice provides installation and helper probes; full Windows product
-acceptance is still incomplete. Use a native PowerShell session and an isolated
+This wizard slice provides installation and helper probes; it does not
+establish full Windows product acceptance. Use a native PowerShell session and an isolated
 Hermes installation/profile. For unpublished code, build a wheel from the sdist
 and supply that exact wheel, rather than assuming a PyPI release contains it:
 
@@ -456,8 +453,8 @@ explicitly if they are outside the profile's default bin directory.
 Run `tests/test_windows_install_powershell.py` natively to exercise PowerShell 5.1
 and pwsh argument passing and exit codes with compiled fixture executables and
 temporary profiles, without network package installation. Native wheel installs,
-TPM probes and ordinary-user Windows 11 acceptance remain separate controller-run
-gates; macOS/Linux unit evidence does not establish those results.
+TPM probes and ordinary-user Windows 11 acceptance need separate native runs;
+macOS/Linux unit evidence does not establish those results.
 
 
 ## Uninstall and retained database recovery
@@ -507,7 +504,7 @@ inspect `<root>/mordred/db-backups.journal.json` and remove it by hand only once
 accounted for the destination and staging paths it names. Never remove a journal
 containing `"operation": "delete"` by hand: if its backup file is already gone, the
 registry keeps an entry with no file, and uninstall and key teardown refuse with
-no command to clear it yet.
+no command to clear it.
 
 `--purge-data` refuses before restoration if known encrypted backups would be
 stranded. Export or manage those backups separately; uninstall never silently

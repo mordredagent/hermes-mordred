@@ -1,9 +1,9 @@
 """Tests for ``mordred_hermes.network.api``.
 
-PR1 defines the public surface (``use`` / ``status`` / ``health`` /
-``blackout_assert``) and a :class:`~typing.Protocol` for the runtime.
-PR2 will land the concrete :mod:`mordred_hermes.network.runtime`
-singleton; until then, tests inject fakes.
+The module defines the public surface (``use`` / ``status`` / ``health`` /
+``blackout_assert``) and a :class:`~typing.Protocol` for the runtime; the
+concrete singleton lives in :mod:`mordred_hermes.network.runtime`, and these
+tests inject fakes.
 
 Tests cover:
 

@@ -33,6 +33,26 @@
     "unexpected": "某個步驟意外停止（第 {line} 行）。打開記錄即可查看是哪個步驟；然後再次打開 Mordred 安裝程式：它會從中斷的地方繼續。",
     "unfinishedKeys": "先前未完成的設定所留下的密鑰無法移除。請再次打開 Mordred 安裝程式。"
   },
+  "progress": {
+    "title": "正在安裝 Mordred",
+    "step": "第 {index} 步，共 {total} 步：{label}",
+    "stepHermes": "正在安裝 Hermes Agent",
+    "stepMordred": "正在安裝 Mordred",
+    "stepHelper": "正在建置 Secure Enclave 輔助程式",
+    "stepRuntime": "正在安裝本機 AI 執行環境",
+    "stepSmallModel": "正在下載小型模型",
+    "stepLargeModel": "正在下載大型模型",
+    "stepConfigure": "正在套用 Mordred 的設定",
+    "stepSetup": "正在設定密鑰和加密",
+    "stepServices": "正在啟動 Mordred",
+    "takesMinutes": "這可能需要幾分鐘。",
+    "touchId": "出現提示時，請以 Touch ID 確認。",
+    "downloadDetail": "{done} / 約 {size} MB（{percent}%）",
+    "elapsed": "已經過時間：{time}",
+    "note": "你可以關閉此視窗：安裝會繼續進行，完成後會有訊息通知你。",
+    "done": "Mordred 已安裝。",
+    "closeWindow": "關閉視窗"
+  },
   "touchId": {
     "approveBrowser": "允許瀏覽器「{label}」連線到 Mordred。代碼 {code}",
     "credentials": "讀取 Mordred 的 Telegram 或郵件登入資訊",

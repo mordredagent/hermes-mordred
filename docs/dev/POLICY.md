@@ -285,7 +285,6 @@ network status resolution, keyvault probes, approvals or installer execution.
 Standalone Windows egress reads use the same checked parser and propagate
 failure; callers must refuse rather than substitute permissive defaults.
 POSIX policy loading and pure policy evaluators retain their existing behavior.
-Audit storage migration is tracked separately from these readers.
 
 ## Native Windows LLM policy decisions
 
@@ -376,5 +375,4 @@ process calls, status/readiness checks, provider evaluation or audit writes.
 The `auth.json` provider fallback is Hermes credential state outside the
 canonical pair; it only chooses the provider this refuse-only session gate
 evaluates, and `pre_api_request` evaluates the actual request provider. POSIX
-readers and behavior are unchanged. Wizard status presentation, native Tor/VPN
-route behavior (C9) and live routes are separate gates.
+readers and behavior are unchanged.

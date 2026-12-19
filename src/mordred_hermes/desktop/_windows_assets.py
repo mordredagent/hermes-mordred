@@ -18,7 +18,7 @@ link, a junction) refuses with its classified reason: no ACL is repaired.
 Removal deletes only the enumerated asset files, each by its checked identity,
 and never a directory: the folders, their permanent ``.mordred-fs.lock`` and
 unknown files stay and are reported, because Windows has no checked recursive
-removal yet. Heavy imports stay function-local.
+removal. Heavy imports stay function-local.
 """
 
 from __future__ import annotations

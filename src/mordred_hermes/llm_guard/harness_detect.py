@@ -60,8 +60,8 @@ _HARNESS_PATTERNS: tuple[re.Pattern[str], ...] = (
 
 # Audit reason — shared with privacy_check's sibling-disable degradation
 # because the operational risk is the same (Mordred cannot observe LLM
-# traffic). The 12-code freeze (POLICY.md) does not yet include a
-# harness-specific reason; if Phase 2 PR2 adds one, swap here.
+# traffic). The reason-code freeze (POLICY.md) has no harness-specific
+# reason.
 _REASON = "mordred.degraded.disable_unprotected"
 
 

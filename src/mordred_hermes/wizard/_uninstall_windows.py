@@ -14,7 +14,7 @@
   -- gate, proof, verification or reset -- leaves Hermes's files, launchers
   and the package installed. Audit and Telegram custody, a retained secret
   store or file vault, and the ``<home>\\mordred`` and ``<home>\\extension``
-  trees are kept and reported: Windows has no checked recursive removal yet,
+  trees are kept and reported: Windows has no checked recursive removal,
   so nothing is force-removed.
 - ``--erase-encrypted`` refuses: sealed memory is never deleted unread.
 
@@ -66,7 +66,7 @@ _GATED = "refuse unless every Hermes gateway is stopped, prove the installed Her
 def erase_refusal() -> int:
     _term.emit_error(
         "uninstall --erase-encrypted is not supported on Windows: sealed memory is never deleted without being "
-        "decrypted, and Windows has no checked recursive removal yet. Run `hermes-mordred uninstall` (it decrypts "
+        "decrypted, and Windows has no checked recursive removal. Run `hermes-mordred uninstall` (it decrypts "
         "memory back first), optionally with --purge-data. Nothing was changed."
     )
     return 1
@@ -181,7 +181,7 @@ def purge_lines(home: Path) -> list[str]:
     for name in ("mordred", "extension"):
         if (home / name).is_dir():
             lines.append(
-                f"keep {home / name}: reported, not removed (Windows has no checked recursive removal yet; remove "
+                f"keep {home / name}: reported, not removed (Windows has no checked recursive removal; remove "
                 "it by hand after checking)"
             )
     return lines
@@ -283,7 +283,7 @@ def kept_lines(plan: UninstallPlan) -> str:
         return "No Mordred data is left."
     return "\n".join(
         [
-            "Kept on Windows -- Mordred data that remains on this machine (no checked recursive removal yet):",
+            "Kept on Windows -- Mordred data that remains on this machine (no checked recursive removal):",
             *lines,
             "Remove these paths by hand once you no longer need them.",
         ]

@@ -376,7 +376,7 @@ class _RefusingPromptIO:
 
     Every method raises :class:`NonInteractiveAbort` -- the only way through
     an interactive flow is for every value to be pre-specified, which the
-    prompt-driven commands do not yet support.
+    prompt-driven commands do not support.
     """
 
     def ask_choice(

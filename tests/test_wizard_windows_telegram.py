@@ -282,7 +282,7 @@ def test_setup_on_a_fresh_home_runs_the_ceremony_then_login_with_acknowledgement
     assert generated(wt) == 1, "only the explicit ceremony generates a key"
     assert role(wt, "memory").current is None and role(wt, "audit").current is None
     assert telegram_setup_cli.WINDOWS_DONE in out
-    assert "not available on Windows yet" in out and "C11" in out
+    assert "is not available on Windows." in out and "C11" not in out
     assert "Restart the Hermes gateway" not in out and "Browser extension: ⚙" not in out
 
 
@@ -514,7 +514,7 @@ CODES = {
     "machine_bound_not_acknowledged": ACK_FLAG,
     "presence_unsupported": ACK_FLAG,
     "custody_unsafe": "never repairs ACLs",
-    "custody_uncertain": "no `keyvault native reconcile` command yet",
+    "custody_uncertain": "no `keyvault native reconcile` command:",
     "custody_broken": "never adopted",
     "tee_unavailable": "keyvault enable-winkey",
     "tee_auth_cancelled": "retry the command",
@@ -783,7 +783,7 @@ def test_ambiguous_forget_deletion_reports_the_reconcile_gap(wt, monkeypatch, ca
     factory = Factory()
     assert telegram_cli.telegram_logout(forget=True, client_factory=factory, input_fn=confirm) == 1
     captured = capsys.readouterr()
-    assert "custody-uncertain" in captured.err and "no `keyvault native reconcile` command yet" in captured.err
+    assert "custody-uncertain" in captured.err and "no `keyvault native reconcile` command:" in captured.err
     assert "nothing is deleted" not in captured.err
     deleted, _, remaining = captured.out.partition("Still present:")
     assert "Deleted:" in deleted and "credentials.sealed" in deleted and "local encrypted archive" in deleted

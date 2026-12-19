@@ -147,8 +147,8 @@ def rewrap_from_device(*, key_id: str, new_passphrase: str, backend: NativeBacke
     if not new_passphrase:
         raise ValueError("vault recovery passphrase must not be empty")
     # The rotation's device unwrap discards its audit entry (kek._noop_audit),
-    # mirroring kek.open_master_key's prompt-free default. Auditing the
-    # rotation itself is a possible follow-up.
+    # mirroring kek.open_master_key's prompt-free default; the rotation itself
+    # is not audited.
     master_bytes = wrap.unwrap_dek(wmk, key_id, audit_sink=_noop_audit, backend=backend)
     try:
         return backup.export(master_bytes, new_passphrase, verification_digest=_recovery_digest(wmk))

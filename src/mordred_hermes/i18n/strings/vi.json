@@ -33,6 +33,26 @@
     "unexpected": "Một bước đã dừng bất ngờ (dòng {line}). Hãy mở nhật ký để xem đó là bước nào; sau đó mở lại trình cài đặt Mordred: trình cài đặt sẽ tiếp tục từ chỗ đã dừng.",
     "unfinishedKeys": "Không thể xóa các khóa của lần thiết lập trước chưa hoàn tất. Hãy mở lại trình cài đặt Mordred."
   },
+  "progress": {
+    "title": "Đang cài đặt Mordred",
+    "step": "Bước {index}/{total}: {label}",
+    "stepHermes": "Đang cài đặt Hermes Agent",
+    "stepMordred": "Đang cài đặt Mordred",
+    "stepHelper": "Đang xây dựng trình trợ giúp Secure Enclave",
+    "stepRuntime": "Đang cài đặt môi trường chạy AI cục bộ",
+    "stepSmallModel": "Đang tải về mô hình nhỏ",
+    "stepLargeModel": "Đang tải về mô hình lớn",
+    "stepConfigure": "Đang áp dụng cài đặt của Mordred",
+    "stepSetup": "Đang thiết lập các khóa và mã hóa",
+    "stepServices": "Đang khởi động Mordred",
+    "takesMinutes": "Việc này có thể mất vài phút.",
+    "touchId": "Hãy xác nhận bằng Touch ID khi được yêu cầu.",
+    "downloadDetail": "{done} / khoảng {size} MB ({percent}%)",
+    "elapsed": "Thời gian đã trôi qua: {time}",
+    "note": "Bạn có thể đóng cửa sổ này: quá trình cài đặt vẫn tiếp tục, và một thông báo sẽ cho bạn biết khi hoàn tất.",
+    "done": "Mordred đã được cài đặt.",
+    "closeWindow": "Đóng cửa sổ"
+  },
   "touchId": {
     "approveBrowser": "Cho phép trình duyệt “{label}” kết nối với Mordred. Mã {code}",
     "credentials": "Đọc thông tin đăng nhập Telegram hoặc email của Mordred",

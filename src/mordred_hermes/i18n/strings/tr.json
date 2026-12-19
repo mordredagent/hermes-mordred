@@ -33,6 +33,26 @@
     "unexpected": "Bir adım beklenmedik şekilde durdu (satır {line}). Hangisi olduğunu görmek için günlüğü açın; ardından Mordred yükleyicisini yeniden açın: kaldığı yerden devam eder.",
     "unfinishedKeys": "Önceki, tamamlanmamış bir kurulumun anahtarları kaldırılamadı. Mordred yükleyicisini yeniden açın."
   },
+  "progress": {
+    "title": "Mordred yükleniyor",
+    "step": "Adım {index}/{total}: {label}",
+    "stepHermes": "Hermes Agent yükleniyor",
+    "stepMordred": "Mordred yükleniyor",
+    "stepHelper": "Secure Enclave yardımcısı derleniyor",
+    "stepRuntime": "Yerel yapay zekâ çalışma ortamı yükleniyor",
+    "stepSmallModel": "Küçük model indiriliyor",
+    "stepLargeModel": "Büyük model indiriliyor",
+    "stepConfigure": "Mordred'in ayarları uygulanıyor",
+    "stepSetup": "Anahtarlar ve şifreleme ayarlanıyor",
+    "stepServices": "Mordred başlatılıyor",
+    "takesMinutes": "Bu birkaç dakika sürebilir.",
+    "touchId": "İstendiğinde Touch ID ile onaylayın.",
+    "downloadDetail": "{done} / yaklaşık {size} MB (%{percent})",
+    "elapsed": "Geçen süre: {time}",
+    "note": "Bu pencereyi kapatabilirsiniz: yükleme devam eder ve bittiğinde bir ileti gösterilir.",
+    "done": "Mordred yüklendi.",
+    "closeWindow": "Pencereyi Kapat"
+  },
   "touchId": {
     "approveBrowser": "“{label}” tarayıcısının Mordred'e bağlanmasına izin ver. Kod {code}",
     "credentials": "Mordred'in Telegram veya posta oturum açma bilgilerini oku",

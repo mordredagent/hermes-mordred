@@ -136,7 +136,7 @@ def test_docs_pr_has_no_execution_workers_but_readme_needs_package():
     assert decide(path="README.md")["linux_packs"] == ["main", "static", "package"]
 
 
-@pytest.mark.parametrize("path", ["docs/dev/CI.md", "docs/dev/SPEC.md", "docs/dev/PLAN.md", "docs/dev/setup.md"])
+@pytest.mark.parametrize("path", ["docs/dev/CI.md", "docs/dev/SPEC.md", "docs/dev/PATHS.md", "docs/dev/setup.md"])
 def test_developer_contract_changes_require_final_validation(path):
     result = decide(path=path)
     assert result["mode"] == "final"

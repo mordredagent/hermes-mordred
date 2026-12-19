@@ -1,6 +1,6 @@
 """``hermes mordred keyvault {enable-se,enable-tpm}`` — native-helper build CLI.
 
-Extracted from :mod:`keyvault_cli` (v2-OS2 follow-up b). These are the commands
+Extracted from :mod:`keyvault_cli`. These are the commands
 that build + install the platform hardware-helper binaries from source:
 
 - ``enable-se``  — macOS Secure Enclave helper (``native/sekey-helper``).
@@ -208,7 +208,7 @@ def cli_enable_se(args: argparse.Namespace) -> int:
 
 
 # -----------------------------------------------------------------------------
-# enable-tpm — build + install the Linux TPM 2.0 helper (v2-OS2 Phase 2c).
+# enable-tpm — build + install the Linux TPM 2.0 helper.
 #
 # The Linux counterpart to enable-se: builds the ``mordred-hermes-tpmkey`` Rust
 # helper (``native/tpmkey-helper``) and verifies it. The TPM is Tier 2
@@ -222,8 +222,8 @@ def cli_enable_se(args: argparse.Namespace) -> int:
 def _tpm_platform_reason() -> str | None:
     """Return why the TPM helper can't be built here, or ``None`` when it can.
 
-    The ``tss-esapi`` / libtss2 backend is Linux-only (Windows TPM via CNG is a
-    separate future helper). A coarse ``Linux`` guard is enough; true TPM
+    The ``tss-esapi`` / libtss2 backend is Linux-only (Windows TPM via CNG is
+    the separate ``mordred-hermes-winkey`` helper). A coarse ``Linux`` guard is enough; true TPM
     *presence* is confirmed by the post-install probe.
     """
     import platform

@@ -381,7 +381,7 @@ def network_answers_from_args(
         else _coerce_seed_bool(existing.get("mullvad_killswitch", False))
     )
 
-    # The provider selection has no CLI flags yet; a non-interactive re-run
+    # The provider selection has no CLI flags; a non-interactive re-run
     # preserves whatever the interactive wizard / config.yaml already set.
     vpn_provider = str(existing.get("vpn_provider") or "mullvad")
     wireguard_config_path = str(existing.get("wireguard_config_path") or "")

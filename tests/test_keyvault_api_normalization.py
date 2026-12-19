@@ -1,6 +1,6 @@
 """Tests for ``mordred_hermes.keyvault.api`` normalization + verify_digest.
 
-Phase 4 PR4 step-A RED (2026-05-15) — implementation lands in step-A GREEN.
+Phase 4 PR4 step-A (2026-05-15).
 
 Codex review HIGH #1 corrected the original "BIP39-style" normalization plan:
 applying NFKD + casefold + whitespace-collapse uniformly to *passphrase* weakens

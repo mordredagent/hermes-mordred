@@ -1,6 +1,6 @@
 """Audit log writer — serialized NDJSON with daily + size rotation, gzip + retention.
 
-Phase 1 implementation per SPEC.md §Audit log policy + TODO.md §1.1:
+Implementation of SPEC.md §Audit log policy:
 
 - File mode ``0o600``, parent dir mode ``0o700``
 - POSIX ``O_APPEND`` open per write with a short-write completion loop
@@ -11,7 +11,7 @@ Phase 1 implementation per SPEC.md §Audit log policy + TODO.md §1.1:
 - In-process ``threading.Lock`` plus a stable ``fcntl.flock`` sidecar lock;
   cooperating Mordred processes cannot interleave rotation/write/rollback
 
-Phase 4 will swap :class:`NDJSONWriter` for ``EncryptedWriter`` behind the
+``mordred_hermes.keyvault.log_encryption.EncryptedWriter`` implements the same
 :class:`Writer` Protocol; the Protocol is frozen here.
 
 Why fd-per-write: keeps the writer fork-safe and tolerant of external file
@@ -90,7 +90,7 @@ class Writer(Protocol):
        :class:`NDJSONWriter` and documented with a misleading ``fff``
        glyph that Python developers might read as ``%f%f%f`` (18-digit
        microseconds). Documenting the exact assembly here prevents
-       a future Phase 4 ``EncryptedWriter`` from silently shipping
+       another implementation such as ``EncryptedWriter`` from silently shipping
        ``ts``-less entries or, worse, microsecond-precision ones.
     2. **Whole-entry atomicity**: a single :meth:`append` call either
        writes the entire serialized entry (one NDJSON line) or none of

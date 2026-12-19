@@ -18,9 +18,9 @@ auto-skip. Set ``MORDRED_SKIP_DOCKER_TESTS=1`` to force skip without
 uninstalling Docker.
 
 Deep ``circuit_status_health`` verification against a real Tor
-ControlPort + stem cookie auth is **deferred to PR3c** (it requires
+ControlPort + stem cookie auth is **not covered here** (it requires
 bind-mounting the data dir so the host can read ``control_auth_cookie``
-— PR3b keeps the harness minimal and proves the SOCKS path end-to-end).
+— the harness stays minimal and proves the SOCKS path end-to-end).
 The unit tests in ``test_paths_tor.py`` already cover the parsing
 layer.
 """

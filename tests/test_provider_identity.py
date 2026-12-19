@@ -83,7 +83,7 @@ def test_non_string_input_degrades_without_raising() -> None:
 def test_replica_matches_hermes_source() -> None:
     """The replica must stay byte-for-byte faithful to the installed Hermes
     ``_PROVIDER_ALIASES``. Replicating (vs importing at runtime) only stays safe
-    if drift is caught here (review finding M1; the planned Phase-3 guard).
+    if drift is caught here (review finding M1).
 
     Skips — rather than fails — when the private upstream symbol can't be
     located, so a future Hermes restructure surfaces as an actionable skip

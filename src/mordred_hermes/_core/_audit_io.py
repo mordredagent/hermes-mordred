@@ -22,7 +22,7 @@ from ._audit_session import read_audit_snapshot as read_audit_snapshot
 
 try:  # POSIX on every supported Phase 1-3 platform (macOS/Linux/WSL2).
     import fcntl
-except ImportError:  # pragma: no cover - Windows native is not supported yet
+except ImportError:  # pragma: no cover - native Windows has no fcntl
     fcntl = None  # type: ignore[assignment]
 
 _AUDIT_THREAD_LOCK: Final = threading.RLock()

@@ -139,8 +139,8 @@ already-published child. Parent security/identity revalidation and cleanup still
 run at the owning boundary. Reports cannot clear publication or the original
 failure; wrong-thread/process and expired receipts cannot report.
 
-These APIs establish shared coordination only. Custody enrollment, memory
-sealing and production encrypted-audit callers remain separate component work.
+These APIs establish shared coordination only; custody enrollment, memory
+sealing and encrypted-audit callers are separate components.
 
 
 ## Wizard consumers (C3)

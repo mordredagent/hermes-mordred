@@ -9,7 +9,7 @@ flag, and installed-runtime proof (C5c) is not reported here.
 
 Excluded capabilities (file vault, env/config/workspace seals, recovery,
 per-use presence) refuse through :func:`refuse_excluded_on_windows`, and the
-not-yet-ported generic secret store through :func:`refuse_unported_on_windows`,
+unported generic secret store through :func:`refuse_unported_on_windows`,
 before any ``_storage``, anchor/backend resolution, lock, mkdir or plaintext
 operation. Retained artifacts are only reported, never adopted or erased.
 """
@@ -114,14 +114,14 @@ class ExcludedArtifactReport:
 
 
 class KeyvaultUnsupportedOnWindows(VaultError):
-    """An excluded or not-yet-ported Windows keyvault capability refused before any state change."""
+    """An excluded or unported Windows keyvault capability refused before any state change."""
 
     def __init__(self, capability: UnavailableCapability, operation: str) -> None:
         self.capability = capability
         self.operation = operation
         if capability in UNPORTED_CAPABILITIES:
             self.reason = NOT_PORTED_REASON
-            detail = "is not yet ported to Windows"
+            detail = "is not ported to Windows"
         else:
             self.reason = EXCLUDED_REASON
             detail = "is excluded on Windows"
@@ -135,7 +135,7 @@ def refuse_excluded_on_windows(capability: ExcludedCapability, operation: str) -
 
 
 def refuse_unported_on_windows(capability: UnportedCapability, operation: str) -> None:
-    """Refuse a capability that has no checked Windows port yet; a no-op elsewhere."""
+    """Refuse a capability that has no checked Windows port; a no-op elsewhere."""
     if _platform() == "win32":
         raise KeyvaultUnsupportedOnWindows(capability, operation)
 

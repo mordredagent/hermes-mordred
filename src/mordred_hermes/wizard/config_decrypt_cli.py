@@ -1,6 +1,6 @@
 """``hermes-mordred vault {enable,disable}-config-decrypt`` — config.yaml at-rest opt-in.
 
-ROADMAP v2-F8: put ``~/.hermes/config.yaml`` under the at-rest vault with
+Puts ``~/.hermes/config.yaml`` under the at-rest vault with
 transparent decrypt at Hermes startup (the ``.pth`` hook in
 :mod:`mordred_hermes._pth_bootstrap`). Unlike ``.env`` (lazy via ``os.environ``),
 ``config.yaml`` is read eagerly at import time, so the startup hook materializes
