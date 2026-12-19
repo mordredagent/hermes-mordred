@@ -745,8 +745,7 @@ The owner selected a shared SQLCipher lifecycle for Hermes databases and
 `mordred.db`, with actual Linux and Windows validation on AWS. This
 section defines the acceptance matrix; it is not an execution result. Product code
 merged in #270 on 2026-10-28. The historical heading is retained; unresolved
-source/wheel, Windows 11/Desktop and live-account gates remain open and are
-tracked in GitHub issues. Dated records below keep their original
+source/wheel, Windows 11/Desktop and live-account gates remain open. Dated records below keep their original
 revision and scope; documentation reconciliation does not upgrade those results.
 
 Reuse the retained NitroTPM hosts in `ap-southeast-1`: Linux

@@ -6,8 +6,7 @@ an existing home, `hermes-mordred databases encrypt`), 4 (monitor), 5 (status
 line), reverse conversion (`databases decrypt`) and both uninstall modes
 implemented. The Desktop database step is specified by
 [startup conversion](SPEC.md#startup-conversion); that work, its live acceptance,
-log-preview redaction and lifecycle review findings remain open and are
-tracked in GitHub issues.
+log-preview redaction and lifecycle review findings remain open.
 
 The selected cross-platform direction is a shared SQLCipher lifecycle for
 Linux and Windows as well as macOS, delivered in PR #270. Its contract is

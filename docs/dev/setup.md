@@ -7,8 +7,7 @@ should start with the repository [`README.md`](../../README.md) or the
 [`Quickstart`](../user/QUICKSTART.md).
 
 This is the operational source for building and verifying the editable
-development environment. [`SPEC.md`](./SPEC.md) describes supported behavior;
-open work is tracked in GitHub issues.
+development environment. [`SPEC.md`](./SPEC.md) describes supported behavior.
 
 ---
 
@@ -346,8 +345,8 @@ See `SPEC.md §Key generation and verification digest` for the detailed algorith
 
 ## Next steps
 
-- Pick an open GitHub issue, then read its behavior in [`SPEC.md`](./SPEC.md)
-  and the implementation boundary in the code and its tests.
+- Read the behavior in [`SPEC.md`](./SPEC.md) and the implementation
+  boundary in the code and its tests.
 - For an individual plugin, read the matching SPEC sections and focused
   tests before changing code.
 - AI coding agents and contributors should follow [`AGENTS.md`](../../AGENTS.md)

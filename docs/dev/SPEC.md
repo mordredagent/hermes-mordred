@@ -363,9 +363,8 @@ browser extension, using a Venice.ai private model.
   that work lands, the archive described here is unchanged.
 
 The remaining hardening work, especially local malware / co-resident process
-mitigations and payment-skill authorization, is tracked as release gates
-in GitHub issues. Documentation must not describe those gates as current
-protection.
+mitigations and payment-skill authorization, remains open. Documentation
+must not describe those gates as current protection.
 
 ### Newly defended via Hermes plugin hooks (no core seam needed)
 
@@ -1254,9 +1253,6 @@ and interactive unless a narrowly scoped confirmation flag exists.
 - audit hash chains, external anchoring, or same-UID tamper resistance;
 - isolated signer/payment authorization;
 - automatic migration of native-key protection tiers.
-
-Future candidates, their release gates and actionable unfinished work are
-tracked in GitHub issues.
 
 ## Windows product completion contract
 

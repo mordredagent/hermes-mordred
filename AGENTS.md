@@ -104,5 +104,4 @@ See `docs/dev/CI.md` for exact evidence and rerun rules.
 - Source-of-truth map: `SPEC.md` (what to build), `CI.md` (CI policy),
   `PATHS.md` (filesystem paths), `POLICY.md` (policy schema and audit reason
   codes), `HOOK_PAYLOADS.md` (consumed Hermes hook fields), `UPSTREAM.md`
-  (relationship with Hermes upstream) — all under `docs/dev/`. Open work is
-  tracked in GitHub issues.
+  (relationship with Hermes upstream) — all under `docs/dev/`.

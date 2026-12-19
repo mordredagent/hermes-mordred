@@ -35,7 +35,6 @@ tree solely as history.
 - Installation and operation: [Quickstart](../user/QUICKSTART.md),
   [Usage](../user/USAGE.md), [Telegram](../user/TELEGRAM.md) and
   [Extension](../user/EXTENSION.md).
-- Selecting work: open and deferred work is tracked in GitHub issues.
 - Changing behavior: SPEC for the contract, the code and its tests for the
   implementation shape, PATHS for storage ownership, and CI for the required
   validation.

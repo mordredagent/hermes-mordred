@@ -28,8 +28,8 @@ version-pinned and would not turn this repository into an upstream fork.
 
 Use public plugin hooks and standalone wrappers where they provide an honest
 boundary. If a security requirement cannot be enforced there, keep the
-limitation explicit and move a version-pinned vendored-layer proposal through
-a GitHub issue → SPEC before implementation. Do not describe a desired upstream
+limitation explicit and move a version-pinned vendored-layer proposal into
+SPEC before implementation. Do not describe a desired upstream
 hook as if Mordred controls or has requested it.
 
 Issues created by the upstream-drift workflow are local Mordred issues. They
