@@ -315,7 +315,7 @@ def test_linux_legacy_policy_uncertain_retirement_retains_source_and_rows(tmp_pa
 
 def test_native_mail_credential_roundtrip_distinct_roles(tmp_path):
     store, native = native_store(tmp_path)
-    other = "mordred-hermes.telegram.credentials.v1"
+    other = "hermes-mordred.telegram.credentials.v1"
     wrap.generate_wrapping_key(other, backend=native.backend)
     public = wrap.get_wrapping_key_public(other, backend=native.backend)
     store.ensure_key(require_presence=False)

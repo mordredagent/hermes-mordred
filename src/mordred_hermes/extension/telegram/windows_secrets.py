@@ -8,7 +8,7 @@ unchanged: :func:`.secrets.encode` JSON sealed into
 non-secret ``credentials.meta.json``. Only the wrap differs: ``wrap_blob`` is
 the 127-byte MRKW wrap of a fresh data key to the *current* generation of the
 independent C5a ``telegram`` role, under the existing logical key id
-``mordred-hermes.telegram.credentials.v1`` and the role's profile-scoped
+``hermes-mordred.telegram.credentials.v1`` and the role's profile-scoped
 native selector (checked home identity, token SID, profile/generation nonces).
 
 Rules enforced here:

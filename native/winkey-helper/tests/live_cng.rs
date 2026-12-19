@@ -26,7 +26,7 @@ fn gate() {
 }
 
 fn tag() -> String {
-    let mut bytes = b"mordred-hermes.live-test.".to_vec();
+    let mut bytes = b"hermes-mordred.live-test.".to_vec();
     let mut random = [0u8; 16];
     OsRng.fill_bytes(&mut random);
     bytes.extend(random);
@@ -34,7 +34,7 @@ fn tag() -> String {
 }
 
 fn request(value: Value) -> (bool, Value) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_mordred-hermes-winkey"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_hermes-mordred-winkey"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

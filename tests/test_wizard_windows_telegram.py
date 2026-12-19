@@ -159,7 +159,7 @@ def wt(tg, monkeypatch):
 
 def _telegram_seams(monkeypatch, c, home, backend):
     """Helper presence, runtime admission, the CNG backend, memory and a synthetic session."""
-    helper = str(home.parent / "bin" / "mordred-hermes-winkey.exe")
+    helper = str(home.parent / "bin" / "hermes-mordred-winkey.exe")
     monkeypatch.setattr(_seckey_helper, "find_winkey_helper", lambda: helper)
     monkeypatch.setattr(_memory_storage, "windows_memory_runtime_admitted", lambda executable=None: True)
     monkeypatch.setattr(c, "windows_backend", lambda: backend)

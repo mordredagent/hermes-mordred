@@ -134,7 +134,7 @@ def test_scoped_id_supports_a_surrogateescape_profile_path(tmp_path: Path) -> No
     first = _native_key_id.scoped_native_key_id(root, "default")
 
     assert first == _native_key_id.scoped_native_key_id(root, "default")
-    assert first.startswith("mordred-hermes.native.v1.")
+    assert first.startswith("hermes-mordred.native.v1.")
 
 
 def test_scoped_id_canonicalizes_parent_directory_aliases(tmp_path: Path) -> None:
@@ -486,7 +486,7 @@ def test_legacy_row_stays_readable_but_reset_never_deletes_global_id(tmp_path: P
     assert root.exists()
 
 
-@pytest.mark.parametrize("persisted", [None, 7, "", "mordred-hermes.native.v1.foreign"])
+@pytest.mark.parametrize("persisted", [None, 7, "", "hermes-mordred.native.v1.foreign"])
 def test_present_invalid_native_id_retains_all_state(
     tmp_path: Path,
     persisted: object,
@@ -1176,3 +1176,17 @@ def test_mral_noncanonical_base64_is_rejected_before_backend_io(tmp_path: Path) 
         )
 
     assert backend.calls == []
+
+
+def test_scoped_native_key_id_uses_the_hermes_mordred_namespace_and_domains(tmp_path: Path) -> None:
+    import hashlib
+
+    root = tmp_path / "profile" / "mordred" / "keyvault"
+    root_bytes = os.fsencode(_native_key_id._normalized_root(root))
+    profile = hashlib.sha256(b"hermes-mordred.native-profile.v1\0" + root_bytes).hexdigest()[:32]
+    logical = hashlib.sha256(b"hermes-mordred.native-logical.v1\0" + b"default").hexdigest()[:32]
+
+    native_id = _native_key_id.scoped_native_key_id(root, "default")
+
+    assert native_id.startswith("hermes-mordred.native.v1.")
+    assert native_id == f"hermes-mordred.native.v1.{profile}.{logical}"

@@ -395,7 +395,7 @@ the latter explicitly. Stop existing gateways before enabling memory.
 ```sh
 uv sync --extra dev --extra keyvault --extra extension --extra telegram
 export HERMES_HOME=/tmp/mordred-linux-telegram-acceptance
-export MORDRED_TPMKEY_HELPER=/path/to/mordred-hermes-tpmkey
+export MORDRED_TPMKEY_HELPER=/path/to/hermes-mordred-tpmkey
 export MORDRED_LINUX_TELEGRAM_TEST=1
 unset TCTI MORDRED_TPM_TEST MORDRED_TPMKEY_STORE HERMES_MEMORY_KEY
 uv run pytest -v -o addopts='' tests/integration/test_linux_telegram_tpm.py

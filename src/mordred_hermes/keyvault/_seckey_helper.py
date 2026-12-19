@@ -1,4 +1,4 @@
-"""Subprocess ``_SecKeyOps`` backed by the ad-hoc-signed ``mordred-hermes-sekey`` CLI.
+"""Subprocess ``_SecKeyOps`` backed by the ad-hoc-signed ``hermes-mordred-sekey`` CLI.
 
 An unsigned / ad-hoc-signed Python interpreter cannot carry the
 ``keychain-access-groups`` entitlement, so persisting Secure Enclave keys
@@ -21,7 +21,7 @@ error-translation logic (``_translate_error``, ``errSec*`` branches) run
 unchanged regardless of whether the SE op went through pyobjc or the helper.
 
 The Swift source and wire protocol live in
-``mordred-hermes/native/sekey-helper/`` (see its README).
+``hermes-mordred/native/sekey-helper/`` (see its README).
 """
 
 from __future__ import annotations
@@ -38,17 +38,17 @@ from ._native_deletion import _assert_native_tag_delete
 from ._seckey_errors import _OPS_REASONS, _OpsError
 
 # Helper executable name (as installed by native/sekey-helper/build.sh).
-_HELPER_NAME = "mordred-hermes-sekey"
+_HELPER_NAME = "hermes-mordred-sekey"
 
 # Linux TPM 2.0 helper executable name (native/tpmkey-helper/build.sh). It
 # speaks the identical JSON-over-stdio protocol as the Secure-Enclave helper,
 # so :class:`_HelperSecKeyOps` drives either one unchanged.
-_TPM_HELPER_NAME = "mordred-hermes-tpmkey"
+_TPM_HELPER_NAME = "hermes-mordred-tpmkey"
 
 # Windows CNG helper executable name (native/winkey-helper/build script). Same
 # JSON-over-stdio protocol as the SE / TPM helpers (CNG Platform Crypto Provider
 # / TPM-backed ECDH P-256), so :class:`_HelperSecKeyOps` drives it unchanged.
-_WIN_HELPER_NAME = "mordred-hermes-winkey.exe"
+_WIN_HELPER_NAME = "hermes-mordred-winkey.exe"
 
 # Wall-clock budget for a single helper invocation. Generous because the
 # ``ecdh`` command blocks on the Touch ID / passcode system prompt — the user
@@ -83,7 +83,7 @@ def _find_named_helper(env_var: str, name: str) -> str | None:
 
 
 def find_sekey_helper() -> str | None:
-    """Locate the macOS Secure-Enclave helper (``mordred-hermes-sekey``)."""
+    """Locate the macOS Secure-Enclave helper (``hermes-mordred-sekey``)."""
     return _find_named_helper("MORDRED_SEKEY_HELPER", _HELPER_NAME)
 
 
@@ -102,7 +102,7 @@ def find_sekey_sign_helper() -> str | None:
 
 
 def find_tpmkey_helper() -> str | None:
-    """Locate the Linux TPM 2.0 helper (``mordred-hermes-tpmkey``)."""
+    """Locate the Linux TPM 2.0 helper (``hermes-mordred-tpmkey``)."""
     return _find_named_helper("MORDRED_TPMKEY_HELPER", _TPM_HELPER_NAME)
 
 
@@ -212,7 +212,7 @@ def _locate_native_source(subdir: str, is_source: Callable[[Path], bool]) -> Pat
 
 
 def _is_sekey_source(candidate: Path) -> bool:
-    """True when ``candidate`` is a genuine ``mordred-hermes-sekey`` Swift package.
+    """True when ``candidate`` is a genuine ``hermes-mordred-sekey`` Swift package.
 
     Anti-hijack rationale lives on :func:`_is_native_source`; the Swift
     manifest is ``Package.swift`` and the entry point
@@ -237,7 +237,7 @@ def _locate_helper_source() -> Path | None:
 
 
 def _is_tpmkey_source(candidate: Path) -> bool:
-    """True when ``candidate`` is a genuine ``mordred-hermes-tpmkey`` crate.
+    """True when ``candidate`` is a genuine ``hermes-mordred-tpmkey`` crate.
 
     Anti-hijack rationale lives on :func:`_is_native_source`; the Cargo
     manifest is ``Cargo.toml`` and the entry point ``src/main.rs``.

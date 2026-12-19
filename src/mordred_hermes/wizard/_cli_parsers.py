@@ -148,7 +148,7 @@ def _add_uninstall(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> 
     p.add_argument(
         "--remove-helper",
         action="store_true",
-        help="Also remove the Mordred-built native helper in ~/.local/bin (mordred-hermes-sekey / -tpmkey)",
+        help="Also remove the Mordred-built native helper in ~/.local/bin (hermes-mordred-sekey / -tpmkey)",
     )
     p.set_defaults(func=_handle_uninstall)
 

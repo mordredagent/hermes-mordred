@@ -259,8 +259,7 @@ A server already answering at the endpoint that Hermes did not start is used
 but never stopped. Material the model answered without a usable line is not
 asked again for six hours, so it cannot keep the server running. Use absolute
 paths in the command (the LaunchAgent starts in the Hermes home), for example
-for the Mac installer's folder (`~/.mordred-hermes` on a Mac that 0.3.0a7 to
-0.3.0a9 installed):
+for the Mac installer's folder:
 
 ```bash
 export MORDRED_RECALL_LLM_ENDPOINT=http://127.0.0.1:8081/v1

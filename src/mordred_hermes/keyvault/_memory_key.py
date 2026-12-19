@@ -124,7 +124,7 @@ def memory_key_path(home: Path) -> Path:
 
 
 def memory_key_id(home: Path) -> str:
-    return "mordred-hermes.memory.v1." + hashlib.sha256(str(home.resolve()).encode()).hexdigest()[:16]
+    return "hermes-mordred.memory.v1." + hashlib.sha256(str(home.resolve()).encode()).hexdigest()[:16]
 
 
 def linux_memory_backend(home: Path) -> NativeBackend:

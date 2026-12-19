@@ -105,7 +105,7 @@ def test_receipt_requires_exact_live_pending_owner(tmp_path, invalid):
         if invalid == "forged":
             supplied = object.__new__(_storage.KeyvaultCustody)
         elif invalid == "wrong-selector":
-            selector = "mordred-hermes.memory.arbitrary"
+            selector = "hermes-mordred.memory.arbitrary"
         elif invalid == "wrong-backend":
             target = _SecKeyBackend(ops=ops, sw_ops=None, legacy_ops=None)
         elif invalid == "committed":

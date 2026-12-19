@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, cast
 
 _OWNER = "hermes-mordred-windows-installer-v1"
-_WINKEY = "mordred-hermes-winkey.exe"
+_WINKEY = "hermes-mordred-winkey.exe"
 _LAUNCHER = "hermes-mordred.ps1"
 
 

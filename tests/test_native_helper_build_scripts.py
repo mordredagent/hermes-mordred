@@ -12,8 +12,8 @@ import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _HELPERS = (
-    ("sekey-helper", "MORDRED_SEKEY_INSTALL_DIR", "mordred-hermes-sekey"),
-    ("tpmkey-helper", "MORDRED_TPMKEY_INSTALL_DIR", "mordred-hermes-tpmkey"),
+    ("sekey-helper", "MORDRED_SEKEY_INSTALL_DIR", "hermes-mordred-sekey"),
+    ("tpmkey-helper", "MORDRED_TPMKEY_INSTALL_DIR", "hermes-mordred-tpmkey"),
 )
 
 
@@ -35,8 +35,8 @@ if [[ "$*" == *"--show-bin-path"* ]]; then
     exit 0
 fi
 mkdir -p "$out"
-printf 'complete-new-helper' > "$out/mordred-hermes-sekey"
-chmod 0755 "$out/mordred-hermes-sekey"
+printf 'complete-new-helper' > "$out/hermes-mordred-sekey"
+chmod 0755 "$out/hermes-mordred-sekey"
 """,
     )
     _write_executable(
@@ -44,8 +44,8 @@ chmod 0755 "$out/mordred-hermes-sekey"
         """#!/usr/bin/env bash
 set -euo pipefail
 mkdir -p target/release
-printf 'complete-new-helper' > target/release/mordred-hermes-tpmkey
-chmod 0755 target/release/mordred-hermes-tpmkey
+printf 'complete-new-helper' > target/release/hermes-mordred-tpmkey
+chmod 0755 target/release/hermes-mordred-tpmkey
 """,
     )
     _write_executable(fake_bin / "codesign", "#!/usr/bin/env bash\nexit 0\n")

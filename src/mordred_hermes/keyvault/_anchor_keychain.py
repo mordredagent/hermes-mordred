@@ -41,7 +41,7 @@ every open in another one ask for the password -- a few times per flow, since
 every open and every commit touches the item.
 
 :class:`HelperAnchorStore` therefore keeps the anchor in an item that the
-Secure Enclave helper (``mordred-hermes-sekey``) creates and reads (its service
+Secure Enclave helper (``hermes-mordred-sekey``) creates and reads (its service
 is :data:`HELPER_SERVICE`, fixed inside the helper). Every Python process on the
 machine goes through the same helper binary, and its build is reproducible (see
 ``native/sekey-helper/build.sh``), so the item's ACL keeps matching. The data-
@@ -75,12 +75,12 @@ errSecInteractionNotAllowed: Final = -25308
 
 # Keychain ``kSecAttrService`` for every vault anchor item. The per-vault
 # ``anchor_label`` becomes the ``kSecAttrAccount`` within this service.
-DEFAULT_SERVICE: Final = "mordred-hermes.vault.anchor"
+DEFAULT_SERVICE: Final = "hermes-mordred.vault.anchor"
 
 # ``kSecAttrService`` of the helper-owned anchor items. The helper hard-codes it
 # (``native/sekey-helper``); it is mirrored here for documentation and tests only
 # -- Python never passes a service name to the helper.
-HELPER_SERVICE: Final = "mordred-hermes.vault.anchor.sekey"
+HELPER_SERVICE: Final = "hermes-mordred.vault.anchor.sekey"
 
 
 class KeychainAnchorError(AnchorError):
@@ -294,7 +294,7 @@ class _HelperAnchorUnsupported(Exception):
 
 
 class _HelperAnchorOps:
-    """Anchor item I/O through the ``mordred-hermes-sekey`` helper.
+    """Anchor item I/O through the ``hermes-mordred-sekey`` helper.
 
     One method call is one helper process. The helper itself calls
     ``SecItem*`` on a generic-password item under its fixed

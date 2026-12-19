@@ -144,16 +144,16 @@ def _install_sh_marker(name: str) -> str:
     return match.group(1)
 
 
-def _old_launcher(path: Path, marker_name: str = "LAUNCHER_MARKER") -> str:
+def _old_launcher(path: Path) -> str:
     """Write the launcher an earlier ``install.sh`` left; returns its text."""
-    text = f'#!/usr/bin/env bash\n{_install_sh_marker(marker_name)} Safe to delete.\necho "old install: $*"\n'
+    text = f'#!/usr/bin/env bash\n{_install_sh_marker("LAUNCHER_MARKER")} Safe to delete.\necho "old install: $*"\n'
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     path.chmod(0o755)
     return text
 
 
-@pytest.mark.parametrize("in_the_way", ["mordred-hermes", "hermes-mordred", "hermes-mordred-previously-installed"])
+@pytest.mark.parametrize("in_the_way", ["hermes-mordred", "hermes-mordred-previously-installed"])
 def test_a_file_mordred_did_not_make_stops_the_install_before_it_starts(tmp_path: Path, in_the_way: str) -> None:
     bin_dir = tmp_path / "home" / ".local" / "bin"
     launcher = bin_dir / "hermes-mordred"
@@ -186,11 +186,10 @@ def test_a_link_to_an_old_launcher_is_not_replaced(tmp_path: Path, name: str) ->
     assert link.is_symlink()
 
 
-@pytest.mark.parametrize("marker_name", ["LAUNCHER_MARKER", "LEGACY_LAUNCHER_MARKER"])
-def test_an_install_sh_launcher_is_kept_under_another_name(tmp_path: Path, marker_name: str) -> None:
+def test_an_install_sh_launcher_is_kept_under_another_name(tmp_path: Path) -> None:
     bin_dir = tmp_path / "home" / ".local" / "bin"
     launcher = bin_dir / "hermes-mordred"
-    _old_launcher(launcher, marker_name)
+    _old_launcher(launcher)
 
     # Twice: running the installer again must not replace the kept launcher with its own.
     result = _call(tmp_path, tmp_path / "none", "install_wrappers", "install_wrappers")
@@ -201,6 +200,93 @@ def test_an_install_sh_launcher_is_kept_under_another_name(tmp_path: Path, marke
     assert f"is now {kept}" in result.stdout
     ran = subprocess.run([str(kept), "uninstall"], capture_output=True, text=True, check=True)
     assert ran.stdout == "old install: uninstall\n"
+
+
+def test_only_the_hermes_mordred_command_is_added(tmp_path: Path) -> None:
+    bin_dir = tmp_path / "home" / ".local" / "bin"
+    result = _call(tmp_path, tmp_path / "none", "install_wrappers")
+
+    assert result.returncode == 0, result.stderr
+    assert sorted(path.name for path in bin_dir.iterdir()) == ["hermes-mordred"]
+    wrapper = (bin_dir / "hermes-mordred").read_text()
+    home = tmp_path / "home" / ".hermes-mordred"
+    assert f'MORDRED_SEKEY_HELPER="{home}/bin/hermes-mordred-sekey"' in wrapper
+    assert f'exec "{home}/hermes-agent/.hermes/bin/hermes-mordred" "$@"' in wrapper
+
+
+def test_every_command_uses_the_homes_own_helper(tmp_path: Path) -> None:
+    result = _call(tmp_path, tmp_path / "none", "use_home", 'echo "helper: $MORDRED_SEKEY_HELPER"')
+    assert result.returncode == 0, result.stderr
+    assert f"helper: {tmp_path / 'home' / '.hermes-mordred' / 'bin' / 'hermes-mordred-sekey'}" in result.stdout
+
+
+def test_the_default_home_is_hermes_mordred(tmp_path: Path) -> None:
+    result = _reinstall_call(tmp_path, 'install_hermes() { echo "installing into: $MORDRED_HOME"; }')
+    assert result.returncode == 0, result.stderr
+    home = (tmp_path / "home").resolve() / ".hermes-mordred"
+    assert f"installing into: {home}" in result.stdout
+    assert f"Mordred lives in {home}. Commands: hermes-mordred (Mordred), hermes-mordred hermes (Hermes)." in (
+        result.stdout + result.stderr
+    )
+
+
+def _pinned_commit() -> str:
+    match = re.search(r'^readonly HERMES_AGENT_COMMIT="([0-9a-f]{40})"', INSTALLER.read_text(), flags=re.MULTILINE)
+    assert match
+    return match.group(1)
+
+
+def test_a_fresh_hermes_is_marked_as_pinned(tmp_path: Path) -> None:
+    home = tmp_path / "home" / ".hermes-mordred"
+    stand_in = 'dir="$6"; mkdir -p "$dir/.hermes/bin"; touch "$dir/.hermes/bin/hermes"; '
+    stand_in += 'chmod +x "$dir/.hermes/bin/hermes"'
+    (tmp_path / "upstream.sh").write_text(stand_in + "\n")
+    result = _call(
+        tmp_path,
+        tmp_path / "none",
+        'WORK_DIR="$HOME"',
+        f'curl() {{ cp "{tmp_path / "upstream.sh"}" "${{@: -1}}"; }}',
+        "install_hermes",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (home / "mordred" / "pinned-hermes").read_text() == _pinned_commit() + "\n"
+    assert (home / "mordred").stat().st_mode & 0o777 == 0o700
+
+
+def test_an_installed_hermes_is_marked_as_pinned(tmp_path: Path) -> None:
+    home = tmp_path / "home" / ".hermes-mordred"
+    (home / "hermes-agent" / ".git").mkdir(parents=True)
+    launcher = home / "hermes-agent" / ".hermes" / "bin" / "hermes"
+    launcher.parent.mkdir(parents=True)
+    launcher.write_text("#!/bin/sh\n")
+    launcher.chmod(0o755)
+    result = _call(
+        tmp_path,
+        tmp_path / "none",
+        'git() { echo "$HERMES_AGENT_COMMIT"; }',
+        "curl() { echo DOWNLOADED; exit 9; }",
+        "install_hermes",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "is already installed" in result.stdout + result.stderr
+    assert (home / "mordred" / "pinned-hermes").read_text() == _pinned_commit() + "\n"
+
+
+def test_a_failed_hermes_install_is_not_marked_as_pinned(tmp_path: Path) -> None:
+    home = tmp_path / "home" / ".hermes-mordred"
+    (tmp_path / "upstream.sh").write_text("exit 7\n")
+    result = _call(
+        tmp_path,
+        tmp_path / "none",
+        'WORK_DIR="$HOME"',
+        f'curl() {{ cp "{tmp_path / "upstream.sh"}" "${{@: -1}}"; }}',
+        "install_hermes",
+    )
+
+    assert result.returncode == 7, result.stdout + result.stderr
+    assert not (home / "mordred" / "pinned-hermes").exists()
 
 
 def test_a_checkout_that_is_not_hermes_mordred_is_refused(tmp_path: Path) -> None:
@@ -504,87 +590,13 @@ def test_unattended_keys_get_no_touch_id_notice(tmp_path: Path) -> None:
         ("", True),
         ('MORDRED_HOME="$HOME/custom"', False),
         ('mkdir -p "$HOME/real"; ln -s "$HOME/real" "$HOME/.hermes-mordred"', False),
-        ('mkdir -p "$HOME/.mordred-hermes/mordred"; use_earlier_home', True),
-        ('mkdir -p "$HOME/real/mordred"; ln -s "$HOME/real" "$HOME/.mordred-hermes"; use_earlier_home', False),
     ],
-    ids=["default-home", "custom-home", "linked-default-home", "earlier-default-home", "linked-earlier-default-home"],
+    ids=["default-home", "custom-home", "linked-default-home"],
 )
 def test_setup_checks_only_its_own_gateway_in_the_default_home(tmp_path: Path, home_line: str, flagged: bool) -> None:
     result = _setup_call(tmp_path, home_line, "run_setup")
     assert result.returncode == 0, result.stderr
     assert ("--standalone-installer" in (tmp_path / "home" / "calls").read_text()) is flagged
-
-
-KEYS = "mordred/keyvault/meta.json"
-VAULT = "mordred/vault/"
-
-
-@pytest.mark.parametrize(
-    ("earlier", "current", "args", "chosen"),
-    [
-        (["hermes-agent/"], None, "", ".mordred-hermes"),
-        (["mordred/"], None, "", ".mordred-hermes"),
-        ([], None, "", ".hermes-mordred"),
-        (None, None, "", ".hermes-mordred"),
-        (["hermes-agent/", KEYS], ["mordred/"], "", ".mordred-hermes"),
-        (["hermes-agent/", VAULT], ["hermes-agent/"], "", ".mordred-hermes"),
-        (["hermes-agent/"], ["mordred/"], "", ".hermes-mordred"),
-        (["hermes-agent/", KEYS], [KEYS], "", ".hermes-mordred"),
-        (["hermes-agent/"], None, '--home "$HOME/x"', "x"),
-    ],
-    ids=[
-        "earlier-hermes",
-        "earlier-mordred",
-        "earlier-empty",
-        "no-earlier",
-        "earlier-keys-current-bare",
-        "earlier-vault-current-unfinished",
-        "neither-has-keys",
-        "both-have-keys",
-        "home-given",
-    ],
-)
-def test_an_install_in_the_earlier_default_folder_stays_there(
-    tmp_path: Path, earlier: list[str] | None, current: list[str] | None, args: str, chosen: str
-) -> None:
-    """0.3.0a7 to 0.3.0a9 installed into ~/.mordred-hermes; its keys are named after that path, so it is never moved.
-
-    Regression: a bare ``mordred/`` that a command made in the new folder took an install with keys away from it.
-    """
-    home = tmp_path / "home"
-    for folder, entries in ((".mordred-hermes", earlier), (".hermes-mordred", current)):
-        if entries is None:
-            continue
-        (home / folder).mkdir(parents=True)
-        for entry in entries:
-            path = home / folder / entry
-            if entry.endswith("/"):
-                path.mkdir(parents=True, exist_ok=True)
-            else:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text("{}")
-    result = _call(tmp_path, tmp_path / "none", f"parse_args {args}", "use_earlier_home", 'echo "home: $MORDRED_HOME"')
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.strip().splitlines()[-1] == f"home: {home / chosen}"
-    assert ("its login items still run" in result.stdout) is (current == [KEYS])
-
-
-@pytest.mark.parametrize(
-    ("earlier", "chosen"),
-    [(True, ".mordred-hermes"), (False, ".hermes-mordred")],
-    ids=["earlier-install", "first-install"],
-)
-def test_main_installs_into_the_earlier_folder_only_when_an_install_is_there(
-    tmp_path: Path, earlier: bool, chosen: str
-) -> None:
-    home = tmp_path / "home"
-    if earlier:
-        (home / ".mordred-hermes" / "hermes-agent").mkdir(parents=True)
-    result = _reinstall_call(tmp_path, 'install_hermes() { echo "installing into: $MORDRED_HOME"; }')
-    assert result.returncode == 0, result.stderr
-    assert f"installing into: {(home / chosen).parent.resolve() / chosen}" in result.stdout
-    other = ".hermes-mordred" if earlier else ".mordred-hermes"
-    assert not (home / other).exists()
 
 
 def test_a_missed_touch_id_without_dialogs_stops_the_install(tmp_path: Path) -> None:

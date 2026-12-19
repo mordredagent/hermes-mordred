@@ -339,13 +339,13 @@ class TestExtract:
         )
         assert drift.extract_hook_payload_fields(tmp_path) == {}
 
-    def test_default_excludes_skip_tests_and_mordred_hermes(self, tmp_path: Path) -> None:
+    def test_default_excludes_skip_tests_and_plugins(self, tmp_path: Path) -> None:
         body = """\
         def f():
             invoke_hook("on_session_start", session_id="s")
         """
         _write(tmp_path, "tests/t.py", body)
-        _write(tmp_path, "mordred-hermes/src/x.py", body)
+        _write(tmp_path, "plugins/x.py", body)
         assert drift.extract_hook_payload_fields(tmp_path) == {}
 
     def test_unparseable_file_is_skipped(self, tmp_path: Path) -> None:
@@ -537,7 +537,7 @@ class TestInstalledHermesCanary:
         updating.
 
         Pre-split, this scanned a vendored Hermes source tree checked into
-        the monorepo alongside this package. Standalone mordred-hermes has no
+        the monorepo alongside this package. Standalone hermes-mordred has no
         such tree — it just depends on the hermes-agent PyPI package — so
         this mirrors upstream-check.yml's approach instead: point the AST
         scanner at the distribution-owned Python sources, including top-level

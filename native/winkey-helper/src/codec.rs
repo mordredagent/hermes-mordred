@@ -16,7 +16,7 @@ pub fn decode_tag(tag_hex: &str) -> Result<Vec<u8>, OpError> {
 pub fn key_name(tag_hex: &str) -> Result<String, OpError> {
     let tag = decode_tag(tag_hex)?;
     Ok(format!(
-        "mordred-hermes:{}",
+        "hermes-mordred:{}",
         hex::encode(Sha256::digest(tag))
     ))
 }

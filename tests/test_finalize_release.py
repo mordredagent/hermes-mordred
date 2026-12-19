@@ -191,7 +191,7 @@ def test_missing_pypi_publication_prevents_tag(release, remote, monkeypatch):
 
 
 @pytest.mark.parametrize("fault", [None, "wrong_version", "missing_sdist", "yanked"])
-def test_checks_both_pypi_distributions(release, monkeypatch, fault):
+def test_checks_the_pypi_distribution(release, monkeypatch, fault):
     visited = []
 
     def get(url, **kwargs):
@@ -199,13 +199,12 @@ def test_checks_both_pypi_distributions(release, monkeypatch, fault):
         name = url.split("/")[-3]
         files = [{"packagetype": "bdist_wheel", "yanked": False}, {"packagetype": "sdist", "yanked": False}]
         version = "0.2.0a1"
-        if name == "mordred-hermes":
-            if fault == "wrong_version":
-                version = "0.2.0a0"
-            elif fault == "missing_sdist":
-                files.pop()
-            elif fault == "yanked":
-                files[0]["yanked"] = True
+        if fault == "wrong_version":
+            version = "0.2.0a0"
+        elif fault == "missing_sdist":
+            files.pop()
+        elif fault == "yanked":
+            files[0]["yanked"] = True
         return {"info": {"name": name, "version": version}, "urls": files}
 
     monkeypatch.setattr(release, "request_json", get)
@@ -215,10 +214,7 @@ def test_checks_both_pypi_distributions(release, monkeypatch, fault):
             release.verify_pypi("0.2.0a1", "example/repo", SHA)
     else:
         release.verify_pypi("0.2.0a1", "example/repo", SHA)
-    assert visited == [
-        "https://pypi.org/pypi/hermes-mordred/0.2.0a1/json",
-        "https://pypi.org/pypi/mordred-hermes/0.2.0a1/json",
-    ]
+    assert visited == ["https://pypi.org/pypi/hermes-mordred/0.2.0a1/json"]
 
 
 def test_only_404_means_missing_github_object(release, monkeypatch):
@@ -362,9 +358,9 @@ def test_provenance_binds_published_file_to_release_commit(release, monkeypatch,
         release.verify_provenance("hermes-mordred", "0.2.0a1", file, "example/repo", SHA)
 
 
-def test_canonical_from_another_commit_blocks_all_github_writes(release, remote, monkeypatch):
-    # Restore real PyPI validation; simulate canonical A and compat B with one
-    # version. The finalizer must reject A before tagging the compat SHA B.
+def test_release_from_another_commit_blocks_all_github_writes(release, remote, monkeypatch):
+    # Restore real PyPI validation; simulate files published from commit B while
+    # the run finalizes commit A. The finalizer must reject them before tagging A.
     spec = importlib.util.spec_from_file_location("fresh_finalizer", ROOT / "tools/finalize_release.py")
     fresh = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fresh)
@@ -387,13 +383,13 @@ def test_canonical_from_another_commit_blocks_all_github_writes(release, remote,
     assert remote.release is None
 
 
-def test_workflow_finalizes_only_after_successful_production_compat_publish():
+def test_workflow_finalizes_only_after_successful_production_release_publish():
     from ruamel.yaml import YAML
 
     workflow = YAML(typ="safe").load((ROOT / ".github/workflows/release.yml").read_text())
     job = workflow["jobs"].get("github-release")
     assert job is not None, "publication does not yet finalize tags and release notes"
     assert job["needs"] == "publish"
-    assert job["if"] == "${{ inputs.target == 'pypi' && inputs.mode == 'compat' }}"
+    assert job["if"] == "${{ inputs.target == 'pypi' && inputs.mode == 'release' }}"
     assert job["permissions"] == {"contents": "write", "pull-requests": "read"}
     assert workflow["permissions"] == {"contents": "read"}

@@ -62,7 +62,7 @@ class MemoryVault:
 
     def open(self) -> tuple[MemoryVault, str]:
         self.opens += 1
-        return self, "mordred-hermes.vault.test"
+        return self, "hermes-mordred.vault.test"
 
     def store(self, **kwargs: Any) -> trust.TrustStore:
         return trust.TrustStore(opener=self.open, probe=lambda: self.generation, **kwargs)
