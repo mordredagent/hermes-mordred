@@ -70,6 +70,7 @@ pre-push:
         tests/test_mordred_plugin.py
         tests/test_imports.py
         tests/extension/test_extension_api_server.py
+        tests/extension/test_extension_chat.py
         tests/extension/test_extension_rpc.py
     # Test files this branch adds or changes relative to dev (the PR scope).
     changed-tests:

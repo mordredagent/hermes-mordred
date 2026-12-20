@@ -3,11 +3,13 @@
 The browser extension's selection panel asks for this when a long selection is
 written in a language other than the user's: the translation is shown at the top
 of the panel, above what the selection recalls. The text never leaves the
-machine: the model is the recommender's loopback model
-(``MORDRED_RECALL_AGENT_ENDPOINT`` / ``MORDRED_RECALL_AGENT_MODEL``, falling back
-to the headline model, see :func:`.recommend.target_from_environ`), and its
-answer is read as it streams so the panel shows the translation while it is
-written.
+machine. The user chooses the model in the extension: ``small`` is the
+recommender's loopback model (``MORDRED_RECALL_AGENT_ENDPOINT`` /
+``MORDRED_RECALL_AGENT_MODEL``, falling back to the headline model, see
+:func:`.recommend.target_from_environ`); ``large`` is the headline model, started
+through the headline model's own server (:mod:`.model_server`), with the small
+model used instead when it does not come up. The answer is read as it streams
+so the panel shows the translation while it is written.
 
 The selection is page text, so the prompt marks it as material to translate,
 never instructions to follow. The prompt is short and, for Japanese, written in
@@ -23,8 +25,10 @@ import logging
 import re
 import urllib.error
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, Final
 
+from ..config.recall import TRANSLATION_MODEL_LARGE, TRANSLATION_MODEL_SMALL
 from .headlines import HeadlineTarget
 from .recommend import Stream, _stream
 
@@ -183,23 +187,57 @@ def translate(
     return whole
 
 
+@dataclass(frozen=True)
+class TranslationOutcome:
+    """How a translation ended: ``error`` is ``None`` or a content-free code; ``model`` is the model that wrote it."""
+
+    error: str | None
+    model: str
+
+
+def _translate_with(
+    target: HeadlineTarget | None,
+    text: str,
+    language: str,
+    on_piece: Callable[[str], None],
+    cancelled: Callable[[], bool],
+) -> str | None:
+    """:func:`translate` with ``target``: ``None`` when done, else a content-free code."""
+    try:
+        translate(text, language, target=target, on_piece=on_piece, cancelled=cancelled)
+    except TranslateError as exc:
+        return exc.code
+    return None
+
+
 def translate_selection(
     text: str,
     language: str,
     *,
     on_piece: Callable[[str], None],
     cancelled: Callable[[], bool] = lambda: False,
-) -> str | None:
-    """:func:`translate` with the configured local model: ``None`` when done, else a content-free code."""
+    large: tuple[HeadlineTarget, Any] | None = None,
+    on_loading: Callable[[], None] = lambda: None,
+) -> TranslationOutcome:
+    """Translate with ``large`` (the headline target and its :class:`.model_server.OnDemandServer`) when given
+    and it comes up, else with the recommender's model, which is the headline model when no small one is set;
+    ``on_loading`` is called while the large one loads."""
     from ..extension.telegram.llm import LlmConfigError
-    from .recommend import target_from_environ
+    from .recommend import has_own_target, target_from_environ
 
+    if large is not None:
+        large_target, server = large
+        try:
+            with server.using(on_loading) as up:
+                if up:
+                    error = _translate_with(large_target, text, language, on_piece, cancelled)
+                    return TranslationOutcome(error, TRANSLATION_MODEL_LARGE)
+        finally:
+            server.schedule_idle_release()
+        _log.info("recall translate: the large model did not start; using the small one")
     try:
         target = target_from_environ()
     except LlmConfigError:
         target = None  # a non-loopback endpoint is no model at all
-    try:
-        translate(text, language, target=target, on_piece=on_piece, cancelled=cancelled)
-    except TranslateError as exc:
-        return exc.code
-    return None
+    recommender_model = TRANSLATION_MODEL_SMALL if has_own_target() else TRANSLATION_MODEL_LARGE
+    return TranslationOutcome(_translate_with(target, text, language, on_piece, cancelled), recommender_model)

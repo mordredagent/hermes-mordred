@@ -199,6 +199,7 @@ def test_full_server_flow():
         "imports_v1",
         "health_v1",
         "chat_model_v1",
+        "translation_model_v1",
     ]
     assert r["enc_type"] == "encrypt_result"
     assert r["dec_plaintext"] == "秘密"

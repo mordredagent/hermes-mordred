@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import sys
 import urllib.error
 import urllib.request
@@ -108,14 +107,13 @@ def _headlines(probe: Probe) -> dict[str, Any]:
 
 def _recommend(probe: Probe) -> dict[str, Any]:
     from ..extension.telegram.llm import LlmConfigError
-    from ..recall.recommend import ENDPOINT_ENV, MODEL_ENV, target_from_environ
+    from ..recall.recommend import has_own_target, target_from_environ
 
     try:
         item = _local_model("recommend", target_from_environ(), probe)
     except LlmConfigError:
         return _item("recommend", "down", "model_not_local")
-    own = os.environ.get(ENDPOINT_ENV, "").strip() and os.environ.get(MODEL_ENV, "").strip()
-    if item["code"] != "model_not_configured" and not own:
+    if item["code"] != "model_not_configured" and not has_own_target():
         # On the large headline model (answering or not): the small one, which also translates, is missing.
         item["code"] = "uses_headline_model"
     return item

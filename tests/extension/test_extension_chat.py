@@ -203,6 +203,7 @@ def test_detached_turn_merges_with_superseding_turn(monkeypatch, _mem_history):
     import threading
 
     gate = threading.Event()
+    started = threading.Event()
 
     def _msgs(base, message, answer):
         return [
@@ -216,6 +217,7 @@ def test_detached_turn_merges_with_superseding_turn(monkeypatch, _mem_history):
             # Like Hermes: the returned history holds the words as typed, not the model's copy.
             message = persist_user_message if persist_user_message is not None else message
             stream_callback("slow-chunk")
+            started.set()
             gate.wait(timeout=10)
             return {
                 "final_response": "slow-answer",
@@ -240,7 +242,12 @@ def test_detached_turn_merges_with_superseding_turn(monkeypatch, _mem_history):
 
     async def scenario():
         consumer = asyncio.ensure_future(_collect(handler("first", {})))
-        await asyncio.sleep(0.1)  # turn 1 is running
+        # Wait until turn 1 is really running in its worker thread (not a fixed sleep).
+        for _ in range(1000):
+            if started.is_set():
+                break
+            await asyncio.sleep(0.01)
+        assert started.is_set(), "turn 1 never started"
         consumer.cancel()  # client vanishes; turn 1 detaches
         with pytest.raises(asyncio.CancelledError):
             await consumer
@@ -257,6 +264,37 @@ def test_detached_turn_merges_with_superseding_turn(monkeypatch, _mem_history):
     contents = [m["content"] for m in persisted]
     assert "fast-answer" in contents, "superseding turn's exchange lost"
     assert "slow-answer" in contents, "detached turn's exchange lost"
+
+
+def test_a_disconnect_as_a_chunk_arrives_is_not_lost():
+    """The client goes away in the same moment the next streamed piece arrives.
+
+    On Python 3.11, ``asyncio.wait_for`` returned the piece and dropped the
+    cancellation, so the turn stayed attached and kept the chat lock until it
+    finished. The disconnect must win."""
+
+    async def scenario():
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[str] = asyncio.Queue()
+        waiting = asyncio.ensure_future(extension_chat._next_item(queue, loop.time() + 30, loop))
+        await asyncio.sleep(0)  # now waiting for the next piece
+        queue.put_nowait("chunk")
+        waiting.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiting
+
+    asyncio.run(scenario())
+
+
+def test_the_turn_deadline_still_ends_the_wait():
+    async def scenario():
+        loop = asyncio.get_running_loop()
+        with pytest.raises(TimeoutError):
+            await extension_chat._next_item(asyncio.Queue(), loop.time() + 0.01, loop)
+        with pytest.raises(TimeoutError):
+            await extension_chat._next_item(asyncio.Queue(), loop.time() - 1, loop)
+
+    asyncio.run(scenario())
 
 
 def test_messages_added_this_turn_normal_case_is_the_tail():

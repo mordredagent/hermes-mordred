@@ -128,9 +128,97 @@ def test_translate_selection_uses_the_agent_model_and_refuses_a_remote_one(monke
     monkeypatch.delenv("MORDRED_RECALL_LLM_MODEL", raising=False)
     monkeypatch.setenv("MORDRED_RECALL_AGENT_ENDPOINT", "https://example.com/v1")
     monkeypatch.setenv("MORDRED_RECALL_AGENT_MODEL", "small")
-    assert tr.translate_selection("x", "ja", on_piece=lambda _p: None) == "recall_agent_unavailable"
+    assert tr.translate_selection("x", "ja", on_piece=lambda _p: None).error == "recall_agent_unavailable"
     monkeypatch.delenv("MORDRED_RECALL_AGENT_ENDPOINT")
-    assert tr.translate_selection("x", "ja", on_piece=lambda _p: None) == "recall_agent_unavailable"
+    assert tr.translate_selection("x", "ja", on_piece=lambda _p: None).error == "recall_agent_unavailable"
+
+
+_LARGE = HeadlineTarget("http://127.0.0.1:8081/v1", "large")
+
+
+class _Server:
+    """Stands in for the headline model's on-demand server."""
+
+    def __init__(self, *, up: bool, loads: bool = True) -> None:
+        self.up = up
+        self.loads = loads
+        self.busy = 0
+        self.checks_scheduled = 0
+
+    def using(self, on_loading: Any) -> Any:
+        server = self
+
+        class _Use:
+            def __enter__(self) -> bool:
+                if server.loads:
+                    on_loading()
+                server.busy += 1
+                return server.up
+
+            def __exit__(self, *_exc: object) -> None:
+                server.busy -= 1
+
+        return _Use()
+
+    def schedule_idle_release(self) -> None:
+        self.checks_scheduled += 1
+
+
+@pytest.fixture
+def small_model(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]]:
+    """The small model configured as the agent model; every request it or the large model gets is recorded."""
+    monkeypatch.setenv("MORDRED_RECALL_AGENT_ENDPOINT", _TARGET.base_url)
+    monkeypatch.setenv("MORDRED_RECALL_AGENT_MODEL", _TARGET.model)
+    calls: list[tuple[str, dict[str, Any]]] = []
+    monkeypatch.setattr(tr, "_stream", _fake_stream(["訳"], calls))
+    return calls
+
+
+def test_the_large_model_translates_once_its_server_is_up(small_model: list[tuple[str, dict[str, Any]]]) -> None:
+    server = _Server(up=True)
+    loading: list[bool] = []
+    outcome = tr.translate_selection(
+        "x", "ja", on_piece=lambda _p: None, large=(_LARGE, server), on_loading=lambda: loading.append(True)
+    )
+    assert outcome == tr.TranslationOutcome(None, "large")
+    assert [(url, body["model"]) for url, body in small_model] == [(f"{_LARGE.base_url}/chat/completions", "large")]
+    assert loading == [True]
+    assert server.busy == 0 and server.checks_scheduled == 1
+
+
+def test_the_small_model_translates_when_the_large_one_does_not_start(
+    small_model: list[tuple[str, dict[str, Any]]],
+) -> None:
+    server = _Server(up=False)
+    outcome = tr.translate_selection("x", "ja", on_piece=lambda _p: None, large=(_LARGE, server))
+    assert outcome == tr.TranslationOutcome(None, "small")
+    assert [body["model"] for _url, body in small_model] == ["small"]
+    assert server.busy == 0 and server.checks_scheduled == 1
+
+
+def test_the_headline_model_is_named_when_it_translates_for_lack_of_a_small_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("MORDRED_RECALL_AGENT_ENDPOINT", raising=False)
+    monkeypatch.delenv("MORDRED_RECALL_AGENT_MODEL", raising=False)
+    monkeypatch.setenv("MORDRED_RECALL_LLM_ENDPOINT", _LARGE.base_url)
+    monkeypatch.setenv("MORDRED_RECALL_LLM_MODEL", _LARGE.model)
+    calls: list[tuple[str, dict[str, Any]]] = []
+    monkeypatch.setattr(tr, "_stream", _fake_stream(["訳"], calls))
+    outcome = tr.translate_selection("x", "ja", on_piece=lambda _p: None)
+    assert [body["model"] for _url, body in calls] == ["large"]
+    assert outcome == tr.TranslationOutcome(None, "large")
+
+
+def test_a_translation_cancelled_while_the_large_model_loads_leaves_the_server_unused(
+    small_model: list[tuple[str, dict[str, Any]]],
+) -> None:
+    server = _Server(up=True)
+    outcome = tr.translate_selection(
+        "x", "ja", on_piece=lambda _p: None, cancelled=lambda: True, large=(_LARGE, server)
+    )
+    assert outcome.error is None
+    assert server.busy == 0 and server.checks_scheduled == 1
 
 
 @pytest.mark.parametrize(
@@ -138,3 +226,28 @@ def test_translate_selection_uses_the_agent_model_and_refuses_a_remote_one(monke
 )
 def test_language_tags(tag: object, ok: bool) -> None:
     assert tr.valid_language(tag) is ok
+
+
+def test_the_service_gives_translation_the_headline_writers_server(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from hermes_mordred.recall.service import RecallService
+
+    monkeypatch.setenv("MORDRED_RECALL_LLM_ENDPOINT", _LARGE.base_url)
+    monkeypatch.setenv("MORDRED_RECALL_LLM_MODEL", _LARGE.model)
+    monkeypatch.delenv("MORDRED_RECALL_LLM_COMMAND", raising=False)
+    asked: list[Any] = []
+    monkeypatch.setattr(tr, "translate_selection", lambda *_a, large, **_k: asked.append(large))
+    service = RecallService(home=tmp_path)
+
+    def translate(model: str) -> None:
+        service.translate("x", "ja", model=model, on_piece=print, on_loading=print, cancelled=lambda: False)
+
+    translate("large")  # no command: Hermes runs no server, so the small model translates
+    monkeypatch.setenv("MORDRED_RECALL_LLM_COMMAND", "/bin/sh -c serve")
+    service = RecallService(home=tmp_path)
+    translate("small")
+    translate("large")
+    writer = service._headline_writer()
+    assert asked[:2] == [None, None]
+    assert asked[2] == (writer.target, writer._server) and writer._server is not None
