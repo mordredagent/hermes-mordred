@@ -1505,7 +1505,8 @@ def test_page_allowlist_entries_are_all_used_by_the_shipped_page():
         pytest.skip("the localhost web app bundle is not built in this checkout")
     html = bundle.read_text("utf-8")
     for action in extension_api._PAGE_ALLOWED:
-        assert f'"{action}"' in html or f"'{action}'" in html, action
+        # The minifier may emit a string literal with any of the three quotes.
+        assert any(f"{q}{action}{q}" in html for q in "\"'`"), action
 
 
 @pytest.mark.parametrize(

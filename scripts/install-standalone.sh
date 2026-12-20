@@ -24,6 +24,7 @@ readonly MORDRED_REPO="mordredagent/hermes-mordred"
 readonly MORDRED_REF="main"
 # A small Bonsai model (translation, recommendations; always running) and a
 # larger Gemma 4 E4B (headlines, topics; started only while it has work).
+# Both are always installed.
 readonly SMALL_MODEL_REPO="prism-ml/Ternary-Bonsai-2-2B-mlx-2bit"
 readonly SMALL_MODEL_REVISION="1c6cbae21f8c38830ce337972b46fdae7b18eaaa"
 readonly LARGE_MODEL_REPO="mlx-community/gemma-4-E4B-it-qat-4bit"
@@ -45,7 +46,6 @@ MORDRED_HOME="$DEFAULT_MORDRED_HOME"
 HOME_CREATED=0
 BIN_DIR="${HOME}/.local/bin"
 SOURCE_DIR=""
-LARGE_MODEL="ask"
 BACKUP_FILE=""
 BACKUP_FILE_GIVEN=0
 MODEL_DIR=""
@@ -284,7 +284,7 @@ progress_write_file() {
   if [[ "$PROGRESS_STATE" == "done" ]]; then
     permille=1000
   fi
-  # Never backward: a step taken out of the list (progress_skip) only makes the bar jump forward.
+  # Never backward.
   if ((permille < PROGRESS_PERMILLE)); then
     permille=$PROGRESS_PERMILLE
   fi
@@ -348,17 +348,6 @@ progress_sub() {
   progress_write
 }
 
-# A later step KEY will not run: it no longer counts.
-progress_skip() {
-  [[ -n "$PROGRESS_FILE" ]] || return 0
-  local key kept=()
-  for key in ${PROGRESS_STEPS[@]+"${PROGRESS_STEPS[@]}"}; do
-    [[ "$key" == "$1" ]] || kept+=("$key")
-  done
-  PROGRESS_STEPS=(${kept[@]+"${kept[@]}"})
-  progress_write
-}
-
 # The install is over: done, or failed with MESSAGE. The window closes on its own.
 progress_finish() {
   [[ -n "$PROGRESS_FILE" ]] || return 0
@@ -415,9 +404,7 @@ progress_start() {
   [[ -n "$UI_LANGUAGE" ]] || UI_LANGUAGE="$(trap - ERR; ui_language)"
   PROGRESS_FILE="$dir/status.json"
   PROGRESS_STARTED="$(date +%s)"
-  PROGRESS_STEPS=(hermes mordred helper runtime smallModel)
-  [[ "$LARGE_MODEL" == no ]] || PROGRESS_STEPS+=(largeModel)
-  PROGRESS_STEPS+=(configure)
+  PROGRESS_STEPS=(hermes mordred helper runtime smallModel largeModel configure)
   [[ "$RUN_SETUP" != 1 ]] || PROGRESS_STEPS+=(setup)
   [[ "$SERVICES" != 1 ]] || PROGRESS_STEPS+=(services)
   PROGRESS_TITLE="$(trap - ERR; msg progress.title "Installing Mordred")"
@@ -442,8 +429,6 @@ Options:
   --bin-dir DIR       Where the command goes (default: ~/.local/bin)
   --from-source DIR   Install hermes-mordred from a local checkout instead of PyPI
   --with-telegram     Also install the Telegram importer
-  --large-model       Download the large model (7 GB) without asking
-  --no-large-model    Do not download the large model
   --model-dir DIR     Use the models already in DIR (one folder per model,
                       as `hf download --local-dir` makes them) instead of
                       downloading them again; they must be the pinned revisions
@@ -491,8 +476,6 @@ parse_args() {
         shift 2
         ;;
       --with-telegram) EXTRA_ARGS+=(--with-telegram); shift ;;
-      --large-model) LARGE_MODEL="yes"; shift ;;
-      --no-large-model) LARGE_MODEL="no"; shift ;;
       --no-services) SERVICES=0; shift ;;
       --no-setup) RUN_SETUP=0; shift ;;
       --unattended-keys) KEY_ARGS=(--unattended-keys); shift ;;
@@ -875,29 +858,6 @@ download_model() {
   info "downloaded $repo"
 }
 
-want_large_model() {
-  case "$LARGE_MODEL" in
-    yes) return 0 ;;
-    no) return 1 ;;
-  esac
-  # Nothing to download: it is already here, or in --model-dir.
-  [[ -d "$(model_path "$LARGE_MODEL_REPO")" ]] && return 0
-  if [[ "$DIALOGS" == 1 ]]; then
-    local download
-    download="$(msg button.download "Download")"
-    [[ "$(dialog "$(msg installer.largeModel "Also download the large model (Gemma 4 E4B, about 7 GB)? It writes headlines and topics for your history. You can add it later by opening the Mordred installer again.")" "$(msg button.notNow "Not now")" "$download")" == "$download" ]]
-    return
-  fi
-  if [[ ! -t 0 ]]; then
-    info "skipping the large model (7 GB); run again with --large-model to add it"
-    return 1
-  fi
-  local answer
-  printf '\nThe large model (Gemma 4 E4B, about 7 GB) writes headlines and topics.\n'
-  read -r -p "Download it now? [y/N] " answer
-  [[ "$answer" == [yY]* ]]
-}
-
 # Whether this home's .env is encrypted and in use from the vault: enrolled, and not turned off by the user.
 is_env_encryption_active() {
   local encryption_statuses first_target env_active
@@ -940,18 +900,16 @@ configure_models() {
     MORDRED_RECALL_AGENT_ENDPOINT "http://127.0.0.1:${SMALL_PORT}/v1"
     MORDRED_RECALL_AGENT_MODEL "$small"
   )
-  if [[ -d "$large" ]]; then
-    # Hermes starts the large model only while it has work, and stops it when idle.
-    local command
-    # Split like a shell would (shlex) when Hermes runs it: quote the paths.
-    printf -v command '%q -m mlx_vlm.server --model %q --host 127.0.0.1 --port %s --enable-thinking' \
-      "$python" "$large" "$LARGE_PORT"
-    recall_settings+=(
-      MORDRED_RECALL_LLM_ENDPOINT "http://127.0.0.1:${LARGE_PORT}/v1"
-      MORDRED_RECALL_LLM_MODEL "$large"
-      MORDRED_RECALL_LLM_COMMAND "$command"
-    )
-  fi
+  # Hermes starts the large model only while it has work, and stops it when idle.
+  local command
+  # Split like a shell would (shlex) when Hermes runs it: quote the paths.
+  printf -v command '%q -m mlx_vlm.server --model %q --host 127.0.0.1 --port %s --enable-thinking' \
+    "$python" "$large" "$LARGE_PORT"
+  recall_settings+=(
+    MORDRED_RECALL_LLM_ENDPOINT "http://127.0.0.1:${LARGE_PORT}/v1"
+    MORDRED_RECALL_LLM_MODEL "$large"
+    MORDRED_RECALL_LLM_COMMAND "$command"
+  )
   save_recall_settings "${recall_settings[@]}"
 }
 
@@ -979,7 +937,7 @@ extension_agent_label() {
   if [[ -d "$MORDRED_HOME" ]]; then
     resolved="$(cd "$MORDRED_HOME" && pwd -P)"
   fi
-  printf 'com.mordred.hermes.extension.%s\n' "$(printf '%s' "$resolved" | shasum -a 256 | cut -c1-8)"
+  printf 'com.mordred.hermes_mordred.extension.%s\n' "$(printf '%s' "$resolved" | shasum -a 256 | cut -c1-8)"
 }
 
 # The pid of a program other than this home's own login agent listening on a port
@@ -1023,7 +981,7 @@ check_ports() {
 model_agent_label() {
   local hash
   hash="$(printf '%s' "$MORDRED_HOME" | shasum -a 256 | cut -c1-10)"
-  printf 'com.mordred.hermes.model-small.%s\n' "$hash"
+  printf 'com.mordred.hermes_mordred.model-small.%s\n' "$hash"
 }
 
 install_small_model_agent() {
@@ -1367,12 +1325,8 @@ main() {
   install_runtime
   progress_step smallModel
   download_model "$SMALL_MODEL_REPO" "$SMALL_MODEL_REVISION" 1100
-  if want_large_model; then
-    progress_step largeModel
-    download_model "$LARGE_MODEL_REPO" "$LARGE_MODEL_REVISION" 6600
-  else
-    progress_skip largeModel
-  fi
+  progress_step largeModel
+  download_model "$LARGE_MODEL_REPO" "$LARGE_MODEL_REVISION" 6600
   progress_step configure
   configure_models
   configure_mordred

@@ -183,7 +183,7 @@ class Pkg:
         return self.user_home / "Library" / "Application Support"
 
     def manifest(self, browser: str = "BraveSoftware/Brave-Browser") -> Path:
-        return self.support / browser / "NativeMessagingHosts" / "com.mordred.hermes.json"
+        return self.support / browser / "NativeMessagingHosts" / "com.mordred.hermes_mordred.json"
 
 
 def _wrapper(path: Path, home: Path, target: str) -> None:
@@ -222,7 +222,7 @@ def _model_plist(agents: Path, label: str, home: Path) -> Path:
 
 def _manifest(path: Path, script: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"name": "com.mordred.hermes", "path": str(script), "type": "stdio"}))
+    path.write_text(json.dumps({"name": "com.mordred.hermes_mordred", "path": str(script), "type": "stdio"}))
 
 
 def _make(
@@ -258,8 +258,8 @@ def _make(
         (home / standalone.RECORD_NAME).write_text(f"version=1\nbin_dir={bin_dir}\n{created}")
     launch = user_home / "Library" / "LaunchAgents"
     agents = {
-        "extension": _extension_plist(launch, "com.mordred.hermes.extension.dbe1999e", home),
-        "model": _model_plist(launch, "com.mordred.hermes.model-small.dbe1999ead", home),
+        "extension": _extension_plist(launch, "com.mordred.hermes_mordred.extension.dbe1999e", home),
+        "model": _model_plist(launch, "com.mordred.hermes_mordred.model-small.dbe1999ead", home),
     }
     for folder in ("Library/Caches/com.mordred.installer", "Library/Logs/Mordred"):
         (user_home / folder).mkdir(parents=True)
@@ -475,11 +475,11 @@ class TestPlan:
 
     def test_login_services_of_other_homes_are_kept(self, pkg: Pkg) -> None:
         launch = pkg.user_home / "Library" / "LaunchAgents"
-        other = _extension_plist(launch, "com.mordred.hermes.extension.0123abcd", pkg.tmp / "other")
-        other_model = _model_plist(launch, "com.mordred.hermes.model-small.0123456789", pkg.tmp / "other")
-        mislabeled = _plist(launch / "com.mordred.hermes.extension.feedface.plist", {"Label": "x"})
-        bare = _extension_plist(launch, "com.mordred.hermes.extension", pkg.home)
-        linked = launch / "com.mordred.hermes.model-small.aaaaaaaaaa.plist"
+        other = _extension_plist(launch, "com.mordred.hermes_mordred.extension.0123abcd", pkg.tmp / "other")
+        other_model = _model_plist(launch, "com.mordred.hermes_mordred.model-small.0123456789", pkg.tmp / "other")
+        mislabeled = _plist(launch / "com.mordred.hermes_mordred.extension.feedface.plist", {"Label": "x"})
+        bare = _extension_plist(launch, "com.mordred.hermes_mordred.extension", pkg.home)
+        linked = launch / "com.mordred.hermes_mordred.model-small.aaaaaaaaaa.plist"
         linked.symlink_to(pkg.agents["model"])
 
         plan = _plan(pkg)
@@ -596,9 +596,9 @@ class TestPlan:
 
     def test_an_unreadable_plist_is_kept_without_an_error(self, pkg: Pkg) -> None:
         launch = pkg.user_home / "Library" / "LaunchAgents"
-        truncated = launch / "com.mordred.hermes.extension.zz.plist"
+        truncated = launch / "com.mordred.hermes_mordred.extension.zz.plist"
         truncated.write_text('<?xml version="1.0"?><plist version="1.0"><dict><key>Label</key>')
-        bad_date = launch / "com.mordred.hermes.extension.zy.plist"
+        bad_date = launch / "com.mordred.hermes_mordred.extension.zy.plist"
         bad_date.write_text(
             '<?xml version="1.0"?><plist version="1.0"><dict><key>Label</key><date>x</date></dict></plist>'
         )
@@ -1022,7 +1022,7 @@ class TestUninstall:
 
     def test_kept_items_still_mean_success(self, pkg: Pkg, capsys: pytest.CaptureFixture[str]) -> None:
         launch = pkg.user_home / "Library" / "LaunchAgents"
-        other = _extension_plist(launch, "com.mordred.hermes.extension.0123abcd", pkg.tmp / "other")
+        other = _extension_plist(launch, "com.mordred.hermes_mordred.extension.0123abcd", pkg.tmp / "other")
 
         assert run_uninstall(pkg.context(), UninstallOptions()) == 0
 

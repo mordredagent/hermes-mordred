@@ -89,9 +89,9 @@ def test_install_registers_with_each_installed_browser(home, tmp_path):
     launcher = tmp_path / "hermes-mordred"
     native_host.allow_extension_ids(home, [STORE, DEV])
     written = native_host.install(home, launcher, support=support)
-    assert written == [support / "BraveSoftware/Brave-Browser/NativeMessagingHosts/com.mordred.hermes.json"]
+    assert written == [support / "BraveSoftware/Brave-Browser/NativeMessagingHosts/com.mordred.hermes_mordred.json"]
     data = json.loads(written[0].read_text())
-    assert data["name"] == "com.mordred.hermes" and data["type"] == "stdio"
+    assert data["name"] == "com.mordred.hermes_mordred" and data["type"] == "stdio"
     assert data["allowed_origins"] == [f"chrome-extension://{DEV}/", f"chrome-extension://{STORE}/"]
     script = Path(data["path"])
     assert script.read_text() == (
@@ -108,8 +108,8 @@ def _browsers(support: Path) -> tuple[Path, Path]:
     brave.mkdir(parents=True)
     chrome.mkdir(parents=True)
     return (
-        brave / "NativeMessagingHosts/com.mordred.hermes.json",
-        chrome / "NativeMessagingHosts/com.mordred.hermes.json",
+        brave / "NativeMessagingHosts/com.mordred.hermes_mordred.json",
+        chrome / "NativeMessagingHosts/com.mordred.hermes_mordred.json",
     )
 
 
@@ -155,7 +155,7 @@ def test_uninstall_keeps_symlinks_and_foreign_manifests(home, tmp_path):
 
 @pytest.mark.parametrize(
     "content",
-    [b"not json at all", b'{"name": "com.mordred.hermes", "path": "/x', b"[" * 100000],
+    [b"not json at all", b'{"name": "com.mordred.hermes_mordred", "path": "/x', b"[" * 100000],
     ids=["not-json", "truncated", "deeply-nested"],
 )
 def test_uninstall_keeps_a_manifest_it_cannot_read(home, tmp_path, content):
@@ -187,7 +187,7 @@ def test_plan_uninstall_changes_nothing_and_matches_uninstall(home, tmp_path):
     support = tmp_path / "support"
     brave, chrome = _browsers(support)
     native_host.install(home, tmp_path / "hermes-mordred", support=support)
-    chrome.write_text(json.dumps({"name": "com.mordred.hermes", "path": "/elsewhere/bin/mordred-native-host"}))
+    chrome.write_text(json.dumps({"name": "com.mordred.hermes_mordred", "path": "/elsewhere/bin/mordred-native-host"}))
     before = {path: path.read_bytes() for path in (brave, chrome)}
     owned, kept = native_host.plan_uninstall(home, support=support)
     assert owned == [brave]

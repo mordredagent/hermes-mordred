@@ -223,15 +223,3 @@ def register(ctx: Any) -> None:
         ensure_member()
     except Exception as exc:
         _LOG.warning("Mordred not registered with Hermes's package manager: %s", type(exc).__name__)
-    # macOS: a managed extension agent from a pre-rename release runs a module
-    # that no longer exists and launchd restarts it forever; point it at the
-    # renamed one. A no-op when there is no such agent.
-    try:
-        from pathlib import Path
-
-        from ._core._home import hermes_home
-        from .extension.launch_agent import heal_legacy_module
-
-        heal_legacy_module(Path(hermes_home()))
-    except Exception as exc:
-        _LOG.warning("Mordred extension agent not healed: %s", type(exc).__name__)
