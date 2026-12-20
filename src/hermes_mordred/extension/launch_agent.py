@@ -26,7 +26,6 @@ start, so its values stay in the file, not in the plist.
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import os
 import plistlib
@@ -37,7 +36,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final, NoReturn, cast
+from typing import Final
 
 from ..config import launchers
 
@@ -53,14 +52,9 @@ THROTTLE_SECONDS: Final = 30
 #: How long ``install`` waits for launchd to let go of a replaced agent.
 UNLOAD_WAIT_SECONDS: Final = 15.0
 _UNLOAD_POLL_SECONDS: Final = 0.5
-#: The server module a managed agent ran in releases before the package rename.
-_LEGACY_MODULE: Final = "mordred_hermes.extension"
 _COPIED: Final = ("HERMES_HOME", "PATH", launchers.PYTHON_PATH, "LANG")
 #: ``HERMES_MORDRED_*`` are the renamed ``MORDRED_HERMES_*`` settings, copied as before.
 _COPIED_PREFIXES: Final = ("MORDRED_", "HERMES_MORDRED_")
-#: Every Hermes process heals the agent when it registers the plugin; one at a
-#: time, under a lock beside pm's member lock in ``<home>/mordred``.
-_HEAL_LOCK: Final = ".launch-agent.lock"
 #: A name part (between underscores) that marks a secret: ``*_API_KEY``, ``*_CLIENT_SECRET``, …
 _SECRET_NAME: Final = re.compile(
     r"(?:^|_)(?:KEY|SECRET|TOKEN|PASSWORD|PASSPHRASE|HASH|CREDENTIALS?)(?:_|$)", re.IGNORECASE
@@ -233,67 +227,6 @@ def install(spec: AgentSpec, *, agents_dir: Path | None = None, run: Runner = _l
     _write_plist(path, spec.plist())
     _load(path, run)
     return path
-
-
-def heal_legacy_module(home: Path, *, agents_dir: Path | None = None, run: Runner = _launchctl) -> bool:
-    """Point a pre-rename managed agent at the renamed server module; ``True`` when healed.
-
-    A managed agent an earlier release installed runs ``--run-module
-    mordred_hermes.extension``; that module no longer exists, so launchd
-    restarts the failing server forever. Everything else in the plist stays.
-    Another process healing it at the same time wins: this one never waits for
-    it and returns ``False``.
-    """
-    if _platform() != "darwin":
-        return False
-    label = label_for(home)
-    path = plist_path(label, agents_dir)
-    if _legacy_plist(path) is None:
-        return False
-    with contextlib.ExitStack() as stack:
-        try:
-            stack.enter_context(_heal_lock(home))
-        except BlockingIOError:
-            return False
-        # Read again: the previous lock holder may have healed it already.
-        data = _legacy_plist(path)
-        if data is None:
-            return False
-        # The module is its own argument, or part of the ``/bin/sh -c`` string.
-        current = launchers.EXTENSION_MODULE_ARGS[1]
-        data["ProgramArguments"] = [
-            a.replace(_LEGACY_MODULE, current) if isinstance(a, str) else a for a in data["ProgramArguments"]
-        ]
-        _unload(label, run)
-        _write_plist(path, plistlib.dumps(data))
-        _load(path, run)
-    return True
-
-
-def _legacy_plist(path: Path) -> dict[str, Any] | None:
-    """The agent's plist when it still runs the pre-rename module, else ``None``."""
-    try:
-        data = plistlib.loads(path.read_bytes())
-    except Exception:  # no agent, or not a plist: plistlib also raises ExpatError, AttributeError, ...
-        return None
-    if not isinstance(data, dict):
-        return None
-    arguments = data.get("ProgramArguments")
-    if not isinstance(arguments, list) or not any(isinstance(a, str) and _LEGACY_MODULE in a for a in arguments):
-        return None
-    return cast(dict[str, Any], data)
-
-
-def _heal_lock(home: Path) -> contextlib.AbstractContextManager[None]:
-    """The healing lock, acquired without waiting: :exc:`BlockingIOError` while another process holds it."""
-    lock_dir = home / "mordred"
-    lock_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    from .._core._file_lock import private_flock
-
-    def unsafe(path: Path) -> NoReturn:
-        raise OSError(f"refusing unsafe lock file {path}")
-
-    return private_flock(lock_dir / _HEAL_LOCK, on_unsafe=unsafe, nonblock=False, blocking=False)
 
 
 def _write_plist(path: Path, data: bytes) -> None:
