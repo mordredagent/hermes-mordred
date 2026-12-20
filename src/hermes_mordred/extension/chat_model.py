@@ -1,6 +1,8 @@
-"""The extension chat's model: the local default, or a Venice model the user chose.
+"""The extension chat's model: a local one (small or large), or a Venice model the user chose.
 
-"Upgrade the chat AI" in the extension's settings switches the chat from the small
+The chat runs on the small local model (Bonsai) unless the user chose the large one
+(Gemma), which Hermes starts when a turn needs it (:func:`load_local`).
+"Upgrade the chat AI" in the extension's settings switches the chat from the
 local model to a Venice model. Only a model Venice labels ``private`` can be chosen:
 the chat hands it the user's memory, which the rest of Mordred gives only to
 loopback or Venice-private models.
@@ -12,6 +14,8 @@ Storage
     vault opens at start (Touch ID) to unlock the user's memory, so the API key is
     exactly as protected as the memory it reads, needs no other key or prompt, and
     is never written in the clear. Without the memory key nothing is stored.
+    ``chat_local_model.json`` next to it holds the local model choice
+    (:class:`.local_model_choice.LocalModelChoice`), kept when Venice is chosen or cleared.
 
 Scope
     Only the ``extension serve`` process builds the chat agent from this choice
@@ -35,6 +39,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
+from .local_model_choice import LocalModelChoice, LocalModelChoiceError
+
 _log = logging.getLogger(__name__)
 
 PURPOSE: Final = b"mordred-extension-chat-venice-key-v1"
@@ -43,6 +49,8 @@ _FILE: Final = "chat_model.json"
 _MAX_KEY_CHARS: Final = 512
 _MAX_MODEL_CHARS: Final = 128
 _MAX_FILE_BYTES: Final = 4096
+CHAT_LOCAL_MODEL_CAPABILITY: Final = "chat_local_model_v1"
+_LOCAL: Final = LocalModelChoice("chat_local_model.json", "chat", "chat_model_not_saved")
 
 _lock = threading.Lock()
 _key_cache: dict[str, str] = {}
@@ -102,6 +110,19 @@ def load() -> ChatModel | None:
         _log.warning("extension chat model: %s invalid; using the local model", _FILE)
         return None
     return choice
+
+
+def load_local() -> str:
+    """Returns the local model the chat runs when no Venice model is chosen: ``small`` unless ``large`` is stored."""
+    return _LOCAL.load()
+
+
+def save_local(choice: object) -> None:
+    """Stores the chat's local model; refuses a value that is not ``small`` or ``large``."""
+    try:
+        _LOCAL.save(choice)
+    except LocalModelChoiceError as exc:
+        raise ChatModelError(exc.code) from exc
 
 
 def _write(choice: ChatModel) -> None:
@@ -287,10 +308,11 @@ def clear() -> None:
 
 
 def status() -> dict[str, Any]:
-    """What the extension shows: which model the chat runs, and whether Venice could be chosen."""
+    """What the extension shows: which model the chat runs, its local model, and whether Venice could be chosen."""
     choice = load()
     return {
         "backend": choice.backend if choice else "local",
         "model": choice.model if choice else None,
+        "local_model": load_local(),
         "guard_refuses_venice": guard_refuses_venice(),
     }

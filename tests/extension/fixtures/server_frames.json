@@ -48,6 +48,8 @@
   {"id": "history-clear", "type": "history_cleared", "ok": true},
   {"id": "chat-1", "type": "chat_chunk", "content": "partial"},
   {"id": "chat-1", "type": "chat_end"},
+  {"id": "chat-2", "type": "chat_loading"},
+  {"id": "chat-2", "type": "chat_end", "model": "large"},
   {"id": "chat-2", "type": "chat_error", "reason": "agent_unavailable"},
   {"id": "encrypt-ok", "type": "encrypt_result", "ciphertext": "MORDRED1:example"},
   {"id": "encrypt-fail", "type": "encrypt_fail", "reason": "not_paired"},

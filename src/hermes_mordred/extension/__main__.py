@@ -81,9 +81,12 @@ def _prime_trust(opened: Any, key_id: str) -> None:
         logging.getLogger(__name__).warning("browser trust state not preloaded (%s)", type(exc).__name__)
 
 
-def _resolve_chat_handler() -> Any:
+def _resolve_chat_handler(large_local_model: Callable[[], Any] = lambda: None) -> Any:
     """Return the real gateway-agent chat handler when the Hermes runtime is
     importable, else ``None`` (server falls back to its built-in stub).
+
+    ``large_local_model`` gives the chat the large local model and its on-demand
+    server, shared with translation (:meth:`..recall.service.RecallService.large_local_model`).
 
     The PyPI ``hermes-agent`` package ships ``gateway`` / ``run_agent`` as
     top-level modules, so any correctly-installed plugin environment gets the
@@ -98,7 +101,7 @@ def _resolve_chat_handler() -> Any:
             return None
         from .chat import make_gateway_chat_handler
 
-        return make_gateway_chat_handler(None)
+        return make_gateway_chat_handler(None, large_local_model=large_local_model)
     except Exception as exc:
         # A broken runtime should degrade to the stub, but never silently:
         # without this line a real bug in chat.py would masquerade as a
@@ -197,7 +200,11 @@ def serve(host: str = _DEFAULT_HOST, port: int = _DEFAULT_PORT) -> int:
     # library import, so configuring the root logger here is appropriate.
     logging.basicConfig(level=logging.INFO)
 
-    chat_handler = _resolve_chat_handler()
+    from ..recall.service import RecallService
+
+    # One service, so the chat and translation share one on-demand large-model server.
+    recall_service = RecallService()
+    chat_handler = _resolve_chat_handler(recall_service.large_local_model)
     logging.getLogger(__name__).info(
         "chat handler: %s",
         "gateway agent (Hermes runtime found)" if chat_handler else "stub (Hermes runtime not importable)",
@@ -206,6 +213,7 @@ def serve(host: str = _DEFAULT_HOST, port: int = _DEFAULT_PORT) -> int:
         host=host,
         port=port,
         chat_handler=chat_handler,
+        recall_service=recall_service,
         activity_receiver=_resolve_activity_receiver(),
         activity_max_batch_bytes=_resolve_activity_max_batch_bytes(),
         vault_gate=gate,

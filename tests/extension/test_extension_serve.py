@@ -192,7 +192,7 @@ def test_serve_opens_the_vault_through_the_gate_it_gives_the_server(tmp_path, mo
 
     monkeypatch.setattr(_runtime_env, "install_vault_env_decrypt", inject)
     monkeypatch.setattr(extension_api, "ExtensionAPIServer", FakeServer)
-    monkeypatch.setattr(extension_main, "_resolve_chat_handler", lambda: None)
+    monkeypatch.setattr(extension_main, "_resolve_chat_handler", lambda *_: None)
     monkeypatch.setattr(extension_main, "_run_forever", run_forever)
 
     assert serve(port=_free_port()) == 0
@@ -224,7 +224,7 @@ def test_serve_stops_when_the_vault_cannot_be_trusted(tmp_path, monkeypatch, cap
         raise RuntimeError("sensitive backend detail")
 
     monkeypatch.setattr(_runtime_env, "install_vault_env_decrypt", fail)
-    monkeypatch.setattr(extension_main, "_resolve_chat_handler", lambda: None)
+    monkeypatch.setattr(extension_main, "_resolve_chat_handler", lambda *_: None)
     assert serve(port=_free_port()) == 1
     err = capsys.readouterr().err
     assert "could not load the vault-managed environment" in err

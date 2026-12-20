@@ -128,7 +128,7 @@ def test_serve_builds_its_gate_on_the_combined_opener(tmp_path, monkeypatch) -> 
         return 0
 
     monkeypatch.setattr(extension_main, "_run_forever", run_forever)
-    monkeypatch.setattr(extension_main, "_resolve_chat_handler", lambda: None)
+    monkeypatch.setattr(extension_main, "_resolve_chat_handler", lambda *_: None)
     monkeypatch.setattr(extension_main, "_resolve_activity_receiver", lambda: None)
 
     assert extension_main.serve(port=7799) == 0

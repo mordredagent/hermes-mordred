@@ -215,6 +215,12 @@ class RecallService:
             self._model = (target, self._model_server(target) if target is not None else None)
         return self._model
 
+    def large_local_model(self) -> tuple[Any, Any] | None:
+        """Returns the large local model (the headline model) and its shared on-demand server, or ``None`` if unset."""
+        with self._model_lock:
+            target, server = self._headline_model_locked()
+        return (target, server) if target is not None and server is not None else None
+
     def translate(
         self,
         text: str,
@@ -227,14 +233,10 @@ class RecallService:
     ) -> TranslationOutcome:
         """Translates a selection with the chosen ``model``: ``large`` uses the headline model through its shared
         server when both are configured, else the small model translates."""
-        from ..config.recall import TRANSLATION_MODEL_LARGE
+        from ..config.recall import LOCAL_MODEL_LARGE
         from .translate import translate_selection
 
-        large = None
-        if model == TRANSLATION_MODEL_LARGE:
-            with self._model_lock:
-                target, server = self._headline_model_locked()
-            large = (target, server) if target is not None and server is not None else None
+        large = self.large_local_model() if model == LOCAL_MODEL_LARGE else None
         return translate_selection(
             text, language, on_piece=on_piece, cancelled=cancelled, large=large, on_loading=on_loading
         )

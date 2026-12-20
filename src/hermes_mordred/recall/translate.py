@@ -28,7 +28,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Final
 
-from ..config.recall import TRANSLATION_MODEL_LARGE, TRANSLATION_MODEL_SMALL
+from ..config.recall import LOCAL_MODEL_LARGE, LOCAL_MODEL_SMALL, thinking_off_fields
 from .headlines import HeadlineTarget
 from .recommend import Stream, _stream
 
@@ -158,8 +158,7 @@ def translate(
         "model": target.model,
         "messages": messages(text, language),
         "max_tokens": _MAX_TOKENS,
-        "enable_thinking": False,
-        "chat_template_kwargs": {"enable_thinking": False},
+        **thinking_off_fields(),
         **_SAMPLING,
     }
     answer = _Answer()
@@ -231,7 +230,7 @@ def translate_selection(
             with server.using(on_loading) as up:
                 if up:
                     error = _translate_with(large_target, text, language, on_piece, cancelled)
-                    return TranslationOutcome(error, TRANSLATION_MODEL_LARGE)
+                    return TranslationOutcome(error, LOCAL_MODEL_LARGE)
         finally:
             server.schedule_idle_release()
         _log.info("recall translate: the large model did not start; using the small one")
@@ -239,5 +238,5 @@ def translate_selection(
         target = target_from_environ()
     except LlmConfigError:
         target = None  # a non-loopback endpoint is no model at all
-    recommender_model = TRANSLATION_MODEL_SMALL if has_own_target() else TRANSLATION_MODEL_LARGE
+    recommender_model = LOCAL_MODEL_SMALL if has_own_target() else LOCAL_MODEL_LARGE
     return TranslationOutcome(_translate_with(target, text, language, on_piece, cancelled), recommender_model)

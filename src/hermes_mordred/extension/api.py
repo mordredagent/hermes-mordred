@@ -14,6 +14,11 @@ Message protocol: ``Mordred-Extension/SPEC.ja.md`` §6 and the extension's
   (Touch ID or the login password) through :mod:`hermes_mordred.extension.trust`
 - ``auth``             → the localhost page's process token, reply ``auth_ok``
 - ``chat``             → injected ``chat_handler`` streamed as ``chat_chunk*`` + ``chat_end``
+  (``model``: ``small`` or ``large``, the local model that answered, when it ran on one); a
+  ``chat_loading`` frame first when the large local model has to load
+- ``chat_model_call`` (``chat_model_v1``) → the chat's model: ``status``, Venice's private
+  ``models``, ``set_venice``, ``clear``; with ``chat_local_model_v1``, ``set_local``
+  (``model``: ``small`` or ``large``) and ``local_model`` in the status
 - ``encrypt``/``decrypt`` → :mod:`hermes_mordred.extension.crypto` with Hermes' master key
 - ``accounts_request`` → keyvault address (``accounts_result``)
 - ``sign_request`` → analyze + ``sign_prompt``; ``sign_approve`` → keyvault sign → ``sign_result``
@@ -73,9 +78,11 @@ from aiohttp import WSMsgType, web
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from ..config.recall import TRANSLATION_MODEL_SMALL
+from ..config.recall import LOCAL_MODEL_SMALL
 from . import activity_api, page_headers, pairing, trust
 from ._windows_storage import ExtensionStorageError
+from .chat_model import CHAT_LOCAL_MODEL_CAPABILITY
+from .chat_signals import ChatAnsweredBy, ChatItem, ChatLoading
 from .crypto import (
     DecryptError,
     decrypt_message,
@@ -144,6 +151,8 @@ _EXTENSION_CAPABILITIES = [
     HEALTH_CAPABILITY,
     # ``chat_model_call``: which model the chat runs, and upgrading it to a Venice-private model.
     "chat_model_v1",
+    # ``chat_model_call``'s ``set_local``: whether the chat's local model is the small or the large one.
+    CHAT_LOCAL_MODEL_CAPABILITY,
     # ``translation_model_call``: which local model translates selections (small or large).
     TRANSLATION_MODEL_CAPABILITY,
 ]
@@ -175,7 +184,7 @@ MAX_WS_FRAME_CHARS = 4 * 1024 * 1024
 DEFAULT_KEEPALIVE_INTERVAL = 20.0
 
 # A chat handler streams response chunks for a user message.
-ChatHandler = Callable[[str, dict[str, Any]], AsyncIterator[str]]
+ChatHandler = Callable[[str, dict[str, Any]], AsyncIterator[ChatItem]]
 
 # Telegram requests carry at most this many selected dialog ids.
 _MAX_TELEGRAM_DIALOG_IDS = 50
@@ -1025,15 +1034,24 @@ class _Connection:
         kid = key_id(ek) if ek is not None else ""
 
         gen = self.chat_handler(content, context)
+        end: dict[str, Any] = {"id": mid, "type": "chat_end"}
         try:
-            async for chunk in gen:
-                out = encrypt_message_v2(ek, chunk, kid) if ek is not None else chunk
-                if not await self._send({"id": mid, "type": "chat_chunk", "content": out}):
+            async for item in gen:
+                if isinstance(item, ChatAnsweredBy):
+                    if item.model is not None:
+                        end["model"] = item.model
+                    continue
+                if isinstance(item, ChatLoading):
+                    frame: dict[str, Any] = {"id": mid, "type": "chat_loading"}
+                else:
+                    out = encrypt_message_v2(ek, item, kid) if ek is not None else item
+                    frame = {"id": mid, "type": "chat_chunk", "content": out}
+                if not await self._send(frame):
                     # Client gone mid-stream: stop consuming. Closing ``gen``
                     # (finally below) lets the chat layer detach the running
                     # turn instead of streaming into the void.
                     return
-            await self._send({"id": mid, "type": "chat_end"})
+            await self._send(end)
         except Exception as exc:
             # An injected chat handler's exception text is not ours to publish
             # (agent internals, provider URLs, file paths): reply with a code.
@@ -1491,7 +1509,7 @@ class _Connection:
                 )
             except Exception:
                 _log.exception("recall translate failed")
-                return TranslationOutcome("recall_unavailable", TRANSLATION_MODEL_SMALL)
+                return TranslationOutcome("recall_unavailable", LOCAL_MODEL_SMALL)
             finally:
                 loop.call_soon_threadsafe(pieces.put_nowait, finished)
 
@@ -1677,6 +1695,9 @@ class _Connection:
                 result = chat_model.status()
             elif op == "clear":
                 await asyncio.to_thread(chat_model.clear)
+                result = chat_model.status()
+            elif op == "set_local":
+                await asyncio.to_thread(chat_model.save_local, body.get("model"))
                 result = chat_model.status()
             else:
                 await self._send({"id": mid, "type": "chat_model_result", "ok": False, "error": "invalid_request"})

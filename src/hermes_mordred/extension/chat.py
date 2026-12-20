@@ -9,6 +9,11 @@ a first-class Hermes client rather than a side channel (SPEC §2.1).
 ``run_conversation`` is synchronous and streams via a callback from a worker
 thread; we marshal those deltas onto the event loop through a queue and re-yield
 them from an async generator.
+
+When the user chose the large local model for the chat (:func:`.chat_model.load_local`)
+and no Venice model, a turn starts it through the on-demand server translation also
+uses (:meth:`hermes_mordred.recall.service.RecallService.large_local_model`), holds it
+busy while each model call runs, and answers with the small model when it does not start.
 """
 
 from __future__ import annotations
@@ -17,10 +22,13 @@ import asyncio
 import logging
 import threading
 from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass
 from typing import Any
 
+from ..config.recall import LOCAL_MODEL_LARGE, LOCAL_MODEL_SMALL, thinking_off_fields
 from ..recall.turn_context import set_note_after_block
 from . import answer_guard
+from .chat_signals import ChatAnsweredBy, ChatItem, ChatLoading
 
 logger = logging.getLogger(__name__)
 
@@ -74,21 +82,30 @@ _background_tasks: set[asyncio.Task[None]] = set()
 
 
 def make_gateway_chat_handler(
-    runner: Any, *, turn_timeout: float = _DEFAULT_TURN_TIMEOUT
-) -> Callable[[str, dict[str, Any]], AsyncIterator[str]]:
-    """Return an async-generator chat handler bound to a live GatewayRunner."""
+    runner: Any,
+    *,
+    turn_timeout: float = _DEFAULT_TURN_TIMEOUT,
+    large_local_model: Callable[[], tuple[Any, Any] | None] = lambda: None,
+) -> Callable[[str, dict[str, Any]], AsyncIterator[ChatItem]]:
+    """Return an async-generator chat handler bound to a live GatewayRunner.
+
+    ``large_local_model`` returns the large local model's target and its on-demand server, or ``None``.
+    """
     state: dict[str, Any] = {"agent": None, "sig": None, "history": [], "turn": 0}
     lock = asyncio.Lock()
 
-    async def handler(content: str, context: dict[str, Any]) -> AsyncIterator[str]:
+    async def handler(content: str, context: dict[str, Any]) -> AsyncIterator[ChatItem]:
         from . import history as extension_history
 
         # Serialize turns so concurrent messages can't corrupt history.
         async with lock:
             state["turn"] = turn = state["turn"] + 1
             message = _augment_with_context(content, context)
+            model_choice = _TurnModelChoice(large_local_model)
+            async for loading in model_choice.decide():
+                yield loading
             try:
-                agent = _ensure_agent(runner, state)
+                agent = _ensure_agent(runner, state, model_choice.model.target)
             except Exception as exc:
                 logger.exception("extension chat: agent build failed")
                 raise RuntimeError(f"agent_unavailable: {exc}") from exc
@@ -101,7 +118,9 @@ def make_gateway_chat_handler(
             plan = answer_guard.plan_turn(content, getattr(agent, "valid_tool_names", None) or (), sent)
             note = answer_guard.note(plan)
             set_note_after_block(_EXT_SESSION_ID, note)
-            fut, queue, done = _spawn_turn(agent, message + note, sent, loop, persist=message)
+            fut, queue, done = _spawn_turn(
+                agent, message + note, sent, loop, persist=message, server=model_choice.model.server
+            )
 
             deadline = loop.time() + turn_timeout
             # The answer is checked before it is shown, so it is collected, not streamed.
@@ -125,12 +144,22 @@ def make_gateway_chat_handler(
                 raise
 
             result = await fut  # propagate any exception from the agent run
-            if _transient_failure(result):
-                result = await _run_again(agent, message + note, message, sent, loop, deadline, result)
+            result = await _run_again_if_transient(
+                agent, message + note, message, sent, loop, deadline, result, server=model_choice.model.server
+            )
             answer = (result.get("final_response") if isinstance(result, dict) else "") or "".join(parts)
             try:
                 checked = await _checked_answer(
-                    agent, plan, content, answer, result, sent, loop, deadline, page=bool(context.get("selection"))
+                    agent,
+                    plan,
+                    content,
+                    answer,
+                    result,
+                    sent,
+                    loop,
+                    deadline,
+                    page=bool(context.get("selection")),
+                    server=model_choice.model.server,
                 )
             except asyncio.CancelledError:
                 # Gone while a correction ran: keep the turn as the model first answered it.
@@ -140,17 +169,105 @@ def make_gateway_chat_handler(
                 # A corrected answer, or one only the stream carried.
                 result = _with_answer(result, checked)
             final = _persist_and_final(result, extension_history, False, history, sent)
+            yield ChatAnsweredBy(model_choice.model.answered_by)
             if final:
                 yield final
 
     return handler
 
 
+@dataclass(frozen=True)
+class _TurnModel:
+    """The model a turn runs on: a local one or not, and the large local model's target and server when it is that."""
+
+    local: bool
+    target: Any = None
+    server: Any = None
+
+    @property
+    def answered_by(self) -> str | None:
+        """Returns ``large`` or ``small`` for a local model, ``None`` for a Venice model."""
+        if not self.local:
+            return None
+        return LOCAL_MODEL_LARGE if self.target is not None else LOCAL_MODEL_SMALL
+
+
+class _TurnModelChoice:
+    """Decides the model one turn runs on (:attr:`model`), starting the large local model when it is chosen."""
+
+    def __init__(self, large_local_model: Callable[[], tuple[Any, Any] | None]) -> None:
+        self._large_local_model = large_local_model
+        self.model = _TurnModel(local=False)
+
+    async def decide(self) -> AsyncIterator[ChatLoading]:
+        """Sets :attr:`model` to a Venice model when chosen, else the large local model when chosen and it started,
+        else the small one; yields :class:`ChatLoading` while the large one loads."""
+        from . import chat_model
+
+        if chat_model.load() is not None:
+            return
+        self.model = _TurnModel(local=True)
+        large = self._large_local_model() if chat_model.load_local() == LOCAL_MODEL_LARGE else None
+        if large is None:
+            return
+        up = False
+        async for step in _start_model(large[1]):
+            if isinstance(step, ChatLoading):
+                yield step
+            else:
+                up = step
+        if up:
+            self.model = _TurnModel(local=True, target=large[0], server=large[1])
+        else:
+            logger.info("extension chat: the large local model did not start; using the small one")
+
+
+async def _start_model(server: Any) -> AsyncIterator[ChatLoading | bool]:
+    """Starts the on-demand ``server`` when it is down: yields :class:`ChatLoading` if the turn has to wait for it,
+    then whether it answers."""
+    loop = asyncio.get_running_loop()
+    loading = asyncio.Event()
+
+    def start() -> bool:
+        try:
+            return bool(server.ensure(lambda: loop.call_soon_threadsafe(loading.set)))
+        finally:
+            server.schedule_idle_release()  # also when the turn is gone before its first model call
+
+    work: asyncio.Future[Any] = loop.run_in_executor(None, start)
+    waiter: asyncio.Future[Any] = asyncio.ensure_future(loading.wait())
+    try:
+        await asyncio.wait({work, waiter}, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        waiter.cancel()
+    if loading.is_set():
+        yield ChatLoading()
+    yield await work
+
+
+def _run_on(server: Any, run: Callable[[], Any]) -> Any:
+    """Runs ``run`` with the on-demand ``server`` marked busy, then restarts its idle time; just ``run`` without one."""
+    if server is None:
+        return run()
+    try:
+        with server.using():
+            return run()
+    finally:
+        server.schedule_idle_release()
+
+
 def _spawn_turn(
-    agent: Any, message: str, history: list[Any], loop: asyncio.AbstractEventLoop, persist: str | None = None
+    agent: Any,
+    message: str,
+    history: list[Any],
+    loop: asyncio.AbstractEventLoop,
+    persist: str | None = None,
+    *,
+    server: Any = None,
 ) -> tuple[asyncio.Future[Any], asyncio.Queue[Any], object]:
     """Run one agent turn on a worker thread, streaming deltas into a bounded
-    queue. The returned ``done`` sentinel is enqueued when the run finishes."""
+    queue. The returned ``done`` sentinel is enqueued when the run finishes.
+    ``server`` is the local model's on-demand server, kept busy while the run lasts."""
     queue: asyncio.Queue[Any] = asyncio.Queue(maxsize=_QUEUE_MAXSIZE)
     done = object()
     gave_up = threading.Event()
@@ -171,8 +288,11 @@ def _spawn_turn(
             gave_up.set()
 
     def run() -> Any:
-        return agent.run_conversation(
-            message, conversation_history=history, stream_callback=stream_cb, persist_user_message=persist
+        return _run_on(
+            server,
+            lambda: agent.run_conversation(
+                message, conversation_history=history, stream_callback=stream_cb, persist_user_message=persist
+            ),
         )
 
     fut = loop.run_in_executor(None, run)
@@ -208,6 +328,7 @@ async def _checked_answer(
     deadline: float,
     *,
     page: bool = False,
+    server: Any = None,
 ) -> str:
     """``answer`` after the guard's checks: corrected by the model, else repaired in Python.
 
@@ -244,6 +365,7 @@ async def _checked_answer(
             answer_guard.repair_request(problems, plan, attempt),
             [shown, {"role": "assistant", "content": answer}],
             loop,
+            server=server,
         )
         try:
             while await _next_item(queue, deadline, loop) is not done:
@@ -270,7 +392,7 @@ async def _checked_answer(
 _TRANSIENT_ERRORS = ("Invalid structured outputs",)
 
 
-async def _run_again(
+async def _run_again_if_transient(
     agent: Any,
     message: str,
     persist: str,
@@ -278,16 +400,19 @@ async def _run_again(
     loop: asyncio.AbstractEventLoop,
     deadline: float,
     failed: Any,
+    *,
+    server: Any = None,
 ) -> Any:
-    """The turn run once more after a transient refusal; ``failed`` when there is no time for it.
+    """Returns ``failed`` unless it is a transient refusal; then the turn run once more, or ``failed`` when there is
+    no time for it.
 
     Venice sometimes refuses a request it accepts the next time ("Invalid structured
     outputs"), and Hermes does not retry an HTTP 400.
     """
-    if loop.time() >= deadline:
+    if not _transient_failure(failed) or loop.time() >= deadline:
         return failed
     logger.info("extension chat: the model's server refused the turn transiently; running it again")
-    fut, queue, done = _spawn_turn(agent, message, sent, loop, persist=persist)
+    fut, queue, done = _spawn_turn(agent, message, sent, loop, persist=persist, server=server)
     try:
         while await _next_item(queue, deadline, loop) is not done:
             pass
@@ -514,8 +639,9 @@ def extension_toolsets() -> list[str]:
     return list(DEFAULT_TOOLSETS)
 
 
-def _ensure_agent(runner: Any, state: dict[str, Any]) -> Any:
-    """Build (or reuse) the extension's AIAgent via the gateway's own routing."""
+def _ensure_agent(runner: Any, state: dict[str, Any], large_target: Any = None) -> Any:
+    """Build (or reuse) the extension's AIAgent via the gateway's own routing: on the chosen Venice model, else
+    on ``large_target`` (the large local model, thinking off) when given, else on the configured model."""
     from gateway.run import _resolve_gateway_model, _resolve_runtime_agent_kwargs
     from run_agent import AIAgent
 
@@ -538,6 +664,7 @@ def _ensure_agent(runner: Any, state: dict[str, Any]) -> Any:
         tuple(sorted((k, str(v)) for k, v in runtime.items() if k != "api_key")),
         tuple(toolsets),
         (choice.backend, choice.model, choice.sealed_key) if choice else None,
+        (large_target.base_url, large_target.model) if large_target is not None else None,
     )
     if state["agent"] is not None and state["sig"] == sig:
         return state["agent"]
@@ -556,6 +683,12 @@ def _ensure_agent(runner: Any, state: dict[str, Any]) -> Any:
             endpoint["max_tokens"] = runtime["max_tokens"]
         model = choice.model
         chat_model.set_active(choice.model, choice.base_url)
+    elif large_target is not None:
+        overrides = dict(runtime.get("request_overrides") or {})
+        overrides["extra_body"] = {**(overrides.get("extra_body") or {}), **thinking_off_fields()}
+        endpoint = {**runtime, "base_url": large_target.base_url, "request_overrides": overrides}
+        model = large_target.model
+        chat_model.set_active(large_target.model, large_target.base_url)
     else:
         endpoint = runtime
         chat_model.set_active(None, None)

@@ -9,7 +9,14 @@ import asyncio
 
 import pytest
 
-from hermes_mordred.extension import extension_chat, extension_history
+from hermes_mordred.extension import chat_model, extension_chat, extension_history, local_model_choice
+
+
+@pytest.fixture(autouse=True)
+def _model_choices(tmp_path, monkeypatch):
+    """The chat's model choices in an empty temporary folder: the small local model, no Venice."""
+    monkeypatch.setattr(chat_model, "_dir", lambda: tmp_path / "extension")
+    monkeypatch.setattr(local_model_choice, "_dir", lambda: tmp_path / "extension")
 
 
 @pytest.fixture(autouse=True)
@@ -41,15 +48,17 @@ class _FakeAgent:
 
 
 async def _collect(agen):
+    """The answer text the handler yields, without its signals."""
     out = []
     async for chunk in agen:
-        out.append(chunk)
+        if isinstance(chunk, str):
+            out.append(chunk)
     return out
 
 
 def test_chat_streams_and_keeps_history(monkeypatch):
     fake = _FakeAgent()
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state: fake)
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state, *_: fake)
     handler = extension_chat.make_gateway_chat_handler(runner=object())
 
     async def scenario():
@@ -71,7 +80,7 @@ def test_chat_falls_back_to_final_when_no_stream(monkeypatch):
             message = persist_user_message if persist_user_message is not None else message
             return {"final_response": "done", "messages": [], "completed": True}
 
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state: _NoStream())
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state, *_: _NoStream())
     handler = extension_chat.make_gateway_chat_handler(runner=object())
     out = asyncio.run(_collect(handler("x", {})))
     assert out == ["done"]
@@ -98,7 +107,7 @@ def test_turn_timeout_releases_lock(monkeypatch):
             release.wait(timeout=10)
             return {"final_response": "late", "messages": [], "completed": True}
 
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s: _Slow())
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s, *_: _Slow())
     handler = extension_chat.make_gateway_chat_handler(runner=object(), turn_timeout=0.2)
 
     async def scenario():
@@ -137,7 +146,7 @@ def test_disconnect_detaches_turn_and_persists_history(monkeypatch, _mem_history
             ]
             return {"final_response": "first-halfsecond-half", "messages": msgs, "completed": True}
 
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s: _TwoPhase())
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s, *_: _TwoPhase())
     handler = extension_chat.make_gateway_chat_handler(runner=object())
 
     async def scenario():
@@ -177,8 +186,8 @@ def test_stream_backpressure_bounded_queue(monkeypatch):
     depths: list[int] = []
     orig_spawn = extension_chat._spawn_turn
 
-    def spy_spawn(agent, message, history, loop, persist=None):
-        fut, queue, done = orig_spawn(agent, message, history, loop, persist)
+    def spy_spawn(agent, message, history, loop, persist=None, **kwargs):
+        fut, queue, done = orig_spawn(agent, message, history, loop, persist, **kwargs)
         orig_get = queue.get
 
         async def get_spy():
@@ -189,7 +198,7 @@ def test_stream_backpressure_bounded_queue(monkeypatch):
         return fut, queue, done
 
     monkeypatch.setattr(extension_chat, "_spawn_turn", spy_spawn)
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s: _Flood())
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s, *_: _Flood())
     handler = extension_chat.make_gateway_chat_handler(runner=object())
     out = asyncio.run(_collect(handler("x", {})))
     assert out == ["".join(f"d{i};" for i in range(n))]
@@ -237,7 +246,7 @@ def test_detached_turn_merges_with_superseding_turn(monkeypatch, _mem_history):
             }
 
     agents = [_SlowFirst(), _Fast()]
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s: agents.pop(0))
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s, *_: agents.pop(0))
     handler = extension_chat.make_gateway_chat_handler(runner=object())
 
     async def scenario():
@@ -360,7 +369,7 @@ def test_the_model_is_sent_the_last_turns_only_and_the_store_keeps_every_turn(mo
         turns.append({"role": "assistant", "content": f"a{i}"})
     _mem_history["messages"] = list(turns)
     fake = _FakeAgent()
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state: fake)
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state, *_: fake)
     handler = extension_chat.make_gateway_chat_handler(runner=object())
 
     asyncio.run(_collect(handler("next", {})))
@@ -411,7 +420,7 @@ def test_the_model_is_told_the_reply_language_after_the_question_and_the_store_i
             calls.append((message, persist_user_message))
             return super().run_conversation(message, persist_user_message=persist_user_message, **kwargs)
 
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state: _Agent())
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state, *_: _Agent())
     handler = extension_chat.make_gateway_chat_handler(runner=object())
 
     asyncio.run(_collect(handler("¿Cuánto costó?", {})))
@@ -444,7 +453,7 @@ class _Scripted:
 
 def test_an_answer_in_the_wrong_language_is_corrected_before_it_is_shown(monkeypatch, _mem_history):
     agent = _Scripted(["The research budget is 2.4 million yen.", "El presupuesto es de 240 万 yenes."])
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s: agent)
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s, *_: agent)
     handler = extension_chat.make_gateway_chat_handler(runner=object())
 
     out = asyncio.run(_collect(handler("¿Cuál es el presupuesto de investigación?", {})))
@@ -468,7 +477,7 @@ def test_an_answer_in_the_wrong_language_is_corrected_before_it_is_shown(monkeyp
 def test_a_claimed_action_that_survives_correction_becomes_a_plain_decline(monkeypatch, _mem_history):
     shown = "```\ntotal 3\nnotes.txt\n```"
     agent = _Scripted([f"```bash\nls\n```\n{shown}", shown, shown])
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s: agent)
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s, *_: agent)
     handler = extension_chat.make_gateway_chat_handler(runner=object())
 
     out = asyncio.run(_collect(handler("ls コマンドを実行して結果を見せて", {})))
@@ -480,7 +489,7 @@ def test_a_claimed_action_that_survives_correction_becomes_a_plain_decline(monke
 
 def test_a_good_answer_is_shown_as_is_with_one_model_call(monkeypatch, _mem_history):
     agent = _Scripted(["Kestrel 基板は 3 枚発注しました。"])
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s: agent)
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s, *_: agent)
     handler = extension_chat.make_gateway_chat_handler(runner=object())
 
     assert asyncio.run(_collect(handler("Kestrel 基板は何枚発注した？", {}))) == ["Kestrel 基板は 3 枚発注しました。"]
@@ -497,7 +506,7 @@ def test_a_correction_that_fixes_the_language_and_miscopies_a_number_is_kept_wit
     monkeypatch, _mem_history
 ):
     agent = _Scripted(["来年度の研究予算は 240 万円です。", "El presupuesto fue de 240 millones de yenes."])
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s: agent)
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s, *_: agent)
     handler = extension_chat.make_gateway_chat_handler(runner=object())
 
     out = asyncio.run(_collect(handler("¿Cuál es el presupuesto de investigación acordado? (240 万円)", {})))
@@ -513,7 +522,7 @@ def test_a_local_model_with_nothing_to_answer_from_says_so(monkeypatch, _mem_his
     from hermes_mordred.extension import answer_guard
 
     agent = _Local(["インドの首都はダラビドです。"])
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s: agent)
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s, *_: agent)
     handler = extension_chat.make_gateway_chat_handler(runner=object())
 
     out = asyncio.run(_collect(handler("インドの首都はニューデリーでは？", {})))
@@ -530,7 +539,7 @@ def test_a_local_model_answers_from_the_memory_it_was_given(monkeypatch, _mem_hi
             return super().run_conversation(message + block, **kwargs)
 
     agent = _WithMemory(["Kestrel 基板は 3 枚発注しました。"])
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s: agent)
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s, *_: agent)
     handler = extension_chat.make_gateway_chat_handler(runner=object())
 
     assert asyncio.run(_collect(handler("Kestrel 基板は何枚発注した？", {}))) == ["Kestrel 基板は 3 枚発注しました。"]
@@ -539,7 +548,7 @@ def test_a_local_model_answers_from_the_memory_it_was_given(monkeypatch, _mem_hi
 def test_a_remote_model_answers_general_questions(monkeypatch, _mem_history):
     agent = _Scripted(["インドの首都はニューデリーです。"])
     agent.base_url = "https://api.venice.ai/api/v1"
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s: agent)
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s, *_: agent)
     handler = extension_chat.make_gateway_chat_handler(runner=object())
 
     assert asyncio.run(_collect(handler("インドの首都は？", {}))) == ["インドの首都はニューデリーです。"]
@@ -562,7 +571,7 @@ def test_a_transient_server_refusal_is_run_once_more(monkeypatch, _mem_history):
 
     agent = _Flaky(["インドの首都はニューデリーです。"])
     agent.base_url = "https://api.venice.ai/api/v1"
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s: agent)
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s, *_: agent)
     handler = extension_chat.make_gateway_chat_handler(runner=object())
 
     assert asyncio.run(_collect(handler("インドの首都は？", {}))) == ["インドの首都はニューデリーです。"]
@@ -581,8 +590,127 @@ def test_a_failed_turn_is_not_checked_or_replaced(monkeypatch, _mem_history):
             }
 
     agent = _Down([])
-    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s: agent)
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s, *_: agent)
     handler = extension_chat.make_gateway_chat_handler(runner=object())
 
     assert asyncio.run(_collect(handler("インドの首都は？", {}))) == ["API call failed: connection refused"]
     assert len(agent.calls) == 1
+
+
+class _OnDemandServer:
+    """A stand-in for the large model's on-demand server that records what the chat did to it."""
+
+    def __init__(self, *, starts: bool, loads: bool = True) -> None:
+        self.starts = starts
+        self.loads = loads
+        self.busy = 0
+        self.events: list[str] = []
+
+    def ensure(self, on_loading=lambda: None):
+        if self.loads:
+            on_loading()
+        return self.starts
+
+    def using(self):
+        server = self
+
+        class _Using:
+            def __enter__(self):
+                server.busy += 1
+                return server.starts
+
+            def __exit__(self, *_exc):
+                server.busy -= 1
+
+        return _Using()
+
+    def schedule_idle_release(self):
+        self.events.append("idle_release")
+
+
+class _BusyCheckingAgent(_FakeAgent):
+    def __init__(self, server):
+        super().__init__()
+        self.server = server
+
+    def run_conversation(self, message, **kwargs):
+        self.server.events.append(f"run busy={self.server.busy}")
+        return super().run_conversation(message, **kwargs)
+
+
+def _choose_large(tmp_path):
+    from hermes_mordred.extension import chat_model
+
+    chat_model.save_local("large")
+
+
+def test_a_turn_on_the_large_model_waits_for_it_and_says_it_answered(tmp_path, monkeypatch):
+    from hermes_mordred.extension.chat_signals import ChatAnsweredBy, ChatLoading
+    from hermes_mordred.recall.headlines import HeadlineTarget
+
+    _choose_large(tmp_path)
+    server = _OnDemandServer(starts=True)
+    gemma = HeadlineTarget("http://127.0.0.1:47713/v1", "gemma")
+    built_for = []
+
+    def ensure_agent(_runner, _state, large_target=None):
+        built_for.append(large_target)
+        return _BusyCheckingAgent(server)
+
+    monkeypatch.setattr(extension_chat, "_ensure_agent", ensure_agent)
+    handler = extension_chat.make_gateway_chat_handler(runner=object(), large_local_model=lambda: (gemma, server))
+
+    async def collect_all():
+        return [item async for item in handler("hi", {})]
+
+    items = asyncio.run(collect_all())
+
+    assert items == [ChatLoading(), ChatAnsweredBy("large"), "Hello from agent"]
+    assert built_for == [gemma]
+    # Held busy during the model call, and its idle time counted again from the call's end.
+    assert server.events[-2:] == ["run busy=1", "idle_release"]
+    assert server.busy == 0
+
+
+def test_the_small_model_answers_when_the_large_one_does_not_start(tmp_path, monkeypatch):
+    from hermes_mordred.extension.chat_signals import ChatAnsweredBy, ChatLoading
+    from hermes_mordred.recall.headlines import HeadlineTarget
+
+    _choose_large(tmp_path)
+    server = _OnDemandServer(starts=False)
+    built_for = []
+
+    def ensure_agent(_runner, _state, large_target=None):
+        built_for.append(large_target)
+        return _BusyCheckingAgent(server)
+
+    monkeypatch.setattr(extension_chat, "_ensure_agent", ensure_agent)
+    handler = extension_chat.make_gateway_chat_handler(
+        runner=object(), large_local_model=lambda: (HeadlineTarget("http://127.0.0.1:47713/v1", "gemma"), server)
+    )
+
+    async def collect_all():
+        return [item async for item in handler("hi", {})]
+
+    items = asyncio.run(collect_all())
+
+    assert items == [ChatLoading(), ChatAnsweredBy("small"), "Hello from agent"]
+    assert built_for == [None]
+    assert "run busy=0" in server.events  # the small model's run does not hold the large server
+
+
+def test_a_running_large_model_sends_no_loading_signal(tmp_path, monkeypatch):
+    from hermes_mordred.extension.chat_signals import ChatAnsweredBy
+    from hermes_mordred.recall.headlines import HeadlineTarget
+
+    _choose_large(tmp_path)
+    server = _OnDemandServer(starts=True, loads=False)
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda r, s, *_: _BusyCheckingAgent(server))
+    handler = extension_chat.make_gateway_chat_handler(
+        runner=object(), large_local_model=lambda: (HeadlineTarget("http://127.0.0.1:47713/v1", "gemma"), server)
+    )
+
+    async def collect_all():
+        return [item async for item in handler("hi", {})]
+
+    assert asyncio.run(collect_all()) == [ChatAnsweredBy("large"), "Hello from agent"]

@@ -11,7 +11,8 @@ import pytest
 
 from hermes_mordred.extension import api as extension_api
 from hermes_mordred.extension import chat as extension_chat
-from hermes_mordred.extension import chat_model
+from hermes_mordred.extension import chat_model, local_model_choice
+from hermes_mordred.extension.chat_signals import ChatAnsweredBy, ChatLoading
 from hermes_mordred.extension.crypto import decrypt_message, encrypt_message_v2, hkdf_subkey, key_id
 from hermes_mordred.extension.telegram import hermes_tools
 from tests.extension._trust_helpers import authenticate
@@ -33,6 +34,7 @@ def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
         return list(_PRIVATE)
 
     monkeypatch.setattr(chat_model, "_dir", lambda: tmp_path / "extension")
+    monkeypatch.setattr(local_model_choice, "_dir", lambda: tmp_path / "extension")
     monkeypatch.setattr(chat_model, "_memory_key", lambda: b"\x07" * 32)
     monkeypatch.setattr(chat_model, "_seal_key", seal)
     monkeypatch.setattr(chat_model, "private_models", models)
@@ -63,7 +65,12 @@ def test_a_private_venice_model_is_stored_without_its_key(store: list[str], tmp_
     assert chat_model.load() == choice
     chat_model._key_cache.clear()  # a new process opens it with the memory key
     assert chat_model.api_key(choice) == "sk-venice"
-    assert chat_model.status() == {"backend": "venice", "model": "venice-private-1", "guard_refuses_venice": False}
+    assert chat_model.status() == {
+        "backend": "venice",
+        "model": "venice-private-1",
+        "local_model": "small",
+        "guard_refuses_venice": False,
+    }
 
 
 @pytest.mark.parametrize(
@@ -151,6 +158,44 @@ def test_the_agent_runs_on_the_chosen_model(store: list[str], monkeypatch: pytes
     assert built["model"] == "local-2b" and chat_model.active() is None
 
 
+def test_the_agent_runs_on_the_large_local_model_with_thinking_off(
+    store: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import gateway.run as gateway_run
+    import run_agent
+
+    from hermes_mordred.recall.headlines import HeadlineTarget
+
+    built: dict[str, Any] = {}
+
+    class _Agent:
+        def __init__(self, **kwargs: Any) -> None:
+            built.clear()
+            built.update(kwargs)
+
+    monkeypatch.setattr(run_agent, "AIAgent", _Agent)
+    monkeypatch.setattr(gateway_run, "_resolve_gateway_model", lambda _m: "local-2b")
+    monkeypatch.setattr(
+        gateway_run,
+        "_resolve_runtime_agent_kwargs",
+        lambda: {"provider": "custom", "base_url": "http://127.0.0.1:47712/v1", "api_key": "no-key-required"},
+    )
+    state: dict[str, Any] = {"agent": None, "sig": None}
+    gemma = HeadlineTarget("http://127.0.0.1:47713/v1", "gemma-4-e4b")
+
+    extension_chat._ensure_agent(object(), state, gemma)
+    assert built["model"] == "gemma-4-e4b" and built["base_url"] == "http://127.0.0.1:47713/v1"
+    assert built["provider"] == "custom"
+    assert built["request_overrides"] == {
+        "extra_body": {"enable_thinking": False, "chat_template_kwargs": {"enable_thinking": False}}
+    }
+    assert chat_model.active() == ("gemma-4-e4b", "http://127.0.0.1:47713/v1")
+
+    extension_chat._ensure_agent(object(), state)  # the small model again: rebuilt
+    assert built["model"] == "local-2b" and "request_overrides" not in built
+    assert chat_model.active() is None
+
+
 # ---- the wire ------------------------------------------------------------------------
 
 _AES = b"\x03" * 32
@@ -199,6 +244,45 @@ def test_a_plaintext_key_is_refused_and_codes_pass_through(store: list[str]) -> 
     refused = _call({"op": "set_venice", "api_key": "sk-venice", "model": "venice-public-model"})
     assert refused == {"id": "m", "type": "chat_model_result", "ok": False, "error": "venice_model_not_private"}
     assert _call({"op": "nope"})["error"] == "invalid_request"
+
+
+def test_the_local_model_choice_crosses_the_wire_and_is_kept(store: list[str]) -> None:
+    status = json.loads(decrypt_message(_EK, _call({"op": "status"})["content"]))
+    assert status["local_model"] == "small"
+
+    frame = _call({"op": "set_local", "model": "large"})
+    assert frame["ok"] is True
+    assert json.loads(decrypt_message(_EK, frame["content"]))["local_model"] == "large"
+    assert chat_model.load_local() == "large"
+
+    asyncio.run(chat_model.set_venice("sk-venice", "venice-private-1"))
+    chat_model.clear()
+    assert chat_model.load_local() == "large"  # going back from Venice keeps the local choice
+
+
+def test_an_unknown_local_model_is_refused(store: list[str]) -> None:
+    assert _call({"op": "set_local", "model": "huge"})["error"] == "invalid_request"
+    assert chat_model.load_local() == "small"
+
+
+def test_the_chat_frames_carry_loading_and_the_model_that_answered(store: list[str]) -> None:
+    async def handler(_content: str, _context: dict[str, Any]) -> Any:
+        yield ChatLoading()
+        yield ChatAnsweredBy("large")
+        yield "answer"
+
+    async def run() -> list[dict[str, Any]]:
+        conn = extension_api._Connection(_FakeWS(), handler)
+        authenticate(conn, _EK)
+        await conn.dispatch(json.dumps({"id": "c", "type": "chat", "content": "hi"}))
+        await asyncio.gather(*conn._chats)
+        return conn.ws.sent
+
+    assert asyncio.run(run()) == [
+        {"id": "c", "type": "chat_loading"},
+        {"id": "c", "type": "chat_chunk", "content": "answer"},
+        {"id": "c", "type": "chat_end", "model": "large"},
+    ]
 
 
 def test_page_sessions_never_reach_the_chat_model(store: list[str]) -> None:

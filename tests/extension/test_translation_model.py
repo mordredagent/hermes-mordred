@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from hermes_mordred.extension import api as extension_api
-from hermes_mordred.extension import translation_model
+from hermes_mordred.extension import local_model_choice, translation_model
 from hermes_mordred.extension.crypto import decrypt_message, encrypt_message_v2, hkdf_subkey, key_id
 from tests.extension._trust_helpers import authenticate
 
@@ -20,7 +20,7 @@ _EK = hkdf_subkey(b"\x02" * 32, "mordred-extchat-v1", "extchat")
 @pytest.fixture
 def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A temporary extension folder."""
-    monkeypatch.setattr(translation_model, "_dir", lambda: tmp_path / "extension")
+    monkeypatch.setattr(local_model_choice, "_dir", lambda: tmp_path / "extension")
     monkeypatch.setattr(
         "hermes_mordred.keyvault._extension_config._validate_extension_dir",
         lambda path, *, create: path.mkdir(parents=True, exist_ok=True) or True,
