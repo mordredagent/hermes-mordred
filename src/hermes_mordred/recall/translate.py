@@ -189,7 +189,7 @@ def translate(
 
 @dataclass(frozen=True)
 class TranslationOutcome:
-    """How a translation ended: ``error`` is ``None`` or a content-free code; ``model`` is the choice that was asked."""
+    """How a translation ended: ``error`` is ``None`` or a content-free code; ``model`` is the model that wrote it."""
 
     error: str | None
     model: str
@@ -220,9 +220,10 @@ def translate_selection(
     on_loading: Callable[[], None] = lambda: None,
 ) -> TranslationOutcome:
     """Translate with ``large`` (the headline target and its :class:`.model_server.OnDemandServer`) when given
-    and it comes up, else with the small local model; ``on_loading`` is called while the large one loads."""
+    and it comes up, else with the recommender's model, which is the headline model when no small one is set;
+    ``on_loading`` is called while the large one loads."""
     from ..extension.telegram.llm import LlmConfigError
-    from .recommend import target_from_environ
+    from .recommend import has_own_target, target_from_environ
 
     if large is not None:
         large_target, server = large
@@ -238,4 +239,5 @@ def translate_selection(
         target = target_from_environ()
     except LlmConfigError:
         target = None  # a non-loopback endpoint is no model at all
-    return TranslationOutcome(_translate_with(target, text, language, on_piece, cancelled), TRANSLATION_MODEL_SMALL)
+    recommender_model = TRANSLATION_MODEL_SMALL if has_own_target() else TRANSLATION_MODEL_LARGE
+    return TranslationOutcome(_translate_with(target, text, language, on_piece, cancelled), recommender_model)

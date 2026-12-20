@@ -196,6 +196,20 @@ def test_the_small_model_translates_when_the_large_one_does_not_start(
     assert server.busy == 0 and server.checks_scheduled == 1
 
 
+def test_the_headline_model_is_named_when_it_translates_for_lack_of_a_small_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("MORDRED_RECALL_AGENT_ENDPOINT", raising=False)
+    monkeypatch.delenv("MORDRED_RECALL_AGENT_MODEL", raising=False)
+    monkeypatch.setenv("MORDRED_RECALL_LLM_ENDPOINT", _LARGE.base_url)
+    monkeypatch.setenv("MORDRED_RECALL_LLM_MODEL", _LARGE.model)
+    calls: list[tuple[str, dict[str, Any]]] = []
+    monkeypatch.setattr(tr, "_stream", _fake_stream(["訳"], calls))
+    outcome = tr.translate_selection("x", "ja", on_piece=lambda _p: None)
+    assert [body["model"] for _url, body in calls] == ["large"]
+    assert outcome == tr.TranslationOutcome(None, "large")
+
+
 def test_a_translation_cancelled_while_the_large_model_loads_leaves_the_server_unused(
     small_model: list[tuple[str, dict[str, Any]]],
 ) -> None:
