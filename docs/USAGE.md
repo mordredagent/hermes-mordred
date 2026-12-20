@@ -374,6 +374,25 @@ rm -f ~/Library/Application\ Support/BraveSoftware/Brave-Browser/NativeMessaging
       ~/Library/Application\ Support/Google/Chrome/NativeMessagingHosts/com.mordred.hermes.json
 ```
 
+Those releases also named their login services
+`com.mordred.hermes.extension[.<hash>]` and
+`com.mordred.hermes.model-small.<hash>`; this release names them
+`com.mordred.hermes_mordred.*`. Neither the upgrade, the installer,
+`extension agent uninstall` nor `hermes-mordred uninstall` stops or removes
+the earlier ones, and an earlier one keeps its port while the new one starts.
+Before upgrading such an install, stop and delete them, then re-run the
+installer (or, for a Hermes Desktop or `~/.hermes` home,
+`hermes-mordred extension agent install`):
+
+```sh
+for plist in ~/Library/LaunchAgents/com.mordred.hermes.extension*.plist \
+             ~/Library/LaunchAgents/com.mordred.hermes.model-small.*.plist; do
+  [ -e "$plist" ] || continue
+  launchctl bootout "gui/$(id -u)" "$plist"
+  rm -f "$plist"
+done
+```
+
 ### Uninstall safely
 
 **Hermes Desktop:** open **Mordred** in the sidebar, choose **Uninstall
