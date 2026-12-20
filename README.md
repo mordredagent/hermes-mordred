@@ -43,9 +43,29 @@ to 0.1.0a20 (`mordred_network`, ...) with `mordred`.
   What each platform supports is in
   [Platform limits](https://github.com/mordredagent/hermes-mordred/blob/main/docs/USAGE.md#platform-limits).
 
-## Install (users, from PyPI)
+## Install on a Mac (recommended): Mordred.pkg
 
-Start with an installed Hermes Agent, then run the Mordred installer:
+On a Mac with Apple silicon, download **Mordred.pkg** from the
+[latest release](https://github.com/mordredagent/hermes-mordred/releases),
+open it and follow the installer. It installs a pinned Hermes Agent and
+Mordred together into `~/.hermes-mordred`, creates the keys and encrypts
+`.env`, memory and the databases; nothing is typed, and you confirm with
+Touch ID twice. An existing `~/.hermes` or Hermes Desktop is left alone.
+
+```sh
+hermes-mordred status        # check the result
+hermes-mordred hermes chat   # run Hermes through the package
+```
+
+Keep the keyvault backup that setup saves to
+`~/Downloads/mordred-keyvault-backup.mrkv` somewhere other than the Mac. To
+update, open a newer Mordred.pkg. Details:
+[Mac package (Mordred.pkg)](https://github.com/mordredagent/hermes-mordred/blob/main/docs/USAGE.md#mac-package-mordredpkg).
+
+## Install into an existing Hermes (from PyPI)
+
+On Linux, or to add Mordred to a Hermes you already run, start with
+an installed Hermes Agent, then run the Mordred installer:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mordredagent/hermes-mordred/main/scripts/install.sh | bash
@@ -59,9 +79,6 @@ is in
 [First run](https://github.com/mordredagent/hermes-mordred/blob/main/docs/USAGE.md#first-run)
 and the installer options in
 [Into an existing Hermes](https://github.com/mordredagent/hermes-mordred/blob/main/docs/USAGE.md#into-an-existing-hermes).
-On a Mac with Apple silicon,
-[Mordred.pkg](https://github.com/mordredagent/hermes-mordred/blob/main/docs/USAGE.md#mac-package-mordredpkg)
-installs Hermes and Mordred in one step.
 
 ### Keep it up to date
 
