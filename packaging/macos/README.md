@@ -89,7 +89,7 @@ another user keeps working without them.
 | Hermes Agent, tools, helper, models, settings, keys' data, logs | `~/.hermes-mordred` | keys and data through the guarded steps, then `rm -rf` of the folder, last (default folder, or a `--home` folder the installer created; another folder is kept and named) |
 | Command | `~/.local/bin/hermes-mordred` | removed when it carries the installer's marker and names this folder |
 | An earlier `install.sh` launcher | `~/.local/bin/hermes-mordred-previously-installed` | renamed back to `hermes-mordred` when that name is free |
-| Login services | `~/Library/LaunchAgents/com.mordred.hermes.extension.<hash>.plist`, `com.mordred.hermes.model-small.<hash>.plist` | `launchctl bootout` first; the files go after the keys and data |
+| Login services | `~/Library/LaunchAgents/com.mordred.hermes_mordred.extension.<hash>.plist`, `com.mordred.hermes_mordred.model-small.<hash>.plist` | `launchctl bootout` first; the files go after the keys and data |
 | Browser registrations | `~/Library/Application Support/{BraveSoftware/Brave-Browser,Google/Chrome}/NativeMessagingHosts/com.mordred.hermes_mordred.json` | removed when they name this folder's start script |
 | Installer job, its copy of the source, progress window | launchd job `com.mordred.installer.run`, `~/Library/Caches/com.mordred.installer` | `launchctl bootout`, folder removed (default folder) |
 | Install log | `~/Library/Logs/Mordred` | removed (default folder) |
@@ -104,14 +104,14 @@ permissions in System Settings.
 
 When the command cannot run (for example the folder is already damaged), the
 same can be done by hand. Stop the services and remove the files (replace
-`<hash>` with what `ls ~/Library/LaunchAgents | grep com.mordred.hermes`
+`<hash>` with what `ls ~/Library/LaunchAgents | grep com.mordred.hermes_mordred`
 shows):
 
 ```sh
-launchctl bootout "gui/$(id -u)/com.mordred.hermes.extension.<hash>"
-launchctl bootout "gui/$(id -u)/com.mordred.hermes.model-small.<hash>"
-rm -f ~/Library/LaunchAgents/com.mordred.hermes.extension.<hash>.plist \
-      ~/Library/LaunchAgents/com.mordred.hermes.model-small.<hash>.plist
+launchctl bootout "gui/$(id -u)/com.mordred.hermes_mordred.extension.<hash>"
+launchctl bootout "gui/$(id -u)/com.mordred.hermes_mordred.model-small.<hash>"
+rm -f ~/Library/LaunchAgents/com.mordred.hermes_mordred.extension.<hash>.plist \
+      ~/Library/LaunchAgents/com.mordred.hermes_mordred.model-small.<hash>.plist
 rm -f ~/.local/bin/hermes-mordred
 rm -f ~/Library/Application\ Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.mordred.hermes_mordred.json \
       ~/Library/Application\ Support/Google/Chrome/NativeMessagingHosts/com.mordred.hermes_mordred.json

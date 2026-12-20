@@ -127,9 +127,9 @@ def test_an_environment_without_the_script_is_refused(tmp_path: Path) -> None:
 
 def test_each_home_gets_its_own_label(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
-    assert label_for(tmp_path / ".hermes") == "com.mordred.hermes.extension"
+    assert label_for(tmp_path / ".hermes") == "com.mordred.hermes_mordred.extension"
     dev = label_for(tmp_path / "dev" / "home")
-    assert dev.startswith("com.mordred.hermes.extension.") and dev != label_for(tmp_path / "other")
+    assert dev.startswith("com.mordred.hermes_mordred.extension.") and dev != label_for(tmp_path / "other")
 
 
 def test_only_loopback_hosts_and_real_ports(tmp_path: Path) -> None:

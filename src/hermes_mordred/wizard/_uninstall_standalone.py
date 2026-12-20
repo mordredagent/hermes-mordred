@@ -88,8 +88,8 @@ PREVIOUS_SUFFIX: Final = "-previously-installed"
 #: The record ``install-standalone.sh`` leaves in the folder (``version=1``, ``bin_dir=...``, ``home_created=0|1``).
 RECORD_NAME: Final = ".mordred-standalone"
 DEFAULT_HOME_NAME: Final = ".hermes-mordred"
-EXTENSION_PREFIX: Final = "com.mordred.hermes.extension."
-MODEL_PREFIX: Final = "com.mordred.hermes.model-small."
+EXTENSION_PREFIX: Final = "com.mordred.hermes_mordred.extension."
+MODEL_PREFIX: Final = "com.mordred.hermes_mordred.model-small."
 INSTALLER_JOB: Final = "com.mordred.installer.run"
 RECEIPT: Final = "com.mordred.installer"
 #: The package's files, below the system root.
@@ -379,9 +379,9 @@ def _owned_agents(home: Path, agents_dir: Path, kept: list[tuple[Path, str]]) ->
     owned: list[LoginAgent] = []
     if not agents_dir.is_dir():
         return owned
-    for path in sorted(agents_dir.glob("com.mordred.hermes.*.plist")):
+    for path in sorted(agents_dir.glob("com.mordred.hermes_mordred.*.plist")):
         if not path.stem.startswith((EXTENSION_PREFIX, MODEL_PREFIX)):
-            continue  # the bare com.mordred.hermes.extension serves ~/.hermes
+            continue  # the bare com.mordred.hermes_mordred.extension serves ~/.hermes
         mine, reason = _agent_owner(path, home)
         if mine:
             owned.append(LoginAgent(path.stem, path))

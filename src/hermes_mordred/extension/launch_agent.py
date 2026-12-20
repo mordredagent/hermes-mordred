@@ -10,9 +10,9 @@ At start the server opens its vault, which asks for Touch ID. With nobody at the
 Mac the server keeps running with the vault locked, and the extension's Unlock
 button asks again (:mod:`.vault_gate`).
 
-One agent per Hermes home: the label is ``com.mordred.hermes.extension`` for
-``~/.hermes`` and gets a short hash of the home's path for any other home, so a
-development home and the real one never replace each other's agent.
+One agent per Hermes home: the label is ``com.mordred.hermes_mordred.extension``
+for ``~/.hermes`` and gets a short hash of the home's path for any other home,
+so a development home and the real one never replace each other's agent.
 
 The plist never holds a secret. It uses the managed Hermes launcher or a fixed
 interpreter and its ``hermes-mordred`` script, and
@@ -41,7 +41,7 @@ from typing import Any, Final, NoReturn, cast
 
 from ..config import launchers
 
-BASE_LABEL: Final = "com.mordred.hermes.extension"
+BASE_LABEL: Final = "com.mordred.hermes_mordred.extension"
 #: The console script the agent runs. Hermes's runtime bootstrap (the ``.pth``
 #: that installs database encryption into the process) recognises a process by
 #: this name; ``python -m hermes_mordred.extension`` would run without it, and

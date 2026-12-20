@@ -895,6 +895,18 @@ def test_a_default_port_another_program_uses_moves_to_a_free_one(tmp_path: Path)
     assert 47714 <= moved < 47800 and moved != port
 
 
+def test_the_login_agent_labels_match_the_extension_agent_command(tmp_path: Path) -> None:
+    from hermes_mordred.extension.launch_agent import label_for
+
+    home = tmp_path / "home" / "mordred"
+    home.mkdir(parents=True)
+    result = _call(tmp_path, tmp_path / "none", f'MORDRED_HOME="{home}"', "extension_agent_label; model_agent_label")
+    assert result.returncode == 0, result.stderr
+    extension, model = result.stdout.split()
+    assert extension == label_for(home)
+    assert re.fullmatch(r"com\.mordred\.hermes_mordred\.model-small\.[0-9a-f]{10}", model)
+
+
 def _keys(home: Path, *, backup: bool, vault: bool) -> None:
     keyvault = home / "mordred" / "mordred" / "keyvault"
     keyvault.mkdir(parents=True)
