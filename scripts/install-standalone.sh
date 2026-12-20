@@ -979,7 +979,7 @@ extension_agent_label() {
   if [[ -d "$MORDRED_HOME" ]]; then
     resolved="$(cd "$MORDRED_HOME" && pwd -P)"
   fi
-  printf 'com.mordred.hermes.extension.%s\n' "$(printf '%s' "$resolved" | shasum -a 256 | cut -c1-8)"
+  printf 'com.mordred.hermes_mordred.extension.%s\n' "$(printf '%s' "$resolved" | shasum -a 256 | cut -c1-8)"
 }
 
 # The pid of a program other than this home's own login agent listening on a port
@@ -1023,7 +1023,7 @@ check_ports() {
 model_agent_label() {
   local hash
   hash="$(printf '%s' "$MORDRED_HOME" | shasum -a 256 | cut -c1-10)"
-  printf 'com.mordred.hermes.model-small.%s\n' "$hash"
+  printf 'com.mordred.hermes_mordred.model-small.%s\n' "$hash"
 }
 
 install_small_model_agent() {

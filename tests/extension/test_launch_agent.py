@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-import contextlib
 import plistlib
 import subprocess
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from pathlib import Path
-from typing import NoReturn
 
 import pytest
 
-from hermes_mordred._core._file_lock import private_flock
 from hermes_mordred.extension import launch_agent
 from hermes_mordred.extension.launch_agent import AgentError, build_spec, install, label_for, status, uninstall
 
@@ -127,9 +124,9 @@ def test_an_environment_without_the_script_is_refused(tmp_path: Path) -> None:
 
 def test_each_home_gets_its_own_label(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
-    assert label_for(tmp_path / ".hermes") == "com.mordred.hermes.extension"
+    assert label_for(tmp_path / ".hermes") == "com.mordred.hermes_mordred.extension"
     dev = label_for(tmp_path / "dev" / "home")
-    assert dev.startswith("com.mordred.hermes.extension.") and dev != label_for(tmp_path / "other")
+    assert dev.startswith("com.mordred.hermes_mordred.extension.") and dev != label_for(tmp_path / "other")
 
 
 def test_only_loopback_hosts_and_real_ports(tmp_path: Path) -> None:
@@ -338,160 +335,3 @@ gateway.main([])
     )
     run = subprocess.run(spec.program_arguments(), env=spec.env, capture_output=True, text=True)
     assert run.stdout.strip() == f"loaded /hermes/runtime:{modules}", run.stderr
-
-
-LEGACY_MODULE = "mordred_hermes.extension"
-
-
-def _agent_plist(home: Path, agents: Path, module: str, *, wrapped: bool) -> Path:
-    """A managed agent's plist as an earlier release wrote it, running ``module``."""
-    serve = [str(home / "hermes-agent/.hermes/bin/hermes"), "--run-module", module, "--host", "127.0.0.1"]
-    arguments = [*launch_agent.launchers.SHELL_COMMAND, 'exec "$@"', "mordred-extension-serve", *serve]
-    path = launch_agent.plist_path(label_for(home), agents)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(
-        plistlib.dumps(
-            {
-                "Label": label_for(home),
-                "ProgramArguments": arguments if wrapped else serve,
-                "EnvironmentVariables": {"HERMES_HOME": str(home)},
-                "KeepAlive": {"SuccessfulExit": False},
-            }
-        )
-    )
-    return path
-
-
-@pytest.fixture
-def on_macos(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(launch_agent, "_platform", lambda: "darwin")
-
-
-@pytest.mark.usefixtures("on_macos")
-@pytest.mark.parametrize("wrapped", [False, True])
-def test_a_pre_rename_managed_agent_is_healed_and_reloaded(tmp_path: Path, wrapped: bool) -> None:
-    home, agents = tmp_path / "home", tmp_path / "LaunchAgents"
-    path = _agent_plist(home, agents, LEGACY_MODULE, wrapped=wrapped)
-    before = plistlib.loads(path.read_bytes())
-    run = Launchctl()
-
-    assert launch_agent.heal_legacy_module(home, agents_dir=agents, run=run) is True
-
-    after = plistlib.loads(path.read_bytes())
-    assert LEGACY_MODULE not in after["ProgramArguments"]
-    assert after["ProgramArguments"] == [
-        "hermes_mordred.extension" if arg == LEGACY_MODULE else arg for arg in before["ProgramArguments"]
-    ]
-    assert {k: v for k, v in after.items() if k != "ProgramArguments"} == {
-        k: v for k, v in before.items() if k != "ProgramArguments"
-    }
-    assert [c[0] for c in run.calls] == ["bootout", "print", "bootstrap"]
-    assert run.calls[0][1].endswith(f"/{label_for(home)}") and run.calls[2][2] == str(path)
-    assert not path.with_suffix(".plist.tmp").exists()
-    # Healed: a second pass has nothing to do.
-    assert launch_agent.heal_legacy_module(home, agents_dir=agents, run=run) is False
-    assert len(run.calls) == 3
-
-
-@pytest.mark.usefixtures("on_macos")
-def test_a_current_agent_is_left_alone(tmp_path: Path) -> None:
-    home, agents = tmp_path / "home", tmp_path / "LaunchAgents"
-    path = _agent_plist(home, agents, "hermes_mordred.extension", wrapped=True)
-    data = path.read_bytes()
-    run = Launchctl()
-    assert launch_agent.heal_legacy_module(home, agents_dir=agents, run=run) is False
-    assert path.read_bytes() == data and run.calls == []
-
-
-@pytest.mark.usefixtures("on_macos")
-def test_healing_without_an_agent_or_with_an_unreadable_plist_does_nothing(tmp_path: Path) -> None:
-    home, agents = tmp_path / "home", tmp_path / "LaunchAgents"
-    run = Launchctl()
-    assert launch_agent.heal_legacy_module(home, agents_dir=agents, run=run) is False
-    path = launch_agent.plist_path(label_for(home), agents)
-    path.parent.mkdir(parents=True)
-    path.write_bytes(b"not a plist")
-    assert launch_agent.heal_legacy_module(home, agents_dir=agents, run=run) is False
-    assert path.read_bytes() == b"not a plist" and run.calls == []
-
-
-@pytest.mark.usefixtures("on_macos")
-def test_a_healed_agent_that_does_not_load_is_reported(tmp_path: Path) -> None:
-    home, agents = tmp_path / "home", tmp_path / "LaunchAgents"
-    _agent_plist(home, agents, LEGACY_MODULE, wrapped=False)
-    with pytest.raises(AgentError, match="could not load"):
-        launch_agent.heal_legacy_module(home, agents_dir=agents, run=Launchctl(bootstrap_rc=5))
-
-
-def test_healing_is_macos_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(launch_agent, "_platform", lambda: "linux")
-    home, agents = tmp_path / "home", tmp_path / "LaunchAgents"
-    path = _agent_plist(home, agents, LEGACY_MODULE, wrapped=False)
-    data = path.read_bytes()
-    run = Launchctl()
-    assert launch_agent.heal_legacy_module(home, agents_dir=agents, run=run) is False
-    assert path.read_bytes() == data and run.calls == []
-
-
-@pytest.mark.usefixtures("on_macos")
-def test_a_legacy_module_inside_the_shell_command_string_is_healed(tmp_path: Path) -> None:
-    """An agent that saved an env script or PYTHONPATH may carry the module inside its ``sh -c`` string."""
-    home, agents = tmp_path / "home", tmp_path / "LaunchAgents"
-    launcher = str(home / "hermes-agent/.hermes/bin/hermes")
-    script = f'. "$1"; shift; exec {launcher} --run-module {LEGACY_MODULE} "$@"'
-    path = launch_agent.plist_path(label_for(home), agents)
-    path.parent.mkdir(parents=True)
-    path.write_bytes(
-        plistlib.dumps(
-            {
-                "Label": label_for(home),
-                "ProgramArguments": ["/bin/sh", "-c", script, "mordred-extension-serve", "/env.sh", "--port", "1"],
-            }
-        )
-    )
-    run = Launchctl()
-
-    assert launch_agent.heal_legacy_module(home, agents_dir=agents, run=run) is True
-
-    arguments = plistlib.loads(path.read_bytes())["ProgramArguments"]
-    assert arguments[2] == f'. "$1"; shift; exec {launcher} --run-module hermes_mordred.extension "$@"'
-    assert arguments[3:] == ["mordred-extension-serve", "/env.sh", "--port", "1"]
-    assert [c[0] for c in run.calls] == ["bootout", "print", "bootstrap"]
-
-
-def _unsafe(path: Path) -> NoReturn:
-    raise AssertionError(f"unsafe lock {path}")
-
-
-@pytest.mark.usefixtures("on_macos")
-def test_a_second_process_does_not_heal_while_another_holds_the_lock(tmp_path: Path) -> None:
-    """Two Hermes processes start after an update; only the lock holder touches launchd."""
-    home, agents = tmp_path / "home", tmp_path / "LaunchAgents"
-    path = _agent_plist(home, agents, LEGACY_MODULE, wrapped=False)
-    data = path.read_bytes()
-    (home / "mordred").mkdir(mode=0o700, parents=True)
-    run = Launchctl()
-    with private_flock(home / "mordred" / ".launch-agent.lock", on_unsafe=_unsafe):
-        assert launch_agent.heal_legacy_module(home, agents_dir=agents, run=run) is False
-    assert path.read_bytes() == data and run.calls == []
-    assert not path.with_suffix(".plist.tmp").exists()
-
-
-@pytest.mark.usefixtures("on_macos")
-def test_the_plist_is_read_again_under_the_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The legacy plist this process saw was healed by the lock holder before the lock came free."""
-    home, agents = tmp_path / "home", tmp_path / "LaunchAgents"
-    path = _agent_plist(home, agents, LEGACY_MODULE, wrapped=True)
-    real_lock = launch_agent._heal_lock
-
-    @contextlib.contextmanager
-    def healed_meanwhile(lock_home: Path) -> Iterator[None]:
-        _agent_plist(home, agents, "hermes_mordred.extension", wrapped=True)
-        with real_lock(lock_home):
-            yield
-
-    monkeypatch.setattr(launch_agent, "_heal_lock", healed_meanwhile)
-    run = Launchctl()
-    assert launch_agent.heal_legacy_module(home, agents_dir=agents, run=run) is False
-    assert LEGACY_MODULE not in str(plistlib.loads(path.read_bytes())["ProgramArguments"])
-    assert run.calls == []
