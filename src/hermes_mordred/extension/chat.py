@@ -183,11 +183,18 @@ def _spawn_turn(
 
 
 async def _next_item(queue: asyncio.Queue[Any], deadline: float, loop: asyncio.AbstractEventLoop) -> Any:
-    """Next streamed item, or ``TimeoutError`` once ``deadline`` passes."""
+    """Next streamed item, or ``TimeoutError`` once ``deadline`` passes.
+
+    ``asyncio.timeout``, not ``asyncio.wait_for``: on Python 3.11, ``wait_for``
+    returns an item that arrives in the same moment the task is cancelled and
+    drops the cancellation, so a client that disconnects then would keep the
+    turn attached.
+    """
     remaining = deadline - loop.time()
     if remaining <= 0:
         raise TimeoutError
-    return await asyncio.wait_for(queue.get(), timeout=remaining)
+    async with asyncio.timeout(remaining):
+        return await queue.get()
 
 
 async def _checked_answer(
