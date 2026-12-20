@@ -361,6 +361,19 @@ recreate `~/.hermes/hermes-agent/venv`, and the recreated environment gets only
 what the re-run asks for. (`hermes-mordred upgrade` is different: it migrates
 an existing Hermes or OpenClaw configuration and installs nothing.)
 
+Releases up to 0.4.0a0 registered the browser host as `com.mordred.hermes`.
+This release registers `com.mordred.hermes_mordred`, which the browser
+extension asks for, and leaves the earlier file in place; browser extension
+0.3.x asks only for `com.mordred.hermes`. `update` and **Update Mordred** do
+not register the host. After upgrading such an install with either of them,
+run `hermes-mordred extension browsers install` (the installer does this
+itself), then delete the earlier files:
+
+```sh
+rm -f ~/Library/Application\ Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.mordred.hermes.json \
+      ~/Library/Application\ Support/Google/Chrome/NativeMessagingHosts/com.mordred.hermes.json
+```
+
 ### Uninstall safely
 
 **Hermes Desktop:** open **Mordred** in the sidebar, choose **Uninstall

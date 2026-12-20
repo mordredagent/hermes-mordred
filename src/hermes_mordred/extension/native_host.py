@@ -1,9 +1,9 @@
 """The browser's native-messaging host: how the Mordred extension finds and enrolls with this Mac.
 
-The installer registers ``com.mordred.hermes`` with each Chromium browser it
-finds (Brave, Chrome). Its manifest names the only extension IDs the browser
-lets launch it, so only the Mordred extension can reach it. The host answers
-two questions:
+The installer registers ``com.mordred.hermes_mordred`` with each Chromium
+browser it finds (Brave, Chrome). Its manifest names the only extension IDs the
+browser lets launch it, so only the Mordred extension can reach it. The host
+answers two questions:
 
 - ``discover``: the extension server's address (its port is chosen at install
   time, so the extension never asks the user for it);
@@ -39,7 +39,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import IO, Any, Final
 
-HOST_NAME: Final = "com.mordred.hermes"
+HOST_NAME: Final = "com.mordred.hermes_mordred"
 #: The Chrome Web Store ID of the Mordred extension (from its manifest key).
 STORE_EXTENSION_ID: Final = "hjdjaknfdfcmlndipbcoflplecpofdbl"
 _IDS_FILE: Final = "extension-ids"
@@ -226,8 +226,8 @@ def _same_script(owner: str, script: Path) -> bool:
 def plan_uninstall(home: Path, *, support: Path | None = None) -> tuple[list[Path], list[tuple[Path, str]]]:
     """The browser manifests :func:`uninstall` removes for this home, and those it keeps (with the reason).
 
-    Read-only. A browser has one ``com.mordred.hermes`` manifest, which another
-    Mordred home may own: only a regular file that names this home's start
+    Read-only. A browser has one ``com.mordred.hermes_mordred`` manifest, which
+    another Mordred home may own: only a regular file that names this home's start
     script is this home's.
     """
     script = home / "bin" / "mordred-native-host"

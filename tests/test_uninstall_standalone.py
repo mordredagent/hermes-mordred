@@ -183,7 +183,7 @@ class Pkg:
         return self.user_home / "Library" / "Application Support"
 
     def manifest(self, browser: str = "BraveSoftware/Brave-Browser") -> Path:
-        return self.support / browser / "NativeMessagingHosts" / "com.mordred.hermes.json"
+        return self.support / browser / "NativeMessagingHosts" / "com.mordred.hermes_mordred.json"
 
 
 def _wrapper(path: Path, home: Path, target: str) -> None:
@@ -222,7 +222,7 @@ def _model_plist(agents: Path, label: str, home: Path) -> Path:
 
 def _manifest(path: Path, script: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"name": "com.mordred.hermes", "path": str(script), "type": "stdio"}))
+    path.write_text(json.dumps({"name": "com.mordred.hermes_mordred", "path": str(script), "type": "stdio"}))
 
 
 def _make(
