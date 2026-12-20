@@ -15,6 +15,7 @@ from typing import Any
 from hermes_mordred.extension import api as extension_api
 from hermes_mordred.extension.crypto import decrypt_message, encrypt_message_v2, hkdf_subkey, key_id
 from hermes_mordred.recall.service import RecallError
+from hermes_mordred.recall.translate import TranslationOutcome
 from tests.extension._trust_helpers import authenticate
 
 _AES = b"\x02" * 32
@@ -341,52 +342,50 @@ def _translating(
     return list(conn.ws.sent)
 
 
-def test_translation_streams_sealed_pieces_and_ends(monkeypatch: Any) -> None:
-    from hermes_mordred.recall import translate as translate_mod
+class _FakeTranslator(_FakeRecall):
+    def __init__(self, translate: Any) -> None:
+        super().__init__()
+        self.translate = translate
 
+
+def test_translation_streams_sealed_pieces_and_ends() -> None:
     seen: list[tuple[str, str]] = []
 
-    def fake(text: str, language: str, *, on_piece: Any, cancelled: Any) -> str | None:
+    def fake(text: str, language: str, *, model: str, on_piece: Any, on_loading: Any, cancelled: Any) -> Any:
         seen.append((text, language))
         for piece in ("会議は", "木曜日です。"):
             on_piece(piece)
-        return None
+        return TranslationOutcome(None, "small")
 
-    monkeypatch.setattr(translate_mod, "translate_selection", fake)
     payload = {"id": "t", "type": "recall_translate", "text": _sealed("The meeting is on Thursday."), "language": "ja"}
-    *pieces, end = _translating(_conn(_FakeRecall()), payload)
+    *pieces, end = _translating(_conn(_FakeTranslator(fake)), payload)
     assert seen == [("The meeting is on Thursday.", "ja")]
     assert pieces and {frame["type"] for frame in pieces} == {"recall_translate_piece"}
     wire = json.dumps(pieces, ensure_ascii=False)
     assert "会議" not in wire and "Thursday" not in wire
     text = "".join(json.loads(decrypt_message(_EK, frame["content"]))["text"] for frame in pieces)
     assert text == "会議は木曜日です。"
-    assert end == {"id": "t", "type": "recall_translate_end", "ok": True}
+    assert end == {"id": "t", "type": "recall_translate_end", "ok": True, "model": "small"}
 
 
-def test_translation_sends_every_piece_when_the_worker_finishes_first(monkeypatch: Any) -> None:
-    from hermes_mordred.recall import translate as translate_mod
-
-    def fake(text: str, language: str, *, on_piece: Any, cancelled: Any) -> str | None:
+def test_translation_sends_every_piece_when_the_worker_finishes_first() -> None:
+    def fake(text: str, language: str, *, model: str, on_piece: Any, on_loading: Any, cancelled: Any) -> Any:
         for piece in ("会議は", "木曜日です。"):
             on_piece(piece)
-        return None
+        return TranslationOutcome(None, "small")
 
-    monkeypatch.setattr(translate_mod, "translate_selection", fake)
     payload = {"id": "t", "type": "recall_translate", "text": _sealed("The meeting is on Thursday."), "language": "ja"}
-    *pieces, end = _translating(_conn(_FakeRecall()), payload, _InlineExecutor())
+    *pieces, end = _translating(_conn(_FakeTranslator(fake)), payload, _InlineExecutor())
     assert {frame["type"] for frame in pieces} == {"recall_translate_piece"}
     text = "".join(json.loads(decrypt_message(_EK, frame["content"]))["text"] for frame in pieces)
     assert text == "会議は木曜日です。"
-    assert end == {"id": "t", "type": "recall_translate_end", "ok": True}
+    assert end == {"id": "t", "type": "recall_translate_end", "ok": True, "model": "small"}
 
 
-def test_translation_reports_its_code_and_refuses_bad_requests(monkeypatch: Any) -> None:
-    from hermes_mordred.recall import translate as translate_mod
-
-    monkeypatch.setattr(translate_mod, "translate_selection", lambda *_a, **_k: "recall_agent_unavailable")
+def test_translation_reports_its_code_and_refuses_bad_requests() -> None:
+    unavailable = _FakeTranslator(lambda *_a, **_k: TranslationOutcome("recall_agent_unavailable", "small"))
     [end] = _translating(
-        _conn(_FakeRecall()), {"id": "t", "type": "recall_translate", "text": _sealed("x"), "language": "ja"}
+        _conn(unavailable), {"id": "t", "type": "recall_translate", "text": _sealed("x"), "language": "ja"}
     )
     assert end == {"id": "t", "type": "recall_translate_end", "ok": False, "error": "recall_agent_unavailable"}
     for bad in (
@@ -398,36 +397,30 @@ def test_translation_reports_its_code_and_refuses_bad_requests(monkeypatch: Any)
         assert frame == {"id": "t", "type": "recall_translate_end", "ok": False, "error": "invalid_request"}
 
 
-def test_a_failing_translation_is_a_content_free_code(monkeypatch: Any) -> None:
-    from hermes_mordred.recall import translate as translate_mod
-
-    def boom(*_a: Any, **_k: Any) -> str | None:
+def test_a_failing_translation_is_a_content_free_code() -> None:
+    def boom(*_a: Any, **_k: Any) -> Any:
         raise RuntimeError("secret page text")
 
-    monkeypatch.setattr(translate_mod, "translate_selection", boom)
     [end] = _translating(
-        _conn(_FakeRecall()), {"id": "t", "type": "recall_translate", "text": _sealed("x"), "language": "ja"}
+        _conn(_FakeTranslator(boom)), {"id": "t", "type": "recall_translate", "text": _sealed("x"), "language": "ja"}
     )
     assert end == {"id": "t", "type": "recall_translate_end", "ok": False, "error": "recall_unavailable"}
 
 
-def test_cancel_stops_a_running_translation(monkeypatch: Any) -> None:
+def test_cancel_stops_a_running_translation() -> None:
     import threading
-
-    from hermes_mordred.recall import translate as translate_mod
 
     started = threading.Event()
     stopped: list[bool] = []
 
-    def slow(_text: str, _language: str, *, on_piece: Any, cancelled: Any) -> str | None:
+    def slow(_text: str, _language: str, *, model: str, on_piece: Any, on_loading: Any, cancelled: Any) -> Any:
         started.set()
         while not cancelled():
             threading.Event().wait(0.01)
         stopped.append(True)
-        return None
+        return TranslationOutcome(None, "small")
 
-    monkeypatch.setattr(translate_mod, "translate_selection", slow)
-    conn = _conn(_FakeRecall())
+    conn = _conn(_FakeTranslator(slow))
 
     async def run() -> None:
         await conn.dispatch(json.dumps({"id": "t", "type": "recall_translate", "text": _sealed("x"), "language": "ja"}))
@@ -438,6 +431,53 @@ def test_cancel_stops_a_running_translation(monkeypatch: Any) -> None:
     asyncio.run(run())
     assert stopped == [True]
     assert conn._recall_translates == {}
+
+
+def test_the_chosen_model_translates_and_its_load_is_reported_before_the_pieces(monkeypatch: Any) -> None:
+    from hermes_mordred.extension import translation_model
+
+    monkeypatch.setattr(translation_model, "load", lambda: "large")
+    asked: list[str] = []
+
+    def fake(_text: str, _language: str, *, model: str, on_piece: Any, on_loading: Any, cancelled: Any) -> Any:
+        asked.append(model)
+        on_loading()
+        on_piece("訳")
+        return TranslationOutcome(None, "large")
+
+    loading, piece, end = _translating(
+        _conn(_FakeTranslator(fake)), {"id": "t", "type": "recall_translate", "text": _sealed("x"), "language": "ja"}
+    )
+    assert asked == ["large"]
+    assert loading == {"id": "t", "type": "recall_translate_loading"}
+    assert piece["type"] == "recall_translate_piece"
+    assert end == {"id": "t", "type": "recall_translate_end", "ok": True, "model": "large"}
+
+
+def test_a_cancel_while_the_model_loads_ends_the_request_without_waiting_for_the_load() -> None:
+    import threading
+
+    loading = threading.Event()
+    loaded = threading.Event()
+
+    def blocked(_text: str, _language: str, *, model: str, on_piece: Any, on_loading: Any, cancelled: Any) -> Any:
+        on_loading()
+        loading.set()
+        loaded.wait(5)  # a model load does not look at the cancel
+        return TranslationOutcome(None, "large")
+
+    conn = _conn(_FakeTranslator(blocked))
+
+    async def run() -> None:
+        await conn.dispatch(json.dumps({"id": "t", "type": "recall_translate", "text": _sealed("x"), "language": "ja"}))
+        await asyncio.get_running_loop().run_in_executor(None, loading.wait, 5)
+        await conn.dispatch(json.dumps({"id": "t", "type": "recall_translate_cancel"}))
+        await asyncio.sleep(0.05)
+        assert conn._recall_translates == {}
+        loaded.set()
+
+    asyncio.run(run())
+    assert all(frame["type"] != "recall_translate_end" for frame in conn.ws.sent)
 
 
 def test_page_sessions_cannot_ask_for_translations() -> None:

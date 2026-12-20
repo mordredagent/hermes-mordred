@@ -30,9 +30,14 @@ Message protocol: ``Mordred-Extension/SPEC.ja.md`` §6 and the extension's
   sealed ``recall_recommend_item`` frames and one ``recall_recommend_end``;
   ``recall_recommend_cancel`` stops it (no reply)
 - ``recall_translate`` (``recall_translate_v1``) → a page selection translated into the
-  user's language by the same loopback local model (:mod:`hermes_mordred.recall.translate`),
-  streamed as sealed ``recall_translate_piece`` frames and one ``recall_translate_end``;
+  user's language by the loopback model the user chose (:mod:`hermes_mordred.recall.translate`),
+  streamed as sealed ``recall_translate_piece`` frames and one ``recall_translate_end``
+  (``model``: ``small`` or ``large``, the one that wrote it, when ``ok``); a
+  ``recall_translate_loading`` frame first when the large model has to load;
   ``recall_translate_cancel`` stops it (no reply)
+- ``translation_model_call`` (``translation_model_v1``) → read (``op: "status"``) or change
+  (``op: "set"``, ``model``) the translation model (:mod:`hermes_mordred.extension.translation_model`);
+  sealed both ways, answered by ``translation_model_result`` (``{"model": "small" | "large"}``)
 - ``recall_restore`` / ``recall_hidden`` → show a hidden conversation again, or list the
   hidden ones (sealed, with their source and title): ``recall_restored`` /
   ``recall_hidden_result`` (``recall_restore_v1``)
@@ -61,13 +66,14 @@ import secrets
 import threading
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlsplit
 
 from aiohttp import WSMsgType, web
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
+from ..config.recall import TRANSLATION_MODEL_SMALL
 from . import activity_api, page_headers, pairing, trust
 from ._windows_storage import ExtensionStorageError
 from .crypto import (
@@ -81,8 +87,12 @@ from .crypto import (
 from .errors import wire_error_code
 from .health import HEALTH_CAPABILITY
 from .imports_api import IMPORTS_CAPABILITY, ImportsRefusal
+from .translation_model import TRANSLATION_MODEL_CAPABILITY
 from .vault_gate import LOCKED_REASON, VaultFatal, VaultGate, always_open
 from .wallet import _do_sign, _get_account_snapshot, _prepare_sign, analyze_sign
+
+if TYPE_CHECKING:
+    from ..recall.translate import TranslationOutcome
 
 # Slack tokens land verbatim in ~/.hermes/.env as ``KEY=value`` lines. A prefix
 # check plus ``.strip()`` is not enough: ``.strip()`` only trims the *edges*, so
@@ -134,6 +144,8 @@ _EXTENSION_CAPABILITIES = [
     HEALTH_CAPABILITY,
     # ``chat_model_call``: which model the chat runs, and upgrading it to a Venice-private model.
     "chat_model_v1",
+    # ``translation_model_call``: which local model translates selections (small or large).
+    TRANSLATION_MODEL_CAPABILITY,
 ]
 
 # A sign_request entry leaves _pending_sign only on approve/reject (or when the
@@ -677,6 +689,7 @@ class _Connection:
             "imports_status": self._on_imports_status,
             "imports_call": self._on_imports_call,
             "chat_model_call": self._on_chat_model_call,
+            "translation_model_call": self._on_translation_model_call,
             "health": self._on_health,
         }
         try:
@@ -1454,48 +1467,75 @@ class _Connection:
         loop = asyncio.get_running_loop()
         pieces: asyncio.Queue[object] = asyncio.Queue()
         finished = object()
+        loading = object()
+        service = self._recall_ready()
 
         def on_piece(piece: str) -> None:
             loop.call_soon_threadsafe(pieces.put_nowait, piece)
 
-        def run() -> str | None:
-            from ..recall.translate import translate_selection
+        def on_loading() -> None:
+            loop.call_soon_threadsafe(pieces.put_nowait, loading)
+
+        def run() -> TranslationOutcome:
+            from ..recall.translate import TranslationOutcome
+            from . import translation_model
 
             try:
-                return translate_selection(text, language, on_piece=on_piece, cancelled=stop.is_set)
+                return service.translate(  # type: ignore[no-any-return]
+                    text,
+                    language,
+                    model=translation_model.load(),
+                    on_piece=on_piece,
+                    on_loading=on_loading,
+                    cancelled=stop.is_set,
+                )
             except Exception:
                 _log.exception("recall translate failed")
-                return "recall_unavailable"
+                return TranslationOutcome("recall_unavailable", TRANSLATION_MODEL_SMALL)
             finally:
                 loop.call_soon_threadsafe(pieces.put_nowait, finished)
 
         # The end marker goes through the same queue as the pieces, so every piece is read before it.
         # The executor future alone is not enough: it can be done while piece callbacks are still pending.
-        work: asyncio.Future[str | None] = loop.run_in_executor(None, run)
+        work: asyncio.Future[TranslationOutcome] = loop.run_in_executor(None, run)
         try:
-            done = False
-            while not done:
-                item = await pieces.get()
-                if item is finished:
-                    break
-                # Pieces that arrived together leave as one frame.
-                piece = str(item)
-                while not pieces.empty():
-                    item = pieces.get_nowait()
-                    if item is finished:
-                        done = True
-                        break
-                    piece += str(item)
-                sealed = self._telegram_seal(ek, json.dumps({"text": piece}, ensure_ascii=False))
-                if not await self._send({"id": mid, "type": "recall_translate_piece", "content": sealed}):
-                    stop.set()
-                    return
-            error = await work
-            end: dict[str, Any] = {"id": mid, "type": "recall_translate_end", "ok": error is None}
-            await self._send(end if error is None else {**end, "error": error})
+            if not await self._send_translation_frames(mid, ek, pieces, finished=finished, loading=loading):
+                stop.set()
+                return
+            outcome = await work
+            end: dict[str, Any] = {"id": mid, "type": "recall_translate_end", "ok": outcome.error is None}
+            await self._send(
+                {**end, "model": outcome.model} if outcome.error is None else {**end, "error": outcome.error}
+            )
         except asyncio.CancelledError:
             stop.set()
             raise
+
+    async def _send_translation_frames(
+        self, mid: str, ek: bytes, pieces: asyncio.Queue[object], *, finished: object, loading: object
+    ) -> bool:
+        """Sends the loading signal and the sealed pieces from ``pieces`` until ``finished``; False if a send failed."""
+        while True:
+            item = await pieces.get()
+            if item is finished:
+                return True
+            if item is loading:
+                if not await self._send({"id": mid, "type": "recall_translate_loading"}):
+                    return False
+                continue
+            # Pieces that arrived together leave as one frame (loading never comes after a piece).
+            piece = str(item)
+            done = False
+            while not done and not pieces.empty():
+                item = pieces.get_nowait()
+                done = item is finished
+                if not done:
+                    piece += str(item)
+            sealed = self._telegram_seal(ek, json.dumps({"text": piece}, ensure_ascii=False))
+            if not await self._send({"id": mid, "type": "recall_translate_piece", "content": sealed}):
+                return False
+            if done:
+                return True
 
     async def _on_recall_restore(self, msg: dict[str, Any]) -> None:
         mid = msg.get("id")
@@ -1604,25 +1644,28 @@ class _Connection:
     # request may carry a Venice API key, which is never accepted in plaintext.
     # Page sessions never reach this handler (not in _PAGE_ALLOWED).
 
+    def _open_sealed_call(self, msg: dict[str, Any]) -> tuple[bytes, Any] | str:
+        """Returns the socket key and the decrypted JSON body of a sealed ``content``, or the refusal code."""
+        ek = self._telegram_key()
+        sealed = msg.get("content")
+        if ek is None:
+            return "encryption_key_unavailable"
+        if not isinstance(sealed, str) or not is_encrypted(sealed):
+            return "invalid_request"
+        try:
+            return ek, json.loads(decrypt_message(ek, sealed))
+        except (DecryptError, ValueError):
+            return "undecryptable"
+
     async def _on_chat_model_call(self, msg: dict[str, Any]) -> None:
         from . import chat_model
 
         mid = msg.get("id")
-        ek = self._telegram_key()
-        sealed = msg.get("content")
-        if ek is None:
-            await self._send(
-                {"id": mid, "type": "chat_model_result", "ok": False, "error": "encryption_key_unavailable"}
-            )
+        opened = self._open_sealed_call(msg)
+        if isinstance(opened, str):
+            await self._send({"id": mid, "type": "chat_model_result", "ok": False, "error": opened})
             return
-        if not isinstance(sealed, str) or not is_encrypted(sealed):
-            await self._send({"id": mid, "type": "chat_model_result", "ok": False, "error": "invalid_request"})
-            return
-        try:
-            body = json.loads(decrypt_message(ek, sealed))
-        except (DecryptError, ValueError):
-            await self._send({"id": mid, "type": "chat_model_result", "ok": False, "error": "undecryptable"})
-            return
+        ek, body = opened
         op = body.get("op") if isinstance(body, dict) else None
         try:
             if op == "status":
@@ -1649,6 +1692,38 @@ class _Connection:
             del body
         content = self._telegram_seal(ek, json.dumps(result, ensure_ascii=False))
         await self._send({"id": mid, "type": "chat_model_result", "ok": True, "content": content})
+
+    # -- the translation model (small or large) -------------------------------
+    #
+    # Sealed both ways like chat_model_call. Page sessions never reach this handler.
+
+    async def _on_translation_model_call(self, msg: dict[str, Any]) -> None:
+        from . import translation_model
+
+        mid = msg.get("id")
+        opened = self._open_sealed_call(msg)
+        if isinstance(opened, str):
+            await self._send({"id": mid, "type": "translation_model_result", "ok": False, "error": opened})
+            return
+        ek, body = opened
+        op = body.get("op") if isinstance(body, dict) else None
+        try:
+            if op == "set":
+                await asyncio.to_thread(translation_model.save, body.get("model"))
+            elif op != "status":
+                raise translation_model.TranslationModelError("invalid_request")
+            result = await asyncio.to_thread(translation_model.status)
+        except translation_model.TranslationModelError as exc:
+            await self._send({"id": mid, "type": "translation_model_result", "ok": False, "error": exc.code})
+            return
+        except Exception:
+            _log.exception("translation model call failed (op=%s)", op if isinstance(op, str) else "?")
+            await self._send(
+                {"id": mid, "type": "translation_model_result", "ok": False, "error": "translation_model_failed"}
+            )
+            return
+        content = self._telegram_seal(ek, json.dumps(result, ensure_ascii=False))
+        await self._send({"id": mid, "type": "translation_model_result", "ok": True, "content": content})
 
     # -- Telegram import (read-only) -----------------------------------------
     #

@@ -293,3 +293,50 @@ def test_an_unusable_answer_from_a_reachable_model_is_not_a_reachability_failure
     )
     assert writer.lines([("event", {"a": 1})]) == [None]
     assert writer.reachable is True
+
+
+def test_loading_is_reported_only_when_the_caller_waits_for_a_load(tmp_path: Path) -> None:
+    world = _World()
+    server = world.server(tmp_path)
+    loads: list[str] = []
+    assert server.ensure(lambda: loads.append("start")) is True
+    assert loads == ["start"]
+    assert server.ensure(lambda: loads.append("again")) is True  # already up
+    assert world.server(tmp_path / "other", probe=lambda _b: True).ensure(lambda: loads.append("answering"))
+    unknown = OnDemandServer(["/nonexistent/serve"], BASE, home=tmp_path, probe=lambda _b: False, stop_at_exit=False)
+    assert unknown.ensure(lambda: loads.append("unknown")) is False
+    assert loads == ["start"]
+
+
+class _Timers:
+    def __init__(self) -> None:
+        self.started: list[tuple[float, Any]] = []
+        self.cancelled: list[int] = []
+
+    def start(self, delay_s: float, run: Any) -> Any:
+        index = len(self.started)
+        self.started.append((delay_s, run))
+        timers = self
+
+        class _Timer:
+            def cancel(self) -> None:
+                timers.cancelled.append(index)
+
+        return _Timer()
+
+
+def test_a_scheduled_idle_check_stops_the_server_once_the_idle_time_has_passed(tmp_path: Path) -> None:
+    world = _World()
+    timers = _Timers()
+    server = world.server(tmp_path, start_timer=timers.start)
+    with server.using() as up:
+        assert up
+    server.schedule_idle_release()
+    world.now += 100
+    server.schedule_idle_release()  # a later translation replaces the earlier check
+    assert timers.cancelled == [0]
+    delay, check = timers.started[-1]
+    assert delay > 300
+    world.now += delay
+    check()
+    assert not server.owned and world.signals

@@ -34,7 +34,7 @@ import re
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -106,11 +106,17 @@ WHERE p.part_uid = ?
 """
 
 
+def has_own_target(environ: Mapping[str, str] | None = None) -> bool:
+    """Whether the recommender's own endpoint and model are both set; when not, it uses the headline model."""
+    env = os.environ if environ is None else environ
+    return bool(env.get(ENDPOINT_ENV, "").strip() and env.get(MODEL_ENV, "").strip())
+
+
 def target_from_environ(environ: dict[str, str] | None = None) -> HeadlineTarget | None:
     """The recommender's local model: its own variables, else the headline model's."""
     env = os.environ if environ is None else environ
-    endpoint, model = env.get(ENDPOINT_ENV, "").strip(), env.get(MODEL_ENV, "").strip()
-    if endpoint and model:
+    if has_own_target(env):
+        endpoint, model = env[ENDPOINT_ENV].strip(), env[MODEL_ENV].strip()
         return target_from_env({"MORDRED_RECALL_LLM_ENDPOINT": endpoint, "MORDRED_RECALL_LLM_MODEL": model})
     return target_from_env(dict(env))
 
