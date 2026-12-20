@@ -8,7 +8,9 @@ model held in memory all day for that is wasteful, so with
 - the first request of a pass starts it (or uses one already answering) and
   waits until ``GET <base>/models`` answers;
 - after each updater pass, a server Hermes started and has not used for
-  ``MORDRED_RECALL_LLM_IDLE_SECONDS`` (default 300) is stopped;
+  ``MORDRED_RECALL_LLM_IDLE_SECONDS`` (default 300) is stopped; a translation
+  schedules the same check for when that time has passed
+  (:meth:`OnDemandServer.schedule_idle_release`), since no updater pass may come;
 - Hermes stopping stops it too.
 
 The command is split like a shell would (:func:`shlex.split`) but run without
@@ -53,6 +55,8 @@ DEFAULT_IDLE_SECONDS: Final = 300.0
 #: Loading a large model from disk can take minutes.
 START_TIMEOUT_SECONDS: Final = 300.0
 STOP_TIMEOUT_SECONDS: Final = 30.0
+#: Added to the idle time before a scheduled idle check, so the check never runs just short of it.
+IDLE_RELEASE_MARGIN_SECONDS: Final = 1.0
 _POLL_SECONDS: Final = 1.0
 
 #: What the server gets from Hermes's environment: what any process needs (its user,
@@ -68,6 +72,7 @@ _SECRET_NAME: Final = re.compile(
 )
 
 Probe = Callable[[str], bool]
+StartTimer = Callable[[float, Callable[[], object]], Any]
 
 
 def command_from_env(environ: Mapping[str, str] | None = None) -> list[str] | None:
@@ -136,6 +141,14 @@ def _send_signal(pid: int, sig: int, group: bool) -> None:
             os.kill(pid, sig)
 
 
+def _start_daemon_timer(delay_s: float, run: Callable[[], object]) -> threading.Timer:
+    """Runs ``run`` once on a daemon thread after ``delay_s``; the returned timer can cancel it."""
+    timer = threading.Timer(delay_s, run)
+    timer.daemon = True
+    timer.start()
+    return timer
+
+
 def _alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
@@ -164,6 +177,7 @@ class OnDemandServer:
         command_of: Callable[[int], str | None] = _command_of,
         send_signal: Callable[[int, int, bool], None] = _send_signal,
         alive: Callable[[int], bool] = _alive,
+        start_timer: StartTimer = _start_daemon_timer,
         stop_at_exit: bool = True,
     ) -> None:
         self.argv = list(argv)
@@ -177,6 +191,8 @@ class OnDemandServer:
         self._command_of = command_of
         self._signal = send_signal
         self._alive = alive
+        self._start_timer = start_timer
+        self._release_timer: Any = None
         self._log_path = home / "logs" / "recall-model.log"
         self._pid_path = home / "run" / "recall-model.pid"
         self._lock = threading.Lock()
@@ -184,6 +200,7 @@ class OnDemandServer:
         self._pid: int | None = None  # a server we started (or adopted from a killed Hermes)
         self._ready = False
         self._busy = 0
+        self._loading = False
         self._last_used = clock()
         if stop_at_exit:
             atexit.register(self.stop)
@@ -192,8 +209,14 @@ class OnDemandServer:
     def owned(self) -> bool:
         return self._pid is not None
 
-    def ensure(self) -> bool:
-        """A server answering at the endpoint, started (and waited for) when none is; ``False`` if none came up."""
+    def ensure(self, on_loading: Callable[[], None] = lambda: None) -> bool:
+        """A server answering at the endpoint, started (and waited for) when none is; ``False`` if none came up.
+
+        ``on_loading`` is called once when the caller has to wait for the model to load.
+        """
+        told_loading = self._loading
+        if told_loading:
+            on_loading()  # another request is loading it; this one waits for the lock below
         with self._lock:
             self._last_used = self._clock()
             if self._ready and self._running():
@@ -205,11 +228,17 @@ class OnDemandServer:
                 return True
             if not self._running():
                 self._start()
-            return self._wait_ready()
+            if self._running() and not told_loading:
+                on_loading()
+            self._loading = True
+            try:
+                return self._wait_ready()
+            finally:
+                self._loading = False
 
-    def using(self) -> contextlib.AbstractContextManager[bool]:
+    def using(self, on_loading: Callable[[], None] = lambda: None) -> contextlib.AbstractContextManager[bool]:
         """``with server.using() as up:`` around one request, so an idle stop never cuts it."""
-        return _Using(self)
+        return _Using(self, on_loading)
 
     def release_if_idle(self) -> bool:
         """Stop a server Hermes runs once nothing has used it for ``idle_s``; whether it was stopped."""
@@ -219,6 +248,13 @@ class OnDemandServer:
             _log.info("recall model: idle for %ds, stopping it", int(self._clock() - self._last_used))
             self._stop_locked()
             return True
+
+    def schedule_idle_release(self) -> None:
+        """Runs :meth:`release_if_idle` once the idle time has passed from now, replacing a check scheduled earlier."""
+        earlier = self._release_timer
+        if earlier is not None:
+            earlier.cancel()
+        self._release_timer = self._start_timer(self.idle_s + IDLE_RELEASE_MARGIN_SECONDS, self.release_if_idle)
 
     def stop(self) -> None:
         """Stop a server Hermes runs. Never waits long for the lock (a start may hold it while loading)."""
@@ -312,11 +348,12 @@ class OnDemandServer:
 
 
 class _Using:
-    def __init__(self, server: OnDemandServer) -> None:
+    def __init__(self, server: OnDemandServer, on_loading: Callable[[], None]) -> None:
         self._server = server
+        self._on_loading = on_loading
 
     def __enter__(self) -> bool:
-        up = self._server.ensure()
+        up = self._server.ensure(self._on_loading)
         with self._server._lock:
             self._server._busy += 1
         return up
