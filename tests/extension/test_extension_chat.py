@@ -714,3 +714,31 @@ def test_a_running_large_model_sends_no_loading_signal(tmp_path, monkeypatch):
         return [item async for item in handler("hi", {})]
 
     assert asyncio.run(collect_all()) == [ChatAnsweredBy("large"), "Hello from agent"]
+
+
+def test_the_small_model_answers_when_starting_the_large_one_raises(tmp_path, monkeypatch):
+    from hermes_mordred.extension.chat_signals import ChatAnsweredBy
+    from hermes_mordred.recall.headlines import HeadlineTarget
+
+    class _BrokenServer(_OnDemandServer):
+        def ensure(self, on_loading=lambda: None):
+            raise FileNotFoundError("mlx_vlm.server")
+
+    _choose_large(tmp_path)
+    server = _BrokenServer(starts=False)
+    built_for = []
+
+    def ensure_agent(_runner, _state, large_target=None):
+        built_for.append(large_target)
+        return _BusyCheckingAgent(server)
+
+    monkeypatch.setattr(extension_chat, "_ensure_agent", ensure_agent)
+    handler = extension_chat.make_gateway_chat_handler(
+        runner=object(), large_local_model=lambda: (HeadlineTarget("http://127.0.0.1:47713/v1", "gemma"), server)
+    )
+
+    async def collect_all():
+        return [item async for item in handler("hi", {})]
+
+    assert asyncio.run(collect_all()) == [ChatAnsweredBy("small"), "Hello from agent"]
+    assert built_for == [None]

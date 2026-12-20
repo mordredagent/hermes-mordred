@@ -224,13 +224,16 @@ class _TurnModelChoice:
 
 async def _start_model(server: Any) -> AsyncIterator[ChatLoading | bool]:
     """Starts the on-demand ``server`` when it is down: yields :class:`ChatLoading` if the turn has to wait for it,
-    then whether it answers."""
+    then whether it answers (``False`` also when starting it raised)."""
     loop = asyncio.get_running_loop()
     loading = asyncio.Event()
 
     def start() -> bool:
         try:
             return bool(server.ensure(lambda: loop.call_soon_threadsafe(loading.set)))
+        except Exception:
+            logger.exception("extension chat: starting the large local model failed")
+            return False
         finally:
             server.schedule_idle_release()  # also when the turn is gone before its first model call
 
