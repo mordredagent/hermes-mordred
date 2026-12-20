@@ -90,7 +90,7 @@ another user keeps working without them.
 | Command | `~/.local/bin/hermes-mordred` | removed when it carries the installer's marker and names this folder |
 | An earlier `install.sh` launcher | `~/.local/bin/hermes-mordred-previously-installed` | renamed back to `hermes-mordred` when that name is free |
 | Login services | `~/Library/LaunchAgents/com.mordred.hermes.extension.<hash>.plist`, `com.mordred.hermes.model-small.<hash>.plist` | `launchctl bootout` first; the files go after the keys and data |
-| Browser registrations | `~/Library/Application Support/{BraveSoftware/Brave-Browser,Google/Chrome}/NativeMessagingHosts/com.mordred.hermes.json` | removed when they name this folder's start script |
+| Browser registrations | `~/Library/Application Support/{BraveSoftware/Brave-Browser,Google/Chrome}/NativeMessagingHosts/com.mordred.hermes_mordred.json` | removed when they name this folder's start script |
 | Installer job, its copy of the source, progress window | launchd job `com.mordred.installer.run`, `~/Library/Caches/com.mordred.installer` | `launchctl bootout`, folder removed (default folder) |
 | Install log | `~/Library/Logs/Mordred` | removed (default folder) |
 | Keyvault backup file | `~/Downloads/mordred-keyvault-backup.mrkv`, or the path in `<home>/mordred/backup-file-location` | removed when it is this keyvault's backup, unless `--keep-backup-file` |
@@ -113,8 +113,8 @@ launchctl bootout "gui/$(id -u)/com.mordred.hermes.model-small.<hash>"
 rm -f ~/Library/LaunchAgents/com.mordred.hermes.extension.<hash>.plist \
       ~/Library/LaunchAgents/com.mordred.hermes.model-small.<hash>.plist
 rm -f ~/.local/bin/hermes-mordred
-rm -f ~/Library/Application\ Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.mordred.hermes.json \
-      ~/Library/Application\ Support/Google/Chrome/NativeMessagingHosts/com.mordred.hermes.json
+rm -f ~/Library/Application\ Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.mordred.hermes_mordred.json \
+      ~/Library/Application\ Support/Google/Chrome/NativeMessagingHosts/com.mordred.hermes_mordred.json
 rm -rf ~/Library/Caches/com.mordred.installer ~/Library/Logs/Mordred ~/.hermes-mordred
 sudo rm -rf "/Library/Application Support/Mordred/installer"
 sudo rmdir "/Library/Application Support/Mordred"
@@ -204,7 +204,7 @@ scripts/install-standalone.sh --from-source . \
 ```
 
 - **`--no-services` matters.** The login agents are named per home, but the
-  browsers' native messaging host (`com.mordred.hermes`) is one file per
+  browsers' native messaging host (`com.mordred.hermes_mordred`) is one file per
   browser. Without `--no-services`, a scratch run would point Brave and Chrome
   at the scratch home instead of the real one.
 - Add `--unattended-keys` for keys that never ask for Touch ID (automated
