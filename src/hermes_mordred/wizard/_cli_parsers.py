@@ -242,8 +242,10 @@ def _add_egress(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     p = sub.add_parser("egress", help="Tool-egress level: stop the agent's tools from sending data out")
     esub = p.add_subparsers(dest="egress_command", required=True, metavar="COMMAND")
     esub.add_parser("status", help="Show the level, taint setting and blocklists").set_defaults(func=_handle_egress)
-    p_set = esub.add_parser("set", help="Set the level: lockdown | search | blocklist | off")
-    p_set.add_argument("level", choices=["lockdown", "search", "blocklist", "off"])
+    # Mirrors privacy_check.egress.LEVELS (a test keeps them equal); not imported here because
+    # importing privacy_check loads its hooks at parse time.
+    p_set = esub.add_parser("set", help="Set the level: lockdown | search | ask (default) | blocklist | off")
+    p_set.add_argument("level", choices=["lockdown", "search", "ask", "blocklist", "off"])
     p_set.set_defaults(func=_handle_egress)
     for name, arg, text in (
         ("block", "domain", "Add a domain to the blocklist"),

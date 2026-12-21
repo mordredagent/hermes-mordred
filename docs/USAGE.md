@@ -295,8 +295,8 @@ Policy modes (`hermes-mordred configure`; `policy show` prints the result):
 - `off` disables policy enforcement.
 
 `hermes-mordred egress set LEVEL` separately limits what the agent's tools may
-send out (`lockdown`, `search`, `blocklist`, `off`). The default level,
-when none is set, is `ask`.
+send out (`lockdown`, `search`, `ask`, `blocklist`, `off`). The default level,
+when none is set, is `ask`; `hermes-mordred egress set ask` restores it.
 
 ## Platform limits
 
