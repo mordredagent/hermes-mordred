@@ -133,9 +133,9 @@ def _env_enrolled(root: Path) -> bool:
 
 
 def _write_optout_marker(home: Path) -> None:
-    marker = _env_optout_marker_path(home)
-    marker.parent.mkdir(parents=True, exist_ok=True)
-    marker.write_text("opt-out\n", encoding="utf-8")
+    from .policy_writer import _atomic_write_text
+
+    _atomic_write_text(_env_optout_marker_path(home), "opt-out\n", mode=0o600)
 
 
 def _restore_plaintext(
