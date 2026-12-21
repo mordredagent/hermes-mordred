@@ -9,6 +9,9 @@ the lazy production-default seams (``wizard._defaults``).
 from __future__ import annotations
 
 import argparse
+import importlib
+import importlib.util
+import inspect
 import io
 import os
 import subprocess
@@ -437,3 +440,64 @@ class TestLazyProductionDefaults:
         )
         proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60, check=False)
         assert proc.returncode == 0, f"_defaults needs a heavy stack at import time:\n{proc.stderr}"
+
+
+class TestLazyHandlers:
+    """The ``_handle_*`` delegates built by ``_lazy_handler`` resolve, keep their names, and stay lazy."""
+
+    @staticmethod
+    def _lazy_targets() -> dict[str, tuple[str, str]]:
+        from hermes_mordred.wizard import _cli_parsers
+
+        targets: dict[str, tuple[str, str]] = {}
+        for name, value in vars(_cli_parsers).items():
+            if not (name.startswith("_handle_") and inspect.isfunction(value)):
+                continue
+            cells = inspect.getclosurevars(value).nonlocals
+            if {"module", "attr"} <= cells.keys():
+                targets[name] = (cells["module"], cells["attr"])
+        return targets
+
+    def test_every_delegate_names_itself_and_resolves_to_a_callable(self) -> None:
+        from hermes_mordred.wizard import _cli_parsers
+
+        targets = self._lazy_targets()
+        assert len(targets) > 40
+        for name, (module, attr) in targets.items():
+            # Sibling wizard modules only: import-linter cannot see a string import, so an edge
+            # into another component must stay a plain ``from ..x import y`` handler.
+            assert module.startswith(".") and not module.startswith(".."), name
+            handler = getattr(_cli_parsers, name)
+            assert (handler.__name__, handler.__qualname__) == (name, name)
+            target = getattr(importlib.import_module(module, "hermes_mordred.wizard"), attr)
+            assert callable(target), name
+            # mypy no longer sees these calls: each target must still take the parsed namespace alone.
+            inspect.signature(target).bind(argparse.Namespace())
+
+    def test_building_the_parser_imports_no_delegate_target(self) -> None:
+        """Checked in a subprocess: other tests have already imported the command modules here."""
+        targets = sorted(
+            {importlib.util.resolve_name(m, "hermes_mordred.wizard") for m, _ in self._lazy_targets().values()}
+        )
+        script = textwrap.dedent(
+            f"""
+            import argparse, sys
+            from hermes_mordred.wizard.cli import _setup_subparser
+
+            _setup_subparser(argparse.ArgumentParser())
+            # ``mail_cli`` supplies the ``mail`` subparsers, so it is imported to build the tree.
+            print("\\n".join(m for m in {targets!r} if m in sys.modules and m != "hermes_mordred.wizard.mail_cli"))
+            """
+        )
+        proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60, check=False)
+        assert proc.returncode == 0, proc.stderr
+        assert proc.stdout.strip() == "", f"imported at parse time:\n{proc.stdout}"
+
+    def test_delegate_looks_up_its_target_at_call_time(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from hermes_mordred.wizard import _cli_parsers
+
+        seen: list[argparse.Namespace] = []
+        monkeypatch.setattr(status_cli, "cli_status", lambda args: (seen.append(args), 5)[-1])
+        ns = argparse.Namespace()
+        assert _cli_parsers._handle_status(ns) == 5
+        assert seen == [ns]
