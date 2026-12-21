@@ -346,8 +346,9 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # GitHub environment gates the upload — configure required reviewers
-    # on `pypi` so a human approves before any real PyPI publish.
+    # The GitHub environment scopes the Trusted Publishing upload. `pypi` has
+    # no required reviewers by design: manual dispatch plus the production
+    # branch and CI gates are the controls, so a dispatch publishes at once.
     environment: ${{ inputs.target }}
     permissions:
       id-token: write  # OIDC token for PyPI Trusted Publishing

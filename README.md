@@ -30,6 +30,7 @@ The package registers one Hermes plugin, `mordred` (a single
 | `dbcrypt` | SQLCipher encryption of Hermes's SQLite databases |
 | `e2e` | Read-only Telegram tools for the Hermes agent |
 | `activity` | Encrypted record of browser activity for Hermes (preview) |
+| `recall` | Searches the encrypted `mordred.db` and adds matching events to chats |
 | `wizard` | The `hermes-mordred` CLI |
 
 Enabling or disabling `mordred` turns every component on or off together.
@@ -119,8 +120,9 @@ Hermes versions omit package entry points from `hermes plugins list`.
 
 The [usage guide](https://github.com/mordredagent/hermes-mordred/blob/main/docs/USAGE.md)
 covers installation, first run, recovery, destructive commands, upgrades,
-removal, the preview features and the security boundary. Contributors start
-with [AGENTS.md](https://github.com/mordredagent/hermes-mordred/blob/main/AGENTS.md).
+removal, the Telegram, mail and browser extension previews and the security
+boundary. Contributors start with
+[AGENTS.md](https://github.com/mordredagent/hermes-mordred/blob/main/AGENTS.md).
 
 ## License
 

@@ -366,8 +366,9 @@ This release registers `com.mordred.hermes_mordred`, which the browser
 extension asks for, and leaves the earlier file in place; browser extension
 0.3.x asks only for `com.mordred.hermes`. `update` and **Update Mordred** do
 not register the host. After upgrading such an install with either of them,
-run `hermes-mordred extension browsers install` (the installer does this
-itself), then delete the earlier files:
+run `hermes-mordred extension browsers install` (opening Mordred.pkg again
+does this itself; `scripts/install.sh` does not), then delete the earlier
+files:
 
 ```sh
 rm -f ~/Library/Application\ Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.mordred.hermes.json \
@@ -379,7 +380,9 @@ Those releases also named their login services
 `com.mordred.hermes.model-small.<hash>`; this release names them
 `com.mordred.hermes_mordred.*`. Neither the upgrade, the installer,
 `extension agent uninstall` nor `hermes-mordred uninstall` stops or removes
-the earlier ones, and an earlier one keeps its port while the new one starts.
+the earlier ones, and an earlier one keeps holding its port: Mordred.pkg then
+starts the new one on another free port, and `extension agent install` (which
+binds 47711 or its `--port`) cannot start the new one at all.
 Before upgrading such an install, stop and delete them, then re-run the
 installer (or, for a Hermes Desktop or `~/.hermes` home,
 `hermes-mordred extension agent install`):

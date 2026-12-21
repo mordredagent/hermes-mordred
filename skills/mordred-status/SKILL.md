@@ -38,7 +38,7 @@ environment-specific — never hardcode one developer's machine path):
 
 1. `command -v hermes-mordred` — use it if it resolves on `PATH`.
 2. Otherwise try the Hermes-managed venv, the documented install target per
-   this repo's `README.md` ("Install (users, from PyPI)" section):
+   this repo's `README.md` ("Install into an existing Hermes (from PyPI)" section):
    `~/.hermes/hermes-agent/venv/bin/hermes-mordred`.
 3. Otherwise **ask the operator** for the path to their `hermes-mordred` venv
    (e.g. "I can't find `hermes-mordred` on PATH or at the default Hermes venv
@@ -50,8 +50,14 @@ Run these via the code-execution / shell tool and report the output.
 **FORBIDDEN** — never run from this skill. If the user wants any of these, print
 the exact command and tell them to run it themselves in their shell:
 
-- Any mutation: `configure`, `upgrade`, `keyvault init|recover|reset|enable-se|enable-tpm`,
-  `encryption enable|disable|purge`, `network init|use`, `vault *`, `install`.
+- Any mutation: `setup`, `configure`, `upgrade`, `update`, `uninstall`,
+  `install`, `keyvault init|export|recover|reset|enable-se|enable-tpm|enable-winkey|native|eth`,
+  `encryption enable|disable|purge`, `network init|use`, `vault *`,
+  `egress *` (except `status`), `direct-tools on|off`,
+  `databases encrypt|decrypt|backup`, `mail import|setup|fetch|forget`,
+  `telegram *` (except `status` and `doctor`), `extension *`,
+  `activity *` (except `status`), `desktop *` (except `status`),
+  `plugins migrate`, `audit purge`.
 - Any secret read-out: `audit decrypt`, `vault cat`.
 - Even read-only `audit tail|grep` — it can surface install decisions into the
   transcript. Do not run it; hand the command to the user instead.
@@ -67,7 +73,7 @@ transcript.
 > not an enforcement mechanism — it does not technically prevent this agent
 > from running a mutating command. Hard enforcement of what the agent may
 > execute belongs to the Hermes exec-tool approval settings, not to this
-> skill (see `docs/USAGE.md` § "Conversational read-only access").
+> skill (see `docs/USAGE.md` § "Conversational read-only access (`mordred-status` skill)").
 
 ## If the CLI is missing
 

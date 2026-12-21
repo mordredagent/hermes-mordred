@@ -4,28 +4,11 @@ Builds the full command surface so ``--help`` lists every subcommand, and
 holds the thin ``_handle_*`` handlers that each delegate to their own module
 and return an exit code. Extracted from :mod:`.cli` (which keeps the ``main`` /
 ``dispatch`` entry points and re-exports the names below) to keep each module
-under the size guideline. All subcommands below are implemented.
+under the size guideline.
 
-Subcommand tree:
-
-- ``configure``                                  — interactive Mordred setup (policy / LLM / harness)
-- ``upgrade [--reset|--non-interactive|...]``    — idempotent migration (detects ~/.openclaw)
-- ``update [--check|--version V|--yes]``         — move the installed package to a newer PyPI release
-- ``install <skill>``                            — install a skill through the policy gate
-- ``network {use,status,init}``                  — network-privacy path control + on-demand setup
-- ``policy {show,explain,dry-run,reload}``       — inspect / explain the active policy
-- ``audit {tail,grep,decrypt,purge}``            — read / maintain the audit log
-- ``keyvault {init,list,verify-digest,export,recover,reset,enable-se,enable-tpm,enable-winkey,native,eth}`` —
-  keyvault management (``keyvault native init`` is the Windows CNG custody ceremony)
-- ``vault {init,add,status,cat,migrate,...}``    — at-rest secrets/env vault
-- ``plugins list``                               — show the Mordred plugin and its components
-- ``plugins migrate``                            — switch config.yaml to the single ``mordred`` plugin
-- ``activity {status,use,tools,correct,backup,restore,retention}`` — browser
-  activity history administration (``use on|off``: Hermes's use of the history; ``tools on|off``:
-  the lookup tools only)
-- ``mail {import,status,setup,fetch,forget}``    — mail import (mbox / .eml) and IMAP sync into ``mordred.db``
-- ``direct-tools {on,off,status}``               — Hermes's direct tool calls (``tools.tool_search.enabled``)
-- ``uninstall [--dry-run|--yes|--purge-data|--remove-helper]`` — remove Mordred, restore Hermes's files
+The parser built here is the reference for the command surface:
+``hermes-mordred --help`` and ``hermes-mordred <command> --help`` list every
+subcommand and flag.
 """
 
 from __future__ import annotations
