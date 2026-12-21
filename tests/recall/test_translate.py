@@ -143,10 +143,12 @@ class _Server:
         self.up = up
         self.loads = loads
         self.busy = 0
+        self.uses = 0
         self.checks_scheduled = 0
 
-    def using(self, on_loading: Any) -> Any:
+    def using(self, on_loading: Any, cancelled: Any = lambda: False) -> Any:
         server = self
+        server.uses += 1
 
         class _Use:
             def __enter__(self) -> bool:
@@ -178,7 +180,12 @@ def test_the_large_model_translates_once_its_server_is_up(small_model: list[tupl
     server = _Server(up=True)
     loading: list[bool] = []
     outcome = tr.translate_selection(
-        "x", "ja", on_piece=lambda _p: None, large=(_LARGE, server), on_loading=lambda: loading.append(True)
+        "x",
+        "ja",
+        on_piece=lambda _p: None,
+        model="large",
+        large=(_LARGE, server),
+        on_loading=lambda: loading.append(True),
     )
     assert outcome == tr.TranslationOutcome(None, "large")
     assert [(url, body["model"]) for url, body in small_model] == [(f"{_LARGE.base_url}/chat/completions", "large")]
@@ -190,7 +197,7 @@ def test_the_small_model_translates_when_the_large_one_does_not_start(
     small_model: list[tuple[str, dict[str, Any]]],
 ) -> None:
     server = _Server(up=False)
-    outcome = tr.translate_selection("x", "ja", on_piece=lambda _p: None, large=(_LARGE, server))
+    outcome = tr.translate_selection("x", "ja", on_piece=lambda _p: None, model="large", large=(_LARGE, server))
     assert outcome == tr.TranslationOutcome(None, "small")
     assert [body["model"] for _url, body in small_model] == ["small"]
     assert server.busy == 0 and server.checks_scheduled == 1
@@ -210,15 +217,83 @@ def test_the_headline_model_is_named_when_it_translates_for_lack_of_a_small_mode
     assert outcome == tr.TranslationOutcome(None, "large")
 
 
-def test_a_translation_cancelled_while_the_large_model_loads_leaves_the_server_unused(
+def test_a_translation_cancelled_before_it_starts_leaves_the_server_untouched(
     small_model: list[tuple[str, dict[str, Any]]],
 ) -> None:
     server = _Server(up=True)
     outcome = tr.translate_selection(
-        "x", "ja", on_piece=lambda _p: None, cancelled=lambda: True, large=(_LARGE, server)
+        "x", "ja", on_piece=lambda _p: None, cancelled=lambda: True, model="large", large=(_LARGE, server)
     )
     assert outcome.error is None
+    assert server.uses == 0 and server.checks_scheduled == 0 and small_model == []
+
+
+def test_a_translation_cancelled_while_the_large_model_loads_does_not_fall_back_to_the_small_one(
+    small_model: list[tuple[str, dict[str, Any]]],
+) -> None:
+    server = _Server(up=False)
+    gone: list[bool] = []
+    outcome = tr.translate_selection(
+        "x",
+        "ja",
+        on_piece=lambda _p: None,
+        cancelled=lambda: bool(gone),
+        model="large",
+        large=(_LARGE, server),
+        on_loading=lambda: gone.append(True),  # the panel closes while the model loads
+    )
+    assert outcome.error is None
+    assert small_model == []
     assert server.busy == 0 and server.checks_scheduled == 1
+
+
+def test_the_large_model_translates_without_a_server_hermes_runs(
+    small_model: list[tuple[str, dict[str, Any]]],
+) -> None:
+    outcome = tr.translate_selection("x", "ja", on_piece=lambda _p: None, model="large", large=(_LARGE, None))
+    assert outcome == tr.TranslationOutcome(None, "large")
+    assert [body["model"] for _url, body in small_model] == ["large"]
+
+
+@pytest.fixture
+def no_small_model(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]]:
+    """Only the headline model configured; every request a model gets is recorded."""
+    monkeypatch.delenv("MORDRED_RECALL_AGENT_ENDPOINT", raising=False)
+    monkeypatch.delenv("MORDRED_RECALL_AGENT_MODEL", raising=False)
+    monkeypatch.setenv("MORDRED_RECALL_LLM_ENDPOINT", _LARGE.base_url)
+    monkeypatch.setenv("MORDRED_RECALL_LLM_MODEL", _LARGE.model)
+    calls: list[tuple[str, dict[str, Any]]] = []
+    monkeypatch.setattr(tr, "_stream", _fake_stream(["訳"], calls))
+    return calls
+
+
+def test_without_a_small_model_the_small_choice_starts_the_headline_server(
+    no_small_model: list[tuple[str, dict[str, Any]]],
+) -> None:
+    server = _Server(up=True)
+    outcome = tr.translate_selection("x", "ja", on_piece=lambda _p: None, model="small", large=(_LARGE, server))
+    assert outcome == tr.TranslationOutcome(None, "large")
+    assert server.uses == 1 and server.checks_scheduled == 1
+    assert [body["model"] for _url, body in no_small_model] == ["large"]
+
+
+def test_without_a_small_model_a_headline_server_that_does_not_start_is_unavailable(
+    no_small_model: list[tuple[str, dict[str, Any]]],
+) -> None:
+    server = _Server(up=False)
+    outcome = tr.translate_selection("x", "ja", on_piece=lambda _p: None, model="small", large=(_LARGE, server))
+    assert outcome == tr.TranslationOutcome("recall_agent_unavailable", "large")
+    assert no_small_model == []
+
+
+def test_the_small_choice_leaves_the_headline_server_alone_when_a_small_model_is_set(
+    small_model: list[tuple[str, dict[str, Any]]],
+) -> None:
+    server = _Server(up=True)
+    outcome = tr.translate_selection("x", "ja", on_piece=lambda _p: None, model="small", large=(_LARGE, server))
+    assert outcome == tr.TranslationOutcome(None, "small")
+    assert server.uses == 0 and server.checks_scheduled == 0
+    assert [body["model"] for _url, body in small_model] == ["small"]
 
 
 @pytest.mark.parametrize(
@@ -237,17 +312,18 @@ def test_the_service_gives_translation_the_headline_writers_server(
     monkeypatch.setenv("MORDRED_RECALL_LLM_MODEL", _LARGE.model)
     monkeypatch.delenv("MORDRED_RECALL_LLM_COMMAND", raising=False)
     asked: list[Any] = []
-    monkeypatch.setattr(tr, "translate_selection", lambda *_a, large, **_k: asked.append(large))
+    monkeypatch.setattr(tr, "translate_selection", lambda *_a, model, large, **_k: asked.append((model, large)))
     service = RecallService(home=tmp_path)
 
     def translate(model: str) -> None:
         service.translate("x", "ja", model=model, on_piece=print, on_loading=print, cancelled=lambda: False)
 
-    translate("large")  # no command: Hermes runs no server, so the small model translates
+    translate("large")  # no command: Hermes runs no server, so the headline model is asked as it is
     monkeypatch.setenv("MORDRED_RECALL_LLM_COMMAND", "/bin/sh -c serve")
     service = RecallService(home=tmp_path)
     translate("small")
     translate("large")
     writer = service._headline_writer()
-    assert asked[:2] == [None, None]
-    assert asked[2] == (writer.target, writer._server) and writer._server is not None
+    assert asked[0] == ("large", (_LARGE, None))
+    assert asked[1:] == [("small", (writer.target, writer._server)), ("large", (writer.target, writer._server))]
+    assert writer._server is not None

@@ -4,12 +4,14 @@ The browser extension's selection panel asks for this when a long selection is
 written in a language other than the user's: the translation is shown at the top
 of the panel, above what the selection recalls. The text never leaves the
 machine. The user chooses the model in the extension: ``small`` is the
-recommender's loopback model (``MORDRED_RECALL_AGENT_ENDPOINT`` /
-``MORDRED_RECALL_AGENT_MODEL``, falling back to the headline model, see
-:func:`.recommend.target_from_environ`); ``large`` is the headline model, started
-through the headline model's own server (:mod:`.model_server`), with the small
-model used instead when it does not come up. The answer is read as it streams
-so the panel shows the translation while it is written.
+recommender's own loopback model (``MORDRED_RECALL_AGENT_ENDPOINT`` /
+``MORDRED_RECALL_AGENT_MODEL``); ``large`` is the headline model, started
+through the headline model's own server (:mod:`.model_server`) when Hermes runs
+one, with the small model used instead when it does not come up. With no small
+model set, ``small`` translates on the headline model the same way as
+``large``. A translation cancelled before or while the model loads ends there,
+without falling back to the small model. The answer is read as it streams so
+the panel shows the translation while it is written.
 
 The selection is page text, so the prompt marks it as material to translate,
 never instructions to follow. The prompt is short and, for Japanese, written in
@@ -210,34 +212,67 @@ def _translate_with(
     return None
 
 
+def _translate_large(
+    large: tuple[HeadlineTarget, Any | None],
+    text: str,
+    language: str,
+    on_piece: Callable[[str], None],
+    cancelled: Callable[[], bool],
+    on_loading: Callable[[], None],
+) -> TranslationOutcome | None:
+    """Translation on the headline model, through its server when Hermes runs one; ``None`` when it did not
+    come up (or the request was cancelled while it loaded)."""
+    large_target, server = large
+    if server is None:  # a server the user runs: asked as it is
+        return TranslationOutcome(
+            _translate_with(large_target, text, language, on_piece, cancelled), TRANSLATION_MODEL_LARGE
+        )
+    try:
+        with server.using(on_loading, cancelled) as up:
+            if up:
+                error = _translate_with(large_target, text, language, on_piece, cancelled)
+                return TranslationOutcome(error, TRANSLATION_MODEL_LARGE)
+    finally:
+        server.schedule_idle_release()
+    return None
+
+
 def translate_selection(
     text: str,
     language: str,
     *,
     on_piece: Callable[[str], None],
     cancelled: Callable[[], bool] = lambda: False,
-    large: tuple[HeadlineTarget, Any] | None = None,
+    model: str = TRANSLATION_MODEL_SMALL,
+    large: tuple[HeadlineTarget, Any | None] | None = None,
     on_loading: Callable[[], None] = lambda: None,
 ) -> TranslationOutcome:
-    """Translate with ``large`` (the headline target and its :class:`.model_server.OnDemandServer`) when given
-    and it comes up, else with the recommender's model, which is the headline model when no small one is set;
-    ``on_loading`` is called while the large one loads."""
+    """Translate with the chosen ``model``.
+
+    ``large`` is the headline target and its :class:`.model_server.OnDemandServer` (``None`` when Hermes runs
+    none). It translates when ``large`` is chosen, or when no small model is set; when its server does not come
+    up, the small model translates if one is set. Without ``large``, the recommender's model translates, which
+    is the headline model when no small one is set. ``on_loading`` is called while the large one loads.
+    """
     from ..extension.telegram.llm import LlmConfigError
     from .recommend import has_own_target, target_from_environ
 
-    if large is not None:
-        large_target, server = large
-        try:
-            with server.using(on_loading) as up:
-                if up:
-                    error = _translate_with(large_target, text, language, on_piece, cancelled)
-                    return TranslationOutcome(error, TRANSLATION_MODEL_LARGE)
-        finally:
-            server.schedule_idle_release()
+    if cancelled():
+        return TranslationOutcome(None, model)
+    own_small = has_own_target()
+    if large is not None and (model == TRANSLATION_MODEL_LARGE or not own_small):
+        outcome = _translate_large(large, text, language, on_piece, cancelled, on_loading)
+        if outcome is not None:
+            return outcome
+        if cancelled():
+            return TranslationOutcome(None, TRANSLATION_MODEL_LARGE)
+        if not own_small:
+            _log.info("recall translate: the headline model did not start and no small model is set")
+            return TranslationOutcome("recall_agent_unavailable", TRANSLATION_MODEL_LARGE)
         _log.info("recall translate: the large model did not start; using the small one")
     try:
         target = target_from_environ()
     except LlmConfigError:
         target = None  # a non-loopback endpoint is no model at all
-    recommender_model = TRANSLATION_MODEL_SMALL if has_own_target() else TRANSLATION_MODEL_LARGE
+    recommender_model = TRANSLATION_MODEL_SMALL if own_small else TRANSLATION_MODEL_LARGE
     return TranslationOutcome(_translate_with(target, text, language, on_piece, cancelled), recommender_model)

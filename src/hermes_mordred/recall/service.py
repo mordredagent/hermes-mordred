@@ -225,18 +225,15 @@ class RecallService:
         on_loading: Callable[[], None],
         cancelled: Callable[[], bool],
     ) -> TranslationOutcome:
-        """Translates a selection with the chosen ``model``: ``large`` uses the headline model through its shared
-        server when both are configured, else the small model translates."""
-        from ..config.recall import TRANSLATION_MODEL_LARGE
+        """Translates a selection with the chosen ``model``; the headline model (``large``) is given with the
+        server it shares with the headline writer, ``None`` when Hermes runs none (see :func:`.translate_selection`)."""
         from .translate import translate_selection
 
-        large = None
-        if model == TRANSLATION_MODEL_LARGE:
-            with self._model_lock:
-                target, server = self._headline_model_locked()
-            large = (target, server) if target is not None and server is not None else None
+        with self._model_lock:
+            target, server = self._headline_model_locked()
+        large = (target, server) if target is not None else None
         return translate_selection(
-            text, language, on_piece=on_piece, cancelled=cancelled, large=large, on_loading=on_loading
+            text, language, on_piece=on_piece, cancelled=cancelled, model=model, large=large, on_loading=on_loading
         )
 
     def background_status(self) -> dict[str, Any]:
