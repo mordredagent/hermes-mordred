@@ -253,3 +253,50 @@ def test_a_new_browser_needs_the_hosts_ticket_once_the_host_is_installed(home):
     good = native_host.ticket(secret, STORE, "ABCDE")
     assert extension_api._enrollment_attested(origin, "ABCDE", good)
     assert not extension_api._enrollment_attested(f"chrome-extension://{OTHER}", "ABCDE", good)
+
+
+def test_state_writes_ignore_a_planted_tmp_file(home, tmp_path):
+    """A ``<name>.tmp`` link planted by another program is neither followed nor used."""
+    state = home / "mordred"
+    state.mkdir(mode=0o700)
+    victim = tmp_path / "victim"
+    victim.write_bytes(b"untouched")
+    (state / "extension-endpoint.json.tmp").symlink_to(victim)
+    native_host.write_endpoint(home, "127.0.0.1", 47712)
+    assert native_host.read_endpoint(home) == "ws://127.0.0.1:47712/ext"
+    assert victim.read_bytes() == b"untouched"
+    assert stat.S_IMODE((state / "extension-endpoint.json").stat().st_mode) == 0o600
+    assert sorted(p.name for p in state.iterdir()) == ["extension-endpoint.json", "extension-endpoint.json.tmp"]
+
+
+def test_state_writes_refuse_a_linked_or_loose_file(home, tmp_path):
+    state = home / "mordred"
+    state.mkdir(mode=0o700)
+    victim = tmp_path / "victim"
+    victim.write_bytes(b"untouched")
+    (state / "extension-ids").symlink_to(victim)
+    with pytest.raises(OSError, match="symbolic link"):
+        native_host.allow_extension_ids(home, [STORE])
+    assert (state / "extension-ids").is_symlink()
+    assert victim.read_bytes() == b"untouched"
+    loose = state / "extension-endpoint.json"
+    loose.write_text("{}", encoding="utf-8")
+    loose.chmod(0o644)
+    with pytest.raises(OSError):
+        native_host.write_endpoint(home, "127.0.0.1", 47712)
+    assert loose.read_text(encoding="utf-8") == "{}"
+
+
+def test_a_failed_state_write_keeps_the_old_file_and_leaves_no_tmp(home, monkeypatch):
+    from hermes_mordred.keyvault import _storage
+
+    native_host.write_endpoint(home, "127.0.0.1", 47711)
+
+    def fail(fd: int) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(_storage, "_fsync_durable", fail)
+    with pytest.raises(OSError, match="disk full"):
+        native_host.write_endpoint(home, "127.0.0.1", 47712)
+    assert native_host.read_endpoint(home) == "ws://127.0.0.1:47711/ext"
+    assert [p.name for p in (home / "mordred").iterdir()] == ["extension-endpoint.json"]
