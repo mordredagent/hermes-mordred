@@ -340,3 +340,40 @@ def test_a_scheduled_idle_check_stops_the_server_once_the_idle_time_has_passed(t
     world.now += delay
     check()
     assert not server.owned and world.signals
+
+
+def test_a_caller_cancelled_while_the_model_loads_returns_at_once_and_leaves_the_load_to_the_next(
+    tmp_path: Path,
+) -> None:
+    world = _World(loads_in=100)
+    server = world.server(tmp_path)
+    assert server.ensure(cancelled=lambda: world.now >= 5) is False
+    assert world.now < 10  # not the start timeout
+    assert len(world.procs) == 1 and world.signals == [] and server.owned  # still loading, not stopped
+    assert server._loading is False and server._busy == 0
+    loads: list[str] = []
+    assert server.ensure(lambda: loads.append("waits")) is True
+    assert len(world.procs) == 1 and loads == ["waits"]  # the same load, not a second one
+
+
+def test_a_caller_cancelled_before_it_gets_the_lock_never_starts_the_server(tmp_path: Path) -> None:
+    world = _World()
+    server = world.server(tmp_path)
+    answers = iter([False, True])  # cancelled once it holds the lock
+    assert server.ensure(cancelled=lambda: next(answers)) is False
+    assert world.procs == [] and not server._lock.locked()
+    assert server.ensure(cancelled=lambda: True) is False and world.procs == []
+
+
+def test_a_caller_cancelled_while_another_holds_the_lock_stops_waiting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(model_server, "_LOCK_POLL_SECONDS", 0.001)
+    world = _World()
+    server = world.server(tmp_path)
+    answers = iter([False, True])
+    with server._lock:  # another caller loading the model
+        with server.using(cancelled=lambda: next(answers)) as up:
+            assert up is False
+        assert server._busy == 0
+    assert world.procs == []
