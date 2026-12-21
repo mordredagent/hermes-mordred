@@ -20,7 +20,8 @@ uv run pytest                              # full default suite, once before fin
 
 - Always use `uv run` or `.venv/bin/…`; bare `pytest` or `hermes-mordred` may
   resolve to another environment.
-- PRs run only the `check` job. For a risky change (installer, Hermes pin,
+- PRs run only ci.yml's `check` job, plus `windows.yml` when they touch
+  Windows-relevant paths. For a risky change (installer, Hermes pin,
   dependencies, native, CI, shared storage/crypto) run the full matrix on the
   branch: `gh workflow run ci.yml --ref <branch>`, and the same for
   `windows.yml`.

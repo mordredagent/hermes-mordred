@@ -9,7 +9,6 @@ name: CI
       - 'README.md'
       - 'AGENTS.md'
       - 'CLAUDE.md'
-      - 'notes.md'
   push:
     branches:
       - main

@@ -24,6 +24,8 @@ on any platform.
 
 from __future__ import annotations
 
+import os
+import stat
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -220,6 +222,28 @@ class TestDisable:
         assert (home / ".env").read_bytes() == _ENV_A  # recovered from the vault
         assert _env_optout_marker_path(home).exists()  # injection OFF
         assert _vault_file(root, backend, store) == _ENV_A  # vault copy kept (reversible)
+
+    def test_writes_a_private_marker_regardless_of_umask(self, tmp_path: Path) -> None:
+        root, home, backend, store = _seal(tmp_path, _ENV_A)
+
+        previous = os.umask(0o022)  # a permissive umask must not leak into the marker mode
+        try:
+            assert env_decrypt_cli.disable(home=home, root=root, backend=backend, store=store) == 0
+        finally:
+            os.umask(previous)
+        marker = _env_optout_marker_path(home)
+        assert marker.read_text(encoding="utf-8") == "opt-out\n"
+        assert stat.S_IMODE(marker.stat().st_mode) == 0o600
+
+    def test_tightens_a_permissive_existing_marker(self, tmp_path: Path) -> None:
+        root, home, backend, store = _seal(tmp_path, _ENV_A)
+        marker = _env_optout_marker_path(home)
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text("opt-out\n", encoding="utf-8")
+        marker.chmod(0o644)  # left behind by the earlier non-atomic writer
+
+        assert env_decrypt_cli.disable(home=home, root=root, backend=backend, store=store) == 0
+        assert stat.S_IMODE(marker.stat().st_mode) == 0o600
 
     def test_keeps_diverging_plaintext_and_warns(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         root, home, backend, store = _seal(tmp_path, _ENV_A)

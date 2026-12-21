@@ -21,9 +21,9 @@ dependencies = [
   # 0.13.0 is hermes-agent's first PyPI release — the old 0.11.0 floor
   # predates PyPI publication (source-install era) and is not installable
   # (`pip install hermes-agent==0.11.0` → "No matching distribution";
-  # discovered by the hermes-floor CI job's first run, 2026-07-15). The
-  # floor is exercised in CI: hermes-floor pins ==0.13.0 and runs the unit
-  # suite minus the two latest-tracking drift detectors (see ci.yml).
+  # discovered by the first CI run against the floor, 2026-07-15). The
+  # floor is exercised in CI: the `linux-extras` job pins ==0.13.0 and runs
+  # the unit suite minus the two latest-tracking drift detectors (see ci.yml).
   "hermes-agent>=0.13.0",
   "ruamel.yaml>=0.18",
   "psutil>=7.2.2",
@@ -87,12 +87,6 @@ macos = [
   # (best-effort screenshot detection during the Seed display window, M5).
   "pyobjc-framework-Quartz>=10.0",
 ]
-# Phase 3 PR3a Task #5: Tor ControlPort cookie auth + `GETINFO circuit-status`
-# liveness probe. Optional because (a) stem's last release was 2021-12 so we
-# don't want to make every Mordred user inherit that supply-chain risk, and
-# (b) the shallow `process.poll()` fallback covers lenient/off operators who
-# don't need the deeper M9 liveness signal. Strict-mode operators install
-# with `pip install hermes-mordred[tor-control]`.
 ethereum = [
   # keyvault crypto stack is a prerequisite (AES-GCM encrypt/decrypt).
   "hermes-mordred[keyvault]",
@@ -107,6 +101,12 @@ ethereum = [
   "eth-account>=0.13",
   "rlp>=4",
 ]
+# Tor ControlPort cookie auth + `GETINFO circuit-status` liveness probe.
+# Optional because (a) stem's last release was 2021-12 so we don't want to
+# make every Mordred user inherit that supply-chain risk, and (b) the shallow
+# `process.poll()` fallback covers lenient/off operators who don't need the
+# deeper M9 liveness signal. Strict-mode operators install with
+# `pip install hermes-mordred[tor-control]`.
 tor-control = [
   "stem>=1.8.0,<2",
 ]
@@ -120,8 +120,8 @@ telegram = [
   "python-socks[asyncio]>=2.4",
 ]
 # Real-traffic SOCKS5h library and provider-transport verification dependencies.
-# Heavy and optional — only the `integration-tor` CI job
-# and operators running `pytest -m integration` need it. The SOCKS
+# Heavy and optional — only the Tor integration steps of the `linux-extras` CI
+# job and operators running `pytest -m integration` need it. The SOCKS
 # client libraries back `tests/integration/test_socks5h_libs.py`; the
 # provider SDKs back `test_provider_transport.py` and are
 # import-or-skipped, so a partial install still runs what it can.
@@ -159,8 +159,7 @@ dev = [
 ]
 
 # One plugin, `mordred`. hermes_mordred.plugin.register() wires every
-# component (keyvault, llm_guard, network, privacy_check, e2e, wizard) in a
-# fixed order. Releases up to 0.1.0a20 shipped six entry points
+# component listed in hermes_mordred.plugin.COMPONENTS in a fixed order. Releases up to 0.1.0a20 shipped six entry points
 # (mordred_network, mordred_privacy_check, ...); config writers migrate those
 # names in plugins.enabled/disabled (hermes_mordred._core._plugin_identity).
 # Hermes builds entry-point manifests from the entry-point name plus the
@@ -304,8 +303,8 @@ exclude = [
 testpaths = ["tests"]
 # Codex review (2026-05-14, P2-1): default unit-test runs must skip
 # integration tests so `pytest` on a Linux dev box with Docker doesn't
-# spin up the Tor container. The dedicated `integration-tor` /
-# `integration-vpn` CI jobs opt back in via `-m integration`.
+# spin up the Tor container. The Tor integration steps of the `linux-extras`
+# CI job and the integration-vpn.yml workflow opt back in via `-m integration`.
 addopts = "-q --strict-markers -m 'not integration'"
 markers = [
     "integration: requires external services, live network, or device hardware; excluded from default runs",

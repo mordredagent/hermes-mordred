@@ -39,6 +39,8 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import IO, Any, Final
 
+from ..keyvault._storage import atomic_write
+
 HOST_NAME: Final = "com.mordred.hermes_mordred"
 #: The Chrome Web Store ID of the Mordred extension (from its manifest key).
 STORE_EXTENSION_ID: Final = "hjdjaknfdfcmlndipbcoflplecpofdbl"
@@ -99,15 +101,16 @@ def extension_id_of(origin: str | None) -> str | None:
 
 
 def _write_private(path: Path, data: bytes) -> None:
+    """0600 atomic write, delegated to the keyvault's canonical helper.
+
+    The ticket secret lives here, so these files get the same guarantees as
+    the extension's own state (:func:`.pairing._write_private`): unpredictable
+    tmp name, ``O_EXCL | O_NOFOLLOW`` (no symlink follow or pre-planted tmp),
+    every byte written, fsync of the tmp file and the parent directory, tmp
+    cleanup on failure. An existing file must be a regular 0600 file, never a
+    symbolic link."""
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-    try:
-        os.write(fd, data)
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-    os.replace(tmp, path)
+    atomic_write(path, data)
 
 
 def ensure_secret(home: Path) -> None:
@@ -121,7 +124,7 @@ def read_secret(home: Path) -> bytes | None:
     """The ticket secret, or ``None`` when this home has no native host (tickets not required)."""
     path = _state(home) / _SECRET_FILE
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))  # Windows has no O_NOFOLLOW
     except FileNotFoundError:
         return None
     try:
