@@ -31,10 +31,13 @@ Subcommand tree:
 from __future__ import annotations
 
 import argparse
+import importlib
+from collections.abc import Callable
 
 from ..__about__ import __version__
 from .._core._policy_types import ACTIVE_PATHS, POLICY_MODES
 from ..config.recall import BAD_RECALL_SETTING, RECALL_ENV_PREFIX, RECALL_SETTING_OPTION
+from ._typing import HandlerFn
 
 
 def _setup_subparser(parser: argparse.ArgumentParser, *, required: bool = True) -> None:
@@ -913,27 +916,97 @@ def _add_plugins(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
 
 
 # -----------------------------------------------------------------------------
-# Handlers — each delegates to its module (lazy-imported to keep CLI start fast).
-# Each handler accepts ``argparse.Namespace`` and returns an exit code (int).
+# Handlers — each accepts ``argparse.Namespace`` and returns an exit code (int).
+# The command modules are imported only when a handler runs, never at parse
+# time, so ``--help`` stays fast and a broken optional stack cannot break it.
 # -----------------------------------------------------------------------------
 
 
-def _handle_status(args: argparse.Namespace) -> int:
-    from . import status_cli
+def _lazy_handler(name: str, module: str, attr: str) -> HandlerFn:
+    """Return handler *name*: import *module* (relative to this package) and call its *attr*.
 
-    return status_cli.cli_status(args)
+    The import runs on every call (a cached ``sys.modules`` hit after the first),
+    and *attr* is looked up at call time, so a patched target is honoured.
+    *name* becomes the handler's ``__name__`` / ``__qualname__``; it matches the
+    module attribute the handler is bound to.
+    """
+
+    def handler(args: argparse.Namespace) -> int:
+        target: Callable[[argparse.Namespace], int] = getattr(importlib.import_module(module, __package__), attr)
+        return target(args)
+
+    handler.__name__ = handler.__qualname__ = name
+    return handler
 
 
-def _handle_setup(args: argparse.Namespace) -> int:
-    from . import setup_cli
+_handle_status = _lazy_handler("_handle_status", ".status_cli", "cli_status")
+_handle_setup = _lazy_handler("_handle_setup", ".setup_cli", "cli_setup")
+_handle_configure = _lazy_handler("_handle_configure", ".configure", "cli_handler")
+_handle_update = _lazy_handler("_handle_update", ".update_cli", "cli_update")
+_handle_install = _lazy_handler("_handle_install", ".install_dispatch", "cli_handler")
+_handle_network_use = _lazy_handler("_handle_network_use", ".network_cli", "handle_use")
+_handle_network_status = _lazy_handler("_handle_network_status", ".network_cli", "handle_status")
+_handle_network_init = _lazy_handler("_handle_network_init", ".network_cli", "handle_init")
+_handle_policy_show = _lazy_handler("_handle_policy_show", ".policy_explainer", "cli_show")
+_handle_policy_explain = _lazy_handler("_handle_policy_explain", ".policy_explainer", "cli_explain")
+_handle_policy_dry_run = _lazy_handler("_handle_policy_dry_run", ".policy_explainer", "cli_dry_run")
+_handle_policy_reload = _lazy_handler("_handle_policy_reload", ".policy_explainer", "cli_reload")
+_handle_audit_tail = _lazy_handler("_handle_audit_tail", ".audit_cli", "cli_tail")
+_handle_audit_grep = _lazy_handler("_handle_audit_grep", ".audit_cli", "cli_grep")
+_handle_audit_decrypt = _lazy_handler("_handle_audit_decrypt", ".audit_cli", "cli_decrypt")
+_handle_audit_purge = _lazy_handler("_handle_audit_purge", ".audit_cli", "cli_purge")
+_handle_keyvault_init = _lazy_handler("_handle_keyvault_init", ".keyvault_cli", "cli_init")
+_handle_keyvault_list = _lazy_handler("_handle_keyvault_list", ".keyvault_cli", "cli_list")
+_handle_keyvault_verify_digest = _lazy_handler("_handle_keyvault_verify_digest", ".keyvault_cli", "cli_verify_digest")
+_handle_keyvault_export = _lazy_handler("_handle_keyvault_export", ".keyvault_export_cli", "cli_export")
+_handle_keyvault_recover = _lazy_handler("_handle_keyvault_recover", ".keyvault_cli", "cli_recover")
+_handle_keyvault_reset = _lazy_handler("_handle_keyvault_reset", ".keyvault_cli", "cli_reset")
+_handle_keyvault_enable_se = _lazy_handler("_handle_keyvault_enable_se", ".keyvault_native_cli", "cli_enable_se")
+_handle_keyvault_enable_tpm = _lazy_handler("_handle_keyvault_enable_tpm", ".keyvault_native_cli", "cli_enable_tpm")
+_handle_vault_init = _lazy_handler("_handle_vault_init", ".vault_cli", "cli_init")
+_handle_vault_change_passphrase = _lazy_handler(
+    "_handle_vault_change_passphrase", ".vault_cli", "cli_change_passphrase"
+)
+_handle_vault_recover = _lazy_handler("_handle_vault_recover", ".vault_cli", "cli_recover")
+_handle_vault_add = _lazy_handler("_handle_vault_add", ".vault_cli", "cli_add")
+_handle_vault_status = _lazy_handler("_handle_vault_status", ".vault_cli", "cli_status")
+_handle_vault_cat = _lazy_handler("_handle_vault_cat", ".vault_cli", "cli_cat")
+_handle_vault_migrate = _lazy_handler("_handle_vault_migrate", ".vault_cli", "cli_migrate")
+_handle_vault_set_memory_key = _lazy_handler("_handle_vault_set_memory_key", ".vault_memory_key", "cli_set_memory_key")
+_handle_vault_enable_config_decrypt = _lazy_handler(
+    "_handle_vault_enable_config_decrypt", ".config_decrypt_cli", "cli_enable"
+)
+_handle_vault_disable_config_decrypt = _lazy_handler(
+    "_handle_vault_disable_config_decrypt", ".config_decrypt_cli", "cli_disable"
+)
+_handle_encryption_status = _lazy_handler("_handle_encryption_status", ".encryption_cli", "cli_status")
+_handle_encryption_enable = _lazy_handler("_handle_encryption_enable", ".encryption_cli", "cli_enable")
+_handle_encryption_disable = _lazy_handler("_handle_encryption_disable", ".encryption_cli", "cli_disable")
+_handle_encryption_purge = _lazy_handler("_handle_encryption_purge", ".encryption_cli", "cli_purge")
+_handle_plugins_list = _lazy_handler("_handle_plugins_list", ".plugins_list", "cli_handler")
+_handle_plugins_migrate = _lazy_handler("_handle_plugins_migrate", ".plugins_list", "migrate_cli_handler")
+_handle_extension_devices = _lazy_handler(
+    "_handle_extension_devices", ".extension_devices_cli", "cli_extension_devices"
+)
+_handle_uninstall = _lazy_handler("_handle_uninstall", ".uninstall_cli", "cli_uninstall")
+_handle_databases = _lazy_handler("_handle_databases", ".databases_cli", "cli_databases")
+_handle_activity = _lazy_handler("_handle_activity", ".activity_cli", "cli_activity")
+_handle_mail = _lazy_handler("_handle_mail", ".mail_cli", "cli_mail")
+_handle_egress = _lazy_handler("_handle_egress", ".egress_cli", "cli_egress")
+_handle_direct_tools = _lazy_handler("_handle_direct_tools", ".direct_tools_cli", "cli_direct_tools")
+_handle_telegram = _lazy_handler("_handle_telegram", ".telegram_cli", "cli_telegram")
+_handle_keyvault_enable_winkey = _lazy_handler(
+    "_handle_keyvault_enable_winkey", ".keyvault_native_cli", "cli_enable_winkey"
+)
+_handle_keyvault_native_init = _lazy_handler("_handle_keyvault_native_init", ".keyvault_windows_cli", "cli_native_init")
 
-    return setup_cli.cli_setup(args)
 
+def _handle_desktop(args: argparse.Namespace) -> int:
+    # A plain import, not ``_lazy_handler``: import-linter must still see this
+    # one wizard -> desktop edge (it is an allowed exception in pyproject.toml).
+    from ..desktop import install
 
-def _handle_configure(args: argparse.Namespace) -> int:
-    from . import configure
-
-    return configure.cli_handler(args)
+    return install.cli_desktop(args)
 
 
 def _add_update(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -947,12 +1020,6 @@ def _add_update(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     p.add_argument("--version", metavar="VERSION", help="Install this exact release instead of the newest one")
     p.add_argument("--yes", action="store_true", help="Do not ask for confirmation")
     p.set_defaults(func=_handle_update)
-
-
-def _handle_update(args: argparse.Namespace) -> int:
-    from . import update_cli
-
-    return update_cli.cli_update(args)
 
 
 def _handle_upgrade(args: argparse.Namespace) -> int:
@@ -969,276 +1036,6 @@ def _handle_upgrade(args: argparse.Namespace) -> int:
     print(upgrade.render_report(report))
     print("(This migrates configuration only. To install a newer Mordred release, run: hermes-mordred update)")
     return 0
-
-
-def _handle_install(args: argparse.Namespace) -> int:
-    from . import install_dispatch
-
-    return install_dispatch.cli_handler(args)
-
-
-def _handle_network_use(args: argparse.Namespace) -> int:
-    from . import network_cli
-
-    return network_cli.handle_use(args)
-
-
-def _handle_network_status(args: argparse.Namespace) -> int:
-    from . import network_cli
-
-    return network_cli.handle_status(args)
-
-
-def _handle_network_init(args: argparse.Namespace) -> int:
-    from . import network_cli
-
-    return network_cli.handle_init(args)
-
-
-def _handle_policy_show(args: argparse.Namespace) -> int:
-    from . import policy_explainer
-
-    return policy_explainer.cli_show(args)
-
-
-def _handle_policy_explain(args: argparse.Namespace) -> int:
-    from . import policy_explainer
-
-    return policy_explainer.cli_explain(args)
-
-
-def _handle_policy_dry_run(args: argparse.Namespace) -> int:
-    from . import policy_explainer
-
-    return policy_explainer.cli_dry_run(args)
-
-
-def _handle_policy_reload(args: argparse.Namespace) -> int:
-    from . import policy_explainer
-
-    return policy_explainer.cli_reload(args)
-
-
-def _handle_audit_tail(args: argparse.Namespace) -> int:
-    from . import audit_cli
-
-    return audit_cli.cli_tail(args)
-
-
-def _handle_audit_grep(args: argparse.Namespace) -> int:
-    from . import audit_cli
-
-    return audit_cli.cli_grep(args)
-
-
-def _handle_audit_decrypt(args: argparse.Namespace) -> int:
-    from . import audit_cli
-
-    return audit_cli.cli_decrypt(args)
-
-
-def _handle_audit_purge(args: argparse.Namespace) -> int:
-    from . import audit_cli
-
-    return audit_cli.cli_purge(args)
-
-
-def _handle_keyvault_init(args: argparse.Namespace) -> int:
-    from . import keyvault_cli
-
-    return keyvault_cli.cli_init(args)
-
-
-def _handle_keyvault_list(args: argparse.Namespace) -> int:
-    from . import keyvault_cli
-
-    return keyvault_cli.cli_list(args)
-
-
-def _handle_keyvault_verify_digest(args: argparse.Namespace) -> int:
-    from . import keyvault_cli
-
-    return keyvault_cli.cli_verify_digest(args)
-
-
-def _handle_keyvault_export(args: argparse.Namespace) -> int:
-    from . import keyvault_export_cli
-
-    return keyvault_export_cli.cli_export(args)
-
-
-def _handle_keyvault_recover(args: argparse.Namespace) -> int:
-    from . import keyvault_cli
-
-    return keyvault_cli.cli_recover(args)
-
-
-def _handle_keyvault_reset(args: argparse.Namespace) -> int:
-    from . import keyvault_cli
-
-    return keyvault_cli.cli_reset(args)
-
-
-def _handle_keyvault_enable_se(args: argparse.Namespace) -> int:
-    from . import keyvault_native_cli
-
-    return keyvault_native_cli.cli_enable_se(args)
-
-
-def _handle_keyvault_enable_tpm(args: argparse.Namespace) -> int:
-    from . import keyvault_native_cli
-
-    return keyvault_native_cli.cli_enable_tpm(args)
-
-
-def _handle_vault_init(args: argparse.Namespace) -> int:
-    from . import vault_cli
-
-    return vault_cli.cli_init(args)
-
-
-def _handle_vault_change_passphrase(args: argparse.Namespace) -> int:
-    from . import vault_cli
-
-    return vault_cli.cli_change_passphrase(args)
-
-
-def _handle_vault_recover(args: argparse.Namespace) -> int:
-    from . import vault_cli
-
-    return vault_cli.cli_recover(args)
-
-
-def _handle_vault_add(args: argparse.Namespace) -> int:
-    from . import vault_cli
-
-    return vault_cli.cli_add(args)
-
-
-def _handle_vault_status(args: argparse.Namespace) -> int:
-    from . import vault_cli
-
-    return vault_cli.cli_status(args)
-
-
-def _handle_vault_cat(args: argparse.Namespace) -> int:
-    from . import vault_cli
-
-    return vault_cli.cli_cat(args)
-
-
-def _handle_vault_migrate(args: argparse.Namespace) -> int:
-    from . import vault_cli
-
-    return vault_cli.cli_migrate(args)
-
-
-def _handle_vault_set_memory_key(args: argparse.Namespace) -> int:
-    from . import vault_memory_key
-
-    return vault_memory_key.cli_set_memory_key(args)
-
-
-def _handle_vault_enable_config_decrypt(args: argparse.Namespace) -> int:
-    from . import config_decrypt_cli
-
-    return config_decrypt_cli.cli_enable(args)
-
-
-def _handle_vault_disable_config_decrypt(args: argparse.Namespace) -> int:
-    from . import config_decrypt_cli
-
-    return config_decrypt_cli.cli_disable(args)
-
-
-def _handle_encryption_status(args: argparse.Namespace) -> int:
-    from . import encryption_cli
-
-    return encryption_cli.cli_status(args)
-
-
-def _handle_encryption_enable(args: argparse.Namespace) -> int:
-    from . import encryption_cli
-
-    return encryption_cli.cli_enable(args)
-
-
-def _handle_encryption_disable(args: argparse.Namespace) -> int:
-    from . import encryption_cli
-
-    return encryption_cli.cli_disable(args)
-
-
-def _handle_encryption_purge(args: argparse.Namespace) -> int:
-    from . import encryption_cli
-
-    return encryption_cli.cli_purge(args)
-
-
-def _handle_plugins_list(args: argparse.Namespace) -> int:
-    from . import plugins_list
-
-    return plugins_list.cli_handler(args)
-
-
-def _handle_plugins_migrate(args: argparse.Namespace) -> int:
-    from . import plugins_list
-
-    return plugins_list.migrate_cli_handler(args)
-
-
-def _handle_extension_devices(args: argparse.Namespace) -> int:
-    from . import extension_devices_cli
-
-    return extension_devices_cli.cli_extension_devices(args)
-
-
-def _handle_desktop(args: argparse.Namespace) -> int:
-    from ..desktop import install
-
-    return install.cli_desktop(args)
-
-
-def _handle_uninstall(args: argparse.Namespace) -> int:
-    from . import uninstall_cli
-
-    return uninstall_cli.cli_uninstall(args)
-
-
-def _handle_databases(args: argparse.Namespace) -> int:
-    from . import databases_cli
-
-    return databases_cli.cli_databases(args)
-
-
-def _handle_activity(args: argparse.Namespace) -> int:
-    from . import activity_cli
-
-    return activity_cli.cli_activity(args)
-
-
-def _handle_mail(args: argparse.Namespace) -> int:
-    from . import mail_cli
-
-    return mail_cli.cli_mail(args)
-
-
-def _handle_egress(args: argparse.Namespace) -> int:
-    from . import egress_cli
-
-    return egress_cli.cli_egress(args)
-
-
-def _handle_direct_tools(args: argparse.Namespace) -> int:
-    from . import direct_tools_cli
-
-    return direct_tools_cli.cli_direct_tools(args)
-
-
-def _handle_telegram(args: argparse.Namespace) -> int:
-    from . import telegram_cli
-
-    return telegram_cli.cli_telegram(args)
 
 
 def _handle_extension_agent(args: argparse.Namespace) -> int:
@@ -1313,15 +1110,3 @@ def _handle_extension_serve(args: argparse.Namespace) -> int:
     from hermes_mordred.extension.__main__ import serve
 
     return serve(host=args.host, port=args.port)
-
-
-def _handle_keyvault_enable_winkey(args: argparse.Namespace) -> int:
-    from . import keyvault_native_cli
-
-    return keyvault_native_cli.cli_enable_winkey(args)
-
-
-def _handle_keyvault_native_init(args: argparse.Namespace) -> int:
-    from . import keyvault_windows_cli
-
-    return keyvault_windows_cli.cli_native_init(args)
