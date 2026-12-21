@@ -255,6 +255,63 @@ def test_the_large_model_translates_without_a_server_hermes_runs(
     assert [body["model"] for _url, body in small_model] == ["large"]
 
 
+def _headline_down(monkeypatch: pytest.MonkeyPatch, *, before_failing: list[str]) -> list[tuple[str, dict[str, Any]]]:
+    """The headline endpoint yields ``before_failing`` and then drops the connection; the small one answers."""
+    calls: list[tuple[str, dict[str, Any]]] = []
+
+    def stream(url: str, body: dict[str, Any], _timeout: float) -> Iterator[str]:
+        calls.append((url, body))
+        if url.startswith(_LARGE.base_url):
+            yield from before_failing
+            raise OSError("connection refused")
+        yield "訳"
+
+    monkeypatch.setattr(tr, "_stream", stream)
+    return calls
+
+
+def test_the_small_model_translates_when_the_headline_endpoint_hermes_does_not_run_is_down(
+    small_model: list[tuple[str, dict[str, Any]]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = _headline_down(monkeypatch, before_failing=[])
+    got: list[str] = []
+    outcome = tr.translate_selection("x", "ja", on_piece=got.append, model="large", large=(_LARGE, None))
+    assert outcome == tr.TranslationOutcome(None, "small")
+    assert [body["model"] for _url, body in calls] == ["large", "small"]
+    assert got == ["訳"]
+
+
+def test_a_headline_endpoint_failing_mid_translation_is_reported_not_finished_by_the_small_model(
+    small_model: list[tuple[str, dict[str, Any]]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = _headline_down(monkeypatch, before_failing=["会議"])
+    got: list[str] = []
+    outcome = tr.translate_selection("x", "ja", on_piece=got.append, model="large", large=(_LARGE, None))
+    assert outcome == tr.TranslationOutcome("recall_agent_failed", "large")
+    assert [body["model"] for _url, body in calls] == ["large"]
+    assert got == ["会議"]
+
+
+def test_a_cancelled_translation_does_not_fall_back_when_the_headline_endpoint_is_down(
+    small_model: list[tuple[str, dict[str, Any]]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = _headline_down(monkeypatch, before_failing=[])
+    outcome = tr.translate_selection(
+        "x", "ja", on_piece=lambda _p: None, cancelled=lambda: bool(calls), model="large", large=(_LARGE, None)
+    )
+    assert outcome.model == "large"
+    assert [body["model"] for _url, body in calls] == ["large"]
+
+
+def test_without_a_small_model_a_headline_endpoint_that_is_down_is_a_failure(
+    no_small_model: list[tuple[str, dict[str, Any]]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = _headline_down(monkeypatch, before_failing=[])
+    outcome = tr.translate_selection("x", "ja", on_piece=lambda _p: None, model="large", large=(_LARGE, None))
+    assert outcome == tr.TranslationOutcome("recall_agent_failed", "large")
+    assert [body["model"] for _url, body in calls] == ["large"]
+
+
 @pytest.fixture
 def no_small_model(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]]:
     """Only the headline model configured; every request a model gets is recorded."""
@@ -277,12 +334,12 @@ def test_without_a_small_model_the_small_choice_starts_the_headline_server(
     assert [body["model"] for _url, body in no_small_model] == ["large"]
 
 
-def test_without_a_small_model_a_headline_server_that_does_not_start_is_unavailable(
+def test_without_a_small_model_a_headline_server_that_does_not_start_is_a_failure(
     no_small_model: list[tuple[str, dict[str, Any]]],
 ) -> None:
     server = _Server(up=False)
     outcome = tr.translate_selection("x", "ja", on_piece=lambda _p: None, model="small", large=(_LARGE, server))
-    assert outcome == tr.TranslationOutcome("recall_agent_unavailable", "large")
+    assert outcome == tr.TranslationOutcome("recall_agent_failed", "large")  # a model is set: not "unavailable"
     assert no_small_model == []
 
 
