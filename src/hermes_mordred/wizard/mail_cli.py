@@ -101,13 +101,9 @@ def _writer_lock(home: Path) -> contextlib.AbstractContextManager[None]:
 
 def _audit(entry: Mapping[str, Any]) -> None:
     """Best-effort audit entry through the shared encryption-aware writer (counts and codes only)."""
-    try:
-        from .._core._audit_support import build_audit_writer, safe_audit_append
+    from .._core._audit_support import append_profile_audit
 
-        writer = build_audit_writer(_home() / "mordred" / "audit.log")
-        safe_audit_append(writer, entry, logger=_LOG)
-    except Exception as exc:
-        _LOG.debug("mail import audit append failed (%s)", type(exc).__name__)
+    append_profile_audit(entry, logger=_LOG, home=_home, message="mail import audit append failed (%s)")
 
 
 # --------------------------------------------------------------------------- #

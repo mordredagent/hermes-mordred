@@ -6,7 +6,6 @@ logger here only receives the audit writer's own failures.
 
 from __future__ import annotations
 
-import contextlib
 import logging
 from collections.abc import Mapping
 from typing import Any, Final
@@ -18,9 +17,6 @@ _LOG: Final = logging.getLogger(__name__)
 
 def append(entry: Mapping[str, Any]) -> None:
     """Append ``entry`` to ``<home>/mordred/audit.log`` through the shared encryption-aware writer."""
-    with contextlib.suppress(Exception):
-        from .._core._audit_support import build_audit_writer, safe_audit_append
-        from .._core._home import hermes_home
+    from .._core._audit_support import append_profile_audit
 
-        writer = build_audit_writer(hermes_home() / "mordred" / "audit.log")
-        safe_audit_append(writer, entry, logger=_LOG)
+    append_profile_audit(entry, logger=_LOG, level=None)

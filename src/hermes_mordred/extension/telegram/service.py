@@ -189,16 +189,16 @@ def _label_language(home: Path) -> str:
 
 def _audit(event: str, decision: str, **fields: Any) -> None:
     """Best-effort audit entry. Never includes content, names, or keys."""
-    try:
-        from ..._core._audit_support import build_audit_writer, safe_audit_append
-        from ..._core._home import hermes_home
+    from ..._core._audit_support import append_profile_audit
 
-        writer = build_audit_writer(hermes_home() / "mordred" / "audit.log")
-        safe_audit_append(writer, {"event": event, "decision": decision, "reason": None, **fields}, logger=_log)
-    except Exception as exc:
-        # This can run inside a transport exception handler. Its traceback chain
-        # may contain response bytes or a credential-bearing endpoint path.
-        _log.debug("telegram audit append failed (%s)", type(exc).__name__)
+    # This can run inside a transport exception handler. Its traceback chain
+    # may contain response bytes or a credential-bearing endpoint path, so a
+    # failure logs only the exception class name.
+    append_profile_audit(
+        {"event": event, "decision": decision, "reason": None, **fields},
+        logger=_log,
+        message="telegram audit append failed (%s)",
+    )
 
 
 def check_llm_policy(backend: str, base_url: str) -> None:
