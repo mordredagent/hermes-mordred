@@ -255,6 +255,14 @@ def test_a_new_browser_needs_the_hosts_ticket_once_the_host_is_installed(home):
     assert not extension_api._enrollment_attested(f"chrome-extension://{OTHER}", "ABCDE", good)
 
 
+def test_enrollment_works_where_the_os_has_no_o_nofollow(home, monkeypatch):
+    """Windows has no ``os.O_NOFOLLOW``; reading the secret must not raise ``AttributeError`` there."""
+    monkeypatch.delattr(native_host.os, "O_NOFOLLOW", raising=False)
+    origin = f"chrome-extension://{STORE}"
+    assert native_host.read_secret(home) is None
+    assert extension_api._enrollment_attested(origin, "ABCDE", None)
+
+
 def test_state_writes_ignore_a_planted_tmp_file(home, tmp_path):
     """A ``<name>.tmp`` link planted by another program is neither followed nor used."""
     state = home / "mordred"

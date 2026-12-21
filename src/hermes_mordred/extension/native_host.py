@@ -124,7 +124,7 @@ def read_secret(home: Path) -> bytes | None:
     """The ticket secret, or ``None`` when this home has no native host (tickets not required)."""
     path = _state(home) / _SECRET_FILE
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))  # Windows has no O_NOFOLLOW
     except FileNotFoundError:
         return None
     try:
