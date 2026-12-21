@@ -203,6 +203,9 @@ class OnDemandServer:
         self._ready = False
         self._busy = 0
         self._loading = False
+        #: When the process now loading was started: the start timeout runs from it, whoever waits.
+        self._load_started: float | None = None
+        #: Last time a caller got the server (or it was started); a caller that gave up does not count.
         self._last_used = clock()
         if stop_at_exit:
             atexit.register(self.stop)
@@ -219,7 +222,8 @@ class OnDemandServer:
         ``on_loading`` is called once when the caller has to wait for the model to load. A caller for whom
         ``cancelled`` turns true gets ``False`` without waiting further, while it waits for another caller's
         load or for its own; it never starts the server. A load it began goes on: the next caller waits for
-        the same process, and the idle check stops it when no caller comes.
+        the same process, until the start timeout counted from when the process started, and the idle check
+        (counted from then too, as such a caller never used the server) stops it when no caller comes.
         """
         if cancelled():
             return False
@@ -231,13 +235,15 @@ class OnDemandServer:
         try:
             if cancelled():
                 return False
-            self._last_used = self._clock()
             if self._ready and self._running():
+                self._last_used = self._clock()
                 return True
             self._ready = False
             if self._probe(self.base_url):
                 self._adopt()
                 self._ready = True
+                self._load_started = None
+                self._last_used = self._clock()
                 return True
             if not self._running():
                 self._start()
@@ -308,6 +314,7 @@ class OnDemandServer:
                 start_new_session=True,
             )
         self._pid = int(self._proc.pid)
+        self._load_started = self._last_used = self._clock()
         self._pid_path.write_text(f"{self._pid}\n")
         _log.info("recall model: started (pid %d), waiting for it to load", self._pid)
 
@@ -321,11 +328,14 @@ class OnDemandServer:
     def _wait_ready(self, cancelled: Callable[[], bool]) -> bool:
         if not self._running():
             return False
-        started = self._clock()
+        if self._load_started is None:  # a server that stopped answering: its timeout runs from now
+            self._load_started = self._clock()
+        started = self._load_started
         while self._clock() - started < self._start_timeout:
             if self._probe(self.base_url):
                 self._ready = True
-                self._last_used = self._clock()
+                self._load_started = None
+                self._last_used = self._clock()  # before the caller counts as busy: no idle stop in between
                 _log.info("recall model: ready after %ds", int(self._clock() - started))
                 return True
             if not self._running():
@@ -370,6 +380,7 @@ class OnDemandServer:
         self._proc = None
         self._pid = None
         self._ready = False
+        self._load_started = None
         with contextlib.suppress(OSError):
             self._pid_path.unlink()
 

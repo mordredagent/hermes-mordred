@@ -377,3 +377,60 @@ def test_a_caller_cancelled_while_another_holds_the_lock_stops_waiting(
             assert up is False
         assert server._busy == 0
     assert world.procs == []
+
+
+def test_the_start_timeout_runs_from_the_start_however_many_callers_give_up_while_it_loads(tmp_path: Path) -> None:
+    world = _World(loads_in=10_000)  # alive, never answers
+    server = world.server(tmp_path, idle_s=10_000)  # only the start timeout can stop it here
+    assert server.ensure(cancelled=lambda: world.now >= 5) is False  # starts it at 0, gives up at 5
+    stopped_at: float | None = None
+    while world.now < 400:
+        world.now += 5
+        joined = world.now
+        server.ensure(cancelled=lambda joined=joined: world.now >= joined + 5)
+        if not server.owned:
+            stopped_at = world.now
+            break
+    assert stopped_at is not None and stopped_at <= model_server.START_TIMEOUT_SECONDS + 1
+    assert world.signals and len(world.procs) == 1
+
+
+def test_a_caller_joining_a_load_past_the_start_timeout_stops_it_at_once(tmp_path: Path) -> None:
+    world = _World(loads_in=10_000)
+    server = world.server(tmp_path, idle_s=10_000, start_timeout_s=60)
+    assert server.ensure(cancelled=lambda: world.now >= 5) is False
+    world.now = 61
+    assert server.ensure() is False
+    assert world.now == 61  # did not wait another 60 s
+    assert world.signals and not server.owned
+    # The next load gets the whole timeout again.
+    world.loads_in = 30
+    assert server.ensure() is True and len(world.procs) == 2
+
+
+def test_callers_that_give_up_while_it_loads_do_not_keep_it_from_the_idle_stop(tmp_path: Path) -> None:
+    world = _World(loads_in=10_000)
+    server = world.server(tmp_path, start_timeout_s=10_000)  # only the idle check can stop it here
+    assert server.ensure(cancelled=lambda: world.now >= 5) is False  # started at 0
+    world.now = 290
+    assert server.ensure(cancelled=lambda: world.now >= 295) is False
+    world.now = 300
+    assert server.release_if_idle() is True
+    assert world.signals and not server.owned
+
+
+def test_a_load_slower_than_the_idle_time_is_not_stopped_before_its_caller_uses_it(tmp_path: Path) -> None:
+    world = _World(loads_in=400)
+    server = world.server(tmp_path, idle_s=300, start_timeout_s=1000)
+    assert server.ensure() is True
+    assert server.release_if_idle() is False
+
+
+def test_the_ready_log_counts_from_the_start_of_the_load(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    world = _World(loads_in=100)
+    server = world.server(tmp_path)
+    assert server.ensure(cancelled=lambda: world.now >= 5) is False
+    world.now = 50
+    with caplog.at_level("INFO", logger=model_server.__name__):
+        assert server.ensure() is True
+    assert "ready after 100s" in caplog.text
