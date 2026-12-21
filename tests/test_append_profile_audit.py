@@ -43,8 +43,13 @@ def test_default_home_is_hermes_home(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     from hermes_mordred._core import _home
 
     paths: list[Path] = []
+
+    def build(path: Path) -> _RecordingWriter:
+        paths.append(path)
+        return _RecordingWriter()
+
     monkeypatch.setattr(_home, "hermes_home", lambda: tmp_path)
-    monkeypatch.setattr(_audit_support, "build_audit_writer", lambda path: paths.append(path) or _RecordingWriter())
+    monkeypatch.setattr(_audit_support, "build_audit_writer", build)
     append_profile_audit({"event": "x.y"}, logger=_LOGGER)
     assert paths == [tmp_path / "mordred" / "audit.log"]
 

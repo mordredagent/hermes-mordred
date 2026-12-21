@@ -469,7 +469,10 @@ class TestLazyHandlers:
             assert module.startswith(".") and not module.startswith(".."), name
             handler = getattr(_cli_parsers, name)
             assert (handler.__name__, handler.__qualname__) == (name, name)
-            assert callable(getattr(importlib.import_module(module, "hermes_mordred.wizard"), attr)), name
+            target = getattr(importlib.import_module(module, "hermes_mordred.wizard"), attr)
+            assert callable(target), name
+            # mypy no longer sees these calls: each target must still take the parsed namespace alone.
+            inspect.signature(target).bind(argparse.Namespace())
 
     def test_building_the_parser_imports_no_delegate_target(self) -> None:
         """Checked in a subprocess: other tests have already imported the command modules here."""
