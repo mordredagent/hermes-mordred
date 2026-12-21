@@ -1,20 +1,15 @@
-"""Encrypted conversation history for the Mordred extension (SPEC §4 / §1 chat).
+"""The extension chat's old single-conversation store, read once for its import.
 
-History is recorded **encrypted at rest** with the pairing's shared AES key
-(the same `🔒ENC:v1:` envelope used for Slack), so it survives gateway restarts
-and is readable from any paired surface — extension, Slack, or the localhost
-page — without re-running the conversation. It is NOT wiped when viewed.
+The chat used to keep one conversation in ``~/.hermes/extension/history.enc``:
+one ``🔒ENC:v1:`` blob, sealed with the pairing's shared AES key, whose
+plaintext is the JSON agent-message list. Conversations are Hermes sessions
+now (:mod:`.sessions`); this module only reads that blob so it can be imported
+as a session, and removes it once the import read back.
 
-Storage: ``~/.hermes/extension/history.enc`` — a single `🔒ENC:v1:` blob whose
-plaintext is the JSON agent-message list. We rewrite the whole blob per turn
-(chat-scale data); a paired client decrypts it (or Hermes decrypts server-side
-for the keyless localhost page).
-
-On Windows the blob is persisted through the checked private directory of
-:mod:`._windows_storage` (bounded, identity-bound reads; checked create or
-replace; identity-bound clear). The key source and envelope are unchanged.
-Storage refusals raise :class:`._windows_storage.ExtensionStorageError` and
-are never reported as an empty or undecryptable history.
+On Windows the blob is read and removed through the checked private directory
+of :mod:`._windows_storage` (bounded, identity-bound reads; identity-bound
+clear). Storage refusals raise :class:`._windows_storage.ExtensionStorageError`
+and are never reported as an empty or undecryptable store.
 """
 
 from __future__ import annotations
@@ -27,9 +22,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..keyvault._storage import atomic_write
 from . import _windows_storage as _storage
-from .crypto import decrypt_message, encrypt_message
+from .crypto import decrypt_message
 from .pairing import load_pairing
 
 logger = logging.getLogger(__name__)
@@ -43,8 +37,7 @@ STATUS_EMPTY = "empty"
 STATUS_UNAVAILABLE = "unavailable"  # not paired — no key to decrypt with
 STATUS_UNDECRYPTABLE = "undecryptable"
 
-# One warning per process for an undecryptable store, not one per read (the
-# page polls ``history_get``) and not one per message.
+# One warning per process for an undecryptable store, not one per read.
 _undecryptable_warned = False
 
 
@@ -60,61 +53,15 @@ class HistoryLoad:
         return self.status == STATUS_UNDECRYPTABLE
 
 
-@dataclass(frozen=True, slots=True)
-class HistoryProjection:
-    """Viewer-facing turns plus the status of the read they came from."""
-
-    turns: list[dict[str, str]]
-    status: str
-
-
 def _history_path() -> Path:
     from .._core._home import hermes_home
 
-    d = hermes_home() / "extension"
-    if _storage.enabled():
-        return d / "history.enc"  # the checked session admits/creates the directory
-    d.mkdir(parents=True, exist_ok=True)
-    return d / "history.enc"
+    return hermes_home() / "extension" / "history.enc"
 
 
 def _key() -> bytes | None:
     p = load_pairing()
     return p.aes_key if p else None
-
-
-def save_messages(messages: list[dict[str, Any]]) -> None:
-    """Encrypt and persist the full agent message list (best-effort)."""
-    key = _key()
-    if key is None:
-        return
-    if _storage.enabled():
-        _save_checked(key, messages)
-        return
-    try:
-        blob = encrypt_message(key, json.dumps(messages, ensure_ascii=False))
-        # Canonical 0600 atomic write (keyvault._storage): unpredictable tmp
-        # name, O_EXCL | O_NOFOLLOW, fsync of the tmp fd and the parent dir, and
-        # tmp cleanup on failure — the hand-rolled version used a fixed ".tmp"
-        # name and leaked it when the write blew up. The parent dir is mkdir'd
-        # by _history_path().
-        atomic_write(_history_path(), blob.encode("utf-8"))
-    except Exception:
-        logger.debug("extension history save failed", exc_info=True)
-
-
-def _save_checked(key: bytes, messages: list[dict[str, Any]]) -> None:
-    """Windows: serialization stays best-effort; storage refusals propagate.
-
-    A refused or uncertain save must reach the chat turn instead of letting the
-    next turn silently start from a different stored history.
-    """
-    try:
-        blob = encrypt_message(key, json.dumps(messages, ensure_ascii=False))
-    except Exception:
-        logger.debug("extension history save failed", exc_info=True)
-        return
-    _storage.write_file(_history_path(), blob.encode("utf-8"))
 
 
 def _warn_undecryptable_once() -> None:
@@ -123,14 +70,14 @@ def _warn_undecryptable_once() -> None:
         return
     _undecryptable_warned = True
     logger.warning(
-        "extension history is undecryptable and is being served as an empty "
-        "conversation (a re-pairing replaces the key the blob was sealed with)",
+        "the old extension history is undecryptable and stays in place, not imported "
+        "(a re-pairing replaces the key the blob was sealed with)",
         exc_info=True,
     )
 
 
 def load_history() -> HistoryLoad:
-    """Decrypt the stored agent message list and report why it is what it is."""
+    """Decrypt the old store's agent message list and report why it is what it is."""
     key = _key()
     if key is None:
         return HistoryLoad([], STATUS_UNAVAILABLE)
@@ -160,17 +107,8 @@ def _decrypt_history(key: bytes, text: Callable[[], str]) -> HistoryLoad:
     return HistoryLoad(data, STATUS_OK)
 
 
-def load_messages() -> list[dict[str, Any]]:
-    """Decrypt and return the stored agent message list ([] if none).
-
-    Retained for callers that only need the messages (the chat turn loop).
-    Anything that *renders* history should use :func:`load_history` so it can
-    tell "no history" from "history that no longer decrypts".
-    """
-    return load_history().messages
-
-
 def clear() -> None:
+    """Remove the old store (after its import read back)."""
     global _undecryptable_warned
     if _storage.enabled():
         _storage.delete_file(_history_path())
@@ -181,34 +119,9 @@ def clear() -> None:
     _undecryptable_warned = False
 
 
-def projected_history() -> HistoryProjection:
-    """A viewer-friendly projection plus the status of the underlying read."""
-    loaded = load_history()
-    return HistoryProjection(_projected_turns(loaded.messages), loaded.status)
-
-
-def _projected_turns(messages: list[dict[str, Any]]) -> list[dict[str, str]]:
-    out: list[dict[str, str]] = []
-    for msg in messages:
-        role = msg.get("role")
-        if role not in ("user", "assistant"):
-            continue
-        text = _content_text(msg.get("content"))
-        if text:
-            out.append({"role": role, "content": text})
-    return out
-
-
-def _content_text(content: Any) -> str:
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        parts = []
-        for p in content:
-            if isinstance(p, dict):
-                if p.get("type") in ("text", "input_text", "output_text") and p.get("text"):
-                    parts.append(str(p["text"]))
-                elif "text" in p and isinstance(p["text"], str):
-                    parts.append(p["text"])
-        return "\n".join(parts)
-    return ""
+def exists() -> bool:
+    """Whether the old store is still there (checked on Windows; a dangling link counts on POSIX)."""
+    path = _history_path()
+    if _storage.enabled():
+        return _storage.read_file(path) is not None
+    return path.exists() or path.is_symlink()

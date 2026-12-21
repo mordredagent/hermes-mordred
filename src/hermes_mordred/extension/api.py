@@ -13,7 +13,14 @@ Message protocol: ``Mordred-Extension/SPEC.ja.md`` §6 and the extension's
   code, and may then send ``device_enroll``, which asks the owner at the Mac
   (Touch ID or the login password) through :mod:`hermes_mordred.extension.trust`
 - ``auth``             → the localhost page's process token, reply ``auth_ok``
-- ``chat``             → injected ``chat_handler`` streamed as ``chat_chunk*`` + ``chat_end``
+- ``chat``             → injected ``chat_handler`` streamed as ``chat_chunk*`` + ``chat_end``; the turn
+  belongs to the Hermes session ``session_id`` names (:mod:`hermes_mordred.extension.sessions`),
+  the active one without it, and ``chat_end`` names it
+- ``history_get`` / ``history_clear`` → a session's turns (``history_result``), or delete it and start
+  a fresh active one (``history_cleared``); both take an optional ``session_id``
+- ``sessions_list`` / ``session_new`` / ``session_rename`` / ``session_delete`` (``chat_sessions_v1``)
+  → the extension's own sessions: the list sealed with the socket's session key (``sessions_result``),
+  ``session_created``, ``session_renamed`` (the title arrives and leaves sealed), ``session_deleted``
 - ``encrypt``/``decrypt`` → :mod:`hermes_mordred.extension.crypto` with Hermes' master key
 - ``accounts_request`` → keyvault address (``accounts_result``)
 - ``sign_request`` → analyze + ``sign_prompt``; ``sign_approve`` → keyvault sign → ``sign_result``
@@ -109,14 +116,16 @@ _SLACK_APP_TOKEN_RE = re.compile(r"xapp-[A-Za-z0-9-]+")
 # the `authed` table is refused for page sessions unless it is added here too.
 #
 # These are the page's *own* actions, not a read-only set: ``history_clear``
-# deletes the encrypted store. It is allowed because the bundled page triggers
-# it from an explicit, confirmed user action on data the page is already showing
-# — never on the page's behalf and never automatically. What stays out is
-# everything that acts beyond the page: credential/key writes, the K_master
-# crypto oracle, and the wallet signer.
+# deletes the active conversation (a Hermes session). It is allowed because the
+# bundled page triggers it from an explicit, confirmed user action on data the
+# page is already showing — never on the page's behalf and never automatically.
+# What stays out is everything that acts beyond the page: credential/key
+# writes, the K_master crypto oracle, the wallet signer, and the extension's
+# session list and session management (``chat_sessions_v1``).
 # ``test_page_allowlist_entries_are_all_used_by_the_shipped_page`` pins each
 # entry to a call site in the shipped bundle.
 _PAGE_ALLOWED = frozenset({"chat", "accounts_request", "history_get", "history_clear"})
+CHAT_SESSIONS_CAPABILITY = "chat_sessions_v1"
 _EXTENSION_CAPABILITIES = [
     "telegram_import_v1",
     activity_api.ACTIVITY_CAPABILITY,
@@ -146,6 +155,9 @@ _EXTENSION_CAPABILITIES = [
     "chat_model_v1",
     # ``translation_model_call``: which local model translates selections (small or large).
     TRANSLATION_MODEL_CAPABILITY,
+    # Many chat conversations as Hermes sessions: ``session_id`` on ``chat`` / ``history_get`` /
+    # ``history_clear``, and ``sessions_list`` / ``session_new`` / ``session_rename`` / ``session_delete``.
+    CHAT_SESSIONS_CAPABILITY,
 ]
 
 # A sign_request entry leaves _pending_sign only on approve/reject (or when the
@@ -158,6 +170,9 @@ _MAX_PENDING_SIGN = 32
 # normalised Message-ID, so the alphabet is open); they only ever reach a bound
 # SQL parameter. Bound the length and refuse control characters.
 _RECALL_UID_RE = re.compile(r"[^\x00-\x1f\x7f]{1,512}")
+
+# A sealed session title, before it is opened (Hermes allows 100 characters once cleaned).
+_MAX_SEALED_TITLE_CHARS = 4096
 
 _log = logging.getLogger(__name__)
 
@@ -203,26 +218,29 @@ def _bounded_history_result(
     turns: list[dict[str, str]],
     *,
     max_chars: int = MAX_WS_FRAME_CHARS,
-    status: str = "ok",  # history.STATUS_OK (kept a literal: history imports lazily)
+    status: str = "ok",  # sessions.STATUS_OK (kept a literal: sessions imports lazily)
+    session_id: str | None = None,
 ) -> dict[str, Any]:
     """Return all projected turns or the longest complete newest suffix.
 
-    The encrypted history itself is never modified. Per-turn serialization is
+    The stored session itself is never modified. Per-turn serialization is
     reused to compute the exact compact JSON frame size without repeatedly
     serializing progressively smaller copies of a potentially large history.
 
-    ``status`` is an ADDITIVE field (``ok`` / ``empty`` / ``unavailable`` /
-    ``undecryptable``): ``turns`` stays a list of the same shape, so a client
-    built against the older frame keeps working while a newer one can tell an
-    empty conversation from one it can no longer decrypt.
+    ``status`` (``ok`` / ``empty`` / ``unavailable``) and ``session_id`` (the
+    session the turns belong to; absent when sessions are unavailable) are
+    ADDITIVE fields: ``turns`` stays a list of the same shape, so a client
+    built against the older frame keeps working.
     """
-    full = {
+    full: dict[str, Any] = {
         "id": request_id,
         "type": "history_result",
         "status": status,
         "turns": turns,
         "truncated": False,
     }
+    if session_id is not None:
+        full["session_id"] = session_id
     encoded_turns = [_serialize_frame(turn) for turn in turns]
     empty_full = {**full, "turns": []}
     full_chars = len(_serialize_frame(empty_full))
@@ -664,6 +682,10 @@ class _Connection:
             "sign_approve": self._on_sign_approve,
             "history_get": self._on_history_get,
             "history_clear": self._on_history_clear,
+            "sessions_list": self._on_sessions_list,
+            "session_new": self._on_session_new,
+            "session_rename": self._on_session_rename,
+            "session_delete": self._on_session_delete,
             "telegram_status": self._on_telegram_status,
             "telegram_sync": self._on_telegram_sync,
             "telegram_dialogs": self._on_telegram_dialogs,
@@ -983,7 +1005,9 @@ class _Connection:
     async def _on_chat(self, msg: dict[str, Any]) -> None:
         mid = msg.get("id")
         content = msg.get("content", "")
-        context = msg.get("context") or {}
+        # A copy: the server sets ``session_id`` in it; the client's own is never used.
+        raw_context = msg.get("context")
+        context: dict[str, Any] = dict(raw_context) if isinstance(raw_context, dict) else {}
 
         # Chat E2E (reply-in-kind, SPEC-v2 §2): if the client encrypted the
         # message with K_extchat, decrypt it for the agent and encrypt each
@@ -1011,18 +1035,33 @@ class _Connection:
                 # the client to re-key instead.
                 await self._send({"id": mid, "type": "chat_error", "reason": "undecryptable"})
                 return
+        try:
+            requested = self._requested_session(msg)
+        except _SessionRefused as refused:
+            await self._send({"id": mid, "type": "chat_error", "reason": refused.code})
+            return
         # The reply streams from its own task: a slow local model can write one
         # for minutes, and the socket must keep answering in the meantime (the
         # popup asks for the history whenever it opens and reads Hermes as
-        # offline until it comes). The task is not cancelled with the socket: it
-        # stops at the next chunk it cannot send, which closes the generator so
-        # the turn finishes detached and is kept in the history.
-        task = asyncio.create_task(self._stream_chat(mid, content, context, ek))
+        # offline until it comes). The session is resolved there too: the first
+        # use in a process opens state.db and may import the old store. The task
+        # is not cancelled with the socket: it stops at the next chunk it cannot
+        # send, which closes the generator so the turn finishes detached and is
+        # kept in the history.
+        task = asyncio.create_task(self._stream_chat(mid, content, context, ek, requested))
         self._chats.add(task)
         task.add_done_callback(self._chats.discard)
 
-    async def _stream_chat(self, mid: Any, content: str, context: dict[str, Any], ek: bytes | None) -> None:
+    async def _stream_chat(
+        self, mid: Any, content: str, context: dict[str, Any], ek: bytes | None, requested: str | None = None
+    ) -> None:
         kid = key_id(ek) if ek is not None else ""
+        try:
+            # Server-chosen: the client's own ``context["session_id"]`` is overwritten.
+            context["session_id"] = await self._resolve_session(requested)
+        except _SessionRefused as refused:
+            await self._send({"id": mid, "type": "chat_error", "reason": refused.code})
+            return
 
         gen = self.chat_handler(content, context)
         try:
@@ -1033,7 +1072,10 @@ class _Connection:
                     # (finally below) lets the chat layer detach the running
                     # turn instead of streaming into the void.
                     return
-            await self._send({"id": mid, "type": "chat_end"})
+            end: dict[str, Any] = {"id": mid, "type": "chat_end"}
+            if isinstance(context.get("session_id"), str):
+                end["session_id"] = context["session_id"]
+            await self._send(end)
         except Exception as exc:
             # An injected chat handler's exception text is not ours to publish
             # (agent internals, provider URLs, file paths): reply with a code.
@@ -1122,26 +1164,163 @@ class _Connection:
             return
         await self._send({"id": mid, "type": "decrypt_result", "plaintext": pt})
 
-    # -- Encrypted conversation history ------------------------------------
+    # -- Conversation history (Hermes sessions) -----------------------------
 
     async def _on_history_get(self, msg: dict[str, Any]) -> None:
-        from . import history as extension_history
+        from . import sessions
 
-        projection = await asyncio.get_event_loop().run_in_executor(None, extension_history.projected_history)
+        mid = msg.get("id")
+        try:
+            requested = self._requested_session(msg)
+            projection = await _in_executor(sessions.projected_history, requested)
+        except _SessionRefused as refused:
+            await self._send({"id": mid, "type": "error", "reason": refused.code})
+            return
+        except sessions.SessionNotFound:
+            await self._send({"id": mid, "type": "error", "reason": "session_not_found"})
+            return
         await self._send(
             _bounded_history_result(
-                msg.get("id"),
+                mid,
                 projection.turns,
                 max_chars=MAX_WS_FRAME_CHARS,
                 status=projection.status,
+                session_id=projection.session_id,
             )
         )
 
     async def _on_history_clear(self, msg: dict[str, Any]) -> None:
-        from . import history as extension_history
+        """Delete the session (the active one without ``session_id``) and start a fresh, active one."""
+        from . import sessions
 
-        extension_history.clear()
-        await self._send({"id": msg.get("id"), "type": "history_cleared", "ok": True})
+        mid = msg.get("id")
+        try:
+            fresh = await _in_executor(sessions.clear, self._requested_session(msg))
+        except (_SessionRefused, sessions.SessionNotFound, sessions.SessionsUnavailable) as exc:
+            await self._send({"id": mid, "type": "error", "reason": _session_error_code(exc)})
+            return
+        await self._send({"id": mid, "type": "history_cleared", "ok": True, "session_id": fresh})
+
+    # -- The extension's chat sessions (``chat_sessions_v1``) ----------------
+    #
+    # Hermes sessions whose source is "extension" (:mod:`.sessions`); any other
+    # session id is ``session_not_found``. Titles and previews are conversation
+    # content: they cross the wire sealed with K_extchat, and a plaintext title
+    # is refused. Page sessions never reach these handlers (not in _PAGE_ALLOWED).
+
+    def _requested_session(self, msg: dict[str, Any]) -> str | None:
+        """The frame's ``session_id`` (``None`` when absent), or :class:`_SessionRefused`."""
+        requested = msg.get("session_id")
+        if requested is None:
+            return None
+        if self.page_token is not None:
+            # The localhost page talks only to the active session.
+            raise _SessionRefused("page_session_forbidden")
+        if not isinstance(requested, str):
+            raise _SessionRefused("invalid_request")
+        return requested
+
+    async def _resolve_session(self, requested: str | None) -> str:
+        """The session ``requested`` names (the active one for ``None``), or :class:`_SessionRefused`."""
+        from . import sessions
+
+        try:
+            resolved: str = await _in_executor(sessions.resolve, requested)
+        except (sessions.SessionNotFound, sessions.SessionsUnavailable) as exc:
+            raise _SessionRefused(_session_error_code(exc)) from None
+        except ExtensionStorageError as exc:
+            self._log_storage_refusal("chat session", exc)
+            raise _SessionRefused(exc.wire_reason) from None
+        return resolved
+
+    async def _on_sessions_list(self, msg: dict[str, Any]) -> None:
+        from . import sessions
+
+        mid = msg.get("id")
+        ek = self._telegram_key()
+        if ek is None:
+            await self._send({"id": mid, "type": "sessions_result", "ok": False, "error": "encryption_key_unavailable"})
+            return
+        limit = msg.get("limit", sessions.DEFAULT_LIST_LIMIT)
+        offset = msg.get("offset", 0)
+        if not (_plain_int(limit, 1, sessions.MAX_LIST_LIMIT) and _plain_int(offset, 0, sessions.MAX_LIST_OFFSET)):
+            await self._send({"id": mid, "type": "sessions_result", "ok": False, "error": "invalid_request"})
+            return
+        try:
+            items: list[dict[str, Any]] = await _in_executor(sessions.list_sessions, limit, offset)
+        except sessions.SessionsUnavailable as exc:
+            await self._send({"id": mid, "type": "sessions_result", "ok": False, "error": _session_error_code(exc)})
+            return
+        truncated = False
+        while True:
+            body = json.dumps({"sessions": items, "truncated": truncated}, ensure_ascii=False)
+            frame = {"id": mid, "type": "sessions_result", "ok": True, "content": self._telegram_seal(ek, body)}
+            if not items or len(_serialize_frame(frame)) <= MAX_WS_FRAME_CHARS:
+                break
+            # The oldest entries go first; the client pages on with a smaller limit.
+            items, truncated = items[: len(items) // 2], True
+        await self._send(frame)
+
+    async def _on_session_new(self, msg: dict[str, Any]) -> None:
+        from . import sessions
+
+        mid = msg.get("id")
+        try:
+            session_id = await _in_executor(sessions.new_session)
+        except sessions.SessionsUnavailable as exc:
+            await self._send({"id": mid, "type": "session_created", "ok": False, "error": _session_error_code(exc)})
+            return
+        await self._send({"id": mid, "type": "session_created", "ok": True, "session_id": session_id})
+
+    async def _on_session_rename(self, msg: dict[str, Any]) -> None:
+        from . import sessions
+
+        mid = msg.get("id")
+        ek = self._telegram_key()
+        if ek is None:
+            await self._send({"id": mid, "type": "session_renamed", "ok": False, "error": "encryption_key_unavailable"})
+            return
+        session_id, sealed = msg.get("session_id"), msg.get("title")
+        if (
+            not isinstance(session_id, str)
+            or not isinstance(sealed, str)
+            or not is_encrypted(sealed)
+            or len(sealed) > _MAX_SEALED_TITLE_CHARS
+        ):
+            await self._send({"id": mid, "type": "session_renamed", "ok": False, "error": "invalid_request"})
+            return
+        try:
+            title = decrypt_message(ek, sealed)
+        except DecryptError:
+            await self._send({"id": mid, "type": "session_renamed", "ok": False, "error": "undecryptable"})
+            return
+        try:
+            stored = await _in_executor(sessions.rename, session_id, title)
+        except (
+            sessions.SessionNotFound,
+            sessions.SessionsUnavailable,
+            sessions.TitleInvalid,
+            sessions.TitleInUse,
+        ) as exc:
+            await self._send({"id": mid, "type": "session_renamed", "ok": False, "error": _session_error_code(exc)})
+            return
+        content = self._telegram_seal(ek, json.dumps({"session_id": session_id, "title": stored}, ensure_ascii=False))
+        await self._send({"id": mid, "type": "session_renamed", "ok": True, "content": content})
+
+    async def _on_session_delete(self, msg: dict[str, Any]) -> None:
+        from . import sessions
+
+        mid = msg.get("id")
+        session_id = msg.get("session_id")
+        if not isinstance(session_id, str):
+            await self._send({"id": mid, "type": "session_deleted", "ok": False, "error": "invalid_request"})
+            return
+        try:
+            await _in_executor(sessions.delete, session_id)
+        except (sessions.SessionNotFound, sessions.SessionsUnavailable) as exc:
+            await self._send({"id": mid, "type": "session_deleted", "ok": False, "error": _session_error_code(exc)})
+            return
+        await self._send({"id": mid, "type": "session_deleted", "ok": True})
 
     # -- Recall over the import store ----------------------------------------
     #
@@ -2145,6 +2324,27 @@ def _update_slack_env(env_path: Path, updates: dict[str, str], overwrite: bool) 
     except _SlackAlreadyConfigured:
         return False
     return True
+
+
+class _SessionRefused(Exception):
+    """A frame's session cannot be used; ``code`` is the wire reason."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def _session_error_code(exc: BaseException) -> str:
+    """The wire code for a session refusal (:mod:`.sessions`' exceptions carry theirs as the message)."""
+    if isinstance(exc, _SessionRefused):
+        return exc.code
+    code = str(exc)
+    known = {"session_not_found", "sessions_unavailable", "title_invalid", "title_in_use"}
+    return code if code in known else "sessions_unavailable"
+
+
+def _plain_int(value: object, low: int, high: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
 
 
 async def _in_executor(func: Callable[..., Any], *args: Any) -> Any:

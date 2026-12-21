@@ -137,6 +137,7 @@ async def _run_flow(port: int) -> dict:
                     if m["type"] == "chat_chunk":
                         chat_chunks.append(m["content"])
                     elif m["type"] == "chat_end":
+                        results["chat_end"] = m
                         break
                 results["chat"] = "".join(chat_chunks)
 
@@ -200,10 +201,13 @@ def test_full_server_flow():
         "health_v1",
         "chat_model_v1",
         "translation_model_v1",
+        "chat_sessions_v1",
     ]
     assert r["enc_type"] == "encrypt_result"
     assert r["dec_plaintext"] == "秘密"
     assert r["chat"] == "こんにちは、受け取りました: 状態"
+    # The turn's session: the active one, as the client sent none.
+    assert set(r["chat_end"]) == {"id", "type", "session_id"} and r["chat_end"]["session_id"]
     assert r["sign_prompt_type"] == "sign_prompt"
     # "0xdeadbeef" is opaque bytes, not a readable message: medium, not low.
     assert r["sign_risk"] == "medium"
@@ -383,12 +387,12 @@ def test_malformed_frames_get_error_and_connection_survives():
 def test_crashed_handler_replies_error(monkeypatch):
     """A handler exception must produce an id-keyed error frame instead of
     leaving the client to await a reply forever."""
-    from hermes_mordred.extension import extension_history
+    from hermes_mordred.extension import sessions
 
-    def _boom():
+    def _boom(_session_id):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(extension_history, "projected_history", _boom)
+    monkeypatch.setattr(sessions, "projected_history", _boom)
 
     async def _flow(port):
         server = extension_api.ExtensionAPIServer(port=port)
@@ -1455,13 +1459,10 @@ def test_page_response_carries_a_hash_based_csp():
     assert "style=" not in html.split("<body", 1)[-1]
 
 
-def test_history_result_flags_undecryptable_history(tmp_path):
-    """The page must be able to tell "no history yet" from "the stored history
-    no longer decrypts" — both used to arrive as an empty turn list."""
+def test_history_result_reports_its_status_and_session(tmp_path):
+    """The page can tell "no history yet" from a conversation, and sees which session it is."""
 
-    from hermes_mordred.extension import extension_history
-
-    pairing.ensure_master()
+    from hermes_mordred.extension import sessions
 
     async def _flow(port):
         server = extension_api.ExtensionAPIServer(port=port)
@@ -1474,24 +1475,35 @@ def test_history_result_flags_undecryptable_history(tmp_path):
                 await _page_auth(ws, server)
                 await ws.send_str(json.dumps({"id": "h0", "type": "history_get"}))
                 empty = await _recv(ws)
-                extension_history.save_messages([{"role": "user", "content": "hello"}])
+                sessions.append_messages(empty["session_id"], [{"role": "user", "content": "hello"}])
                 await ws.send_str(json.dumps({"id": "h1", "type": "history_get"}))
-                readable = await _recv(ws)
-                # Re-pairing leaves a blob sealed under a key that is now gone.
-                (tmp_path / "extension" / "history.enc").write_text(
-                    "\U0001f512ENC:v1:not-a-real-envelope", encoding="utf-8"
-                )
-                await ws.send_str(json.dumps({"id": "h2", "type": "history_get"}))
-                return empty, readable, await _recv(ws)
+                return empty, await _recv(ws)
         finally:
             await server.stop()
 
-    empty, readable, broken = asyncio.run(_flow(_free_port()))
+    empty, readable = asyncio.run(_flow(_free_port()))
     assert empty["turns"] == [] and empty["status"] == "empty"
     assert readable["turns"] == [{"role": "user", "content": "hello"}]
     assert readable["status"] == "ok"
-    assert broken["turns"] == [] and broken["status"] == "undecryptable"
-    assert broken["type"] == "history_result"
+    assert readable["session_id"] == empty["session_id"] == sessions.active_session()
+
+
+def test_history_result_reports_unavailable_sessions(monkeypatch):
+    from hermes_mordred.extension import sessions
+
+    def unavailable():
+        raise sessions.SessionsUnavailable("sessions_unavailable")
+
+    monkeypatch.setattr(sessions, "_session_db_class", unavailable)
+    conn = _authed_conn()
+    asyncio.run(conn.dispatch(json.dumps({"id": "h", "type": "history_get"})))
+    assert conn.ws.sent[-1] == {
+        "id": "h",
+        "type": "history_result",
+        "status": "unavailable",
+        "turns": [],
+        "truncated": False,
+    }
 
 
 def test_page_allowlist_entries_are_all_used_by_the_shipped_page():

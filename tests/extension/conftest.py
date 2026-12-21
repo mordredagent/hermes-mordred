@@ -55,3 +55,13 @@ def _fresh_trust_store():
     trust.set_store(None)
     yield
     trust.set_store(None)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_sessions():
+    """Each test opens the chat sessions' state.db under its own home."""
+    from hermes_mordred.extension import sessions
+
+    sessions.close()
+    yield
+    sessions.close()

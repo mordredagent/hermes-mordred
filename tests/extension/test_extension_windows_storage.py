@@ -110,10 +110,18 @@ def loaded_master_sha() -> str | None:
     return None if loaded is None else sha(loaded.aes_key)
 
 
+def seed_history(messages: list[dict[str, Any]]) -> None:
+    """The old store as the chat used to write it: sealed with the pairing key, through checked storage."""
+    loaded = pairing.load_pairing()
+    assert loaded is not None
+    blob = xc.encrypt_message(loaded.aes_key, json.dumps(messages, ensure_ascii=False))
+    storage.write_file(history._history_path(), blob.encode("utf-8"))
+
+
 @pytest.fixture
 def paired(home: Path) -> pairing.Pairing:
     master = pairing.ensure_master()
-    history.save_messages([{"role": "user", "content": "hello"}])
+    seed_history([{"role": "user", "content": "hello"}])
     return master
 
 
@@ -123,7 +131,6 @@ def operations() -> dict[str, Callable[[], object]]:
         "load_pairing": pairing.load_pairing,
         "save_pairing": lambda: pairing._save_pairing(REPLACEMENT),
         "history_load": history.load_history,
-        "history_save": lambda: history.save_messages([{"role": "user", "content": "again"}]),
         "history_clear": history.clear,
         "clear_pairing": pairing.clear_pairing,
     }
@@ -137,7 +144,7 @@ def operations() -> dict[str, Callable[[], object]]:
 def test_master_state_and_history_use_the_checked_directory(paired: pairing.Pairing, home: Path) -> None:
     assert pairing.load_pairing() == paired
     assert history.load_history().status == history.STATUS_OK
-    assert history.projected_history().turns == [{"role": "user", "content": "hello"}]
+    assert history.load_history().messages == [{"role": "user", "content": "hello"}]
     names = sorted(entry.name for entry in ext(home).iterdir())
     assert names == [".mordred-fs.lock", "history.enc", "state.json"]
     # The foundation's exact-private admission re-checks every stored file.
@@ -231,7 +238,6 @@ def test_posix_tolerant_storage_is_unreachable_on_windows(home: Path, monkeypatc
         (pairing, "atomic_write"),
         (pairing, "private_flock"),
         (pairing, "_state_stat_key"),
-        (history, "atomic_write"),
     ]:
         monkeypatch.setattr(owner, name, forbidden)
     monkeypatch.setattr(pairing, "os", ForbiddenModule())
@@ -246,8 +252,8 @@ def _exercise_every_storage_operation() -> None:
     assert pairing.load_pairing() == master
     pairing._save_pairing(master)
     assert pairing.load_pairing() == master
-    history.save_messages([{"role": "user", "content": "hello"}])
-    assert history.projected_history().turns == [{"role": "user", "content": "hello"}]
+    seed_history([{"role": "user", "content": "hello"}])
+    assert history.load_history().messages == [{"role": "user", "content": "hello"}]
     history.clear()
     wallet_fingerprint = extension_wallet._wallet_config_fingerprint()
     assert len(wallet_fingerprint) == 5 and str(wallet_fingerprint[0]).endswith("wallet.json")
@@ -277,7 +283,7 @@ def test_unsafe_directory_refuses_every_operation_without_repair(paired: pairing
     ("name", "names"),
     [
         ("state.json", ["ensure_master", "load_pairing", "save_pairing", "history_load"]),
-        ("history.enc", ["history_load", "history_save", "history_clear"]),
+        ("history.enc", ["history_load", "history_clear"]),
     ],
 )
 def test_hardlinked_file_refuses_its_operations_unchanged(
@@ -538,7 +544,7 @@ class _FakeWS:
 
 
 async def _chat_handler(_content: str, _context: dict[str, Any]) -> Any:
-    yield history.load_messages()
+    yield json.dumps(history.load_history().messages)
 
 
 def _connection() -> extension_api._Connection:

@@ -673,6 +673,18 @@ Touch ID to open the vault; if nobody answers, it runs with the vault locked
 and refuses browsers with `vault_locked` until the extension's **Unlock**
 button is approved.
 
+The extension's chat conversations are Hermes sessions with source
+`extension` in `state.db`. The extension lists them and continues any of
+them; it reaches only its own sessions, never those of the CLI, a gateway or
+another client. Clearing the history in the extension deletes the session.
+The sessions are encrypted at rest only when Hermes's databases are encrypted
+(see [Encrypt conversation databases](#encrypt-conversation-databases)); then
+a server process that did not load SQLCipher refuses to open them. Reader mode
+lasts until a new session. The single conversation that older versions kept in
+`<HERMES_HOME>/extension/history.enc` is imported as one session when the
+server first opens the sessions, and the file is removed once the import reads
+back; a file that no longer decrypts (after a re-pairing) stays in place.
+
 | Symptom | Resolution |
 |---|---|
 | `address already in use` | Inspect the port owner (`lsof -nP -iTCP:47711 -sTCP:LISTEN`); reuse only a known Mordred server. |
