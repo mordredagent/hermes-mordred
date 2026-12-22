@@ -292,6 +292,7 @@ def _visible(db: Any, *, limit: int, offset: int = 0, min_message_count: int = 0
         if len(rows) < page:
             break
         start += page
+        page = _PAGE  # many conversations left out: read on in full pages
     return kept[offset:wanted]
 
 

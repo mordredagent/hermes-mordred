@@ -459,6 +459,17 @@ def test_the_newest_empty_session_survives_the_first_open() -> None:
     assert sessions.active_session() == sid
 
 
+def test_a_titled_empty_session_survives_the_first_open(other_db: Any) -> None:
+    titled, untitled, _newest = _empty_sessions(other_db, 3)
+    other_db.set_session_title(titled, "kept for later")
+
+    sessions.close()  # a new process
+    sessions.active_session()
+
+    assert other_db.get_session(titled) is not None
+    assert other_db.get_session(untitled) is None
+
+
 def test_clear_reuses_an_empty_active_session(other_db: Any) -> None:
     talked = sessions.active_session()
     _talk(talked)

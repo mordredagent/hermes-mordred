@@ -130,11 +130,20 @@ def make_gateway_chat_handler(
 
             result = await fut  # propagate any exception from the agent run
             if _transient_failure(result):
-                result = await _run_again(agent, message + note, message, sent, loop, deadline, result)
+                result = await _run_again(agent, message + note, message, sent, loop, deadline, result, state, sid)
             answer = (result.get("final_response") if isinstance(result, dict) else "") or "".join(parts)
             try:
                 checked = await _checked_answer(
-                    agent, plan, content, answer, result, sent, loop, deadline, page=bool(context.get("selection"))
+                    agent,
+                    plan,
+                    content,
+                    answer,
+                    result,
+                    sent,
+                    loop,
+                    deadline,
+                    state,
+                    page=bool(context.get("selection")),
                 )
             except asyncio.CancelledError:
                 # Gone while a correction ran: keep the turn as the model first answered it.
@@ -225,6 +234,18 @@ async def _next_item(queue: asyncio.Queue[Any], deadline: float, loop: asyncio.A
         return await queue.get()
 
 
+async def _run_ended(
+    queue: asyncio.Queue[Any], done: object, deadline: float, loop: asyncio.AbstractEventLoop, state: dict[str, Any]
+) -> None:
+    """Wait for a correction to end; one left running (deadline, client gone) is detached."""
+    try:
+        while await _next_item(queue, deadline, loop) is not done:
+            pass
+    except (TimeoutError, asyncio.CancelledError):
+        _detach(state, queue, done)
+        raise
+
+
 async def _checked_answer(
     agent: Any,
     plan: Any,
@@ -234,6 +255,7 @@ async def _checked_answer(
     sent: list[Any],
     loop: asyncio.AbstractEventLoop,
     deadline: float,
+    state: dict[str, Any],
     *,
     page: bool = False,
 ) -> str:
@@ -274,8 +296,7 @@ async def _checked_answer(
             loop,
         )
         try:
-            while await _next_item(queue, deadline, loop) is not done:
-                pass
+            await _run_ended(queue, done, deadline, loop, state)
             fixed = await fut
         except TimeoutError:
             break
@@ -306,6 +327,8 @@ async def _run_again(
     loop: asyncio.AbstractEventLoop,
     deadline: float,
     failed: Any,
+    state: dict[str, Any],
+    session_id: str,
 ) -> Any:
     """The turn run once more after a transient refusal; ``failed`` when there is no time for it.
 
@@ -320,7 +343,11 @@ async def _run_again(
         while await _next_item(queue, deadline, loop) is not done:
             pass
     except TimeoutError:
+        _detach(state, queue, done)
         return failed
+    except asyncio.CancelledError:
+        _abandon_turn(state, queue, done, fut, session_id, sent, persist)
+        raise
     return await fut
 
 
@@ -380,23 +407,13 @@ def _with_answer(result: dict[str, Any], answer: str) -> dict[str, Any]:
     return {**result, "messages": msgs, "final_response": answer}
 
 
-def _abandon_turn(
-    state: dict[str, Any],
-    queue: asyncio.Queue[Any],
-    done: object,
-    fut: asyncio.Future[Any],
-    session_id: str,
-    sent: list[Any],
-    persist: str,
-) -> None:
-    """Detach a turn whose consumer is gone (timeout or client disconnect).
+def _detach(state: dict[str, Any], queue: asyncio.Queue[Any], done: object) -> None:
+    """Leave a run nobody waits for any more to finish on its own.
 
     Nothing can cancel ``run_conversation`` mid-flight, so instead: force a
-    fresh agent for the next turn (the detached thread keeps the old object),
-    keep draining the queue so ``stream_cb`` never wedges the worker thread on
-    a full queue, and append the turn to its session once the run completes.
-    The session is append-only, so a newer turn that finished meanwhile keeps
-    its exchange too.
+    fresh agent for the next turn (the detached thread keeps the old object)
+    and keep draining the queue so ``stream_cb`` never wedges the worker
+    thread on a full queue.
     """
     state["agent"] = None
     state["sig"] = None
@@ -408,6 +425,23 @@ def _abandon_turn(
     task = asyncio.ensure_future(_drain())
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
+
+
+def _abandon_turn(
+    state: dict[str, Any],
+    queue: asyncio.Queue[Any],
+    done: object,
+    fut: asyncio.Future[Any],
+    session_id: str,
+    sent: list[Any],
+    persist: str,
+) -> None:
+    """Detach a turn whose consumer is gone (timeout or client disconnect).
+
+    The turn is appended to its session once the run completes. The session is
+    append-only, so a newer turn that finished meanwhile keeps its exchange too.
+    """
+    _detach(state, queue, done)
 
     def _persist_detached(f: asyncio.Future[Any]) -> None:
         if f.cancelled():
@@ -633,7 +667,7 @@ def _ensure_agent(runner: Any, state: dict[str, Any]) -> Any:
     state["agent"] = agent
     state["sig"] = sig
     if previous is not None:
-        # An abandoned turn's agent is not in ``state`` any more: it may still be running.
+        # A detached run's agent is not in ``state`` any more: it may still be running.
         try:
             previous.release_clients()
         except Exception as exc:

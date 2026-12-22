@@ -914,6 +914,99 @@ def test_a_turn_cancelled_during_a_correction_is_stored_off_the_event_loop(monke
     assert states[0]["agent"] is None and states[0]["sig"] is None  # the correction may still run in it
 
 
+class _HeldAgent:
+    """An agent whose second run lasts until ``hold`` is set."""
+
+    def __init__(self, first: dict[str, object]):
+        import threading
+
+        self.first = first
+        self.hold, self.holding = threading.Event(), threading.Event()
+        self.runs = self.running = 0
+        self.released = False
+
+    def run_conversation(
+        self, message, conversation_history=None, stream_callback=None, persist_user_message=None, **_kwargs
+    ):
+        self.runs += 1
+        if self.runs == 1:
+            return self.first
+        self.running += 1
+        self.holding.set()
+        self.hold.wait(10)
+        self.running -= 1
+        asked = {"role": "user", "content": persist_user_message or message}
+        return {"final_response": "late", "messages": [asked, {"role": "assistant", "content": "late"}]}
+
+    def release_clients(self):
+        self.released = True
+
+
+_REFUSED = {"failed": True, "error": "Invalid structured outputs", "final_response": "", "messages": []}
+_ANSWERED = {
+    "final_response": "answer",
+    "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "answer"}],
+}
+
+
+def _held_handler(monkeypatch, agent, **kwargs):
+    states = []
+
+    def ensure(runner, state):
+        states.append(state)
+        state["agent"], state["sig"] = agent, "sig"
+        return agent
+
+    monkeypatch.setattr(extension_chat, "_ensure_agent", ensure)
+    return extension_chat.make_gateway_chat_handler(runner=object(), **kwargs), states
+
+
+@pytest.mark.parametrize("first", [_REFUSED, _ANSWERED], ids=["second run", "correction"])
+def test_an_agent_still_running_at_the_deadline_is_not_kept(monkeypatch, first):
+    from types import SimpleNamespace
+
+    guard = extension_chat.answer_guard
+    monkeypatch.setattr(guard, "review", lambda *_args: [SimpleNamespace(kind="language")])
+    monkeypatch.setattr(guard, "repair_request", lambda *_args: "FIX")
+    monkeypatch.setattr(guard, "last_resort", lambda answer, *_args: answer)
+    agent = _HeldAgent(first)
+    handler, states = _held_handler(monkeypatch, agent, turn_timeout=0.5)
+
+    async def scenario():
+        try:
+            await _collect(handler("hi", {"session_id": sessions.active_session()}))
+            assert agent.running == 1
+            assert states[0]["agent"] is None and states[0]["sig"] is None
+        finally:
+            agent.hold.set()
+
+    asyncio.run(scenario())
+    assert not agent.released
+
+
+def test_a_turn_cancelled_during_its_second_run_is_stored_when_the_run_ends(monkeypatch):
+    agent = _HeldAgent(_REFUSED)
+    handler, states = _held_handler(monkeypatch, agent)
+    sid = sessions.active_session()
+
+    async def scenario():
+        consumer = asyncio.ensure_future(_collect(handler("hi", {"session_id": sid})))
+        while not agent.holding.is_set():
+            await asyncio.sleep(0.01)
+        consumer.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await consumer
+        assert states[0]["agent"] is None and states[0]["sig"] is None
+        agent.hold.set()
+        for _ in range(500):
+            if _stored(sid):
+                break
+            await asyncio.sleep(0.01)
+
+    asyncio.run(scenario())
+    assert [m["content"] for m in _stored(sid)] == ["hi", "late"]
+
+
 def test_switching_sessions_releases_the_previous_agent(monkeypatch):
     built = _fake_hermes(monkeypatch)
     state = {"agent": None, "sig": None, "session_id": "one"}
