@@ -1,9 +1,9 @@
-"""Encrypted-at-rest conversation history: persists across loads, decrypts with
-the shared key, and projects to viewer turns."""
+"""The old single-conversation store (``history.enc``): read once for its import, then removed."""
 
 from __future__ import annotations
 
-import stat
+import json
+from pathlib import Path
 
 import pytest
 
@@ -14,53 +14,26 @@ from hermes_mordred.extension import extension_history, extension_pairing
 @pytest.fixture(autouse=True)
 def _paired_home(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    # Hermes' master key encrypts the history.
+    # Hermes' master key sealed the store.
     extension_pairing.ensure_master()
 
 
-def test_projection_extracts_text():
-    extension_history.save_messages(
-        [
-            {"role": "user", "content": "q"},
-            {"role": "assistant", "content": [{"type": "text", "text": "answer"}]},
-            {"role": "tool", "content": "ignored"},
-        ]
-    )
-    turns = extension_history.projected_history().turns
-    assert turns == [{"role": "user", "content": "q"}, {"role": "assistant", "content": "answer"}]
+def _write(tmp_path: Path, messages: object) -> Path:
+    key = extension_pairing.load_pairing().aes_key
+    path = tmp_path / "extension" / "history.enc"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(xc.encrypt_message(key, json.dumps(messages)), encoding="utf-8")
+    return path
 
 
-def test_save_ignores_a_preplanted_tmp_symlink(tmp_path):
-    """The old writer staged the blob at a *predictable* ``history.tmp`` opened
-    without ``O_NOFOLLOW``, so a symlink pre-planted there redirected the (still
-    secret-bearing) file and left history.enc a symlink. The canonical
-    ``keyvault._storage.atomic_write`` uses a random tmp name + O_EXCL|O_NOFOLLOW
-    and enforces 0600."""
-    ext = tmp_path / "extension"
-    ext.mkdir(parents=True, exist_ok=True)
-    victim = tmp_path / "victim.txt"
-    victim.write_text("untouched")
-    (ext / "history.tmp").symlink_to(victim)
-
-    extension_history.save_messages([{"role": "user", "content": "secret-text"}])
-
-    assert victim.read_text() == "untouched"  # no write through the symlink
-    history = ext / "history.enc"
-    assert history.is_file() and not history.is_symlink()
-    blob = history.read_text("utf-8")
-    assert blob.startswith(xc.ENC_PREFIX)
-    assert "secret-text" not in blob
-    assert stat.S_IMODE(history.lstat().st_mode) == 0o600
-    assert extension_history.load_messages() == [{"role": "user", "content": "secret-text"}]
-
-
-def test_clear():
-    extension_history.save_messages([{"role": "user", "content": "x"}])
+def test_clear_removes_the_store(tmp_path):
+    path = _write(tmp_path, [{"role": "user", "content": "x"}])
     extension_history.clear()
-    assert extension_history.load_messages() == []
+    assert not path.exists()
+    assert extension_history.load_history().status == "empty"
 
 
-def test_no_history_is_reported_as_empty_not_undecryptable(monkeypatch):
+def test_no_store_is_reported_as_empty_not_undecryptable(monkeypatch):
     monkeypatch.setattr(extension_history, "_undecryptable_warned", False)
 
     loaded = extension_history.load_history()
@@ -68,33 +41,39 @@ def test_no_history_is_reported_as_empty_not_undecryptable(monkeypatch):
     assert loaded.messages == []
     assert loaded.status == "empty"
     assert loaded.undecryptable is False
-    assert extension_history.load_messages() == []
 
 
-def test_readable_history_is_reported_as_ok(monkeypatch):
+def test_reading_does_not_create_the_store(tmp_path):
+    extension_history.load_history()
+    assert not (tmp_path / "extension" / "history.enc").exists()
+
+
+def test_a_readable_store_is_reported_as_ok(monkeypatch, tmp_path):
     monkeypatch.setattr(extension_history, "_undecryptable_warned", False)
     messages = [
         {"role": "user", "content": "hello"},
         {"role": "assistant", "content": "hi there"},
     ]
-    extension_history.save_messages(messages)
+    _write(tmp_path, messages)
 
     loaded = extension_history.load_history()
 
     assert loaded.messages == messages
     assert loaded.status == "ok"
     assert loaded.undecryptable is False
-    assert extension_history.load_messages() == messages
-    assert extension_history.load_messages() == messages
 
 
-def test_undecryptable_history_is_distinguishable_and_warned_once(tmp_path, monkeypatch, caplog):
+def test_an_unpaired_home_is_unavailable(tmp_path):
+    _write(tmp_path, [{"role": "user", "content": "x"}])
+    extension_pairing.clear_pairing()
+    assert extension_history.load_history().status == "unavailable"
+
+
+def test_an_undecryptable_store_is_distinguishable_and_warned_once(tmp_path, monkeypatch, caplog):
     """After re-pairing the stored blob no longer decrypts. That is a different
-    outcome from "no history" and must not be silently rendered as an empty
-    conversation."""
+    outcome from "no store", and the import leaves such a store alone."""
     monkeypatch.setattr(extension_history, "_undecryptable_warned", False)
-    extension_history.save_messages([{"role": "user", "content": "secret-text"}])
-    history_file = tmp_path / "extension" / "history.enc"
+    history_file = _write(tmp_path, [{"role": "user", "content": "secret-text"}])
     history_file.write_text(history_file.read_text("utf-8")[:-8] + "AAAAAAAA", encoding="utf-8")
 
     with caplog.at_level("WARNING", logger="hermes_mordred.extension.history"):
@@ -104,19 +83,11 @@ def test_undecryptable_history_is_distinguishable_and_warned_once(tmp_path, monk
     assert first.messages == [] and second.messages == []
     assert first.status == "undecryptable" and second.status == "undecryptable"
     assert first.undecryptable is True
-    assert extension_history.load_messages() == []  # legacy callers unchanged
     warnings = [r for r in caplog.records if r.levelname == "WARNING"]
     assert len(warnings) == 1, [r.getMessage() for r in warnings]
     assert "undecryptable" in warnings[0].getMessage()
 
 
-def test_projection_reports_the_load_status(monkeypatch, tmp_path):
-    monkeypatch.setattr(extension_history, "_undecryptable_warned", False)
-    extension_history.save_messages([{"role": "user", "content": "q"}])
-    history_file = tmp_path / "extension" / "history.enc"
-    history_file.write_text("🔒ENC:v1:not-a-real-envelope", encoding="utf-8")
-
-    projection = extension_history.projected_history()
-
-    assert projection.turns == []
-    assert projection.status == "undecryptable"
+def test_a_store_that_is_not_a_message_list_is_undecryptable(tmp_path):
+    _write(tmp_path, {"role": "user"})
+    assert extension_history.load_history().status == "undecryptable"

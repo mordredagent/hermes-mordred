@@ -9,16 +9,33 @@ import asyncio
 
 import pytest
 
-from hermes_mordred.extension import extension_chat, extension_history
+from hermes_mordred.extension import extension_chat, sessions
+
+
+def _stored(session_id: str) -> list[dict]:
+    """A session's messages as stored (state.db under the test's home), without Hermes's bookkeeping keys."""
+    return [
+        {k: v for k, v in m.items() if k not in ("timestamp", "message_uid") and not k.startswith("_")}
+        for m in sessions.load_messages(session_id)
+    ]
+
+
+class _ActiveSession:
+    """``store["messages"]``: the active session's stored messages; assigning appends them to it."""
+
+    def __getitem__(self, key: str) -> list[dict]:
+        assert key == "messages"
+        return _stored(sessions.active_session())
+
+    def __setitem__(self, key: str, messages: list[dict]) -> None:
+        assert key == "messages"
+        sessions.append_messages(sessions.active_session(), messages)
 
 
 @pytest.fixture(autouse=True)
-def _mem_history(monkeypatch):
-    """In-memory history store so chat persistence is testable without a pairing."""
-    store: dict[str, list] = {"messages": []}
-    monkeypatch.setattr(extension_history, "load_messages", lambda: list(store["messages"]))
-    monkeypatch.setattr(extension_history, "save_messages", lambda m: store.update(messages=list(m)))
-    return store
+def _mem_history():
+    """The turns' store: Hermes sessions in a state.db under the test's home."""
+    return _ActiveSession()
 
 
 class _FakeAgent:
@@ -123,12 +140,14 @@ def test_disconnect_detaches_turn_and_persists_history(monkeypatch, _mem_history
     import threading
 
     gate = threading.Event()
+    started = threading.Event()
 
     class _TwoPhase:
         def run_conversation(self, message, conversation_history=None, stream_callback=None, persist_user_message=None):
             # Like Hermes: the returned history holds the words as typed, not the model's copy.
             message = persist_user_message if persist_user_message is not None else message
             stream_callback("first-half")
+            started.set()
             gate.wait(timeout=10)
             stream_callback("second-half")
             msgs = [
@@ -142,7 +161,8 @@ def test_disconnect_detaches_turn_and_persists_history(monkeypatch, _mem_history
 
     async def scenario():
         consumer = asyncio.ensure_future(_collect(handler("hi", {})))
-        await asyncio.sleep(0.1)  # the turn is running and has produced "first-half"
+        while not started.is_set():  # the turn is running and has produced "first-half"
+            await asyncio.sleep(0.01)
         consumer.cancel()  # client disconnected mid-turn
         with pytest.raises(asyncio.CancelledError):
             await consumer
@@ -373,9 +393,9 @@ def test_the_model_is_sent_the_last_turns_only_and_the_store_keeps_every_turn(mo
     assert {m["role"] for m in sent} == {"user", "assistant"}
     assert "tool output" not in str(sent)
     assert users[3] == "q5" and users[4].startswith("[Mordred search: w6]")
-    # The store keeps all of it and adds this turn.
+    # The store keeps every question and answer and adds this turn.
     assert _mem_history["messages"] == [
-        *turns,
+        *[m for m in turns if m["role"] != "tool" and m["content"]],
         {"role": "user", "content": "next"},
         {"role": "assistant", "content": "Hello from agent"},
     ]
@@ -460,7 +480,7 @@ def test_an_answer_in_the_wrong_language_is_corrected_before_it_is_shown(monkeyp
     ]
     # The store keeps the question as typed and the corrected answer, not the correction request.
     assert _mem_history["messages"] == [
-        {"role": "user", "content": "¿Cuál es el presupuesto de investigación?", "api_content": first},
+        {"role": "user", "content": "¿Cuál es el presupuesto de investigación?"},
         {"role": "assistant", "content": "El presupuesto es de 240 万 yenes."},
     ]
 
@@ -586,3 +606,446 @@ def test_a_failed_turn_is_not_checked_or_replaced(monkeypatch, _mem_history):
 
     assert asyncio.run(_collect(handler("インドの首都は？", {}))) == ["API call failed: connection refused"]
     assert len(agent.calls) == 1
+
+
+# --------------------------------------------------------------------------- #
+# Sessions                                                                    #
+# --------------------------------------------------------------------------- #
+
+
+def test_a_turn_lands_in_the_session_the_context_names(monkeypatch):
+    first = sessions.active_session()
+    sessions.append_messages(first, [{"role": "user", "content": "q0"}, {"role": "assistant", "content": "a0"}])
+    second = sessions.new_session()
+    fake = _FakeAgent()
+    notes = []
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state: fake)
+    monkeypatch.setattr(extension_chat, "set_note_after_block", lambda sid, note: notes.append(sid))
+    handler = extension_chat.make_gateway_chat_handler(runner=object())
+
+    asyncio.run(_collect(handler("for the first", {"session_id": first})))
+
+    assert [m["content"] for m in _stored(first)] == ["q0", "a0", "for the first", "Hello from agent"]
+    assert _stored(second) == []
+    assert fake.seen_histories[0] == [{"role": "user", "content": "q0"}, {"role": "assistant", "content": "a0"}]
+    assert notes == [first]
+
+
+def test_without_a_session_the_turn_goes_to_the_active_one(monkeypatch):
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state: _FakeAgent())
+    handler = extension_chat.make_gateway_chat_handler(runner=object())
+
+    asyncio.run(_collect(handler("hi", {})))
+
+    assert [m["content"] for m in _stored(sessions.active_session())] == ["hi", "Hello from agent"]
+
+
+def _fake_hermes(monkeypatch):
+    """``_ensure_agent``'s Hermes routing, with an AIAgent that records how it was built."""
+    import gateway.run as gateway_run
+    import run_agent
+
+    built = []
+
+    class _Agent(_FakeAgent):
+        def __init__(self, **kwargs):
+            super().__init__()
+            self.kwargs = kwargs
+            self.released = 0
+            built.append(self)
+
+        def release_clients(self):
+            self.released += 1
+
+    monkeypatch.setattr(run_agent, "AIAgent", _Agent)
+    monkeypatch.setattr(gateway_run, "_resolve_gateway_model", lambda _m: "m")
+    monkeypatch.setattr(gateway_run, "_resolve_runtime_agent_kwargs", lambda: {"provider": "custom"})
+    return built
+
+
+def test_switching_sessions_builds_an_agent_for_the_new_session(monkeypatch):
+    built = _fake_hermes(monkeypatch)
+    first = sessions.active_session()
+    handler = extension_chat.make_gateway_chat_handler(runner=None)
+
+    async def scenario():
+        await _collect(handler("one", {"session_id": first}))
+        await _collect(handler("two", {"session_id": first}))
+        second = sessions.new_session()
+        await _collect(handler("three", {"session_id": second}))
+        return second
+
+    second = asyncio.run(scenario())
+
+    assert [agent.kwargs["session_id"] for agent in built] == [first, second]
+    for agent in built:
+        # Hermes does not store the transcript itself: the handler does, after the answer guard.
+        assert agent.kwargs["session_db"] is None
+        assert agent.kwargs["gateway_session_key"] == "mordred-extension"
+        assert agent.kwargs["platform"] == "extension"
+
+
+def test_a_turn_that_cannot_be_stored_fails_visibly(monkeypatch):
+    from hermes_mordred.extension import errors
+
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state: _FakeAgent())
+
+    def unavailable():
+        raise sessions.SessionsUnavailable("sessions_unavailable")
+
+    monkeypatch.setattr(sessions, "_session_db_class", unavailable)
+    handler = extension_chat.make_gateway_chat_handler(runner=object())
+
+    with pytest.raises(sessions.SessionsUnavailable) as raised:
+        asyncio.run(_collect(handler("hi", {})))
+    assert errors.wire_error_code(raised.value, fallback="agent_error", context="chat") == "sessions_unavailable"
+
+
+def test_a_session_deleted_while_its_turn_ran_is_an_error_not_an_answer(monkeypatch):
+    from hermes_mordred.extension import errors
+
+    sid = sessions.active_session()
+
+    class _DeletesItsSession(_FakeAgent):
+        def run_conversation(self, message, **kwargs):
+            sessions.delete(sid)
+            return super().run_conversation(message, **kwargs)
+
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state: _DeletesItsSession())
+    handler = extension_chat.make_gateway_chat_handler(runner=object())
+
+    out: list[str] = []
+
+    async def scenario():
+        async for chunk in handler("hi", {"session_id": sid}):
+            out.append(chunk)
+
+    with pytest.raises(sessions.SessionNotFound) as raised:
+        asyncio.run(scenario())
+    assert out == []
+    assert errors.wire_error_code(raised.value, fallback="agent_error", context="chat") == "session_not_found"
+
+
+def test_a_detached_turn_whose_session_was_deleted_is_dropped_quietly(monkeypatch, caplog):
+    import threading
+
+    gate = threading.Event()
+    started = threading.Event()
+    finished = threading.Event()
+    sid = sessions.active_session()
+
+    class _Slow(_FakeAgent):
+        def run_conversation(self, message, **kwargs):
+            started.set()
+            gate.wait(timeout=10)
+            return super().run_conversation(message, **kwargs)
+
+    real_quiet = extension_chat._store_turn_quietly
+
+    def quiet(*args):
+        try:
+            real_quiet(*args)
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(extension_chat, "_store_turn_quietly", quiet)
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state: _Slow())
+    handler = extension_chat.make_gateway_chat_handler(runner=object())
+
+    async def scenario():
+        consumer = asyncio.ensure_future(_collect(handler("hi", {"session_id": sid})))
+        while not started.is_set():
+            await asyncio.sleep(0.01)
+        consumer.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await consumer
+        sessions.delete(sid)
+        gate.set()
+        while not finished.is_set():
+            await asyncio.sleep(0.01)
+
+    with caplog.at_level("INFO", logger="hermes_mordred.extension.chat"):
+        asyncio.run(scenario())
+    assert any("after its session was deleted" in r.getMessage() for r in caplog.records)
+    with pytest.raises(sessions.SessionNotFound):
+        sessions.load_messages(sid)
+
+
+class _HermesLike(_FakeAgent):
+    """Returns this turn's question as Hermes's run does without a session DB: as it was sent, note included."""
+
+    def __init__(self, gate=None, started=None):
+        super().__init__()
+        self.gate, self.started = gate, started
+        self.returned: list[dict] = []
+
+    def run_conversation(self, message, conversation_history=None, stream_callback=None, persist_user_message=None):
+        if self.started is not None:
+            self.started.set()
+        if self.gate is not None:
+            self.gate.wait(timeout=10)
+        self.returned = [
+            *list(conversation_history or []),
+            {"role": "user", "content": message},
+            {"role": "assistant", "content": "Costó 40 euros."},
+        ]
+        return {"final_response": "Costó 40 euros.", "messages": self.returned, "completed": True}
+
+
+def test_the_stored_question_has_no_guard_note_even_when_hermes_returns_it(monkeypatch):
+    agent = _HermesLike()
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state: agent)
+    handler = extension_chat.make_gateway_chat_handler(runner=object())
+
+    asyncio.run(_collect(handler("¿Cuánto costó?", {})))
+
+    sent = agent.returned[-2]["content"]
+    assert "(Reply in Spanish.)" in sent  # what the model was sent, left as it was in the run
+    question = _stored(sessions.active_session())[0]
+    assert question == {"role": "user", "content": "¿Cuánto costó?"}
+    assert sessions.projected_history(None).turns[0] == {"role": "user", "content": "¿Cuánto costó?"}
+
+
+def test_a_detached_turn_stores_the_question_without_the_note(monkeypatch):
+    import threading
+
+    gate, started = threading.Event(), threading.Event()
+    agent = _HermesLike(gate, started)
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state: agent)
+    handler = extension_chat.make_gateway_chat_handler(runner=object())
+    sid = sessions.active_session()
+
+    async def scenario():
+        consumer = asyncio.ensure_future(_collect(handler("¿Cuánto costó?", {"session_id": sid})))
+        while not started.is_set():
+            await asyncio.sleep(0.01)
+        consumer.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await consumer
+        gate.set()
+        for _ in range(500):
+            if _stored(sid):
+                break
+            await asyncio.sleep(0.01)
+
+    asyncio.run(scenario())
+    assert [m["content"] for m in _stored(sid)] == ["¿Cuánto costó?", "Costó 40 euros."]
+
+
+def test_only_this_turns_question_is_rewritten():
+    earlier = {"role": "user", "content": "an earlier question"}
+    this = {"role": "user", "content": "now?\n\n(Reply in English.)"}
+    added = [earlier, {"role": "assistant", "content": "x"}, this, {"role": "assistant", "content": "y"}]
+
+    kept = extension_chat._with_kept_question(added, "now?")
+
+    assert kept[0] is earlier and kept[2] == {"role": "user", "content": "now?"}
+    assert this["content"] == "now?\n\n(Reply in English.)"  # the run's own dict is not changed
+
+
+def test_loaded_bookkeeping_keys_never_reach_the_model():
+    sid = sessions.active_session()
+    sessions.append_messages(sid, [{"role": "user", "content": "q"}, {"role": "assistant", "content": "a"}])
+    loaded = [{**m, "message_uid": "u", "_row_id": 1} for m in sessions.load_messages(sid)]
+    assert [set(m) for m in extension_chat.model_history(loaded)] == [{"role", "content"}] * 2
+
+
+def test_a_turn_with_tools_stores_the_question_and_the_answer_only(monkeypatch):
+    class _UsesATool(_FakeAgent):
+        def run_conversation(self, message, conversation_history=None, persist_user_message=None, **kwargs):
+            call = {"id": "c", "type": "function", "function": {"name": "t", "arguments": "{}"}}
+            messages = [
+                {"role": "user", "content": message, "api_content": message + "\n\n[Mordred memory] private"},
+                {"role": "assistant", "content": "", "tool_calls": [call], "reasoning": "private"},
+                {"role": "tool", "tool_call_id": "c", "content": "private"},
+                {"role": "assistant", "content": "Done."},
+            ]
+            return {"final_response": "Done.", "messages": messages, "completed": True}
+
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state: _UsesATool())
+    asyncio.run(_collect(extension_chat.make_gateway_chat_handler(runner=object())("hi", {})))
+    assert _stored(sessions.active_session()) == [
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": "Done."},
+    ]
+
+
+def test_a_turn_cancelled_during_a_correction_is_stored_off_the_event_loop(monkeypatch):
+    import threading
+
+    sid = sessions.active_session()
+    correcting = threading.Event()
+    states, stored_on = [], []
+    real = extension_chat._store_turn_quietly
+
+    def recording(*args):
+        real(*args)
+        stored_on.append(threading.current_thread())
+
+    async def corrects_forever(*_args, **_kwargs):
+        correcting.set()
+        await asyncio.sleep(60)
+
+    def ensure(runner, state):
+        states.append(state)
+        state["agent"], state["sig"] = _FakeAgent(), "sig"
+        return state["agent"]
+
+    monkeypatch.setattr(extension_chat, "_store_turn_quietly", recording)
+    monkeypatch.setattr(extension_chat, "_checked_answer", corrects_forever)
+    monkeypatch.setattr(extension_chat, "_ensure_agent", ensure)
+    handler = extension_chat.make_gateway_chat_handler(runner=object())
+
+    async def scenario():
+        consumer = asyncio.ensure_future(_collect(handler("hi", {"session_id": sid})))
+        while not correcting.is_set():
+            await asyncio.sleep(0.01)
+        consumer.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await consumer
+        for _ in range(500):
+            if stored_on:
+                break
+            await asyncio.sleep(0.01)
+
+    asyncio.run(scenario())
+    assert len(stored_on) == 1 and stored_on[0] is not threading.main_thread()
+    assert [m["content"] for m in _stored(sid)] == ["hi", "Hello from agent"]
+    assert states[0]["agent"] is None and states[0]["sig"] is None  # the correction may still run in it
+
+
+class _HeldAgent:
+    """An agent whose second run lasts until ``hold`` is set."""
+
+    def __init__(self, first: dict[str, object]):
+        import threading
+
+        self.first = first
+        self.hold, self.holding = threading.Event(), threading.Event()
+        self.runs = self.running = 0
+        self.released = False
+
+    def run_conversation(
+        self, message, conversation_history=None, stream_callback=None, persist_user_message=None, **_kwargs
+    ):
+        self.runs += 1
+        if self.runs == 1:
+            return self.first
+        self.running += 1
+        self.holding.set()
+        self.hold.wait(10)
+        self.running -= 1
+        asked = {"role": "user", "content": persist_user_message or message}
+        return {"final_response": "late", "messages": [asked, {"role": "assistant", "content": "late"}]}
+
+    def release_clients(self):
+        self.released = True
+
+
+_REFUSED = {"failed": True, "error": "Invalid structured outputs", "final_response": "", "messages": []}
+_ANSWERED = {
+    "final_response": "answer",
+    "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "answer"}],
+}
+
+
+def _held_handler(monkeypatch, agent, **kwargs):
+    states = []
+
+    def ensure(runner, state):
+        states.append(state)
+        state["agent"], state["sig"] = agent, "sig"
+        return agent
+
+    monkeypatch.setattr(extension_chat, "_ensure_agent", ensure)
+    return extension_chat.make_gateway_chat_handler(runner=object(), **kwargs), states
+
+
+@pytest.mark.parametrize("first", [_REFUSED, _ANSWERED], ids=["second run", "correction"])
+def test_an_agent_still_running_at_the_deadline_is_not_kept(monkeypatch, first):
+    from types import SimpleNamespace
+
+    guard = extension_chat.answer_guard
+    monkeypatch.setattr(guard, "review", lambda *_args: [SimpleNamespace(kind="language")])
+    monkeypatch.setattr(guard, "repair_request", lambda *_args: "FIX")
+    monkeypatch.setattr(guard, "last_resort", lambda answer, *_args: answer)
+    agent = _HeldAgent(first)
+    handler, states = _held_handler(monkeypatch, agent, turn_timeout=0.5)
+
+    async def scenario():
+        try:
+            await _collect(handler("hi", {"session_id": sessions.active_session()}))
+            assert agent.running == 1
+            assert states[0]["agent"] is None and states[0]["sig"] is None
+        finally:
+            agent.hold.set()
+
+    asyncio.run(scenario())
+    assert not agent.released
+
+
+def test_a_turn_cancelled_during_its_second_run_is_stored_when_the_run_ends(monkeypatch):
+    agent = _HeldAgent(_REFUSED)
+    handler, states = _held_handler(monkeypatch, agent)
+    sid = sessions.active_session()
+
+    async def scenario():
+        consumer = asyncio.ensure_future(_collect(handler("hi", {"session_id": sid})))
+        while not agent.holding.is_set():
+            await asyncio.sleep(0.01)
+        consumer.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await consumer
+        assert states[0]["agent"] is None and states[0]["sig"] is None
+        agent.hold.set()
+        for _ in range(500):
+            if _stored(sid):
+                break
+            await asyncio.sleep(0.01)
+
+    asyncio.run(scenario())
+    assert [m["content"] for m in _stored(sid)] == ["hi", "late"]
+
+
+def test_switching_sessions_releases_the_previous_agent(monkeypatch):
+    built = _fake_hermes(monkeypatch)
+    state = {"agent": None, "sig": None, "session_id": "one"}
+    first = extension_chat._ensure_agent(None, state)
+    assert extension_chat._ensure_agent(None, state) is first and first.released == 0
+
+    state["session_id"] = "two"
+    second = extension_chat._ensure_agent(None, state)
+    assert [a.released for a in built] == [1, 0] and state["agent"] is second
+
+    def broken():
+        raise RuntimeError("already closed")
+
+    second.release_clients = broken
+    state["session_id"] = "three"
+    assert extension_chat._ensure_agent(None, state) is built[2]
+
+
+def test_an_abandoned_turns_agent_is_not_released(monkeypatch):
+    built = _fake_hermes(monkeypatch)
+    state = {"agent": None, "sig": None, "session_id": "one"}
+    extension_chat._ensure_agent(None, state)
+
+    async def abandon():
+        done = object()
+        queue: asyncio.Queue = asyncio.Queue()
+        queue.put_nowait(done)
+        running = asyncio.get_running_loop().create_future()
+        extension_chat._abandon_turn(state, queue, done, running, "one", [], "q")
+        await asyncio.sleep(0)
+        running.cancel()
+
+    asyncio.run(abandon())
+    extension_chat._ensure_agent(None, state)
+    assert [a.released for a in built] == [0, 0]
+
+
+def test_the_extension_agent_is_never_offered_session_search(monkeypatch):
+    built = _fake_hermes(monkeypatch)
+    monkeypatch.setattr(extension_chat, "extension_toolsets", lambda: ["session_search", "web"])
+    extension_chat._ensure_agent(None, {"agent": None, "sig": None, "session_id": "one"})
+    assert built[0].kwargs["disabled_toolsets"] == ["session_search"]

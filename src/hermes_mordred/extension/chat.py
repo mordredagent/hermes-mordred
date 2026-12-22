@@ -24,8 +24,10 @@ from . import answer_guard
 
 logger = logging.getLogger(__name__)
 
-# One conversation for the extension popup. Multi-account is out of scope (§1.1).
-_EXT_SESSION_ID = "mordred-extension"
+# Hermes's per-chat key (``gateway_session_key``: memory providers and the context
+# engine group a chat's sessions by it). The extension is one chat with many
+# sessions, so the key stays the same for all of them; the session id changes.
+_GATEWAY_SESSION_KEY = "mordred-extension"
 
 # Streaming-queue bound: real backpressure instead of unbounded memory growth
 # when the agent emits deltas faster than the websocket drains them.
@@ -68,39 +70,41 @@ MAX_REPAIRS = 2
 # store keeps every turn, they are just not sent.
 HISTORY_TURNS = 6
 
-# Keep strong references to detached-turn drainer tasks (RUF006): a task held
-# only by the event loop can be garbage-collected mid-flight.
-_background_tasks: set[asyncio.Task[None]] = set()
+# Keep strong references to detached-turn drainer tasks and their stores (RUF006):
+# a task held only by the event loop can be garbage-collected mid-flight.
+_background_tasks: set[asyncio.Future[Any]] = set()
 
 
 def make_gateway_chat_handler(
     runner: Any, *, turn_timeout: float = _DEFAULT_TURN_TIMEOUT
 ) -> Callable[[str, dict[str, Any]], AsyncIterator[str]]:
-    """Return an async-generator chat handler bound to a live GatewayRunner."""
-    state: dict[str, Any] = {"agent": None, "sig": None, "history": [], "turn": 0}
+    """Return an async-generator chat handler bound to a live GatewayRunner.
+
+    The turn's conversation is the Hermes session ``context["session_id"]``
+    (:mod:`.api` resolves it and sets it; without one, the active session).
+    """
+    state: dict[str, Any] = {"agent": None, "sig": None, "session_id": None, "turn": 0}
     lock = asyncio.Lock()
 
     async def handler(content: str, context: dict[str, Any]) -> AsyncIterator[str]:
-        from . import history as extension_history
+        from . import sessions
 
-        # Serialize turns so concurrent messages can't corrupt history.
+        # Serialize turns so concurrent messages can't interleave in a session.
         async with lock:
             state["turn"] = turn = state["turn"] + 1
-            message = _augment_with_context(content, context)
-            try:
-                agent = _ensure_agent(runner, state)
-            except Exception as exc:
-                logger.exception("extension chat: agent build failed")
-                raise RuntimeError(f"agent_unavailable: {exc}") from exc
-
             loop = asyncio.get_running_loop()
-            # Encrypted-at-rest history is the source of truth: it persists across
-            # restarts and is shared by every paired surface (§ chat persistence).
-            history = extension_history.load_messages()
+            sid = await _turn_session(context, loop)
+            message = _augment_with_context(content, context)
+            state["session_id"] = sid
+            agent = _agent_for_turn(runner, state)
+
+            # The session in state.db is the source of truth: it persists across
+            # restarts and is shared by every paired surface.
+            history = await loop.run_in_executor(None, sessions.load_messages, sid)
             sent = model_history(history)
             plan = answer_guard.plan_turn(content, getattr(agent, "valid_tool_names", None) or (), sent)
             note = answer_guard.note(plan)
-            set_note_after_block(_EXT_SESSION_ID, note)
+            set_note_after_block(sid, note)
             fut, queue, done = _spawn_turn(agent, message + note, sent, loop, persist=message)
 
             deadline = loop.time() + turn_timeout
@@ -110,7 +114,7 @@ def make_gateway_chat_handler(
                 while (item := await _next_item(queue, deadline, loop)) is not done:
                     parts.append(item)
             except TimeoutError:
-                _abandon_turn(state, queue, done, fut, extension_history, history, sent)
+                _abandon_turn(state, queue, done, fut, sid, sent, message)
                 logger.warning(
                     "extension chat: turn %d timed out after %.0fs; agent will be rebuilt", turn, turn_timeout
                 )
@@ -120,30 +124,63 @@ def make_gateway_chat_handler(
                 # worker thread can't be killed, so the turn finishes detached: its
                 # reply stays recoverable via history_get after reconnect (unchecked:
                 # a correction needs the model, and nobody is waiting for it).
-                _abandon_turn(state, queue, done, fut, extension_history, history, sent)
+                _abandon_turn(state, queue, done, fut, sid, sent, message)
                 logger.info("extension chat: client disconnected mid-turn %d; turn continues detached", turn)
                 raise
 
             result = await fut  # propagate any exception from the agent run
             if _transient_failure(result):
-                result = await _run_again(agent, message + note, message, sent, loop, deadline, result)
+                result = await _run_again(agent, message + note, message, sent, loop, deadline, result, state, sid)
             answer = (result.get("final_response") if isinstance(result, dict) else "") or "".join(parts)
             try:
                 checked = await _checked_answer(
-                    agent, plan, content, answer, result, sent, loop, deadline, page=bool(context.get("selection"))
+                    agent,
+                    plan,
+                    content,
+                    answer,
+                    result,
+                    sent,
+                    loop,
+                    deadline,
+                    state,
+                    page=bool(context.get("selection")),
                 )
             except asyncio.CancelledError:
                 # Gone while a correction ran: keep the turn as the model first answered it.
-                _persist_and_final(result, extension_history, False, history, sent)
+                # The correction may still run in the agent, so the next turn builds another.
+                state["agent"] = None
+                state["sig"] = None
+                _store_in_background(loop, sid, result, sent, message)
                 raise
             if isinstance(result, dict) and checked != (result.get("final_response") or ""):
                 # A corrected answer, or one only the stream carried.
                 result = _with_answer(result, checked)
-            final = _persist_and_final(result, extension_history, False, history, sent)
+            # Stored before it is shown: a turn that cannot be stored fails visibly.
+            await loop.run_in_executor(None, _store_turn, sid, result, sent, message)
+            final = result.get("final_response") if isinstance(result, dict) else ""
             if final:
                 yield final
 
     return handler
+
+
+async def _turn_session(context: dict[str, Any], loop: asyncio.AbstractEventLoop) -> str:
+    """The turn's session: ``context["session_id"]``, else the active one."""
+    from . import sessions
+
+    sid = context.get("session_id")
+    if isinstance(sid, str) and sid:
+        return sid
+    resolved: str = await loop.run_in_executor(None, sessions.resolve, None)
+    return resolved
+
+
+def _agent_for_turn(runner: Any, state: dict[str, Any]) -> Any:
+    try:
+        return _ensure_agent(runner, state)
+    except Exception as exc:
+        logger.exception("extension chat: agent build failed")
+        raise RuntimeError(f"agent_unavailable: {exc}") from exc
 
 
 def _spawn_turn(
@@ -197,6 +234,18 @@ async def _next_item(queue: asyncio.Queue[Any], deadline: float, loop: asyncio.A
         return await queue.get()
 
 
+async def _run_ended(
+    queue: asyncio.Queue[Any], done: object, deadline: float, loop: asyncio.AbstractEventLoop, state: dict[str, Any]
+) -> None:
+    """Wait for a correction to end; one left running (deadline, client gone) is detached."""
+    try:
+        while await _next_item(queue, deadline, loop) is not done:
+            pass
+    except (TimeoutError, asyncio.CancelledError):
+        _detach(state, queue, done)
+        raise
+
+
 async def _checked_answer(
     agent: Any,
     plan: Any,
@@ -206,6 +255,7 @@ async def _checked_answer(
     sent: list[Any],
     loop: asyncio.AbstractEventLoop,
     deadline: float,
+    state: dict[str, Any],
     *,
     page: bool = False,
 ) -> str:
@@ -246,8 +296,7 @@ async def _checked_answer(
             loop,
         )
         try:
-            while await _next_item(queue, deadline, loop) is not done:
-                pass
+            await _run_ended(queue, done, deadline, loop, state)
             fixed = await fut
         except TimeoutError:
             break
@@ -278,6 +327,8 @@ async def _run_again(
     loop: asyncio.AbstractEventLoop,
     deadline: float,
     failed: Any,
+    state: dict[str, Any],
+    session_id: str,
 ) -> Any:
     """The turn run once more after a transient refusal; ``failed`` when there is no time for it.
 
@@ -292,7 +343,11 @@ async def _run_again(
         while await _next_item(queue, deadline, loop) is not done:
             pass
     except TimeoutError:
+        _detach(state, queue, done)
         return failed
+    except asyncio.CancelledError:
+        _abandon_turn(state, queue, done, fut, session_id, sent, persist)
+        raise
     return await fut
 
 
@@ -352,23 +407,13 @@ def _with_answer(result: dict[str, Any], answer: str) -> dict[str, Any]:
     return {**result, "messages": msgs, "final_response": answer}
 
 
-def _abandon_turn(
-    state: dict[str, Any],
-    queue: asyncio.Queue[Any],
-    done: object,
-    fut: asyncio.Future[Any],
-    extension_history: Any,
-    history_base: list[Any],
-    sent: list[Any] | None = None,
-) -> None:
-    """Detach a turn whose consumer is gone (timeout or client disconnect).
+def _detach(state: dict[str, Any], queue: asyncio.Queue[Any], done: object) -> None:
+    """Leave a run nobody waits for any more to finish on its own.
 
     Nothing can cancel ``run_conversation`` mid-flight, so instead: force a
-    fresh agent for the next turn (the detached thread keeps the old object),
-    keep draining the queue so ``stream_cb`` never wedges the worker thread on
-    a full queue, and persist the finished history once the run completes —
-    ``_persist_and_final`` merges instead of overwriting if a newer turn moved
-    the store meanwhile, so neither exchange is lost.
+    fresh agent for the next turn (the detached thread keeps the old object)
+    and keep draining the queue so ``stream_cb`` never wedges the worker
+    thread on a full queue.
     """
     state["agent"] = None
     state["sig"] = None
@@ -381,6 +426,23 @@ def _abandon_turn(
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
 
+
+def _abandon_turn(
+    state: dict[str, Any],
+    queue: asyncio.Queue[Any],
+    done: object,
+    fut: asyncio.Future[Any],
+    session_id: str,
+    sent: list[Any],
+    persist: str,
+) -> None:
+    """Detach a turn whose consumer is gone (timeout or client disconnect).
+
+    The turn is appended to its session once the run completes. The session is
+    append-only, so a newer turn that finished meanwhile keeps its exchange too.
+    """
+    _detach(state, queue, done)
+
     def _persist_detached(f: asyncio.Future[Any]) -> None:
         if f.cancelled():
             return
@@ -388,26 +450,76 @@ def _abandon_turn(
         if exc is not None:
             logger.warning("extension chat: detached turn failed: %s", exc)
             return
-        try:
-            _persist_and_final(f.result(), extension_history, True, history_base, sent)
-        except Exception:
-            logger.exception("extension chat: failed to persist detached turn history")
+        _store_in_background(asyncio.get_running_loop(), session_id, f.result(), sent, persist)
 
     fut.add_done_callback(_persist_detached)
+
+
+def _store_in_background(
+    loop: asyncio.AbstractEventLoop, session_id: str, result: Any, sent: list[Any], persist: str
+) -> None:
+    """:func:`_store_turn_quietly` off the event loop, for a turn nobody waits for."""
+    stored = loop.run_in_executor(None, _store_turn_quietly, session_id, result, sent, persist)
+    _background_tasks.add(stored)
+    stored.add_done_callback(_background_tasks.discard)
+
+
+def _store_turn(session_id: str, result: Any, sent: list[Any], persist: str) -> None:
+    """Append the turn's new messages (the ones beyond what the model was sent) to its session.
+
+    ``persist`` is the question as it is kept (the page context included, the
+    answer guard's note left out): see :func:`_with_kept_question`.
+    """
+    from . import sessions
+
+    msgs = result.get("messages") if isinstance(result, dict) else None
+    if isinstance(msgs, list):
+        added = _messages_added_this_turn(sent, msgs)
+        sessions.append_messages(session_id, _with_kept_question(added, persist))
+
+
+def _with_kept_question(added: list[Any], persist: str) -> list[Any]:
+    """``added`` with this turn's question stored as ``persist`` (new dicts; the run's own are left alone).
+
+    The model was sent the question with the answer guard's note after it.
+    Hermes swaps in its ``persist_user_message`` text when it finalizes a turn,
+    but not on every exit path, and its own database flush (not used here) is
+    where the swap is guaranteed.
+    """
+    out = list(added)
+    for i, msg in enumerate(out):
+        content = msg.get("content") if isinstance(msg, dict) else None
+        # This turn's question is the one sent as ``persist`` + note; an earlier
+        # question re-appended after a diverging prefix is never rewritten.
+        if not isinstance(content, str) or msg.get("role") != "user" or not content.startswith(persist):
+            continue
+        if content != persist:
+            out[i] = {**msg, "content": persist}
+        break
+    return out
+
+
+def _store_turn_quietly(session_id: str, result: Any, sent: list[Any], persist: str) -> None:
+    """:func:`_store_turn` for a turn nobody waits for: a failure is logged, not raised."""
+    from . import sessions
+
+    try:
+        _store_turn(session_id, result, sent, persist)
+    except sessions.SessionNotFound:
+        logger.info("extension chat: a detached turn finished after its session was deleted; not stored")
+    except Exception as exc:
+        logger.warning("extension chat: a detached turn could not be stored (%s)", type(exc).__name__)
 
 
 def _messages_added_this_turn(history_base: list[Any], msgs: list[Any]) -> list[Any]:
     """The messages ``msgs`` adds beyond its shared prefix with ``history_base``.
 
-    Used only on the concurrent-merge path (the store moved while the turn ran).
-    The old code sliced ``msgs[len(history_base):]``, which assumes ``msgs``
-    begins with EXACTLY ``history_base`` — a real ``AIAgent`` that prepends a
-    system message or compresses history breaks that, silently dropping the
-    turn's user+assistant exchange or duplicating it. Taking the tail after the
-    longest common prefix degrades safely: in the normal case
-    (``msgs == history_base + new``) it is identical to the old slice, and when
-    the prefix diverges it never DROPS the turn's new messages (the worse
-    failure) — at most it re-appends a few already-present ones.
+    ``history_base`` is what the model was sent (:func:`model_history`); the
+    agent returns it followed by the turn's messages. Taking the tail after the
+    longest common prefix (rather than ``msgs[len(history_base):]``) degrades
+    safely when an agent prepends a system message or compresses history: it
+    never DROPS the turn's new messages, at most it re-appends a few
+    already-present ones.
     """
     common = 0
     # strict=False: the two are expected to differ in length (base is meant to
@@ -453,40 +565,6 @@ def _text(msg: dict[str, Any]) -> str:
     return content if isinstance(content, str) else ""
 
 
-def _persist_and_final(
-    result: Any, extension_history: Any, streamed_any: bool, history_base: list[Any], sent: list[Any] | None = None
-) -> str:
-    """Persist the run's message history and return the final response to emit
-    when nothing was streamed. Returns "" when there's nothing left to yield.
-
-    ``history_base`` is the history the turn started from. In the usual,
-    uncontended case the store still equals it and the turn's transcript is
-    saved verbatim. If the store moved while the turn ran (a detached turn
-    finished late, or this turn was itself detached and superseded), a plain
-    overwrite would drop the other turn's exchange — append only this turn's
-    new messages instead. ``sent`` is the part of the history the model was
-    given (:func:`model_history`); the store keeps all of it.
-    """
-    if not isinstance(result, dict):
-        return ""
-    msgs = result.get("messages")
-    if isinstance(msgs, list):
-        current = extension_history.load_messages()
-        if current == history_base and sent is None:
-            extension_history.save_messages(msgs)
-        else:
-            # Only this turn's messages are added: to the whole history when the model
-            # was sent a window of it, to the newer store when another turn moved it.
-            added = _messages_added_this_turn(history_base if sent is None else sent, msgs)
-            moved = current != history_base
-            extension_history.save_messages([*(current if moved else history_base), *added])
-            if moved:
-                logger.info("extension chat: merged turn history over a concurrent update")
-    if streamed_any:
-        return ""
-    return result.get("final_response") or ""
-
-
 def _augment_with_context(content: str, context: dict[str, Any]) -> str:
     parts = []
     url = context.get("url")
@@ -515,7 +593,10 @@ def extension_toolsets() -> list[str]:
 
 
 def _ensure_agent(runner: Any, state: dict[str, Any]) -> Any:
-    """Build (or reuse) the extension's AIAgent via the gateway's own routing."""
+    """Build (or reuse) the extension's AIAgent via the gateway's own routing.
+
+    One agent is cached, for ``state["session_id"]``: another session builds a new one.
+    """
     from gateway.run import _resolve_gateway_model, _resolve_runtime_agent_kwargs
     from run_agent import AIAgent
 
@@ -533,7 +614,9 @@ def _ensure_agent(runner: Any, state: dict[str, Any]) -> Any:
 
     toolsets = extension_toolsets()
     choice = chat_model.load()
+    session_id = state.get("session_id")
     sig = (
+        session_id,
         model,
         tuple(sorted((k, str(v)) for k, v in runtime.items() if k != "api_key")),
         tuple(toolsets),
@@ -564,19 +647,31 @@ def _ensure_agent(runner: Any, state: dict[str, Any]) -> Any:
         model=model,
         **endpoint,
         enabled_toolsets=toolsets,
+        # It searches every Hermes session, and offering it makes Hermes open its own
+        # store for this agent (see session_db below).
+        disabled_toolsets=["session_search"],
         max_iterations=int(getattr(runner, "_max_iterations", 0) or 90),
         quiet_mode=True,
         verbose_logging=False,
-        session_id=_EXT_SESSION_ID,
+        # Mordred's hooks (reader mode, the memory block, activity) key on it.
+        session_id=session_id,
         platform="extension",
         ephemeral_system_prompt=EXTENSION_RULES,
-        gateway_session_key=_EXT_SESSION_ID,
-        session_db=getattr(runner, "_session_db", None),
+        gateway_session_key=_GATEWAY_SESSION_KEY,
+        # The handler stores the turn itself (:mod:`.sessions`): the answer guard's
+        # correction turns and an answer it replaced never reach the session.
+        session_db=None,
         fallback_model=getattr(runner, "_fallback_model", None),
     )
+    previous = state["agent"]
     state["agent"] = agent
     state["sig"] = sig
-    state["history"] = []
+    if previous is not None:
+        # A detached run's agent is not in ``state`` any more: it may still be running.
+        try:
+            previous.release_clients()
+        except Exception as exc:
+            logger.debug("extension chat: the previous agent was not released (%s)", type(exc).__name__)
     logger.info(
         "extension chat: built agent (model=%s, toolsets=%s)", model or "<provider-default>", ",".join(toolsets)
     )

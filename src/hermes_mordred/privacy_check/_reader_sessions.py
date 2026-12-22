@@ -18,6 +18,11 @@ File: ``<home>/mordred/reader_sessions.json``::
   refuses every reader tool for a session not yet recorded
   (``egress.reader_unrecorded``) until the operator prunes the file by hand
   (there is no pruning CLI). Sessions already recorded keep working.
+- :func:`forget` removes the digest of a session that was deleted from
+  ``state.db`` and that no other Hermes client ran (the extension's deletes).
+  The deleting process keeps guarding the id. A different process that had
+  resumed the session without running a turn, and goes on with it after the
+  delete, is no longer restricted.
 - A missing file reads as an empty record. The file lives in the operator's
   own Hermes home, which Mordred trusts like the rest of its configuration;
   deleting it is an operator action, and each affected session is recorded
@@ -122,6 +127,27 @@ def record(home: Path, session_id: str) -> None:
                 tx.replace_bytes(FILE_NAME, data)
             else:
                 tx.create_bytes(FILE_NAME, data)
+
+
+def forget(home: Path, session_id: str) -> bool:
+    """Remove ``session_id``, whose session no longer exists; ``False`` when it was not recorded."""
+    with _translated():
+        entry = digest(session_id)
+        path = record_path(home)
+        with _open_existing(path.parent) as directory:
+            if directory is None:
+                return False
+            with directory.transaction() as tx:
+                try:
+                    current = _decode(tx.read_bytes(FILE_NAME, max_bytes=MAX_BYTES))
+                except PrivateFSError as exc:
+                    if exc.reason != "missing":
+                        raise
+                    return False
+                if entry not in current:
+                    return False
+                tx.replace_bytes(FILE_NAME, _encode([item for item in current if item != entry]))
+                return True
 
 
 def load(home: Path) -> tuple[str, ...]:

@@ -23,7 +23,7 @@
     ],
     "hermes_version": "0.1.0a12",
     "se_available": true,
-    "capabilities": ["recall_v1"]
+    "capabilities": ["recall_v1", "chat_sessions_v1"]
   },
   {
     "type": "auth2_unendorsed",
@@ -33,6 +33,9 @@
   },
   {"type": "error", "reason": "bad_json"},
   {"id": "rpc-error", "type": "error", "reason": "internal_error"},
+  {"id": "history-unknown-session", "type": "error", "reason": "session_not_found"},
+  {"id": "history-sessions-down", "type": "error", "reason": "sessions_unavailable"},
+  {"id": "history-page-session", "type": "error", "reason": "page_session_forbidden"},
   {
     "id": "history-complete",
     "type": "history_result",
@@ -45,10 +48,31 @@
     "turns": [{"role": "assistant", "content": "newest complete turn"}],
     "truncated": true
   },
+  {
+    "id": "history-session",
+    "type": "history_result",
+    "status": "ok",
+    "turns": [{"role": "user", "content": "hello"}, {"role": "assistant", "content": "hi"}],
+    "truncated": false,
+    "session_id": "20261221_120000_cafebabe"
+  },
+  {"id": "history-unavailable", "type": "history_result", "status": "unavailable", "turns": [], "truncated": false},
   {"id": "history-clear", "type": "history_cleared", "ok": true},
+  {"id": "history-clear-session", "type": "history_cleared", "ok": true, "session_id": "20261221_120500_0badf00d"},
   {"id": "chat-1", "type": "chat_chunk", "content": "partial"},
   {"id": "chat-1", "type": "chat_end"},
+  {"id": "chat-3", "type": "chat_end", "session_id": "20261221_120000_cafebabe"},
   {"id": "chat-2", "type": "chat_error", "reason": "agent_unavailable"},
+  {"id": "chat-4", "type": "chat_error", "reason": "session_not_found"},
+  {"id": "chat-5", "type": "chat_error", "reason": "sessions_unavailable"},
+  {"id": "sessions", "type": "sessions_result", "ok": true, "content": "🔒ENC:v2:a2lk:bm9uY2U:Y2lwaGVy"},
+  {"id": "sessions-fail", "type": "sessions_result", "ok": false, "error": "sessions_unavailable"},
+  {"id": "session-new", "type": "session_created", "ok": true, "session_id": "20261221_120500_0badf00d"},
+  {"id": "session-new-fail", "type": "session_created", "ok": false, "error": "sessions_unavailable"},
+  {"id": "session-rename", "type": "session_renamed", "ok": true, "content": "🔒ENC:v2:a2lk:bm9uY2U:Y2lwaGVy"},
+  {"id": "session-rename-fail", "type": "session_renamed", "ok": false, "error": "title_in_use"},
+  {"id": "session-delete", "type": "session_deleted", "ok": true},
+  {"id": "session-delete-fail", "type": "session_deleted", "ok": false, "error": "session_not_found"},
   {"id": "encrypt-ok", "type": "encrypt_result", "ciphertext": "MORDRED1:example"},
   {"id": "encrypt-fail", "type": "encrypt_fail", "reason": "not_paired"},
   {"id": "decrypt-ok", "type": "decrypt_result", "plaintext": "plain text"},

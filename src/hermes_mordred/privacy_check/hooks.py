@@ -322,6 +322,40 @@ def enter_reader_mode_for_context(session_id: str | None, source: str) -> bool:
         return False
 
 
+def carry_reader_mode(old_id: str, new_id: str) -> None:
+    """Record ``new_id`` as a reader session when ``old_id`` is one: its messages move there.
+
+    Call before ``new_id`` holds anything. Any failure raises
+    :class:`._reader_sessions.ReaderRecordError`, and the messages must not move.
+    """
+    from . import _reader_sessions, egress
+
+    try:
+        home = _reader_home(_runtime.ensure_state())
+        if egress.is_reader_session(old_id, home=home):
+            _reader_sessions.record(home, new_id)
+    except _reader_sessions.ReaderRecordError:
+        raise
+    except Exception as exc:
+        raise _reader_sessions.ReaderRecordError("unexpected") from exc
+
+
+def forget_reader_session(session_id: str) -> None:
+    """Free the durable reader record of a session that was deleted. Never raises.
+
+    This process keeps guarding the id: a turn may still be running in it.
+    """
+    from . import _reader_sessions, egress
+
+    try:
+        home = _reader_home(_runtime.ensure_state())
+        if _reader_sessions.contains(home, session_id):
+            egress.mark_reader(session_id)
+            _reader_sessions.forget(home, session_id)
+    except Exception as exc:
+        _LOG.warning("a deleted session's reader record was not released (%s)", type(exc).__name__)
+
+
 def _reader_unrecorded(state: Any, tool_name: str, level: str, code: str) -> dict[str, Any]:
     """Refuse a reader tool whose session could not be recorded (``code`` is content-free)."""
     from . import egress
