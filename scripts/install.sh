@@ -11,7 +11,7 @@ readonly HERMES_INSTALL_URL="https://hermes-agent.nousresearch.com/install.sh"
 readonly HERMES_INSTALL_COMMAND="curl -fsSL ${HERMES_INSTALL_URL} | bash"
 # Keep in sync with `[tool.mordred] min-hermes-version` in pyproject.toml;
 # tests/test_user_installer.py asserts the two agree.
-readonly MIN_HERMES_VERSION="0.13.0"
+readonly MIN_HERMES_VERSION="0.19.0"
 # The floor keeps the permanent 0.0.0.dev0 reservation stub on PyPI from ever
 # replacing a working installation.
 readonly MIN_MORDRED_VERSION="0.1.0a16"

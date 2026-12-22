@@ -39,7 +39,7 @@ to 0.1.0a20 (`mordred_network`, ...) with `mordred`.
 
 ## Requirements
 
-- Python 3.11 or newer and `hermes-agent>=0.13.0`.
+- Python 3.11 or newer and `hermes-agent>=0.19.0`.
 - macOS or Linux with TPM 2.0; scoped native Windows support.
   What each platform supports is in
   [Platform limits](https://github.com/mordredagent/hermes-mordred/blob/main/docs/USAGE.md#platform-limits).

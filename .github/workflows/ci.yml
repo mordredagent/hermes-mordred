@@ -130,14 +130,14 @@ jobs:
         id: floor_install
         run: |-
           python -m venv "$RUNNER_TEMP/mordred-ci-floor"
-          "$RUNNER_TEMP/mordred-ci-floor/bin/python" -m pip install "hermes-agent==0.13.0"
+          "$RUNNER_TEMP/mordred-ci-floor/bin/python" -m pip install "hermes-agent==0.19.0"
           "$RUNNER_TEMP/mordred-ci-floor/bin/python" -m pip install -e ".[dev,keyvault,extension,dbcrypt]" uv
       - name: Guard — resolver must not have upgraded hermes-agent off the floor
         run: |
           set -euo pipefail
           INSTALLED_VERSION="$("$RUNNER_TEMP/mordred-ci-floor/bin/python" -c 'import importlib.metadata as m; print(m.version("hermes-agent"))')"
-          if [ "$INSTALLED_VERSION" != "0.13.0" ]; then
-            echo "::error::hermes-agent floor test is void: resolver left hermes-agent at $INSTALLED_VERSION instead of the pinned 0.13.0, so pyproject.toml's declared floor was not actually exercised."
+          if [ "$INSTALLED_VERSION" != "0.19.0" ]; then
+            echo "::error::hermes-agent floor test is void: resolver left hermes-agent at $INSTALLED_VERSION instead of the pinned 0.19.0, so pyproject.toml's declared floor was not actually exercised."
             exit 1
           fi
         id: floor_guard
