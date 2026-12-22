@@ -13,8 +13,11 @@ from hermes_mordred.extension import extension_chat, sessions
 
 
 def _stored(session_id: str) -> list[dict]:
-    """A session's messages as stored (state.db under the test's home), without their timestamps."""
-    return [{k: v for k, v in m.items() if k != "timestamp"} for m in sessions.load_messages(session_id)]
+    """A session's messages as stored (state.db under the test's home), without Hermes's bookkeeping keys."""
+    return [
+        {k: v for k, v in m.items() if k not in ("timestamp", "message_uid") and not k.startswith("_")}
+        for m in sessions.load_messages(session_id)
+    ]
 
 
 class _ActiveSession:
@@ -390,9 +393,9 @@ def test_the_model_is_sent_the_last_turns_only_and_the_store_keeps_every_turn(mo
     assert {m["role"] for m in sent} == {"user", "assistant"}
     assert "tool output" not in str(sent)
     assert users[3] == "q5" and users[4].startswith("[Mordred search: w6]")
-    # The store keeps all of it and adds this turn.
+    # The store keeps every question and answer and adds this turn.
     assert _mem_history["messages"] == [
-        *turns,
+        *[m for m in turns if m["role"] != "tool" and m["content"]],
         {"role": "user", "content": "next"},
         {"role": "assistant", "content": "Hello from agent"},
     ]
@@ -477,7 +480,7 @@ def test_an_answer_in_the_wrong_language_is_corrected_before_it_is_shown(monkeyp
     ]
     # The store keeps the question as typed and the corrected answer, not the correction request.
     assert _mem_history["messages"] == [
-        {"role": "user", "content": "¿Cuál es el presupuesto de investigación?", "api_content": first},
+        {"role": "user", "content": "¿Cuál es el presupuesto de investigación?"},
         {"role": "assistant", "content": "El presupuesto es de 240 万 yenes."},
     ]
 
@@ -648,7 +651,11 @@ def _fake_hermes(monkeypatch):
         def __init__(self, **kwargs):
             super().__init__()
             self.kwargs = kwargs
+            self.released = 0
             built.append(self)
+
+        def release_clients(self):
+            self.released += 1
 
     monkeypatch.setattr(run_agent, "AIAgent", _Agent)
     monkeypatch.setattr(gateway_run, "_resolve_gateway_model", lambda _m: "m")
@@ -795,7 +802,7 @@ def test_the_stored_question_has_no_guard_note_even_when_hermes_returns_it(monke
     sent = agent.returned[-2]["content"]
     assert "(Reply in Spanish.)" in sent  # what the model was sent, left as it was in the run
     question = _stored(sessions.active_session())[0]
-    assert question == {"role": "user", "content": "¿Cuánto costó?", "api_content": sent}
+    assert question == {"role": "user", "content": "¿Cuánto costó?"}
     assert sessions.projected_history(None).turns[0] == {"role": "user", "content": "¿Cuánto costó?"}
 
 
@@ -832,7 +839,120 @@ def test_only_this_turns_question_is_rewritten():
 
     kept = extension_chat._with_kept_question(added, "now?")
 
-    assert kept[0] is earlier and kept[2] == {"role": "user", "content": "now?", "api_content": this["content"]}
+    assert kept[0] is earlier and kept[2] == {"role": "user", "content": "now?"}
     assert this["content"] == "now?\n\n(Reply in English.)"  # the run's own dict is not changed
-    with_sidecar = {"role": "user", "content": "now? (note)", "api_content": "now? (note) + memory"}
-    assert extension_chat._with_kept_question([with_sidecar], "now?")[0]["api_content"] == "now? (note) + memory"
+
+
+def test_loaded_bookkeeping_keys_never_reach_the_model():
+    sid = sessions.active_session()
+    sessions.append_messages(sid, [{"role": "user", "content": "q"}, {"role": "assistant", "content": "a"}])
+    loaded = [{**m, "message_uid": "u", "_row_id": 1} for m in sessions.load_messages(sid)]
+    assert [set(m) for m in extension_chat.model_history(loaded)] == [{"role", "content"}] * 2
+
+
+def test_a_turn_with_tools_stores_the_question_and_the_answer_only(monkeypatch):
+    class _UsesATool(_FakeAgent):
+        def run_conversation(self, message, conversation_history=None, persist_user_message=None, **kwargs):
+            call = {"id": "c", "type": "function", "function": {"name": "t", "arguments": "{}"}}
+            messages = [
+                {"role": "user", "content": message, "api_content": message + "\n\n[Mordred memory] private"},
+                {"role": "assistant", "content": "", "tool_calls": [call], "reasoning": "private"},
+                {"role": "tool", "tool_call_id": "c", "content": "private"},
+                {"role": "assistant", "content": "Done."},
+            ]
+            return {"final_response": "Done.", "messages": messages, "completed": True}
+
+    monkeypatch.setattr(extension_chat, "_ensure_agent", lambda runner, state: _UsesATool())
+    asyncio.run(_collect(extension_chat.make_gateway_chat_handler(runner=object())("hi", {})))
+    assert _stored(sessions.active_session()) == [
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": "Done."},
+    ]
+
+
+def test_a_turn_cancelled_during_a_correction_is_stored_off_the_event_loop(monkeypatch):
+    import threading
+
+    sid = sessions.active_session()
+    correcting = threading.Event()
+    states, stored_on = [], []
+    real = extension_chat._store_turn_quietly
+
+    def recording(*args):
+        real(*args)
+        stored_on.append(threading.current_thread())
+
+    async def corrects_forever(*_args, **_kwargs):
+        correcting.set()
+        await asyncio.sleep(60)
+
+    def ensure(runner, state):
+        states.append(state)
+        state["agent"], state["sig"] = _FakeAgent(), "sig"
+        return state["agent"]
+
+    monkeypatch.setattr(extension_chat, "_store_turn_quietly", recording)
+    monkeypatch.setattr(extension_chat, "_checked_answer", corrects_forever)
+    monkeypatch.setattr(extension_chat, "_ensure_agent", ensure)
+    handler = extension_chat.make_gateway_chat_handler(runner=object())
+
+    async def scenario():
+        consumer = asyncio.ensure_future(_collect(handler("hi", {"session_id": sid})))
+        while not correcting.is_set():
+            await asyncio.sleep(0.01)
+        consumer.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await consumer
+        for _ in range(500):
+            if stored_on:
+                break
+            await asyncio.sleep(0.01)
+
+    asyncio.run(scenario())
+    assert len(stored_on) == 1 and stored_on[0] is not threading.main_thread()
+    assert [m["content"] for m in _stored(sid)] == ["hi", "Hello from agent"]
+    assert states[0]["agent"] is None and states[0]["sig"] is None  # the correction may still run in it
+
+
+def test_switching_sessions_releases_the_previous_agent(monkeypatch):
+    built = _fake_hermes(monkeypatch)
+    state = {"agent": None, "sig": None, "session_id": "one"}
+    first = extension_chat._ensure_agent(None, state)
+    assert extension_chat._ensure_agent(None, state) is first and first.released == 0
+
+    state["session_id"] = "two"
+    second = extension_chat._ensure_agent(None, state)
+    assert [a.released for a in built] == [1, 0] and state["agent"] is second
+
+    def broken():
+        raise RuntimeError("already closed")
+
+    second.release_clients = broken
+    state["session_id"] = "three"
+    assert extension_chat._ensure_agent(None, state) is built[2]
+
+
+def test_an_abandoned_turns_agent_is_not_released(monkeypatch):
+    built = _fake_hermes(monkeypatch)
+    state = {"agent": None, "sig": None, "session_id": "one"}
+    extension_chat._ensure_agent(None, state)
+
+    async def abandon():
+        done = object()
+        queue: asyncio.Queue = asyncio.Queue()
+        queue.put_nowait(done)
+        running = asyncio.get_running_loop().create_future()
+        extension_chat._abandon_turn(state, queue, done, running, "one", [], "q")
+        await asyncio.sleep(0)
+        running.cancel()
+
+    asyncio.run(abandon())
+    extension_chat._ensure_agent(None, state)
+    assert [a.released for a in built] == [0, 0]
+
+
+def test_the_extension_agent_is_never_offered_session_search(monkeypatch):
+    built = _fake_hermes(monkeypatch)
+    monkeypatch.setattr(extension_chat, "extension_toolsets", lambda: ["session_search", "web"])
+    extension_chat._ensure_agent(None, {"agent": None, "sig": None, "session_id": "one"})
+    assert built[0].kwargs["disabled_toolsets"] == ["session_search"]

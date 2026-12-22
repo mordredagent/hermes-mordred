@@ -138,7 +138,10 @@ def make_gateway_chat_handler(
                 )
             except asyncio.CancelledError:
                 # Gone while a correction ran: keep the turn as the model first answered it.
-                _store_turn_quietly(sid, result, sent, message)
+                # The correction may still run in the agent, so the next turn builds another.
+                state["agent"] = None
+                state["sig"] = None
+                _store_in_background(loop, sid, result, sent, message)
                 raise
             if isinstance(result, dict) and checked != (result.get("final_response") or ""):
                 # A corrected answer, or one only the stream carried.
@@ -413,13 +416,18 @@ def _abandon_turn(
         if exc is not None:
             logger.warning("extension chat: detached turn failed: %s", exc)
             return
-        stored = asyncio.get_running_loop().run_in_executor(
-            None, _store_turn_quietly, session_id, f.result(), sent, persist
-        )
-        _background_tasks.add(stored)
-        stored.add_done_callback(_background_tasks.discard)
+        _store_in_background(asyncio.get_running_loop(), session_id, f.result(), sent, persist)
 
     fut.add_done_callback(_persist_detached)
+
+
+def _store_in_background(
+    loop: asyncio.AbstractEventLoop, session_id: str, result: Any, sent: list[Any], persist: str
+) -> None:
+    """:func:`_store_turn_quietly` off the event loop, for a turn nobody waits for."""
+    stored = loop.run_in_executor(None, _store_turn_quietly, session_id, result, sent, persist)
+    _background_tasks.add(stored)
+    stored.add_done_callback(_background_tasks.discard)
 
 
 def _store_turn(session_id: str, result: Any, sent: list[Any], persist: str) -> None:
@@ -442,8 +450,7 @@ def _with_kept_question(added: list[Any], persist: str) -> list[Any]:
     The model was sent the question with the answer guard's note after it.
     Hermes swaps in its ``persist_user_message`` text when it finalizes a turn,
     but not on every exit path, and its own database flush (not used here) is
-    where the swap is guaranteed. As that flush does, the text the model was
-    sent is kept beside it as ``api_content`` when no sidecar is there yet.
+    where the swap is guaranteed.
     """
     out = list(added)
     for i, msg in enumerate(out):
@@ -453,10 +460,7 @@ def _with_kept_question(added: list[Any], persist: str) -> list[Any]:
         if not isinstance(content, str) or msg.get("role") != "user" or not content.startswith(persist):
             continue
         if content != persist:
-            kept = {**msg, "content": persist}
-            if not isinstance(msg.get("api_content"), str):
-                kept["api_content"] = content
-            out[i] = kept
+            out[i] = {**msg, "content": persist}
         break
     return out
 
@@ -609,6 +613,9 @@ def _ensure_agent(runner: Any, state: dict[str, Any]) -> Any:
         model=model,
         **endpoint,
         enabled_toolsets=toolsets,
+        # It searches every Hermes session, and offering it makes Hermes open its own
+        # store for this agent (see session_db below).
+        disabled_toolsets=["session_search"],
         max_iterations=int(getattr(runner, "_max_iterations", 0) or 90),
         quiet_mode=True,
         verbose_logging=False,
@@ -622,8 +629,15 @@ def _ensure_agent(runner: Any, state: dict[str, Any]) -> Any:
         session_db=None,
         fallback_model=getattr(runner, "_fallback_model", None),
     )
+    previous = state["agent"]
     state["agent"] = agent
     state["sig"] = sig
+    if previous is not None:
+        # An abandoned turn's agent is not in ``state`` any more: it may still be running.
+        try:
+            previous.release_clients()
+        except Exception as exc:
+            logger.debug("extension chat: the previous agent was not released (%s)", type(exc).__name__)
     logger.info(
         "extension chat: built agent (model=%s, toolsets=%s)", model or "<provider-default>", ",".join(toolsets)
     )
