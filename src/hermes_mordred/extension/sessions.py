@@ -8,6 +8,16 @@ Scope: a session id that arrives from the wire is accepted only when it names
 an existing session whose source is ``"extension"``. The extension can never
 read, continue, rename or delete a CLI, gateway or other client's session; any
 other id is reported as :class:`SessionNotFound`, the same as a missing one.
+A conversation that another client resumed and Hermes then compressed goes on
+in that client's session, so it belongs to that client: it leaves the list and
+its id is not found, though its rows stay.
+
+Contents: a session holds the questions as sent and the answers as shown
+(:func:`_kept_row`). Tool calls, tool results, reasoning and the memory added to
+a turn are not stored: any Hermes client can search ``state.db``.
+
+Empty sessions: the first use in a process removes the ones earlier runs left
+behind, except the newest.
 
 Encryption: ``state.db`` is opened by ``sqlite3`` as Hermes's module bound it.
 When Hermes's databases are encrypted (``hermes-mordred databases``), that is
@@ -24,13 +34,16 @@ executor.
 Before the first use in a process the old single-conversation store
 (``extension/history.enc``, :mod:`.history`) is imported as one session and
 removed once the imported messages read back; a store that does not decrypt is
-left in place.
+left in place. The session's id comes from the store's digest, so an
+interrupted import is finished, not repeated, and it is in reader mode when the
+old conversation was.
 """
 
 from __future__ import annotations
 
 import importlib
 import logging
+import math
 import re
 import threading
 import uuid
@@ -70,6 +83,16 @@ _SCAFFOLDING_FLAGS: Final = (
     "_pre_verify_synthetic",
     "_kanban_stop_synthetic",
 )
+
+# The one id every conversation had while the chat kept a single one (reader mode is recorded under it).
+_LEGACY_SESSION_ID: Final = "mordred-extension"
+
+# Rows read per query while listing, and looked at for empty sessions at the first use.
+_PAGE: Final = 200
+_PRUNE_SCAN: Final = 1000
+
+# What a session row carries once another client's agent ran in it (the extension's agent writes none of these).
+_AGENT_FIELDS: Final = ("model", "system_prompt", "input_tokens", "output_tokens", "api_call_count")
 
 # Bound walks along ``parent_session_id`` (compression forks), like Hermes does.
 _MAX_LINEAGE: Final = 100
@@ -169,6 +192,7 @@ def _db() -> Any:
                 raise  # a refused checked-storage read (Windows): reported, and tried again next call
             except Exception as exc:
                 logger.warning("extension sessions: the old conversation was not read (%s)", type(exc).__name__)
+            _prune_empty(db)
             _migrated.add(path)
         return db
 
@@ -204,21 +228,28 @@ def _owned(db: Any, session_id: object) -> dict[str, Any]:
     if not _valid_id(session_id):
         raise SessionNotFound("session_not_found")
     row = db.get_session(session_id)
-    if not isinstance(row, dict) or row.get("source") != SOURCE:
+    if not isinstance(row, dict) or row.get("source") != SOURCE or _moved(db, row):
         raise SessionNotFound("session_not_found")
     return row
 
 
+def _moved(db: Any, row: dict[str, Any]) -> bool:
+    """Whether the conversation goes on in another client's session."""
+    if row.get("end_reason") != "compression":
+        return False
+    tip = _tip(db, str(row["id"]))
+    return tip != row["id"] and not _is_extension(db, tip)
+
+
+def _is_extension(db: Any, session_id: str) -> bool:
+    row = db.get_session(session_id)
+    return isinstance(row, dict) and row.get("source") == SOURCE
+
+
 def _tip(db: Any, session_id: str) -> str:
-    """The live end of a compressed conversation, when it is the extension's too."""
+    """The live end of a compressed conversation (:func:`_owned` refuses one that is another client's)."""
     tip = db.get_compression_tip(session_id)
-    if not isinstance(tip, str) or tip == session_id:
-        return session_id
-    try:
-        _owned(db, tip)
-    except SessionNotFound:
-        return session_id
-    return tip
+    return tip if isinstance(tip, str) and tip else session_id
 
 
 def _lineage(db: Any, session_id: str) -> tuple[list[str], bool]:
@@ -237,10 +268,42 @@ def _lineage(db: Any, session_id: str) -> tuple[list[str], bool]:
     return list(reversed(chain)), True
 
 
+def _visible(db: Any, *, limit: int, offset: int = 0, min_message_count: int = 0) -> list[dict[str, Any]]:
+    """The extension's conversations, latest activity first, each as its live tip.
+
+    Hermes gives a compressed conversation the id, title, count and activity of
+    its tip, plus ``_lineage_root_id``; one whose tip is another client's is left out.
+    """
+    wanted = offset + limit
+    page = min(_PAGE, wanted + 10)
+    kept: list[dict[str, Any]] = []
+    start = 0
+    while len(kept) < wanted:
+        rows = db.list_sessions_rich(
+            source=SOURCE,
+            limit=page,
+            offset=start,
+            min_message_count=min_message_count,
+            project_compression_tips=True,
+            order_by_last_active=True,
+            compact_rows=True,
+        )
+        kept += [r for r in rows if not r.get("_lineage_root_id") or _is_extension(db, str(r["id"]))]
+        if len(rows) < page:
+            break
+        start += page
+    return kept[offset:wanted]
+
+
 def _latest(db: Any) -> dict[str, Any] | None:
     """The extension session with the latest activity (an empty one by its start)."""
-    rows = db.list_sessions_rich(source=SOURCE, limit=1, order_by_last_active=True, compact_rows=True)
+    rows = _visible(db, limit=1)
     return rows[0] if rows else None
+
+
+def _empty(row: dict[str, Any]) -> bool:
+    """Whether a :func:`_visible` row is a conversation nobody wrote in yet."""
+    return not row.get("message_count") and not row.get("_lineage_root_id")
 
 
 def _create(db: Any) -> str:
@@ -277,7 +340,7 @@ def new_session() -> str:
     with _LOCK:
         db = _db()
         latest = _latest(db)
-        if latest is not None and not latest.get("message_count"):
+        if latest is not None and _empty(latest):
             return str(latest["id"])
         return _create(db)
 
@@ -288,19 +351,12 @@ def list_sessions(limit: int = DEFAULT_LIST_LIMIT, offset: int = 0) -> list[dict
     offset = max(0, min(int(offset), MAX_LIST_OFFSET))
     with _LOCK:
         db = _db()
-        rows = db.list_sessions_rich(
-            source=SOURCE,
-            limit=limit,
-            offset=offset,
-            min_message_count=1,
-            order_by_last_active=True,
-            compact_rows=True,
-        )
+        rows = _visible(db, limit=limit, offset=offset, min_message_count=1)
         return [
             {
                 "session_id": str(row["id"]),
                 "title": row.get("title") or "",
-                "preview": _preview(db, str(row["id"])),
+                "preview": _preview(db, str(row.get("_lineage_root_id") or row["id"])),
                 "started_at": float(row.get("started_at") or 0.0),
                 "last_active": float(row.get("last_active") or row.get("started_at") or 0.0),
                 "message_count": int(row.get("message_count") or 0),
@@ -320,13 +376,19 @@ def load_messages(session_id: str) -> list[dict[str, Any]]:
 
 
 def append_messages(session_id: str, messages: list[Any]) -> int:
-    """Append one turn's new messages, mapped the way Hermes's own flush maps them. Returns how many."""
+    """Append one turn's question and answer (:func:`_kept_row`) to the conversation. Returns how many."""
     with _LOCK:
         db = _db()
-        row = _owned(db, session_id)
-        if row.get("ended_at") is not None and row.get("end_reason") != "compression":
+        _owned(db, session_id)
+        rows = _kept_rows(messages)
+        if not rows:
+            return 0
+        session_id = _tip(db, session_id)
+        row = db.get_session(session_id)
+        if isinstance(row, dict) and row.get("ended_at") is not None:
             db.reopen_session(session_id)
-        return _append_all(db, session_id, messages)
+        _append_all(db, session_id, rows)
+        return len(rows)
 
 
 def projected_history(session_id: str | None) -> SessionProjection:
@@ -364,18 +426,40 @@ def delete(session_id: str) -> None:
         _owned(db, session_id)
         chain, _ = _lineage(db, _tip(db, session_id))
         for member in reversed(chain):
-            try:
-                _owned(db, member)
-            except SessionNotFound:
-                continue
-            db.delete_session(member)
+            row = db.get_session(member)
+            if db.delete_session(member):
+                _release_reader_record(db, member, row)
 
 
 def clear(session_id: str | None) -> str:
-    """Delete the session (the active one for ``None``) and start a fresh, empty, active one; returns its id."""
+    """Delete the session (the active one for ``None``); returns the empty, active one (:func:`new_session`)."""
     with _LOCK:
         delete(resolve(session_id))
-        return _create(_db())
+        return new_session()
+
+
+def _release_reader_record(db: Any, session_id: str, row: Any) -> None:
+    """Free a deleted session's reader record, unless another client's agent ran it and may still hold it."""
+    from ..privacy_check import hooks
+
+    if not isinstance(row, dict) or row.get("source") != SOURCE or any(row.get(f) for f in _AGENT_FIELDS):
+        return
+    if db.get_session(session_id) is None:
+        hooks.forget_reader_session(session_id)
+
+
+def _prune_empty(db: Any) -> None:
+    """Remove the empty sessions earlier runs left behind, except the newest session."""
+    try:
+        for row in _visible(db, limit=_PRUNE_SCAN)[1:]:
+            if not _empty(row):
+                continue
+            session_id = str(row["id"])
+            full_row = db.get_session(session_id)
+            if db.delete_session_if_empty(session_id):
+                _release_reader_record(db, session_id, full_row)
+    except Exception as exc:
+        logger.warning("extension sessions: empty sessions were not removed (%s)", type(exc).__name__)
 
 
 # --------------------------------------------------------------------------- #
@@ -383,40 +467,45 @@ def clear(session_id: str | None) -> str:
 # --------------------------------------------------------------------------- #
 
 
-def _append_one(db: Any, session_id: str, msg: dict[str, Any]) -> None:
-    role = msg.get("role")
-    role = role if isinstance(role, str) and role else "unknown"
+def _kept_row(msg: Any) -> dict[str, Any] | None:
+    """What a session stores of ``msg``: the words of a question or an answer, else ``None``."""
+    if not isinstance(msg, dict) or msg.get("role") not in ("user", "assistant"):
+        return None
+    if any(msg.get(flag) for flag in _SCAFFOLDING_FLAGS):
+        return None
     content = msg.get("content")
     if isinstance(content, list):
         # OpenAI-style parts: keep the text, mark images (Hermes does the same).
         texts = []
         for part in content:
-            if isinstance(part, dict) and part.get("type") == "text":
-                texts.append(str(part.get("text", "")))
-            elif isinstance(part, dict) and part.get("type") in {"image", "image_url", "input_image"}:
+            if not isinstance(part, dict):
+                continue
+            if part.get("type") in ("image", "image_url", "input_image"):
                 texts.append("[screenshot]")
-        content = "\n".join(texts) if texts else None
-    api_content = msg.get("api_content")
-    if not isinstance(api_content, str) or api_content == content:
-        api_content = None
-    tool_calls = msg.get("tool_calls")
-    assistant = role == "assistant"
-    db.append_message(
-        session_id=session_id,
-        role=role,
-        content=content,
-        tool_name=msg.get("tool_name"),
-        tool_calls=tool_calls if isinstance(tool_calls, list) and tool_calls else None,
-        tool_call_id=msg.get("tool_call_id"),
-        finish_reason=msg.get("finish_reason"),
-        reasoning=msg.get("reasoning") if assistant else None,
-        reasoning_content=msg.get("reasoning_content") if assistant else None,
-        reasoning_details=msg.get("reasoning_details") if assistant else None,
-        codex_reasoning_items=msg.get("codex_reasoning_items") if assistant else None,
-        codex_message_items=msg.get("codex_message_items") if assistant else None,
-        timestamp=msg.get("timestamp"),
-        api_content=api_content,
-    )
+            elif isinstance(part.get("text"), str):
+                texts.append(part["text"])
+        content = "\n".join(texts)
+    if not isinstance(content, str) or not content.strip():
+        return None
+    row = {"role": msg["role"], "content": content}
+    timestamp = msg.get("timestamp")
+    if isinstance(timestamp, (int, float)) and not isinstance(timestamp, bool) and math.isfinite(timestamp):
+        row["timestamp"] = timestamp
+    return row
+
+
+def _kept_rows(messages: list[Any]) -> list[dict[str, Any]]:
+    return [row for row in map(_kept_row, messages) if row is not None]
+
+
+def _append_all(db: Any, session_id: str, rows: list[dict[str, Any]]) -> None:
+    """Append :func:`_kept_rows`, in one transaction where Hermes offers it."""
+    batch = getattr(db, "append_messages_batch", None)
+    if callable(batch):
+        batch(session_id, [dict(row) for row in rows])  # Hermes adds its own keys to what it is given
+        return
+    for row in rows:
+        db.append_message(session_id=session_id, **row)
 
 
 def projected_turns(messages: list[dict[str, Any]]) -> list[dict[str, str]]:
@@ -477,61 +566,61 @@ def _import_legacy_history(db: Any) -> None:
     """Import ``history.enc`` as one session and remove it once its messages read back.
 
     An undecryptable store, or one without a pairing key to decrypt it, is left
-    untouched (a later process tries again). A failed import leaves the store in
-    place and removes the partial session. A refused checked-storage read
-    propagates (:class:`ExtensionStorageError`).
+    untouched (a later process tries again). So is one that cannot be imported:
+    Hermes refuses it (over 10,000 messages or 5 MiB), or its reader mode cannot
+    be recorded for the new session. A refused checked-storage access propagates
+    (:class:`ExtensionStorageError`).
     """
+    from ..privacy_check import hooks
     from . import history
 
     loaded = history.load_history()
     if loaded.status != history.STATUS_OK:
         return
-    messages = [m for m in loaded.messages if isinstance(m, dict)]
-    if not messages:
+    rows = _kept_rows(loaded.messages)
+    if not rows:
         history.clear()
         return
-    session_id: str | None = None
+    session_id = f"extension_import_{loaded.digest[:16]}"
+    created = False
     try:
-        session_id = _create(db)
-        written = _append_all(db, session_id, messages)
-        read_back = db.get_messages_as_conversation(session_id)
-        if len(read_back) != written or [m.get("role") for m in read_back] != [
-            m.get("role") for m in messages if not _scaffolding(m)
-        ]:
-            raise RuntimeError("imported messages did not read back")
+        # Before the session exists: it must never hold these messages unguarded.
+        hooks.carry_reader_mode(_LEGACY_SESSION_ID, session_id)
+        if db.get_session(session_id) is None:
+            created = _import_rows(db, session_id, rows)
+        if not _is_extension(db, session_id):
+            raise RuntimeError("the import's id is another client's session")
         history.clear()
         if history.exists():
-            # Not removed (POSIX ``clear`` ignores an OSError): the next start
-            # would import it again, so this copy goes and the store stays.
+            # Not removed (POSIX ``clear`` ignores an OSError): this copy goes and the
+            # store stays, or a conversation deleted later would come back.
             raise _StoreKept("the old store could not be removed")
     except ExtensionStorageError:
-        # The store could not be removed: keep it, and drop the copy so the next try does not duplicate it.
-        _drop(db, session_id)
+        if created:
+            _drop(db, session_id)
         raise
     except Exception as exc:
-        _drop(db, session_id)
+        if created:
+            _drop(db, session_id)
         logger.warning("extension sessions: the old conversation was not imported (%s); it stays", type(exc).__name__)
         return
-    logger.info("extension sessions: imported the old conversation (%d messages)", written)
+    logger.info("extension sessions: imported the old conversation (%d messages)", len(rows))
 
 
-def _append_all(db: Any, session_id: str, messages: list[Any]) -> int:
-    """Append every message Hermes would persist (no scope check: callers did it). Returns how many."""
-    written = 0
-    for msg in messages:
-        if isinstance(msg, dict) and not _scaffolding(msg):
-            _append_one(db, session_id, msg)
-            written += 1
-    return written
+def _import_rows(db: Any, session_id: str, rows: list[dict[str, Any]]) -> bool:
+    """Create the import's session in one transaction; ``False`` when another process just did."""
+    result = db.import_sessions([{"id": session_id, "source": SOURCE, "messages": [dict(row) for row in rows]}])
+    if not result.get("ok") or result.get("imported", 0) + result.get("skipped", 0) != 1:
+        raise RuntimeError("Hermes refused the import")
+    if not result.get("imported"):
+        return False
+    if [m.get("role") for m in db.get_messages(session_id)] != [row["role"] for row in rows]:
+        _drop(db, session_id)
+        raise RuntimeError("imported messages did not read back")
+    return True
 
 
-def _scaffolding(msg: dict[str, Any]) -> bool:
-    return any(msg.get(flag) for flag in _SCAFFOLDING_FLAGS)
-
-
-def _drop(db: Any, session_id: str | None) -> None:
-    if session_id is None:
-        return
+def _drop(db: Any, session_id: str) -> None:
     try:
         db.delete_session(session_id)
     except Exception:

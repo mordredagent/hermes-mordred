@@ -15,6 +15,7 @@ and are never reported as an empty or undecryptable store.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import logging
 from collections.abc import Callable
@@ -47,6 +48,8 @@ class HistoryLoad:
 
     messages: list[dict[str, Any]]
     status: str
+    #: SHA-256 of the sealed blob, set when it decrypted: the same store always gives the same value.
+    digest: str = ""
 
     @property
     def undecryptable(self) -> bool:
@@ -104,7 +107,7 @@ def _decrypt_history(key: bytes, text: Callable[[], str]) -> HistoryLoad:
         _warn_undecryptable_once()
         return HistoryLoad([], STATUS_UNDECRYPTABLE)
     _undecryptable_warned = False
-    return HistoryLoad(data, STATUS_OK)
+    return HistoryLoad(data, STATUS_OK, hashlib.sha256(blob.encode("utf-8")).hexdigest())
 
 
 def clear() -> None:
