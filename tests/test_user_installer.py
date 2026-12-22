@@ -805,7 +805,7 @@ def test_preexisting_dependency_conflict_is_not_blamed_on_mordred(tmp_path: Path
     assert "conflicting dependencies" not in result.stderr
 
 
-@pytest.mark.parametrize("hermes_version", ["0.11.0", "0.9.0", "0.08.0"])
+@pytest.mark.parametrize("hermes_version", ["0.18.2", "0.13.0", "0.9.0", "0.08.0"])
 def test_old_hermes_stops_before_install(tmp_path: Path, hermes_version: str) -> None:
     fixture = _fixture(tmp_path, hermes_version=hermes_version)
 
@@ -813,12 +813,12 @@ def test_old_hermes_stops_before_install(tmp_path: Path, hermes_version: str) ->
 
     assert result.returncode == 1
     assert "hermes update" in result.stderr
-    assert "older than the required 0.13.0" in result.stderr
+    assert "older than the required 0.19.0" in result.stderr
     assert "value too great for base" not in result.stderr
     assert "pip install" not in fixture.uv_calls()
 
 
-@pytest.mark.parametrize("hermes_version", ["0.13.0", "0.13.0rc1", "1.0.0"])
+@pytest.mark.parametrize("hermes_version", ["0.19.0", "0.19.0rc1", "1.0.0"])
 def test_supported_hermes_versions_proceed(tmp_path: Path, hermes_version: str) -> None:
     fixture = _fixture(tmp_path, hermes_version=hermes_version)
 

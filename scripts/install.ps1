@@ -40,12 +40,12 @@ from packaging.version import Version
 p = sys.prefix
 venv = sys.prefix != sys.base_prefix or os.path.isdir(os.path.join(p, 'conda-meta'))
 d = m.distribution('hermes-agent')
-ok = venv and Version(d.version) >= Version('0.13.0') and any(e.group == 'console_scripts' and e.name == 'hermes' for e in d.entry_points)
+ok = venv and Version(d.version) >= Version('0.19.0') and any(e.group == 'console_scripts' and e.name == 'hermes' for e in d.entry_points)
 print(json.dumps(dict(ok=ok, python=sys.executable, root=p, version=d.version)))
 '@
     $data = Read-PythonJson $Candidate $code
     if (-not $data.ok -or -not [string]::Equals([IO.Path]::GetFullPath($Candidate), [IO.Path]::GetFullPath($data.python), [StringComparison]::OrdinalIgnoreCase)) {
-        throw 'Selected Python is not the actual Hermes virtualenv/conda interpreter (Hermes >=0.13 required).'
+        throw 'Selected Python is not the actual Hermes virtualenv/conda interpreter (Hermes >=0.19 required).'
     }
     return $data
 }
