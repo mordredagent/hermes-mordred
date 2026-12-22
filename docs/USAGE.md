@@ -676,14 +676,28 @@ button is approved.
 The extension's chat conversations are Hermes sessions with source
 `extension` in `state.db`. The extension lists them and continues any of
 them; it reaches only its own sessions, never those of the CLI, a gateway or
-another client. Clearing the history in the extension deletes the session.
-The sessions are encrypted at rest only when Hermes's databases are encrypted
+another client. A conversation that another client continued until Hermes
+compressed it belongs to that client, and the extension no longer lists it.
+Clearing the history in the extension deletes the session. Titles are unique
+across all Hermes sessions, so a title that another client's session has is
+refused.
+
+A session holds the questions as they were sent, with the page address, the
+selection and the search results added to them, and the answers as they were
+shown. Tool calls, tool results, reasoning and the memory added to a turn are
+not stored. Other Hermes clients can find these sessions with their
+`session_search` tool, which the extension chat itself is never offered. The
+sessions are encrypted at rest only when Hermes's databases are encrypted
 (see [Encrypt conversation databases](#encrypt-conversation-databases)); then
 a server process that did not load SQLCipher refuses to open them. Reader mode
-lasts until a new session. The single conversation that older versions kept in
+lasts until a new session.
+
+The single conversation that older versions kept in
 `<HERMES_HOME>/extension/history.enc` is imported as one session when the
 server first opens the sessions, and the file is removed once the import reads
-back; a file that no longer decrypts (after a re-pairing) stays in place.
+back. The imported conversation stays in reader mode if it was in it. A file
+that no longer decrypts (after a re-pairing), or that holds more than Hermes
+imports at once (10,000 messages or 5 MiB), stays in place.
 
 | Symptom | Resolution |
 |---|---|
