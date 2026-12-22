@@ -15,7 +15,7 @@ already owns ``<home>/plugins/mordred/`` (the dashboard API shim), so this
 module turns that folder into such a member.
 
 Why the member *is* hermes-mordred instead of depending on it: Mordred's
-metadata requires ``hermes-agent>=0.13.0``, while the workspace root is the
+metadata requires ``hermes-agent>=0.19.0``, while the workspace root is the
 Hermes checkout itself, version ``0.0.0``. uv refuses that ("the name is
 shadowed by one of your workspace members"). So the member is a buildable
 project named ``hermes-mordred`` with Mordred's own requirements minus
