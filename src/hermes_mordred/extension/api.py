@@ -1281,13 +1281,11 @@ class _Connection:
             await self._send({"id": mid, "type": "session_renamed", "ok": False, "error": "encryption_key_unavailable"})
             return
         session_id, sealed = msg.get("session_id"), msg.get("title")
-        if (
-            not isinstance(session_id, str)
-            or not isinstance(sealed, str)
-            or not is_encrypted(sealed)
-            or len(sealed) > _MAX_SEALED_TITLE_CHARS
-        ):
+        if not isinstance(session_id, str) or not isinstance(sealed, str) or not is_encrypted(sealed):
             await self._send({"id": mid, "type": "session_renamed", "ok": False, "error": "invalid_request"})
+            return
+        if len(sealed) > _MAX_SEALED_TITLE_CHARS:
+            await self._send({"id": mid, "type": "session_renamed", "ok": False, "error": "title_invalid"})
             return
         try:
             title = decrypt_message(ek, sealed)

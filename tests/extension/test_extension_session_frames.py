@@ -310,6 +310,7 @@ def test_session_rename_refusals_are_codes(cli_session: str) -> None:
         ({"session_id": cli_session, "title": _sealed("x")}, "session_not_found"),
         ({"session_id": other, "title": _sealed("Taken")}, "title_in_use"),
         ({"session_id": other, "title": _sealed("x" * 101)}, "title_invalid"),
+        ({"session_id": other, "title": _sealed("x" * extension_api._MAX_SEALED_TITLE_CHARS)}, "title_invalid"),
     ]
     for fields, code in cases:
         reply = _send(conn, {"id": "r", "type": "session_rename", **fields})
@@ -404,3 +405,22 @@ def test_a_refused_session_is_reported_from_the_stream_task(cli_session: str) ->
 
     asyncio.run(run())
     assert conn.ws.sent[-1] == {"id": "c1", "type": "chat_error", "reason": "session_not_found"}  # type: ignore[attr-defined]
+
+
+def test_requests_without_a_session_id_work_when_the_latest_conversation_moved(tmp_path: Path) -> None:
+    from hermes_state import SessionDB
+
+    moved = sessions.active_session()
+    _talk(moved)
+    db = SessionDB(db_path=tmp_path / "state.db")
+    db.end_session(moved, "compression")
+    db.create_session(_CLI, source="cli", parent_session_id=moved)
+    db.append_message(_CLI, role="user", content="cli secret")
+    db.close()
+
+    reply = _send(_extension(), {"id": "h", "type": "history_get"})
+    assert "cli secret" not in str(reply) and reply["type"] != "error"
+    active = sessions.active_session()
+    assert active not in (moved, _CLI)
+    named = _send(_extension(), {"id": "h2", "type": "history_get", "session_id": moved})
+    assert named == {"id": "h2", "type": "error", "reason": "session_not_found"}
