@@ -10,4 +10,4 @@
 # Bump with `python tools/bump_version.py <new-version>`, which rewrites this
 # file. tests/test_packaging_versions.py pins that pyproject keeps sourcing
 # the version from here.
-__version__ = "0.4.0a2"
+__version__ = "0.4.0a3"
