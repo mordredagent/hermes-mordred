@@ -653,11 +653,13 @@ Tor's SOCKS proxy.
 
 ## Browser extension (preview)
 
-Install with `--with-extension` (see [Into an existing Hermes](#into-an-existing-hermes)).
-The browser client is a separate Chromium Manifest V3 bundle: run
-`git clone https://github.com/mordredagent/mordred-extension-dist.git`, open
-`chrome://extensions` (or the same page in Brave, Arc or Edge), enable
-Developer mode, choose **Load unpacked** and select the cloned `dist/` folder.
+Add [Mordred from the Chrome Web Store](https://chromewebstore.google.com/detail/mordred/hjdjaknfdfcmlndipbcoflplecpofdbl)
+to Chrome or Brave. [Mordred.pkg](#mac-package-mordredpkg) already sets up and
+starts the server, and the extension finds it by itself.
+
+In an existing Hermes, install Mordred with `--with-extension` (see
+[Into an existing Hermes](#into-an-existing-hermes)), then run the server
+yourself:
 
 ```sh
 hermes-mordred extension browsers install   # macOS: let the extension find this Mac (Brave, Chrome)
