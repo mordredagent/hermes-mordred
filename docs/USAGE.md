@@ -475,6 +475,13 @@ again); the Telegram or mail sign-in key and the administrator password are
 asked for separately. On other homes, Touch ID is asked each time the vault is
 opened.
 
+The browser extension offers this uninstall under **Settings > This Mac** as
+**Uninstall Mordred…**. The button opens Terminal at `hermes-mordred uninstall`
+and removes nothing itself: the plan, the confirmation and the passwords stay
+in Terminal, and the extension stays in the browser. Only a Mac package install
+that `hermes-mordred extension browsers install` registered (the installer runs
+it) has the button.
+
 #### Retained database recovery
 
 Run `hermes-mordred uninstall --dry-run` from the root Hermes home first. The
@@ -720,6 +727,7 @@ imports at once (10,000 messages or 5 MiB), stays in place.
 | `address already in use` | Inspect the port owner (`lsof -nP -iTCP:47711 -sTCP:LISTEN`); reuse only a known Mordred server. |
 | The popup waits but no prompt appears | Run the server on the Mac where you are signed in, and run `extension browsers install`. |
 | The extension shows no **Start** button | The native host is not registered or the server is not a login service: run `extension browsers install` and `extension agent install`. |
+| The extension shows no **Uninstall Mordred…** button | On a Mac package install, run `hermes-mordred extension browsers install`. Other installs have no button: run `hermes-mordred uninstall` in a terminal or use Hermes Desktop. |
 | A browser stopped connecting after a new vault | The extension refuses a changed approval key; remove the agent in the popup and connect again. |
 | Wallet command says the extra is missing | Install `ethereum` in the same Hermes environment and restart the server. |
 | Background server cannot open sealed secrets | The vault key is attended; see the unattended-key note in [First run](#first-run). |
