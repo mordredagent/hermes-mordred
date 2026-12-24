@@ -31,7 +31,7 @@ Mordred.pkg
    and the installer's own dialogs show up on the user's screen.
 4. In that job, `install-standalone.sh` does the actual install into `~/.hermes-mordred`:
    - Hermes Agent at a pinned commit;
-   - hermes-mordred from the copied source;
+   - hermes-mordred from the copied source, with the extension server and the Telegram importer;
    - the Secure Enclave helper, built on this Mac with Swift;
    - the `hermes-mordred` command in `~/.local/bin` (a launcher from `scripts/install.sh`
      is kept there as `hermes-mordred-previously-installed`; a file Mordred did not make stops

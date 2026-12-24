@@ -21,10 +21,11 @@ it continues. The log is `~/Library/Logs/Mordred/install.log`.
 
 Everything goes into one folder, `~/.hermes-mordred`: a pinned Hermes Agent
 (an existing `~/.hermes`, Hermes Desktop or `hermes` on `PATH` is left
-alone), Mordred with the extension server, the Secure Enclave helper and the
-local models. Setup creates the keys and encrypts `.env`, memory and the
-databases. A generated passphrase is saved with the keyvault's backup in one
-file, `~/Downloads/mordred-keyvault-backup.mrkv` (an existing backup is kept;
+alone), Mordred with the extension server and the Telegram importer, the
+Secure Enclave helper and the local models. Setup creates the keys and
+encrypts `.env`, memory and the databases. A generated passphrase is saved
+with the keyvault's backup in one file,
+`~/Downloads/mordred-keyvault-backup.mrkv` (an existing backup is kept;
 the new file then has the date in its name). That file alone restores the
 keyvault on another Mac (`hermes-mordred keyvault recover --blob FILE`), so
 keep a private copy somewhere other than the Mac.
@@ -548,8 +549,8 @@ delete, react, mark as read or show you online. Imported text goes only to a
 Venice.ai `private` model or a loopback model on this machine. Secret chats
 and media are not imported. You need:
 
-- the `telegram` extra (installer `--with-telegram`) and the platform key
-  helper;
+- the `telegram` extra (included in Mordred.pkg; `--with-telegram` for
+  `scripts/install.sh`) and the platform key helper;
 - your own application from <https://my.telegram.org> (*API development
   tools*) for `api_id` and `api_hash` (or `TELEGRAM_MORDRED_APP_ID` /
   `TELEGRAM_MORDRED_APP_HASH`);
