@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import io
 import json
+import plistlib
 import stat
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from hermes_mordred.extension import api as extension_api
-from hermes_mordred.extension import native_host
+from hermes_mordred.extension import launch_agent, native_host
 
 STORE = native_host.STORE_EXTENSION_ID
 DEV = "bglmcglbgfdookbdidoopgcpghdclpki"
@@ -70,6 +73,105 @@ def test_the_host_answers_only_the_allowed_extension_from_a_verified_browser(hom
     assert not native_host.ticket_valid(secret, OTHER, "ABCDE", attested["ticket"])  # another extension
     bad = native_host.answer({"type": "attest", "code": ""}, home=home, extension_id=STORE, parent_ok=True)
     assert bad["error"] == "invalid_request"
+
+
+class _Launchd:
+    """launchctl for one server job: loaded with a pid after ``bootstrap``, unknown after ``bootout``."""
+
+    def __init__(self) -> None:
+        self.loaded = False
+        self.calls: list[list[str]] = []
+
+    def __call__(self, args):
+        self.calls.append(list(args))
+        known = self.loaded and args[-1].rsplit("/", 1)[-1].startswith(launch_agent.EXTENSION_PREFIX)
+        if args[0] in ("bootstrap", "bootout"):
+            self.loaded = args[0] == "bootstrap"
+        code = 113 if args[0] == "print" and not known else 0
+        return subprocess.CompletedProcess(list(args), code, "\tpid = 11\n" if known else "", "")
+
+
+@pytest.fixture
+def served(home, tmp_path, monkeypatch):
+    """This home with the server's login service, on macOS: ``ask(message, **gates)`` and the fake launchctl."""
+    if sys.platform == "win32":
+        pytest.skip("launchd services exist on macOS only")
+    monkeypatch.setattr(launch_agent, "_platform", lambda: "darwin")
+    native_host.allow_extension_ids(home, [STORE])
+    native_host.write_endpoint(home, "127.0.0.1", 47711)
+    agents, launchd = tmp_path / "agents", _Launchd()
+    agents.mkdir()
+    label = launch_agent.label_for(home)
+    (agents / f"{label}.plist").write_bytes(
+        plistlib.dumps({"Label": label, "EnvironmentVariables": {"HERMES_HOME": str(home)}})
+    )
+
+    def ask(message, *, extension_id=STORE, parent_ok=True):
+        return native_host.answer(
+            message, home=home, extension_id=extension_id, parent_ok=parent_ok, agents_dir=agents, run=launchd
+        )
+
+    return ask, launchd
+
+
+def test_discover_says_whether_the_server_this_host_can_control_runs(served, tmp_path):
+    ask, launchd = served
+    url = "ws://127.0.0.1:47711/ext"
+    assert ask({"type": "discover"}) == {"ok": True, "url": url, "control": {"server": "stopped"}}
+    launchd.loaded = True
+    assert ask({"type": "discover"}) == {"ok": True, "url": url, "control": {"server": "running"}}
+    for plist in (tmp_path / "agents").iterdir():
+        plist.unlink()
+    assert ask({"type": "discover"}) == {"ok": True, "url": url}  # a server run by hand: no control
+
+
+def test_discover_answers_when_the_control_lookup_fails(served, monkeypatch):
+    ask, _launchd = served
+
+    def refuse(*_args, **_kwargs):
+        raise RuntimeError("no home")
+
+    monkeypatch.setattr(launch_agent, "label_for", refuse)
+    assert ask({"type": "discover"}) == {"ok": True, "url": "ws://127.0.0.1:47711/ext"}
+
+
+def test_control_starts_and_stops_the_server_and_its_reply_fits_the_frames(served):
+    ask, _launchd = served
+    stream = io.BytesIO()
+    for action in ("start", "stop", "reboot"):
+        native_host._write_message(stream, ask({"type": "control", "action": action}))
+    native_host._write_message(stream, ask({"type": "control"}))
+    stream.seek(0)
+    assert native_host._read_message(stream) == {"ok": True, "server": "running", "model": "absent"}
+    assert native_host._read_message(stream) == {"ok": True, "server": "stopped", "model": "absent"}
+    assert native_host._read_message(stream) == {"ok": False, "error": "invalid_request"}
+    assert native_host._read_message(stream) == {"ok": False, "error": "invalid_request"}
+
+
+def test_control_is_behind_the_extension_and_browser_checks(served):
+    ask, launchd = served
+    message = {"type": "control", "action": "stop"}
+    assert ask(message, extension_id=OTHER) == {"ok": False, "error": "extension_not_allowed"}
+    assert ask(message, extension_id=None) == {"ok": False, "error": "extension_not_allowed"}
+    assert ask(message, parent_ok=False) == {"ok": False, "error": "browser_not_verified"}
+    assert launchd.calls == []
+
+
+def test_without_an_id_list_the_server_is_not_controlled_or_offered(served, home):
+    ask, launchd = served
+    native_host.ensure_secret(home)
+    (home / "mordred" / "extension-ids").unlink()
+    assert ask({"type": "control", "action": "stop"}) == {"ok": False, "error": "extension_not_allowed"}
+    assert ask({"type": "discover"}) == {"ok": True, "url": "ws://127.0.0.1:47711/ext"}
+    assert ask({"type": "attest", "code": "ABCDE"})["ok"] is True
+    assert launchd.calls == []
+
+
+def test_server_control_imports_without_fcntl():
+    """Windows has none, and the host and the uninstaller import this module there."""
+    code = "import sys; sys.modules['fcntl'] = None; from hermes_mordred.extension import server_control"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
 
 
 def test_messages_use_the_browsers_length_prefixed_frames():

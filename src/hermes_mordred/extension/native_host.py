@@ -3,14 +3,18 @@
 The installer registers ``com.mordred.hermes_mordred`` with each Chromium
 browser it finds (Brave, Chrome). Its manifest names the only extension IDs the
 browser lets launch it, so only the Mordred extension can reach it. The host
-answers two questions:
+answers three questions:
 
 - ``discover``: the extension server's address (its port is chosen at install
-  time, so the extension never asks the user for it);
+  time, so the extension never asks the user for it), and whether the server
+  runs when this host can control it;
 - ``attest``: a ticket for one pending approval. The extension server accepts
   a new browser only with a ticket for that connection's check code, so another
   program (another extension, or a process on the Mac that forges an
-  extension's ``Origin``) cannot raise the Touch ID approval by itself.
+  extension's ``Origin``) cannot raise the Touch ID approval by itself;
+- ``control``: start, restart or stop the server and the small model, when they
+  run as this home's login services (:mod:`.server_control`) and this home has
+  a list of allowed extension IDs.
 
 The ticket is an HMAC under a per-home secret (``mordred/native-host.key``,
 mode 0600) over the calling extension's origin and the check code. The host
@@ -37,9 +41,12 @@ import subprocess
 import sys
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import IO, Any, Final
+from typing import IO, TYPE_CHECKING, Any, Final
 
 from ..keyvault._storage import atomic_write
+
+if TYPE_CHECKING:
+    from . import launch_agent
 
 HOST_NAME: Final = "com.mordred.hermes_mordred"
 #: The Chrome Web Store ID of the Mordred extension (from its manifest key).
@@ -308,7 +315,32 @@ def _write_message(stream: IO[bytes], message: Mapping[str, Any]) -> None:
     stream.flush()
 
 
-def answer(message: Mapping[str, Any], *, home: Path, extension_id: str | None, parent_ok: bool) -> dict[str, Any]:
+def _discover(
+    home: Path, *, controllable: bool, agents_dir: Path | None, run: launch_agent.Runner | None
+) -> dict[str, Any]:
+    """The server's address and, when ``controllable``, whether it runs."""
+    url = read_endpoint(home)
+    if not url:
+        return {"ok": False, "error": "server_not_installed"}
+    reply: dict[str, Any] = {"ok": True, "url": url}
+    if controllable:
+        from . import server_control
+
+        state = server_control.server_state(home, agents_dir=agents_dir, run=run)
+        if state is not None:
+            reply["control"] = {"server": state}
+    return reply
+
+
+def answer(
+    message: Mapping[str, Any],
+    *,
+    home: Path,
+    extension_id: str | None,
+    parent_ok: bool,
+    agents_dir: Path | None = None,
+    run: launch_agent.Runner | None = None,
+) -> dict[str, Any]:
     """The reply to one message from the extension named by ``extension_id``."""
     allowed = allowed_extension_ids(home)
     if extension_id is None or (allowed is not None and extension_id not in allowed):
@@ -317,8 +349,14 @@ def answer(message: Mapping[str, Any], *, home: Path, extension_id: str | None, 
         return {"ok": False, "error": "browser_not_verified"}
     kind = message.get("type")
     if kind == "discover":
-        url = read_endpoint(home)
-        return {"ok": True, "url": url} if url else {"ok": False, "error": "server_not_installed"}
+        # Without the ID list ``control`` is refused, so it is not offered either.
+        return _discover(home, controllable=allowed is not None, agents_dir=agents_dir, run=run)
+    if kind == "control":
+        if allowed is None:
+            return {"ok": False, "error": "extension_not_allowed"}
+        from . import server_control
+
+        return server_control.control(home, message.get("action"), agents_dir=agents_dir, run=run)
     if kind == "attest":
         code = message.get("code")
         secret = read_secret(home)

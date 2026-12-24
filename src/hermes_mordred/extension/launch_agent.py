@@ -41,6 +41,11 @@ from typing import Final
 from ..config import launchers
 
 BASE_LABEL: Final = "com.mordred.hermes_mordred.extension"
+#: The labels of any other home's server, and of the small model's service (one per Mordred folder).
+EXTENSION_PREFIX: Final = "com.mordred.hermes_mordred.extension."
+MODEL_PREFIX: Final = "com.mordred.hermes_mordred.model-small."
+#: The Mac package's install job. It rewrites and reloads the same services.
+INSTALLER_JOB: Final = "com.mordred.installer.run"
 #: The console script the agent runs. Hermes's runtime bootstrap (the ``.pth``
 #: that installs database encryption into the process) recognises a process by
 #: this name; ``python -m hermes_mordred.extension`` would run without it, and
@@ -49,7 +54,7 @@ CLI_NAME: Final = "hermes-mordred"
 LOG_NAME: Final = "extension-serve.log"
 #: Seconds launchd waits before starting the server again after it exited.
 THROTTLE_SECONDS: Final = 30
-#: How long ``install`` waits for launchd to let go of a replaced agent.
+#: How long to wait for launchd to let go of an agent that was booted out.
 UNLOAD_WAIT_SECONDS: Final = 15.0
 _UNLOAD_POLL_SECONDS: Final = 0.5
 _COPIED: Final = ("HERMES_HOME", "PATH", launchers.PYTHON_PATH, "LANG")
@@ -65,6 +70,10 @@ Runner = Callable[[Sequence[str]], "subprocess.CompletedProcess[str]"]
 
 class AgentError(Exception):
     """A refusal with a one-line, content-free message for the CLI."""
+
+
+class StillLoadedError(AgentError):
+    """launchd still knew a job after the whole wait for it."""
 
 
 def _platform() -> str:
@@ -95,6 +104,62 @@ def label_for(home: Path) -> str:
 
 def plist_path(label: str, agents_dir: Path | None = None) -> Path:
     return (agents_dir or Path.home() / "Library" / "LaunchAgents") / f"{label}.plist"
+
+
+def resolved(path: Path) -> Path:
+    """``path`` with its links followed, or as written when that fails (a loop, no access)."""
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError):
+        return path
+
+
+def same_path(text: str, home: Path) -> bool:
+    """Whether the absolute path ``text`` names ``home``."""
+    if text == str(home):
+        return True
+    candidate = Path(text)
+    try:
+        return candidate.is_absolute() and candidate.resolve() == home.resolve()
+    except (OSError, RuntimeError):
+        return False
+
+
+def _load_plist(path: Path) -> dict[str, object] | None:
+    """The property list in ``path``, or ``None`` when it does not hold one."""
+    try:
+        with path.open("rb") as handle:
+            data = plistlib.load(handle)
+    except Exception:  # an untrusted file: plistlib also raises ExpatError, AttributeError, ...
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def agent_owner(path: Path, home: Path) -> tuple[bool, str]:
+    """Whether the login service ``path`` belongs to ``home``, and why not."""
+    if path.is_symlink() or not path.is_file():
+        return False, "not a regular file"
+    data = _load_plist(path)
+    if data is None or data.get("Label") != path.stem:
+        return False, "its label does not match its file name"
+    label = path.stem
+    if label == BASE_LABEL or label.startswith(EXTENSION_PREFIX):
+        env = data.get("EnvironmentVariables")
+        where = env.get("HERMES_HOME") if isinstance(env, dict) else None
+        where = where if isinstance(where, str) else data.get("WorkingDirectory")
+        if isinstance(where, str) and same_path(where, home):
+            return True, ""
+        return False, "the extension server of another Hermes home"
+    arguments = data.get("ProgramArguments")
+    program = arguments[0] if isinstance(arguments, list) and arguments else None
+    if isinstance(program, str) and _runs_from(program, home / "models" / "runtime"):
+        return True, ""
+    return False, "the model server of another Mordred folder"
+
+
+def _runs_from(program: str, runtime: Path) -> bool:
+    """Whether ``program`` lies in ``runtime`` as written: a venv's interpreter links to a Python outside it."""
+    return ".." not in Path(program).parts and program.startswith((f"{runtime}/", f"{resolved(runtime)}/"))
 
 
 def copied_environment(environ: Mapping[str, str], home: Path) -> dict[str, str]:
@@ -250,22 +315,36 @@ def _unload(label: str, run: Runner) -> None:
     label meanwhile fails (launchctl exit 5).
     """
     run(["bootout", f"{_domain()}/{label}"])
+    _wait_unloaded(label, run)
+
+
+def _wait_unloaded(label: str, run: Runner) -> None:
     waited = 0.0
     while run(["print", f"{_domain()}/{label}"]).returncode == 0:
         if waited >= UNLOAD_WAIT_SECONDS:
-            raise AgentError(f"launchd did not stop {label}; try again in a minute.")
+            raise StillLoadedError(f"launchd did not stop {label}; try again in a minute.")
         time.sleep(_UNLOAD_POLL_SECONDS)
         waited += _UNLOAD_POLL_SECONDS
 
 
 def uninstall(label: str, *, agents_dir: Path | None = None, run: Runner = _launchctl) -> bool:
-    """Unload and remove the agent; ``False`` when there was none."""
+    """Remove and unload the agent; ``False`` when there was none.
+
+    The plist goes first: without it nothing can load the agent again after the bootout.
+    Raises ``AgentError`` with the command to run when launchd keeps the agent.
+    """
     path = plist_path(label, agents_dir)
-    run(["bootout", f"{_domain()}/{label}"])
-    if not path.exists():
-        return False
-    path.unlink()
-    return True
+    installed = path.exists()
+    if installed:
+        path.unlink()
+    try:
+        _unload(label, run)
+    except StillLoadedError as exc:
+        raise AgentError(
+            f"the login service's file {path} {'was removed' if installed else 'is already gone'}, but launchd "
+            f"still runs {label}. Stop it with:\n  launchctl bootout {_domain()}/{label}"
+        ) from exc
+    return installed
 
 
 @dataclass(frozen=True)
@@ -305,7 +384,7 @@ def status(label: str, *, agents_dir: Path | None = None, run: Runner = _launchc
 def cli(action: str, *, host: str, port: int, env_script: str | None) -> int:
     from .._core._home import hermes_home
 
-    if sys.platform != "darwin":
+    if _platform() != "darwin":
         print("error: `extension agent` uses launchd and runs only on macOS.", file=sys.stderr)
         return 2
     home = Path(hermes_home())

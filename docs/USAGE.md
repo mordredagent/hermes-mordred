@@ -680,6 +680,13 @@ Touch ID to open the vault; if nobody answers, it runs with the vault locked
 and refuses browsers with `vault_locked` until the extension's **Unlock**
 button is approved.
 
+On macOS the extension can start, restart and stop the server and the small
+model through the native host that `extension browsers install` registers. This
+works only for a home whose server runs as a login service (`extension agent
+install`), not for a server started with `extension serve`. **Stop** lasts
+until **Start** or the next login. A service disabled with `launchctl disable`
+is not started, and nothing changes while the Mac package's installer runs.
+
 The extension's chat conversations are Hermes sessions with source
 `extension` in `state.db`. The extension lists them and continues any of
 them; it reaches only its own sessions, never those of the CLI, a gateway or
@@ -710,6 +717,7 @@ imports at once (10,000 messages or 5 MiB), stays in place.
 |---|---|
 | `address already in use` | Inspect the port owner (`lsof -nP -iTCP:47711 -sTCP:LISTEN`); reuse only a known Mordred server. |
 | The popup waits but no prompt appears | Run the server on the Mac where you are signed in, and run `extension browsers install`. |
+| The extension shows no **Start** button | The native host is not registered or the server is not a login service: run `extension browsers install` and `extension agent install`. |
 | A browser stopped connecting after a new vault | The extension refuses a changed approval key; remove the agent in the popup and connect again. |
 | Wallet command says the extra is missing | Install `ethereum` in the same Hermes environment and restart the server. |
 | Background server cannot open sealed secrets | The vault key is attended; see the unattended-key note in [First run](#first-run). |
