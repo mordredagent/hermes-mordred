@@ -323,12 +323,19 @@ def uninstall(label: str, *, agents_dir: Path | None = None, run: Runner = _laun
     """Remove and unload the agent; ``False`` when there was none.
 
     The plist goes first: without it nothing can load the agent again after the bootout.
+    Raises ``AgentError`` with the command to run when launchd keeps the agent.
     """
     path = plist_path(label, agents_dir)
     installed = path.exists()
     if installed:
         path.unlink()
-    _unload(label, run)
+    try:
+        _unload(label, run)
+    except AgentError as exc:
+        raise AgentError(
+            f"the login service's file {path} {'was removed' if installed else 'is already gone'}, but launchd "
+            f"still runs {label}. Stop it with:\n  launchctl bootout {_domain()}/{label}"
+        ) from exc
     return installed
 
 
@@ -369,7 +376,7 @@ def status(label: str, *, agents_dir: Path | None = None, run: Runner = _launchc
 def cli(action: str, *, host: str, port: int, env_script: str | None) -> int:
     from .._core._home import hermes_home
 
-    if sys.platform != "darwin":
+    if _platform() != "darwin":
         print("error: `extension agent` uses launchd and runs only on macOS.", file=sys.stderr)
         return 2
     home = Path(hermes_home())

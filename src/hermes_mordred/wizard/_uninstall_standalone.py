@@ -56,7 +56,7 @@ import sys
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Literal
 
 from ..extension.launch_agent import EXTENSION_PREFIX, INSTALLER_JOB, MODEL_PREFIX
 from ..extension.launch_agent import agent_owner as _agent_owner
@@ -104,9 +104,13 @@ LAUNCHCTL: Final = "/bin/launchctl"
 PS: Final = "/bin/ps"
 PKGUTIL: Final = "/usr/sbin/pkgutil"
 SUDO: Final = "/usr/bin/sudo"
+#: What launchd says about a job; ``unknown`` when launchctl gave no answer.
+_JobState = Literal["loaded", "gone", "unknown"]
 #: Seconds to wait for launchd to let go of a login service, and for a model server to exit.
 UNLOAD_WAIT_SECONDS: Final = 15.0
 STOP_WAIT_SECONDS: Final = 10.0
+#: Seconds to wait for the folder's other programs to end by themselves, as the browser's native host does.
+EXIT_WAIT_SECONDS: Final = 5.0
 _POLL_SECONDS: Final = 0.5
 #: The fewest path parts of a folder deleted as a whole (``/Users/name/folder``).
 _MIN_HOME_PARTS: Final = 3
@@ -624,6 +628,23 @@ def _home_processes(ctx: UninstallContext, plan: StandalonePlan) -> list[tuple[i
     return found
 
 
+def _not_servers(home: Path, processes: Iterable[tuple[int, str]]) -> list[tuple[int, str]]:
+    """The programs that are not model servers."""
+    return [item for item in processes if not item[1].startswith(_prefixes(home, "models/runtime/bin/"))]
+
+
+def _settled_processes(ctx: UninstallContext, plan: StandalonePlan) -> list[tuple[int, str]] | None:
+    """:func:`_home_processes` once only model servers run, or as it is after ``EXIT_WAIT_SECONDS``."""
+    listed: list[list[tuple[int, str]] | None] = []
+
+    def settled() -> bool:
+        listed.append(_home_processes(ctx, plan))
+        return not _not_servers(plan.install.home, listed[-1] or ())
+
+    _wait(settled, ctx.sleep, EXIT_WAIT_SECONDS)
+    return listed[-1]
+
+
 def _describe(processes: Iterable[tuple[int, str]], prefixes: Sequence[str]) -> str:
     """Each program by its pid and path only: arguments may carry secrets."""
 
@@ -636,18 +657,35 @@ def _describe(processes: Iterable[tuple[int, str]], prefixes: Sequence[str]) -> 
     return ", ".join(f"pid {pid}: {program(command)}" for pid, command in processes)
 
 
-def _unloaded(ctx: UninstallContext, target: str) -> bool:
-    return ctx.runner([LAUNCHCTL, "print", target]).returncode != 0
+def _job_state(ctx: UninstallContext, target: str) -> _JobState:
+    """Whether launchd still knows ``target``.
+
+    Launchctl answers for an unknown service with a nonzero exit status. A call
+    that could not run or timed out (the runner's 127), or that a signal ended
+    (negative), is no answer.
+    """
+    status = ctx.runner([LAUNCHCTL, "print", target]).returncode
+    if status == 0:
+        return "loaded"
+    return "unknown" if status == 127 or status < 0 else "gone"
 
 
 def _target(plan: StandalonePlan, agent: LoginAgent) -> str:
     return f"gui/{plan.uid}/{agent.label}"
 
 
-def _boot_out(ctx: UninstallContext, target: str) -> bool:
-    """Unload ``target`` and wait until launchd no longer knows it; ``False`` when it stays."""
+def _boot_out(ctx: UninstallContext, target: str) -> _JobState:
+    """Unload ``target`` and wait until launchd no longer knows it. A call without an answer ends the wait."""
     ctx.runner([LAUNCHCTL, "bootout", target])
-    return _wait(functools.partial(_unloaded, ctx, target), ctx.sleep, UNLOAD_WAIT_SECONDS)
+    state: _JobState = "loaded"
+
+    def settled() -> bool:
+        nonlocal state
+        state = _job_state(ctx, target)
+        return state != "loaded"
+
+    _wait(settled, ctx.sleep, UNLOAD_WAIT_SECONDS)
+    return state
 
 
 def stop_services(ctx: UninstallContext, plan: StandalonePlan) -> str | None:
@@ -661,13 +699,19 @@ def stop_services(ctx: UninstallContext, plan: StandalonePlan) -> str | None:
     for agent in plan.agents:
         print(f"Stopping the login service {agent.label} ...")
         plan.stopped.append(agent)
-        if not _boot_out(ctx, _target(plan, agent)):
+        state = _boot_out(ctx, _target(plan, agent))
+        if state == "loaded":
             return f"launchd did not stop {agent.label}; try again in a minute"
-    processes = _home_processes(ctx, plan)
+        if state == "unknown":
+            return (
+                f"could not confirm that launchd stopped {agent.label} (launchctl gave no answer); "
+                "try again in a minute"
+            )
+    processes = _settled_processes(ctx, plan)
     if processes is None:
         return "could not list running programs (ps failed)"
     home = plan.install.home
-    others = [item for item in processes if not item[1].startswith(_prefixes(home, "models/runtime/bin/"))]
+    others = _not_servers(home, processes)
     if others:
         return f"programs from {home} are still running ({_describe(others, _prefixes(home))}); quit them"
     servers = {pid for pid, _ in processes}
@@ -771,13 +815,22 @@ def _remove_agents(ctx: UninstallContext, plan: StandalonePlan) -> None:
                 print(f"Kept {agent.plist}: it changed and no longer names {home}.")
                 continue
             _remove_file(agent.plist, f"Removed the login service {agent.label}.")
-        if not _boot_out(ctx, _target(plan, agent)):
+        state = _boot_out(ctx, _target(plan, agent))
+        if state == "loaded":
             print(f"launchd did not stop {agent.label}.", file=sys.stderr)
+        elif state == "unknown":
+            print(f"Could not confirm that launchd stopped {agent.label}: launchctl gave no answer.", file=sys.stderr)
     if plan.install.package_scope and plan.installer_job:
         target = f"gui/{plan.uid}/{INSTALLER_JOB}"
         ctx.runner([LAUNCHCTL, "bootout", target])
-        if _unloaded(ctx, target):
+        state = _job_state(ctx, target)
+        if state == "gone":
             print(f"Removed the finished installer job {INSTALLER_JOB}.")
+        elif state == "unknown":
+            print(
+                f"Could not confirm that launchd removed the installer job {INSTALLER_JOB}: launchctl gave no answer.",
+                file=sys.stderr,
+            )
 
 
 def _support(ctx: UninstallContext) -> Path:
@@ -881,20 +934,20 @@ def _receipt_left(ctx: UninstallContext, plan: StandalonePlan) -> _Verdict:
 
 def _installer_job_left(ctx: UninstallContext, plan: StandalonePlan) -> _Verdict:
     target = f"gui/{plan.uid}/{INSTALLER_JOB}"
-    if plan.install.package_scope and plan.installer_job and not _unloaded(ctx, target):
+    if plan.install.package_scope and plan.installer_job and _job_state(ctx, target) != "gone":
         return "run", f"launchctl bootout {target}"
     return None
 
 
 def _agent_left(ctx: UninstallContext, plan: StandalonePlan, agent: LoginAgent) -> _Verdict:
-    """A plist that is still there, a service that is still loaded, or both."""
+    """A plist that is still there, a service that is not confirmed as unloaded, or both."""
     commands = []
     if os.path.lexists(agent.plist):
         if not _agent_owner(agent.plist, plan.install.home)[0]:
             return "changed", f"{agent.plist} no longer names {plan.install.home}"
         commands.append(f"rm -f -- {_q(agent.plist)}")
     target = _target(plan, agent)
-    if not _unloaded(ctx, target):
+    if _job_state(ctx, target) != "gone":
         commands.append(_shell(["launchctl", "bootout", target]))
     return ("run", " && ".join(commands)) if commands else None
 

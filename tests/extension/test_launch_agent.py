@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import plistlib
 import subprocess
 import sys
@@ -201,13 +202,29 @@ def test_uninstall_deletes_the_plist_first_and_waits_for_the_agent_to_go(
     assert seen == [("bootout", False), ("print", False), ("print", False), ("print", False)]
 
 
-def test_uninstall_reports_an_agent_launchd_keeps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_uninstall_reports_an_agent_launchd_keeps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A second run, with the file already gone, still says that launchd runs the agent."""
     monkeypatch.setattr(launch_agent.time, "sleep", lambda _s: None)
-    path = tmp_path / "x.plist"
+    monkeypatch.setattr(launch_agent, "_platform", lambda: "darwin")
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
+    label = label_for(tmp_path / "home")
+    path = tmp_path / f"{label}.plist"
     path.touch()
-    with pytest.raises(AgentError, match="did not stop"):
-        uninstall("x", agents_dir=tmp_path, run=StillThere(lingers=10_000))
+
+    def confined(label: str) -> bool:
+        return uninstall(label, agents_dir=tmp_path, run=StillThere(lingers=10_000))
+
+    monkeypatch.setattr(launch_agent, "uninstall", confined)
+    runs = f"but launchd still runs {label}. Stop it with:\n  launchctl bootout gui/{os.getuid()}/{label}\n"
+
+    assert launch_agent.cli("uninstall", host="127.0.0.1", port=7788, env_script=None) == 1
     assert not path.exists()
+    assert capsys.readouterr() == ("", f"error: the login service's file {path} was removed, {runs}")
+
+    assert launch_agent.cli("uninstall", host="127.0.0.1", port=7788, env_script=None) == 1
+    assert capsys.readouterr() == ("", f"error: the login service's file {path} is already gone, {runs}")
 
 
 def test_a_failed_load_is_reported(tmp_path: Path) -> None:

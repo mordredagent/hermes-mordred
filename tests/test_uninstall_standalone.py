@@ -71,6 +71,9 @@ class FakeMac:
     processes: dict[int, str] = field(default_factory=dict)
     elevate_rc: int = 0
     ps_rc: int = 0
+    #: Labels ``launchctl print`` gives no answer for, and the exit status the runner reports then.
+    unanswered: set[str] = field(default_factory=set)
+    no_answer_rc: int = 127
     #: Model servers keep running after SIGTERM.
     ignore_term: bool = False
     calls: list[list[str]] = field(default_factory=list)
@@ -88,6 +91,8 @@ class FakeMac:
                 if label not in self.sticky:
                     self.loaded.discard(label)
                 rc = 0
+            elif label in self.unanswered:
+                rc = self.no_answer_rc
             elif label == standalone.INSTALLER_JOB and self.installer_pid is not None:
                 rc, out = 0, f"{label} = {{\n\tstate = running\n\tpid = {self.installer_pid}\n}}\n"
             else:
@@ -927,6 +932,20 @@ class TestUninstall:
         assert "Removed the finished installer job" not in out
         assert f"launchctl bootout gui/{os.getuid()}/{standalone.INSTALLER_JOB}" in err
 
+    def test_an_installer_job_launchctl_gives_no_answer_for_is_reported(
+        self, pkg: Pkg, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        pkg.mac.loaded.add(standalone.INSTALLER_JOB)
+        plan = _plan(pkg)
+        pkg.mac.unanswered = {standalone.INSTALLER_JOB}
+
+        assert standalone.finish(pkg.context(), plan) == 1
+
+        out, err = capsys.readouterr()
+        assert "Removed the finished installer job" not in out and "Mordred is uninstalled." not in out
+        assert f"Could not confirm that launchd removed the installer job {standalone.INSTALLER_JOB}" in err
+        assert f"  launchctl bootout gui/{os.getuid()}/{standalone.INSTALLER_JOB}\n" in err
+
     def test_services_started_again_during_the_uninstall_are_stopped(
         self, pkg: Pkg, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -963,6 +982,21 @@ class TestUninstall:
 
         err = capsys.readouterr().err
         assert not pkg.agents["extension"].exists()
+        assert f"  launchctl bootout gui/{os.getuid()}/{label}\n" in err
+        assert pkg.agents["model"].stem not in err
+
+    def test_a_service_launchctl_gives_no_answer_for_is_not_reported_as_gone(
+        self, pkg: Pkg, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        plan = _plan(pkg)
+        label = pkg.agents["extension"].stem
+        pkg.mac.unanswered = {label}
+
+        assert standalone.finish(pkg.context(), plan) == 1
+
+        out, err = capsys.readouterr()
+        assert "Mordred is uninstalled." not in out and "launchd did not stop" not in err
+        assert f"Could not confirm that launchd stopped {label}: launchctl gave no answer." in err
         assert f"  launchctl bootout gui/{os.getuid()}/{label}\n" in err
         assert pkg.agents["model"].stem not in err
 
@@ -1290,6 +1324,57 @@ class TestStopServices:
 
         assert "launchd did not stop" in capsys.readouterr().err
         TestUninstall._assert_install_intact(pkg)
+
+    @pytest.mark.parametrize("status", [127, -9])  # not run or timed out; ended by a signal
+    def test_a_launchctl_that_gives_no_answer_stops_it(
+        self, pkg: Pkg, capsys: pytest.CaptureFixture[str], status: int
+    ) -> None:
+        label = pkg.agents["extension"].stem
+        pkg.mac.unanswered, pkg.mac.no_answer_rc = {label}, status
+
+        assert run_uninstall(pkg.context(), UninstallOptions()) == 1
+
+        err = capsys.readouterr().err
+        assert f"could not confirm that launchd stopped {label} (launchctl gave no answer); try again" in err
+        assert "launchd did not stop" not in err
+        TestUninstall._assert_install_intact(pkg)
+        # One call may take minutes to time out: it is not repeated.
+        assert len([call for call in pkg.mac.did("print") if call[2].endswith(label)]) == 1
+
+    def test_a_program_that_ends_by_itself_does_not_stop_it(self, pkg: Pkg) -> None:
+        """The browser starts the native host for a moment to ask for the server's address."""
+        host = f"{pkg.home}/hermes-agent/venv/bin/python {pkg.home}/bin/mordred-native-host"
+        old, new = f"{pkg.home}/models/runtime/bin/python -m old", f"{pkg.home}/models/runtime/bin/python -m new"
+        pkg.mac.processes = {_OTHER_PID: host, _RUNTIME_PID: old}
+        naps: list[float] = []
+
+        def sleep(seconds: float) -> None:
+            naps.append(seconds)
+            if len(naps) == 2:
+                pkg.mac.processes = {_RUNTIME_PID + 1: new}  # the programs of now are stopped, not those of before
+
+        assert standalone.stop_services(pkg.context(sleep=sleep), _plan(pkg)) is None
+        assert len(naps) == 2 and pkg.mac.killed == [_RUNTIME_PID + 1]
+
+    def test_a_program_that_stays_is_refused_after_a_few_seconds(self, pkg: Pkg) -> None:
+        pkg.mac.processes = {
+            _OTHER_PID: f"{pkg.home}/hermes-agent/venv/bin/python -m hermes gateway",
+            _RUNTIME_PID: f"{pkg.home}/models/runtime/bin/python -m mlx_vlm.server",
+        }
+        naps: list[float] = []
+
+        refusal = standalone.stop_services(pkg.context(sleep=naps.append), _plan(pkg))
+
+        program = f"pid {_OTHER_PID}: {pkg.home}/hermes-agent/venv/bin/python"
+        assert refusal == f"programs from {pkg.home} are still running ({program}); quit them"
+        assert sum(naps) == standalone.EXIT_WAIT_SECONDS and pkg.mac.killed == []
+
+    def test_only_model_servers_are_not_waited_for(self, pkg: Pkg) -> None:
+        pkg.mac.processes = {_RUNTIME_PID: f"{pkg.home}/models/runtime/bin/python -m mlx_vlm.server"}
+        naps: list[float] = []
+
+        assert standalone.stop_services(pkg.context(sleep=naps.append), _plan(pkg)) is None
+        assert naps == [] and pkg.mac.killed == [_RUNTIME_PID]
 
     def test_a_failing_ps_stops_it(self, pkg: Pkg, capsys: pytest.CaptureFixture[str]) -> None:
         pkg.mac.ps_rc = 1
