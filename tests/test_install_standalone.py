@@ -394,6 +394,29 @@ def test_a_repository_file_is_downloaded_with_the_same_retries(tmp_path: Path) -
     assert (tmp_path / "home" / "out").read_text() == "downloaded\n"
 
 
+@pytest.mark.parametrize("option", ["", "--with-telegram"])
+def test_the_telegram_importer_is_always_installed(tmp_path: Path, option: str) -> None:
+    source = tmp_path / "source"
+    (source / "scripts").mkdir(parents=True)
+    (source / "scripts" / "install.sh").write_text('printf "%s\\n" "$@" >"$HOME/install-args"\n')
+
+    result = _call(
+        tmp_path,
+        tmp_path / "none",
+        'WORK_DIR="$HOME"',
+        f'parse_args --from-source "{source}" {option}',
+        "install_mordred",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _lines(tmp_path / "home" / "install-args") == [
+        "--with-extension",
+        "--with-telegram",
+        "--from-source",
+        str(source),
+    ]
+
+
 def test_a_folder_this_run_creates_is_recorded_before_anything_is_installed(tmp_path: Path) -> None:
     home = tmp_path / "home"
     created = home / "new-folder"
