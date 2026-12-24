@@ -537,7 +537,6 @@ ignore_imports = [
   "hermes_mordred.imports.mail.imap_sync -> hermes_mordred.extension.telegram.hardening",
   "hermes_mordred.imports.legacy_enc -> hermes_mordred.extension.telegram.store",
   "hermes_mordred.imports.mail.imap -> hermes_mordred.extension.egress",
-  "hermes_mordred.imports.mail.oauth -> hermes_mordred.extension.egress",
   # --- extension -> desktop: the browser extension serves the Desktop ---
   # plugin's import status, jobs and mail setup flows (lazy imports) ---
   "hermes_mordred.extension.health -> hermes_mordred.desktop._status_v4",

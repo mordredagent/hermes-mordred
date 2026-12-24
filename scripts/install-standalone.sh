@@ -64,7 +64,8 @@ PORTS_GIVEN=()
 EXTENSION_IDS=()
 SERVICES=1
 RUN_SETUP=1
-EXTRA_ARGS=(--with-extension)
+# The side panel offers the Telegram import to everyone, so its packages are always installed.
+EXTRA_ARGS=(--with-extension --with-telegram)
 # Recall's model settings for setup to save in the encrypted .env (save_recall_settings).
 RECALL_SETUP_ARGS=()
 WORK_DIR=""
@@ -428,7 +429,8 @@ Options:
   --home DIR          The folder for everything (default: ~/.hermes-mordred)
   --bin-dir DIR       Where the command goes (default: ~/.local/bin)
   --from-source DIR   Install hermes-mordred from a local checkout instead of PyPI
-  --with-telegram     Also install the Telegram importer
+  --with-telegram     No effect: the Telegram importer is always installed
+                      (accepted so that older commands still work)
   --model-dir DIR     Use the models already in DIR (one folder per model,
                       as `hf download --local-dir` makes them) instead of
                       downloading them again; they must be the pinned revisions
@@ -475,7 +477,7 @@ parse_args() {
         esac
         shift 2
         ;;
-      --with-telegram) EXTRA_ARGS+=(--with-telegram); shift ;;
+      --with-telegram) shift ;;
       --no-services) SERVICES=0; shift ;;
       --no-setup) RUN_SETUP=0; shift ;;
       --unattended-keys) KEY_ARGS=(--unattended-keys); shift ;;
