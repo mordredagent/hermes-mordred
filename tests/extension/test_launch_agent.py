@@ -36,7 +36,7 @@ ENV = {
     "HERMES_HOME": "/ignored",
     "HERMES_MEMORY_KEY": "memory-secret",
     "MORDRED_RECALL_LLM_ENDPOINT": "http://127.0.0.1:8081/v1",
-    "MORDRED_GMAIL_CLIENT_SECRET": "gmail-secret",
+    "MORDRED_EXAMPLE_CLIENT_SECRET": "client-secret",
     "MORDRED_SEKEY_SIGN_HELPER": "/opt/helper",
     "HERMES_MORDRED_RUNTIME_PYTHON": "/opt/runtime/bin/python",
     "HERMES_MORDRED_SIGNING_KEY": "renamed-secret",
@@ -90,7 +90,7 @@ def test_the_plist_holds_no_secret(tmp_path: Path) -> None:
         # Renamed from MORDRED_HERMES_*, which the MORDRED_ prefix copied.
         "HERMES_MORDRED_RUNTIME_PYTHON",
     }
-    for secret in (b"memory-secret", b"gmail-secret", b"venice-secret", b"renamed-secret"):
+    for secret in (b"memory-secret", b"client-secret", b"venice-secret", b"renamed-secret"):
         assert secret not in raw
 
 
