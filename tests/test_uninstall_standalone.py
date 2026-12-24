@@ -645,8 +645,9 @@ class TestUninstall:
         assert not earlier.exists()
         assert helper.read_text() == "helper"
         assert pkg.mac.killed == [_RUNTIME_PID]
+        # Each once before the guarded removal and once after its plist is gone.
         assert sorted(call[2].rsplit("/", 1)[1] for call in pkg.mac.did("bootout")) == sorted(
-            path.stem for path in pkg.agents.values()
+            2 * [path.stem for path in pkg.agents.values()]
         )
         assert pkg.prompt.asked[-1] == f"Type '{uninstall_cli.PURGE_PHRASE}' to delete it"
         assert "6. Mac package install -- removed last:" in out
@@ -923,6 +924,56 @@ class TestUninstall:
         out, err = capsys.readouterr()
         assert "Removed the finished installer job" not in out
         assert f"launchctl bootout gui/{os.getuid()}/{standalone.INSTALLER_JOB}" in err
+
+    def test_services_started_again_during_the_uninstall_are_stopped(
+        self, pkg: Pkg, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The browser extension can start them until their plists are gone."""
+        labels = {path.stem for path in pkg.agents.values()}
+        plist_at_bootout: list[tuple[str, bool]] = []
+
+        def start_again(argv: Sequence[str]) -> int:
+            pkg.mac.loaded |= labels
+            return pkg.mac.elevate(argv)
+
+        def runner(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+            label = argv[-1].rsplit("/", 1)[-1]
+            if pkg.mac.elevated and argv[1] == "bootout":
+                plist_at_bootout.append(
+                    (label, any(path.stem == label for path in pkg.agents.values() if path.exists()))
+                )
+            return pkg.mac.runner(argv)
+
+        assert run_uninstall(pkg.context(elevate=start_again, runner=runner), UninstallOptions()) == 0
+
+        assert pkg.mac.loaded == set() and not pkg.home.exists()
+        assert sorted(plist_at_bootout) == sorted((label, False) for label in labels)  # the plist goes first
+        assert "Mordred is uninstalled." in capsys.readouterr().out
+
+    def test_a_service_launchd_keeps_after_its_plist_is_gone_is_reported(
+        self, pkg: Pkg, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        plan = _plan(pkg)
+        label = pkg.agents["extension"].stem
+        pkg.mac.sticky = {label}
+
+        assert standalone.finish(pkg.context(), plan) == 1
+
+        err = capsys.readouterr().err
+        assert not pkg.agents["extension"].exists()
+        assert f"  launchctl bootout gui/{os.getuid()}/{label}\n" in err
+        assert pkg.agents["model"].stem not in err
+
+    def test_a_plist_that_changed_keeps_its_service(self, pkg: Pkg, capsys: pytest.CaptureFixture[str]) -> None:
+        """The label may be another folder's by now."""
+        plan = _plan(pkg)
+        path = pkg.agents["extension"]
+        _extension_plist(path.parent, path.stem, pkg.tmp / "other")
+
+        assert standalone.finish(pkg.context(), plan) == 1
+
+        assert path.exists() and path.stem in pkg.mac.loaded
+        assert f"{path} no longer names {pkg.home}" in capsys.readouterr().err
 
     def test_ctrl_c_at_the_password_prompt_skips_only_the_administrator_step(
         self, pkg: Pkg, capsys: pytest.CaptureFixture[str]

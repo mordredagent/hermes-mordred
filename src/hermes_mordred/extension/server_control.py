@@ -14,21 +14,22 @@ Replies carry fixed codes only, never launchctl's output.
 
 from __future__ import annotations
 
+import contextlib
 import re
 import subprocess
+import sys
 import time
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, Literal, NoReturn
 
 from .._core._file_lock import private_flock
 from . import launch_agent
+from .launch_agent import INSTALLER_JOB
 
-ACTIONS: Final = ("start", "restart", "stop")
-#: The Mac package's install job. It rewrites and reloads the same services.
-INSTALLER_JOB: Final = "com.mordred.installer.run"
+Action = Literal["start", "restart", "stop"]
+ACTIONS: Final[tuple[Action, ...]] = ("start", "restart", "stop")
 LAUNCHCTL: Final = "/bin/launchctl"
 #: Bounds for one launchctl call and for a whole action.
 CALL_TIMEOUT_SECONDS: Final = 10.0
@@ -102,9 +103,13 @@ def server_state(
         agent = server_agent(home, agents_dir)
         if agent is None:
             return None
-        run = run or bounded_runner(time.monotonic() + CALL_TIMEOUT_SECONDS)
-        shown = launch_agent.status(agent.label, agents_dir=agents_dir, run=run)
-    except Exception:  # the server's address is worth more than its state: never fail the lookup
+        if run is None:
+            run = bounded_runner(time.monotonic() + CALL_TIMEOUT_SECONDS)
+        shown = _status(agent, run)
+    except launch_agent.AgentError:
+        return None
+    except Exception as exc:  # the server's address is worth more than its state: never fail the lookup
+        _print_type(exc)
         return None
     return "running" if shown.pid is not None else "stopped"
 
@@ -113,17 +118,33 @@ def control(
     home: Path, action: object, *, agents_dir: Path | None = None, run: launch_agent.Runner | None = None
 ) -> dict[str, Any]:
     """Do ``action`` for the model, then the server, and return the reply; never raises."""
+    if run is None:
+        run = bounded_runner(time.monotonic() + DEADLINE_SECONDS)
     try:
-        return _control(home, action, agents_dir, run or bounded_runner(time.monotonic() + DEADLINE_SECONDS))
+        return _control(home, _action(action), agents_dir, run)
     except ControlError as exc:
         return {"ok": False, "error": exc.code}
-    except Exception:  # a reply without details: the browser gets a code, never a traceback
+    except launch_agent.AgentError:
+        return {"ok": False, "error": "launchd_failed"}
+    except Exception as exc:  # the browser gets a code, never a traceback
+        _print_type(exc)
         return {"ok": False, "error": "launchd_failed"}
 
 
-def _control(home: Path, action: object, agents_dir: Path | None, run: launch_agent.Runner) -> dict[str, Any]:
-    if not isinstance(action, str) or action not in ACTIONS:
-        raise ControlError("invalid_request")
+def _print_type(exc: Exception) -> None:
+    """One line on stderr that names an unexpected failure, without its message."""
+    with contextlib.suppress(OSError, ValueError):  # stderr may be closed
+        print(f"mordred server control: {type(exc).__name__}", file=sys.stderr)
+
+
+def _action(value: object) -> Action:
+    for action in ACTIONS:
+        if value == action:
+            return action
+    raise ControlError("invalid_request")
+
+
+def _control(home: Path, action: Action, agents_dir: Path | None, run: launch_agent.Runner) -> dict[str, Any]:
     server = server_agent(home, agents_dir) if launch_agent._platform() == "darwin" else None
     if server is None:
         raise ControlError("control_unavailable")
@@ -138,25 +159,38 @@ def _control(home: Path, action: object, agents_dir: Path | None, run: launch_ag
     return {"ok": True, "server": "stopped" if action == "stop" else "running", "model": model}
 
 
-@contextmanager
+@contextlib.contextmanager
 def _one_at_a_time(home: Path) -> Iterator[None]:
     def failed(_path: Path, exc: OSError | None = None) -> NoReturn:
         raise ControlError("busy" if isinstance(exc, BlockingIOError) else "launchd_failed") from exc
 
     path = home / "mordred" / LOCK_FILE
-    with private_flock(path, blocking=False, on_unsafe=failed, on_open_error=failed, on_lock_error=failed):
+    with private_flock(
+        path,
+        blocking=False,
+        on_unsafe=failed,
+        on_open_error=failed,
+        on_lock_error=failed,
+        suppress_unlock_errors=True,  # closing the file releases the lock; the action is done
+    ):
         yield
+
+
+def _status(agent: Agent, run: launch_agent.Runner) -> launch_agent.AgentStatus:
+    return launch_agent.status(agent.label, agents_dir=agent.plist.parent, run=run)
 
 
 def _disabled(label: str, run: launch_agent.Runner) -> bool:
     """Whether the user disabled ``label``; launchctl prints ``disabled`` (``true`` on older macOS)."""
     shown = run(["print-disabled", launch_agent._domain()])
+    if shown.returncode != 0:
+        raise launch_agent.AgentError(f"launchctl did not list the disabled services (exit {shown.returncode}).")
     return re.search(rf'^\s*"{re.escape(label)}" => (?:disabled|true)\s*$', shown.stdout, re.MULTILINE) is not None
 
 
-def _apply(agent: Agent, action: str, run: launch_agent.Runner) -> None:
+def _apply(agent: Agent, action: Action, run: launch_agent.Runner) -> None:
     """Bring one job to the state ``action`` asks for; raises ``AgentError`` when launchd does not."""
-    shown = launch_agent.status(agent.label, run=run)
+    shown = _status(agent, run)
     if action == "start" and shown.pid is not None:
         return
     if shown.loaded:
@@ -167,17 +201,17 @@ def _apply(agent: Agent, action: str, run: launch_agent.Runner) -> None:
         launch_agent._load(agent.plist, run)
     except launch_agent.AgentError:
         # A job another program loaded meanwhile is what was asked for.
-        if not launch_agent.status(agent.label, run=run).loaded:
+        if not _status(agent, run).loaded:
             raise
 
 
-def _model_loaded_after(agent: Agent, action: str, run: launch_agent.Runner) -> bool:
+def _model_loaded_after(agent: Agent, action: Action, run: launch_agent.Runner) -> bool:
     """Apply ``action`` to the model; a failure is reported, and never keeps the server from its own."""
     try:
         _apply(agent, action, run)
     except launch_agent.AgentError:
         try:
-            return launch_agent.status(agent.label, run=run).loaded
+            return _status(agent, run).loaded
         except launch_agent.AgentError:
             return False
     return action != "stop"

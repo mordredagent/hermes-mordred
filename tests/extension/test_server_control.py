@@ -30,6 +30,8 @@ class FakeLaunchd:
     #: Loaded labels, each with its pid (``None``: loaded, not running).
     jobs: dict[str, int | None] = field(default_factory=dict)
     disabled: set[str] = field(default_factory=set)
+    #: The exit code of ``print-disabled``.
+    disabled_code: int = 0
     #: How many ``print`` calls still find a job after its ``bootout``.
     linger: int = 0
     #: Labels ``bootout`` never removes.
@@ -65,7 +67,7 @@ class FakeLaunchd:
 
     def _print_disabled(self, argv: list[str]) -> tuple[int, str]:
         rows = "".join(f'\t\t"{label}" => disabled\n' for label in sorted(self.disabled))
-        return 0, f'\tdisabled services = {{\n\t\t"com.example.other" => enabled\n{rows}\t}}\n'
+        return self.disabled_code, f'\tdisabled services = {{\n\t\t"com.example.other" => enabled\n{rows}\t}}\n'
 
     def _bootout(self, argv: list[str]) -> tuple[int, str]:
         label = argv[1].rsplit("/", 1)[1]
@@ -197,6 +199,17 @@ def test_only_the_model_services_that_run_from_this_home_are_found(mac: Mac, tmp
     assert model_agents(mac.home, tmp_path / "missing") == []
 
 
+def test_a_model_service_runs_from_this_home_by_the_path_as_written(mac: Mac, tmp_path: Path) -> None:
+    """A venv's interpreter is a link to a Python outside it; a path that climbs out is not this home's."""
+    program = mac.home / "models" / "runtime" / "bin" / "python"
+    program.parent.mkdir(parents=True)
+    program.symlink_to(tmp_path / "python3.11")
+    assert [agent.label for agent in model_agents(mac.home, mac.agents)] == [MODEL]
+    outside = f"{mac.home}/models/runtime/../../../other/bin/python"
+    (mac.agents / f"{MODEL}.plist").write_bytes(plistlib.dumps({"Label": MODEL, "ProgramArguments": [outside]}))
+    assert model_agents(mac.home, mac.agents) == []
+
+
 # --- the state in ``discover`` ---------------------------------------------------------------
 
 
@@ -220,6 +233,16 @@ def test_there_is_no_server_state_where_the_server_cannot_be_controlled(
     monkeypatch.setattr(launch_agent, "_platform", lambda: "darwin")
     (mac.agents / f"{mac.server}.plist").unlink()
     assert mac.state() is None
+
+
+def test_an_unexpected_failure_of_the_state_is_named_without_its_message(
+    mac: Mac, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def broken(_args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        raise TypeError("private detail")
+
+    assert server_state(mac.home, agents_dir=mac.agents, run=broken) is None
+    assert capsys.readouterr() == ("", "mordred server control: TypeError\n")
 
 
 # --- start -------------------------------------------------------------------------------------
@@ -361,6 +384,14 @@ def test_both_forms_of_launchctls_disabled_list_are_read(mac: Mac, value: str, d
     assert reply.get("error") == ("service_disabled" if disabled else None)
 
 
+@pytest.mark.parametrize("action", ["start", "restart"])
+def test_nothing_changes_when_launchd_does_not_say_what_is_disabled(mac: Mac, action: str) -> None:
+    _running(mac)
+    mac.launchd.disabled_code = 1
+    assert mac.control(action) == {"ok": False, "error": "launchd_failed"}
+    assert mac.launchd.writes == []
+
+
 @pytest.mark.parametrize("action", ["start", "restart", "stop"])
 def test_nothing_changes_while_the_installer_runs(mac: Mac, action: str) -> None:
     _running(mac)
@@ -389,6 +420,48 @@ def test_one_action_at_a_time_per_home(mac: Mac) -> None:
     assert mac.control("stop")["ok"] is True  # released after each action
 
 
+def test_the_lock_is_held_while_launchctl_runs(mac: Mac) -> None:
+    import fcntl
+
+    refused: list[str] = []
+
+    def run(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        if args[0] == "bootstrap":
+            fd = os.open(mac.home / "mordred" / server_control.LOCK_FILE, os.O_RDWR)
+            try:
+                with pytest.raises(BlockingIOError):
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            finally:
+                os.close(fd)
+            refused.append(Path(args[2]).stem)
+        return mac.launchd(args)
+
+    assert control(mac.home, "start", agents_dir=mac.agents, run=run)["ok"] is True
+    assert refused == [MODEL, mac.server]
+
+
+def test_a_failing_unlock_does_not_hide_what_was_done(mac: Mac, monkeypatch: pytest.MonkeyPatch) -> None:
+    import fcntl
+
+    real = fcntl.flock
+
+    def flock(fd: int, operation: int) -> None:
+        if operation == fcntl.LOCK_UN:
+            raise OSError(5, "Input/output error")
+        real(fd, operation)
+
+    monkeypatch.setattr(fcntl, "flock", flock)
+    assert mac.control("start")["ok"] is True
+
+
+def test_a_lock_file_others_can_read_is_refused(mac: Mac) -> None:
+    lock = mac.home / "mordred" / server_control.LOCK_FILE
+    lock.touch()
+    lock.chmod(0o644)
+    assert mac.control("start") == {"ok": False, "error": "launchd_failed"}
+    assert mac.launchd.calls == []
+
+
 def test_a_planted_lock_file_is_not_followed(mac: Mac, tmp_path: Path) -> None:
     victim = tmp_path / "victim"
     (mac.home / "mordred" / server_control.LOCK_FILE).symlink_to(victim)
@@ -409,6 +482,21 @@ def test_a_launchctl_that_does_not_answer_is_a_failure_not_an_exception(mac: Mac
     mac.launchd.jobs = {mac.server: None}
     mac.launchd.silent = {verb}
     assert mac.control("restart") == {"ok": False, "error": "launchd_failed"}
+
+
+def test_an_unexpected_failure_is_a_code_and_one_line_without_details(
+    mac: Mac, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def broken(_args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        raise TypeError("private detail")
+
+    reply = control(mac.home, "start", agents_dir=mac.agents, run=broken)
+    assert reply == {"ok": False, "error": "launchd_failed"}
+    assert capsys.readouterr() == ("", "mordred server control: TypeError\n")
+    assert mac.control("start")["ok"] is True  # the lock is free again
+    mac.launchd.silent = {"print"}
+    assert mac.control("stop") == {"ok": False, "error": "launchd_failed"}
+    assert capsys.readouterr() == ("", "")  # an expected refusal prints nothing
 
 
 @pytest.mark.parametrize("action", [None, "", "START", "kickstart", 1, True, ["start"], {"start": 1}])

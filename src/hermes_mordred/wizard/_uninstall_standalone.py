@@ -58,7 +58,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from ..extension.launch_agent import EXTENSION_PREFIX, MODEL_PREFIX
+from ..extension.launch_agent import EXTENSION_PREFIX, INSTALLER_JOB, MODEL_PREFIX
 from ..extension.launch_agent import agent_owner as _agent_owner
 from ..extension.launch_agent import resolved as _resolved
 from ..extension.launch_agent import same_path as _same_path
@@ -91,7 +91,6 @@ PREVIOUS_SUFFIX: Final = "-previously-installed"
 #: The record ``install-standalone.sh`` leaves in the folder (``version=1``, ``bin_dir=...``, ``home_created=0|1``).
 RECORD_NAME: Final = ".mordred-standalone"
 DEFAULT_HOME_NAME: Final = ".hermes-mordred"
-INSTALLER_JOB: Final = "com.mordred.installer.run"
 RECEIPT: Final = "com.mordred.installer"
 #: The package's files, below the system root.
 PACKAGE_DIR: Final = Path("Library/Application Support/Mordred")
@@ -641,6 +640,16 @@ def _unloaded(ctx: UninstallContext, target: str) -> bool:
     return ctx.runner([LAUNCHCTL, "print", target]).returncode != 0
 
 
+def _target(plan: StandalonePlan, agent: LoginAgent) -> str:
+    return f"gui/{plan.uid}/{agent.label}"
+
+
+def _boot_out(ctx: UninstallContext, target: str) -> bool:
+    """Unload ``target`` and wait until launchd no longer knows it; ``False`` when it stays."""
+    ctx.runner([LAUNCHCTL, "bootout", target])
+    return _wait(functools.partial(_unloaded, ctx, target), ctx.sleep, UNLOAD_WAIT_SECONDS)
+
+
 def stop_services(ctx: UninstallContext, plan: StandalonePlan) -> str | None:
     """Stop this folder's login services and model servers. Returns why it could not, else ``None``.
 
@@ -649,13 +658,10 @@ def stop_services(ctx: UninstallContext, plan: StandalonePlan) -> str | None:
     :func:`restart_lines` gives the commands that start it at once. Each stopped
     service is added to ``plan.stopped``.
     """
-    domain = f"gui/{plan.uid}"
     for agent in plan.agents:
         print(f"Stopping the login service {agent.label} ...")
-        target = f"{domain}/{agent.label}"
-        ctx.runner([LAUNCHCTL, "bootout", target])
         plan.stopped.append(agent)
-        if not _wait(functools.partial(_unloaded, ctx, target), ctx.sleep, UNLOAD_WAIT_SECONDS):
+        if not _boot_out(ctx, _target(plan, agent)):
             return f"launchd did not stop {agent.label}; try again in a minute"
     processes = _home_processes(ctx, plan)
     if processes is None:
@@ -752,14 +758,20 @@ def _remove_file(path: Path, done: str) -> None:
 
 
 def _remove_agents(ctx: UninstallContext, plan: StandalonePlan) -> None:
+    """Delete each plist, then unload its service again.
+
+    The browser extension can load a service after :func:`stop_services`. Once
+    the plist is gone that fails, and the bootout undoes one from before.
+    """
     home = plan.install.home
     for agent in plan.agents:
-        if not os.path.lexists(agent.plist):
-            continue
-        if not _agent_owner(agent.plist, home)[0]:
-            print(f"Kept {agent.plist}: it changed and no longer names {home}.")
-            continue
-        _remove_file(agent.plist, f"Removed the login service {agent.label}.")
+        if os.path.lexists(agent.plist):
+            if not _agent_owner(agent.plist, home)[0]:
+                print(f"Kept {agent.plist}: it changed and no longer names {home}.")
+                continue
+            _remove_file(agent.plist, f"Removed the login service {agent.label}.")
+        if not _boot_out(ctx, _target(plan, agent)):
+            print(f"launchd did not stop {agent.label}.", file=sys.stderr)
     if plan.install.package_scope and plan.installer_job:
         target = f"gui/{plan.uid}/{INSTALLER_JOB}"
         ctx.runner([LAUNCHCTL, "bootout", target])
@@ -873,12 +885,17 @@ def _installer_job_left(ctx: UninstallContext, plan: StandalonePlan) -> _Verdict
     return None
 
 
-def _agent_left(plan: StandalonePlan, agent: LoginAgent) -> _Verdict:
-    if not os.path.lexists(agent.plist):
-        return None
-    if _agent_owner(agent.plist, plan.install.home)[0]:
-        return "run", f"rm -f -- {_q(agent.plist)}"
-    return "changed", f"{agent.plist} no longer names {plan.install.home}"
+def _agent_left(ctx: UninstallContext, plan: StandalonePlan, agent: LoginAgent) -> _Verdict:
+    """A plist that is still there, a service that is still loaded, or both."""
+    commands = []
+    if os.path.lexists(agent.plist):
+        if not _agent_owner(agent.plist, plan.install.home)[0]:
+            return "changed", f"{agent.plist} no longer names {plan.install.home}"
+        commands.append(f"rm -f -- {_q(agent.plist)}")
+    target = _target(plan, agent)
+    if not _unloaded(ctx, target):
+        commands.append(_shell(["launchctl", "bootout", target]))
+    return ("run", " && ".join(commands)) if commands else None
 
 
 def _manifest_left(path: Path, owned: list[Path] | None) -> _Verdict:
@@ -942,7 +959,7 @@ def _leftover_checks(ctx: UninstallContext, plan: StandalonePlan) -> list[tuple[
         (f"the package receipt {RECEIPT}", partial(_receipt_left, ctx, plan)),
         (f"the installer job {INSTALLER_JOB}", partial(_installer_job_left, ctx, plan)),
     ]
-    checks += [(agent.plist, partial(_agent_left, plan, agent)) for agent in plan.agents]
+    checks += [(agent.plist, partial(_agent_left, ctx, plan, agent)) for agent in plan.agents]
     checks += [(path, partial(_manifest_left, path, owned)) for path in plan.manifests]
     checks += [(folder, partial(_user_dir_left, folder)) for folder in plan.user_dirs]
     checks.append((plan.backup, partial(_backup_left, plan)))

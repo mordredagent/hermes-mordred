@@ -157,6 +157,16 @@ def test_control_is_behind_the_extension_and_browser_checks(served):
     assert launchd.calls == []
 
 
+def test_without_an_id_list_the_server_is_not_controlled_or_offered(served, home):
+    ask, launchd = served
+    native_host.ensure_secret(home)
+    (home / "mordred" / "extension-ids").unlink()
+    assert ask({"type": "control", "action": "stop"}) == {"ok": False, "error": "extension_not_allowed"}
+    assert ask({"type": "discover"}) == {"ok": True, "url": "ws://127.0.0.1:47711/ext"}
+    assert ask({"type": "attest", "code": "ABCDE"})["ok"] is True
+    assert launchd.calls == []
+
+
 def test_server_control_imports_without_fcntl():
     """Windows has none, and the host and the uninstaller import this module there."""
     code = "import sys; sys.modules['fcntl'] = None; from hermes_mordred.extension import server_control"

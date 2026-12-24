@@ -44,6 +44,8 @@ BASE_LABEL: Final = "com.mordred.hermes_mordred.extension"
 #: The labels of any other home's server, and of the small model's service (one per Mordred folder).
 EXTENSION_PREFIX: Final = "com.mordred.hermes_mordred.extension."
 MODEL_PREFIX: Final = "com.mordred.hermes_mordred.model-small."
+#: The Mac package's install job. It rewrites and reloads the same services.
+INSTALLER_JOB: Final = "com.mordred.installer.run"
 #: The console script the agent runs. Hermes's runtime bootstrap (the ``.pth``
 #: that installs database encryption into the process) recognises a process by
 #: this name; ``python -m hermes_mordred.extension`` would run without it, and
@@ -52,7 +54,7 @@ CLI_NAME: Final = "hermes-mordred"
 LOG_NAME: Final = "extension-serve.log"
 #: Seconds launchd waits before starting the server again after it exited.
 THROTTLE_SECONDS: Final = 30
-#: How long ``install`` waits for launchd to let go of a replaced agent.
+#: How long to wait for launchd to let go of an agent that was booted out.
 UNLOAD_WAIT_SECONDS: Final = 15.0
 _UNLOAD_POLL_SECONDS: Final = 0.5
 _COPIED: Final = ("HERMES_HOME", "PATH", launchers.PYTHON_PATH, "LANG")
@@ -100,6 +102,14 @@ def plist_path(label: str, agents_dir: Path | None = None) -> Path:
     return (agents_dir or Path.home() / "Library" / "LaunchAgents") / f"{label}.plist"
 
 
+def resolved(path: Path) -> Path:
+    """``path`` with its links followed, or as written when that fails (a loop, no access)."""
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError):
+        return path
+
+
 def same_path(text: str, home: Path) -> bool:
     """Whether the absolute path ``text`` names ``home``."""
     if text == str(home):
@@ -111,7 +121,7 @@ def same_path(text: str, home: Path) -> bool:
         return False
 
 
-def load_plist(path: Path) -> dict[str, object] | None:
+def _load_plist(path: Path) -> dict[str, object] | None:
     """The property list in ``path``, or ``None`` when it does not hold one."""
     try:
         with path.open("rb") as handle:
@@ -125,7 +135,7 @@ def agent_owner(path: Path, home: Path) -> tuple[bool, str]:
     """Whether the login service ``path`` belongs to ``home``, and why not."""
     if path.is_symlink() or not path.is_file():
         return False, "not a regular file"
-    data = load_plist(path)
+    data = _load_plist(path)
     if data is None or data.get("Label") != path.stem:
         return False, "its label does not match its file name"
     label = path.stem
@@ -138,17 +148,14 @@ def agent_owner(path: Path, home: Path) -> tuple[bool, str]:
         return False, "the extension server of another Hermes home"
     arguments = data.get("ProgramArguments")
     program = arguments[0] if isinstance(arguments, list) and arguments else None
-    runtime = home / "models" / "runtime"
-    if isinstance(program, str) and (program.startswith(f"{runtime}/") or program.startswith(f"{resolved(runtime)}/")):
+    if isinstance(program, str) and _runs_from(program, home / "models" / "runtime"):
         return True, ""
     return False, "the model server of another Mordred folder"
 
 
-def resolved(path: Path) -> Path:
-    try:
-        return path.resolve()
-    except (OSError, RuntimeError):
-        return path
+def _runs_from(program: str, runtime: Path) -> bool:
+    """Whether ``program`` lies in ``runtime`` as written: a venv's interpreter links to a Python outside it."""
+    return ".." not in Path(program).parts and program.startswith((f"{runtime}/", f"{resolved(runtime)}/"))
 
 
 def copied_environment(environ: Mapping[str, str], home: Path) -> dict[str, str]:
@@ -313,13 +320,16 @@ def _unload(label: str, run: Runner) -> None:
 
 
 def uninstall(label: str, *, agents_dir: Path | None = None, run: Runner = _launchctl) -> bool:
-    """Unload and remove the agent; ``False`` when there was none."""
+    """Remove and unload the agent; ``False`` when there was none.
+
+    The plist goes first: without it nothing can load the agent again after the bootout.
+    """
     path = plist_path(label, agents_dir)
-    run(["bootout", f"{_domain()}/{label}"])
-    if not path.exists():
-        return False
-    path.unlink()
-    return True
+    installed = path.exists()
+    if installed:
+        path.unlink()
+    _unload(label, run)
+    return installed
 
 
 @dataclass(frozen=True)

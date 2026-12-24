@@ -183,6 +183,33 @@ def test_install_gives_up_when_launchd_keeps_the_agent(tmp_path: Path, monkeypat
     assert "bootstrap" not in [c[0] for c in run.calls]
 
 
+def test_uninstall_deletes_the_plist_first_and_waits_for_the_agent_to_go(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the plist gone nothing can load the agent again; what was loaded before is booted out."""
+    monkeypatch.setattr(launch_agent.time, "sleep", lambda _s: None)
+    path = tmp_path / "LaunchAgents" / "x.plist"
+    path.parent.mkdir()
+    path.touch()
+    run, seen = StillThere(lingers=2), []
+
+    def watched(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        seen.append((args[0], path.exists()))
+        return run(args)
+
+    assert uninstall("x", agents_dir=path.parent, run=watched) is True
+    assert seen == [("bootout", False), ("print", False), ("print", False), ("print", False)]
+
+
+def test_uninstall_reports_an_agent_launchd_keeps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(launch_agent.time, "sleep", lambda _s: None)
+    path = tmp_path / "x.plist"
+    path.touch()
+    with pytest.raises(AgentError, match="did not stop"):
+        uninstall("x", agents_dir=tmp_path, run=StillThere(lingers=10_000))
+    assert not path.exists()
+
+
 def test_a_failed_load_is_reported(tmp_path: Path) -> None:
     with pytest.raises(AgentError, match="could not load"):
         install(_spec(tmp_path), agents_dir=tmp_path / "LaunchAgents", run=Launchctl(bootstrap_rc=5))
