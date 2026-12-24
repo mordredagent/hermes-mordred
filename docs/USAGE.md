@@ -456,9 +456,12 @@ deletes keys and data as with `--erase-encrypted`, and removes the `/Library`
 files and package receipt (`sudo` asks for your password), login services,
 browser registrations, installer caches and logs, the keyvault backup file,
 the command and finally the folder. Another program running from the folder
-stops it before anything is removed. The backup file alone restores the
-keyvault on another Mac: copy it first or pass `--keep-backup-file` (a file of
-another keyvault, or one changed after the plan, is kept). Shared items stay:
+stops it before anything is removed. For the default folder, a Hermes gateway
+of another home does not stop it: only a gateway recorded in the
+`gateway_state.json` of this folder or of its profiles does. The backup file
+alone restores the keyvault on another Mac: copy it first or pass
+`--keep-backup-file` (a file of another keyvault, or one changed after the
+plan, is kept). Shared items stay:
 the PATH lines Hermes Agent's installer added, uv and Hugging Face caches,
 `~/models` and macOS privacy permissions. Status 0 means everything in the
 plan is gone; status 1 (for example after a declined password) prints the
