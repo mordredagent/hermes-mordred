@@ -24,15 +24,17 @@ from pathlib import Path
 
 import pytest
 
+from hermes_mordred.extension import launch_agent
 from hermes_mordred.keyvault import _runtime_probe
 from hermes_mordred.keyvault._backup_file import MAGIC, pack
 from hermes_mordred.wizard import _runtime_gate, _uninstall_coordinator, encryption_cli, uninstall_cli
 from hermes_mordred.wizard import _uninstall_standalone as standalone
 from hermes_mordred.wizard.policy_writer import PolicySnapshot, PolicyWriter
-from hermes_mordred.wizard.uninstall_cli import UninstallContext, UninstallOptions, run_uninstall
+from hermes_mordred.wizard.uninstall_cli import UninstallContext, UninstallOptions, UninstallPlan, run_uninstall
 
 from ._checked_fixture_helpers import seed_private_directory, seed_private_text
 from ._checked_fixture_helpers import tmp_path as tmp_path
+from ._server_control_probe import BUSY, Browser, held, lock_path
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the Mac package installs on macOS only")
 
@@ -928,7 +930,7 @@ class TestUninstall:
     def test_services_started_again_during_the_uninstall_are_stopped(
         self, pkg: Pkg, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """The browser extension can start them until their plists are gone."""
+        """``launchctl bootstrap`` can start them until their plists are gone."""
         labels = {path.stem for path in pkg.agents.values()}
         plist_at_bootout: list[tuple[str, bool]] = []
 
@@ -1428,3 +1430,143 @@ def test_search_dirs_ignore_relative_inside_and_repeated_folders(pkg: Pkg, monke
 
     assert standalone._search_dirs(pkg.home, pkg.user_home, Path("relative/recorded")) == [pkg.bin_dir, other]
     assert standalone._search_dirs(pkg.home, pkg.user_home, pkg.home / "bin") == [pkg.bin_dir, other]
+
+
+# -----------------------------------------------------------------------------
+# The browser extension's server control
+# -----------------------------------------------------------------------------
+class TestServerControlLock:
+    """The browser extension cannot start or stop the folder's server while the uninstall runs."""
+
+    @pytest.fixture
+    def browser(self, pkg: Pkg, monkeypatch: pytest.MonkeyPatch) -> Browser:
+        monkeypatch.setattr(launch_agent, "_platform", lambda: "darwin")
+        browser = Browser(pkg.home, pkg.agents["extension"].parent)
+        pkg.agents["browser"] = browser.plist
+        pkg.mac.loaded.add(browser.plist.stem)
+        return browser
+
+    def test_the_browser_gets_busy_from_the_first_stopped_service_to_the_password(
+        self, pkg: Pkg, browser: Browser, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stop_services, execute = standalone.stop_services, _uninstall_coordinator.execute
+        steps: list[str] = []
+
+        def stopping(ctx: UninstallContext, plan: standalone.StandalonePlan) -> str | None:
+            steps.append("stop")
+            browser.start()
+            return stop_services(ctx, plan)
+
+        def guarded(ctx: UninstallContext, plan: UninstallPlan, opts: UninstallOptions) -> int:
+            steps.append("before the guarded steps")
+            browser.start()
+            rc = execute(ctx, plan, opts)
+            steps.append("after the purge")
+            browser.start()
+            return rc
+
+        def elevate(argv: Sequence[str]) -> int:
+            steps.append("password")
+            browser.start()
+            return pkg.mac.elevate(argv)
+
+        monkeypatch.setattr(standalone, "stop_services", stopping)
+        monkeypatch.setattr(_uninstall_coordinator, "execute", guarded)
+        ctx = pkg.context(elevate=elevate)
+
+        assert run_uninstall(ctx, UninstallOptions()) == 0
+
+        assert steps[:4] == ["stop", "before the guarded steps", "after the purge", "password"]
+        assert browser.replies == [BUSY] * len(steps) and browser.launchctl == []
+        assert ctx.home_removed and not pkg.home.exists()
+
+    def test_the_folder_is_deleted_while_its_lock_is_held(self, pkg: Pkg, browser: Browser) -> None:
+        taken: list[bool] = []
+
+        def remove_tree(path: Path) -> int:
+            try:
+                with held(lock_path(path)):
+                    taken.append(True)
+            except BlockingIOError:
+                taken.append(False)
+            return pkg.mac.remove_tree(path)
+
+        assert run_uninstall(pkg.context(remove_tree=remove_tree), UninstallOptions()) == 0
+        assert taken == [False] and not pkg.home.exists()
+
+    def test_a_held_lock_refuses_with_nothing_changed(self, pkg: Pkg, capsys: pytest.CaptureFixture[str]) -> None:
+        with held(lock_path(pkg.home)):
+            before = _tree(pkg.tmp)
+            assert run_uninstall(pkg.context(), UninstallOptions()) == 1
+            assert _tree(pkg.tmp) == before
+
+        err = capsys.readouterr().err
+        assert "the browser extension is starting or stopping the server" in err
+        assert "Try again in a minute. Nothing was changed." in err
+        assert pkg.mac.did("bootout") == [] and pkg.mac.killed == [] and pkg.mac.elevated == []
+
+    def test_the_lock_does_not_make_the_mordred_folder(self, pkg: Pkg, monkeypatch: pytest.MonkeyPatch) -> None:
+        shutil.rmtree(pkg.home / "mordred")
+        seen: list[bool] = []
+
+        def execute(*_args: object) -> int:
+            seen.append((pkg.home / "mordred").exists())
+            return 1
+
+        monkeypatch.setattr(_uninstall_coordinator, "execute", execute)
+        assert run_uninstall(pkg.context(), UninstallOptions()) == 1
+        assert seen == [False]
+
+    @pytest.mark.parametrize("case", ["dry run", "cancelled", "blocked", "nothing to do"])
+    def test_a_run_that_changes_nothing_never_touches_the_lock(
+        self, pkg: Pkg, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], case: str
+    ) -> None:
+        def refuse(_home: Path) -> None:
+            raise AssertionError("the lock was touched")
+
+        monkeypatch.setattr(uninstall_cli, "one_at_a_time", refuse)
+        ctx, opts, rc, text = pkg.context(), UninstallOptions(), 1, "nothing was changed"
+        if case == "dry run":
+            opts, rc = UninstallOptions(dry_run=True), 0
+        elif case == "cancelled":
+            ctx = pkg.context(prompt_io=_TypedPrompt("no"))
+        elif case == "blocked":
+            pkg.mac.installer_pid = 4711
+            text = "uninstall cannot start"
+        else:
+            empty = pkg.tmp / "empty"
+            seed_private_directory(empty)
+            ctx, rc, text = pkg.context(home=empty, vault_root=empty / "mordred" / "vault"), 0, "nothing to do"
+
+        assert run_uninstall(ctx, opts) == rc
+
+        out, err = capsys.readouterr()
+        assert text in out + err
+        assert not lock_path(ctx.home).exists()
+
+    @pytest.mark.parametrize("failure", [RuntimeError("no"), KeyboardInterrupt()])
+    def test_the_lock_is_free_after_the_guarded_steps_failed(
+        self, pkg: Pkg, monkeypatch: pytest.MonkeyPatch, failure: BaseException
+    ) -> None:
+        def execute(*_args: object) -> int:
+            raise failure
+
+        monkeypatch.setattr(_uninstall_coordinator, "execute", execute)
+        if isinstance(failure, KeyboardInterrupt):
+            with pytest.raises(KeyboardInterrupt):
+                run_uninstall(pkg.context(), UninstallOptions())
+        else:
+            assert run_uninstall(pkg.context(), UninstallOptions()) == 1
+        assert lock_path(pkg.home).is_file()
+        with held(lock_path(pkg.home)):
+            pass
+
+    def test_the_lock_is_free_after_ctrl_c_in_the_last_part(self, pkg: Pkg, monkeypatch: pytest.MonkeyPatch) -> None:
+        def interrupt(*_args: object) -> None:
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(standalone, "_remove_user_dirs", interrupt)
+        assert run_uninstall(pkg.context(), UninstallOptions()) == 130
+        assert lock_path(pkg.home).is_file()
+        with held(lock_path(pkg.home)):
+            pass

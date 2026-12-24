@@ -34,7 +34,7 @@ LAUNCHCTL: Final = "/bin/launchctl"
 #: Bounds for one launchctl call and for a whole action.
 CALL_TIMEOUT_SECONDS: Final = 10.0
 DEADLINE_SECONDS: Final = 40.0
-#: In ``<home>/mordred``: one action at a time per home.
+#: In ``<home>/mordred``: one action, or an uninstall, at a time per home.
 LOCK_FILE: Final = "server-control.lock"
 
 
@@ -148,7 +148,7 @@ def _control(home: Path, action: Action, agents_dir: Path | None, run: launch_ag
     server = server_agent(home, agents_dir) if launch_agent._platform() == "darwin" else None
     if server is None:
         raise ControlError("control_unavailable")
-    with _one_at_a_time(home):
+    with one_at_a_time(home):
         if launch_agent.status(INSTALLER_JOB, agents_dir=agents_dir, run=run).pid is not None:
             raise ControlError("installer_running")
         if action != "stop" and _disabled(server.label, run):
@@ -160,7 +160,14 @@ def _control(home: Path, action: Action, agents_dir: Path | None, run: launch_ag
 
 
 @contextlib.contextmanager
-def _one_at_a_time(home: Path) -> Iterator[None]:
+def one_at_a_time(home: Path) -> Iterator[None]:
+    """Hold this home's :data:`LOCK_FILE`, without waiting for it.
+
+    ``hermes-mordred uninstall`` holds it too, so no server starts meanwhile.
+    Raises ``ControlError``: ``busy`` when it is held, ``launchd_failed`` when
+    the file cannot be opened safely. The ``mordred`` folder is never created.
+    """
+
     def failed(_path: Path, exc: OSError | None = None) -> NoReturn:
         raise ControlError("busy" if isinstance(exc, BlockingIOError) else "launchd_failed") from exc
 

@@ -760,8 +760,9 @@ def _remove_file(path: Path, done: str) -> None:
 def _remove_agents(ctx: UninstallContext, plan: StandalonePlan) -> None:
     """Delete each plist, then unload its service again.
 
-    The browser extension can load a service after :func:`stop_services`. Once
-    the plist is gone that fails, and the bootout undoes one from before.
+    A service can be loaded after :func:`stop_services`, for example with
+    ``launchctl``. Once the plist is gone that fails, and the bootout undoes
+    one from before.
     """
     home = plan.install.home
     for agent in plan.agents:
