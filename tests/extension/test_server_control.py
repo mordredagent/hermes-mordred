@@ -340,6 +340,24 @@ def test_a_disabled_model_is_reported_not_refused(mac: Mac) -> None:
     assert mac.control("start") == {"ok": True, "server": "running", "model": "stopped"}
 
 
+@pytest.mark.parametrize(("pid", "model"), [(12, "running"), (None, "stopped")])
+@pytest.mark.parametrize("action", ["start", "restart"])
+def test_a_disabled_model_that_is_loaded_is_left_alone(mac: Mac, action: str, pid: int | None, model: str) -> None:
+    """launchd would refuse to load it again after the bootout."""
+    mac.launchd.jobs = {mac.server: 11, MODEL: pid}
+    mac.launchd.disabled = {MODEL}
+    assert mac.control(action) == {"ok": True, "server": "running", "model": model}
+    assert mac.launchd.jobs[MODEL] == pid
+    assert all(label == mac.server for _verb, label in mac.launchd.writes)
+
+
+def test_a_disabled_model_can_still_be_stopped(mac: Mac) -> None:
+    _running(mac)
+    mac.launchd.disabled = {MODEL}
+    assert mac.control("stop") == {"ok": True, "server": "stopped", "model": "stopped"}
+    assert mac.launchd.jobs == {}
+
+
 def test_a_model_that_does_not_stop_is_reported(mac: Mac) -> None:
     _running(mac)
     mac.launchd.sticky = {MODEL}
@@ -475,6 +493,25 @@ def test_a_server_launchd_never_lets_go_of_is_a_failure(mac: Mac, action: str) -
     mac.launchd.sticky = {mac.server}
     assert mac.control(action) == {"ok": False, "error": "launchd_failed"}
     assert ("bootstrap", mac.server) not in mac.launchd.writes
+
+
+@pytest.mark.parametrize(("action", "jobs"), [("restart", {"server": 99, "model": 99}), ("stop", {})])
+def test_a_bootout_that_worked_without_an_answer_does_not_end_the_action(
+    mac: Mac, action: str, jobs: dict[str, int]
+) -> None:
+    """Ending a restart there would leave the server down."""
+
+    def run(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        done = mac.launchd(args)
+        if args[0] == "bootout":
+            raise AgentError("launchctl did not answer in time.")
+        return done
+
+    _running(mac)
+    state = "stopped" if action == "stop" else "running"
+    reply = control(mac.home, action, agents_dir=mac.agents, run=run)
+    assert reply == {"ok": True, "server": state, "model": state}
+    assert mac.launchd.jobs == {{"server": mac.server, "model": MODEL}[name]: pid for name, pid in jobs.items()}
 
 
 @pytest.mark.parametrize("verb", ["print", "print-disabled", "bootout", "bootstrap"])

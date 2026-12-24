@@ -201,7 +201,12 @@ def _apply(agent: Agent, action: Action, run: launch_agent.Runner) -> None:
     if action == "start" and shown.pid is not None:
         return
     if shown.loaded:
-        launch_agent._unload(agent.label, run)
+        try:
+            launch_agent._unload(agent.label, run)
+        except launch_agent.AgentError:
+            # A bootout can work without an answer in time; a restart that ends there leaves the job down.
+            if _status(agent, run).loaded:
+                raise
     if action == "stop":
         return
     try:
@@ -213,8 +218,13 @@ def _apply(agent: Agent, action: Action, run: launch_agent.Runner) -> None:
 
 
 def _model_loaded_after(agent: Agent, action: Action, run: launch_agent.Runner) -> bool:
-    """Apply ``action`` to the model; a failure is reported, and never keeps the server from its own."""
+    """Apply ``action`` to the model; a failure is reported, and never keeps the server from its own.
+
+    A disabled model is only ever stopped: launchd would not load it again after a bootout.
+    """
     try:
+        if action != "stop" and _disabled(agent.label, run):
+            return _status(agent, run).pid is not None
         _apply(agent, action, run)
     except launch_agent.AgentError:
         try:
