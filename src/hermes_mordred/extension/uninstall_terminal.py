@@ -85,7 +85,8 @@ def offered(home: Path) -> Literal["package"] | None:
 
 
 def _only_ours(found: os.stat_result) -> bool:
-    return found.st_uid == os.getuid() and not found.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+    # Windows has no getuid.
+    return hasattr(os, "getuid") and found.st_uid == os.getuid() and not found.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
 
 
 def _script_is_sound(home: Path) -> bool:
@@ -105,12 +106,13 @@ def _script_is_sound(home: Path) -> bool:
 
 def refusal(home: Path) -> str | None:
     """Why the script in ``home`` is not safe to offer, or ``None``; the platform and Terminal.app do not count."""
-    if _script_is_sound(home):
+    if not hasattr(os, "getuid") or _script_is_sound(home):
         return None
     path = script_path(home)
     folder = path.parent.lstat()
     if stat.S_ISDIR(folder.st_mode) and folder.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
-        return f"others can write to {path.parent}"
+        fix = f"chmod go-w {shlex.quote(str(path.parent))}"
+        return f"others can write to {path.parent}; run `{fix}`, then `hermes-mordred extension browsers install` again"
     return f"{path} is not a private file in a folder of yours"
 
 

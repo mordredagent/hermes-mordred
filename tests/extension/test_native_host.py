@@ -6,6 +6,7 @@ import io
 import json
 import os
 import plistlib
+import shlex
 import stat
 import subprocess
 import sys
@@ -395,8 +396,10 @@ def test_install_registers_the_browsers_when_the_uninstall_script_cannot_be_writ
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the Mac package installs on macOS only")
 @pytest.mark.parametrize("mode", [0o775, 0o757, 0o755])
-def test_install_warns_when_others_can_write_to_the_uninstall_scripts_folder(home, tmp_path, capsys, mode):
+def test_install_warns_when_others_can_write_to_the_uninstall_scripts_folder(tmp_path, capsys, mode):
     """The host refuses such a script, so the button would be missing without a word."""
+    home = tmp_path / "it's a home"
+    (home / "mordred").mkdir(parents=True)
     folder = home / "bin"
     folder.mkdir()
     folder.chmod(mode)
@@ -404,8 +407,29 @@ def test_install_warns_when_others_can_write_to_the_uninstall_scripts_folder(hom
     assert (folder / "mordred-uninstall.command").exists()
     assert folder.stat().st_mode & 0o777 == mode
     # Nothing for 0755, although Terminal.app is absent here.
-    expected = f"warning: the extension cannot offer the uninstall: others can write to {folder}\n"
-    assert capsys.readouterr().err == ("" if mode == 0o755 else expected)
+    err = capsys.readouterr().err
+    if mode == 0o755:
+        assert err == ""
+        return
+    fix = f"chmod go-w {shlex.quote(str(folder))}"
+    assert err == (
+        f"warning: the extension cannot offer the uninstall: others can write to {folder}; "
+        f"run `{fix}`, then `hermes-mordred extension browsers install` again\n"
+    )
+    subprocess.run(["/bin/sh", "-c", fix], check=True)
+    native_host.install(home, tmp_path / "hermes-mordred", support=tmp_path / "s", uninstall_command=tmp_path / "w")
+    assert capsys.readouterr().err == ""
+
+
+def test_install_does_not_judge_the_uninstall_script_without_user_ids(home, tmp_path, monkeypatch, capsys):
+    """Windows has no ``os.getuid``."""
+    monkeypatch.delattr(os, "getuid", raising=False)
+    monkeypatch.setattr(launch_agent, "_platform", lambda: "darwin")
+    uninstall_terminal.TERMINAL.mkdir()  # the stand-in of conftest.py
+    native_host.install(home, tmp_path / "hermes-mordred", support=tmp_path / "s", uninstall_command=tmp_path / "w")
+    assert (home / "bin" / "mordred-uninstall.command").exists()
+    assert capsys.readouterr().err == ""
+    assert uninstall_terminal.offered(home) is None  # nor offers it
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the Mac package installs on macOS only")
