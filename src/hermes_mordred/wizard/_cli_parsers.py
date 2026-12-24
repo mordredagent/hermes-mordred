@@ -16,11 +16,15 @@ from __future__ import annotations
 import argparse
 import importlib
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from ..__about__ import __version__
 from .._core._policy_types import ACTIVE_PATHS, POLICY_MODES
 from ..config.recall import BAD_RECALL_SETTING, RECALL_ENV_PREFIX, RECALL_SETTING_OPTION
 from ._typing import HandlerFn
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _setup_subparser(parser: argparse.ArgumentParser, *, required: bool = True) -> None:
@@ -1050,6 +1054,18 @@ def _unregister_browsers() -> int:
     return 0
 
 
+def _package_uninstall_command() -> Path | None:
+    """The command the Mac package's installer wrote for this home, or ``None`` for any other install."""
+    from hermes_mordred.wizard._uninstall_standalone import detect
+    from hermes_mordred.wizard.uninstall_cli import _context_from_environment
+
+    try:
+        found = detect(_context_from_environment())
+    except Exception:  # registering the browsers matters more than offering the uninstall
+        return None
+    return found.wrappers[0] if found is not None and found.wrappers else None
+
+
 def _handle_extension_browsers(args: argparse.Namespace) -> int:
     import shutil
     import sys
@@ -1073,7 +1089,7 @@ def _handle_extension_browsers(args: argparse.Namespace) -> int:
     if launcher is None:
         print("error: the hermes-mordred command is not on PATH", file=sys.stderr)
         return 1
-    written = native_host.install(home, Path(launcher))
+    written = native_host.install(home, Path(launcher), uninstall_command=_package_uninstall_command())
     print(f"Accepted extension IDs: {', '.join(sorted(ids))}")
     for path in written:
         print(f"Registered with {path.parent.parent.name}: {path}")
