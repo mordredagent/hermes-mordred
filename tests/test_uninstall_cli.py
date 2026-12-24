@@ -21,6 +21,7 @@ import pytest
 from ruamel.yaml import YAML
 
 from hermes_mordred.desktop import install as desktop_install
+from hermes_mordred.extension.server_control import LOCK_FILE as SERVER_CONTROL_LOCK
 from hermes_mordred.keyvault import _identity, _runtime_probe
 from hermes_mordred.keyvault._config_bootstrap import _marker_path
 from hermes_mordred.keyvault._memory_hook import memory_marker_path
@@ -252,6 +253,18 @@ class TestFullUninstall:
         # e. data is kept and listed.
         assert installed.root.is_dir()
         assert "Kept (not deleted)" in out and str(installed.root) in out
+
+    def test_the_server_control_lock_is_not_listed_as_data_and_a_purge_removes_it(
+        self, installed: Installed, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        lock = installed.home / "mordred" / SERVER_CONTROL_LOCK
+        lock.touch(mode=0o600)
+
+        assert run_uninstall(installed.context(), UninstallOptions(dry_run=True)) == 0
+        assert lock.name not in capsys.readouterr().out
+
+        uninstall_cli._purge_except_database_lock(installed.home / "mordred")
+        assert not lock.exists()
 
     def test_config_yaml_is_byte_identical(self, installed: Installed) -> None:
         assert run_uninstall(installed.context(), UninstallOptions(yes=True)) == 0

@@ -73,3 +73,11 @@ def _fresh_sessions():
     sessions.close()
     yield
     sessions.close()
+
+
+@pytest.fixture(autouse=True)
+def _no_real_launchctl(tmp_path, monkeypatch):
+    """The native host's server control never reaches this Mac's launchd from a test."""
+    from hermes_mordred.extension import server_control
+
+    monkeypatch.setattr(server_control, "LAUNCHCTL", str(tmp_path / "no-launchctl-in-tests"))

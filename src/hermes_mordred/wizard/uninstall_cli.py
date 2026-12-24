@@ -61,6 +61,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ..extension.server_control import LOCK_FILE as SERVER_CONTROL_LOCK
 from ..keyvault._anchor_keychain import DEFAULT_SERVICE, HELPER_SERVICE
 from ..keyvault._uninstall_authority import UninstallAuthorization
 from . import _term, _uninstall_databases, _uninstall_standalone, _uninstall_windows
@@ -103,6 +104,8 @@ _ANCHOR_SERVICES = (HELPER_SERVICE, DEFAULT_SERVICE)
 
 # The lock pathname must keep its inode even after purge releases its lease.
 _DATABASE_LOCK_NAME = "db-encryption.lock"
+#: Lock files in ``<home>/mordred``: coordination files, not user data.
+_LOCK_NAMES = (_DATABASE_LOCK_NAME, SERVER_CONTROL_LOCK)
 
 #: Human descriptions of what lives under ``<home>/mordred``.
 _DATA_DESCRIPTIONS: dict[str, str] = {
@@ -271,7 +274,7 @@ def _data_inventory(ctx: UninstallContext) -> list[tuple[Path, str]]:
     if mordred.is_dir():
         for child in sorted(mordred.iterdir()):
             name = child.name
-            if name.startswith(".") or name == _DATABASE_LOCK_NAME:
+            if name.startswith(".") or name in _LOCK_NAMES:
                 continue  # coordination files are not retained user data
             description = "audit log" if name.startswith("audit.log") else _DATA_DESCRIPTIONS.get(name, "Mordred state")
             data.append((child, description))

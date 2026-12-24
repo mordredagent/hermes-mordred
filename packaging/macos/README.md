@@ -42,7 +42,8 @@ Mordred.pkg
    - the Bonsai runtime and models;
    - the setup (keys and encryption);
    - the login agents;
-   - the browsers' native messaging host.
+   - the browsers' native messaging host, which also starts and stops the two
+     login services for the extension.
 
    Its log is `~/Library/Logs/Mordred/install.log`.
 

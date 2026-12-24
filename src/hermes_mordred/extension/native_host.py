@@ -3,14 +3,17 @@
 The installer registers ``com.mordred.hermes_mordred`` with each Chromium
 browser it finds (Brave, Chrome). Its manifest names the only extension IDs the
 browser lets launch it, so only the Mordred extension can reach it. The host
-answers two questions:
+answers three questions:
 
 - ``discover``: the extension server's address (its port is chosen at install
-  time, so the extension never asks the user for it);
+  time, so the extension never asks the user for it), and whether the server
+  runs when this host can control it;
 - ``attest``: a ticket for one pending approval. The extension server accepts
   a new browser only with a ticket for that connection's check code, so another
   program (another extension, or a process on the Mac that forges an
-  extension's ``Origin``) cannot raise the Touch ID approval by itself.
+  extension's ``Origin``) cannot raise the Touch ID approval by itself;
+- ``control``: start, restart or stop the server and the small model, when they
+  run as this home's login services (:mod:`.server_control`).
 
 The ticket is an HMAC under a per-home secret (``mordred/native-host.key``,
 mode 0600) over the calling extension's origin and the check code. The host
@@ -40,6 +43,7 @@ from pathlib import Path
 from typing import IO, Any, Final
 
 from ..keyvault._storage import atomic_write
+from . import launch_agent
 
 HOST_NAME: Final = "com.mordred.hermes_mordred"
 #: The Chrome Web Store ID of the Mordred extension (from its manifest key).
@@ -308,8 +312,18 @@ def _write_message(stream: IO[bytes], message: Mapping[str, Any]) -> None:
     stream.flush()
 
 
-def answer(message: Mapping[str, Any], *, home: Path, extension_id: str | None, parent_ok: bool) -> dict[str, Any]:
+def answer(
+    message: Mapping[str, Any],
+    *,
+    home: Path,
+    extension_id: str | None,
+    parent_ok: bool,
+    agents_dir: Path | None = None,
+    run: launch_agent.Runner | None = None,
+) -> dict[str, Any]:
     """The reply to one message from the extension named by ``extension_id``."""
+    from . import server_control
+
     allowed = allowed_extension_ids(home)
     if extension_id is None or (allowed is not None and extension_id not in allowed):
         return {"ok": False, "error": "extension_not_allowed"}
@@ -318,7 +332,12 @@ def answer(message: Mapping[str, Any], *, home: Path, extension_id: str | None, 
     kind = message.get("type")
     if kind == "discover":
         url = read_endpoint(home)
-        return {"ok": True, "url": url} if url else {"ok": False, "error": "server_not_installed"}
+        if not url:
+            return {"ok": False, "error": "server_not_installed"}
+        state = server_control.server_state(home, agents_dir=agents_dir, run=run)
+        return {"ok": True, "url": url} | ({"control": {"server": state}} if state else {})
+    if kind == "control":
+        return server_control.control(home, message.get("action"), agents_dir=agents_dir, run=run)
     if kind == "attest":
         code = message.get("code")
         secret = read_secret(home)
