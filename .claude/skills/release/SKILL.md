@@ -85,6 +85,12 @@ branch and CI gates are the controls.
    entries before publishing. Alpha, beta, RC, and development versions are
    automatically marked as prereleases. Confirm the `github-release` job is
    green and inspect the resulting Release.
+8. From a clean checkout of the release SHA, build, sign and notarize
+   Mordred.pkg, then upload it to the `v<version>` Release and, with
+   `--clobber`, to the permanent `mac-latest` Release behind the fixed download link.
+   Commands: `packaging/macos/README.md`, sections "Signing and notarization"
+   and "Publishing". Never delete the `mac-latest` Release or its tag, and never
+   rename the asset: README and USAGE link to it.
 
 The finalizer (the only job with `contents: write`) runs only after a
 successful production `release` publish. It requires an unyanked wheel and
@@ -113,7 +119,7 @@ versions cannot be uploaded twice. For read-only diagnosis, run
   home, `HERMES_HOME="$(cd "$(mktemp -d)" && pwd -P)"` (a home reached through
   a symlink, such as macOS `/var` or `/tmp`, is refused at startup), never
   against the real `~/.hermes` (step 5 explains why).
-- **Never create the tag or GitHub Release by hand.** `release.yml`'s
+- **Never create the `v<version>` tag or GitHub Release by hand.** `release.yml`'s
   `github-release` job does it after the production release publish. If it
   fails, fix the cause and use **re-run failed jobs** on that run; never
   dispatch a new publish or re-run all jobs.
@@ -123,4 +129,5 @@ versions cannot be uploaded twice. For read-only diagnosis, run
 ## Report
 
 When done, report the version, the PyPI URL of `hermes-mordred`, the tag and
-GitHub Release URL, and any deviation from the runbook.
+GitHub Release URL, whether the fixed Mordred.pkg link serves the new package,
+and any deviation from the runbook.
