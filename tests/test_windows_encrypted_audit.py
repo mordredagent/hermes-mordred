@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, suppress
 from dataclasses import replace
 
@@ -182,6 +183,41 @@ def test_two_writers_checked_rotation_preserves_all_events(fs):
     for candidate in [path, *path.parent.glob("audit.log.*.gz")]:
         values += decrypt(a, candidate, home, backend)
     assert sorted(event["n"] for event in values) == list(range(6))
+
+
+def test_writer_interrupted_between_rotation_and_new_active_keeps_history_and_fails_closed(fs, monkeypatch):
+    a, c, home, backend, _ = enrolled(fs)
+    path = home / "mordred" / "audit.log"
+    p = provider(a, home, backend)
+    survivor, interrupted = p.writer(path), p.writer(path)
+    survivor.append({"n": 0})
+    create = a._RecordedAudit.create
+    armed = [True]
+
+    def interrupt_new_active(self, name, data):
+        if armed[0] and name == path.name:
+            raise KeyboardInterrupt  # stands in for a killed process
+        return create(self, name, data)
+
+    monkeypatch.setattr(a._RecordedAudit, "create", interrupt_new_active)
+    # The canonical session reports the interrupt as an uncertain publication.
+    with pytest.raises(PrivateFSError, match="audit_operation_interrupted"):
+        interrupted.append({"n": 1})
+    # monkeypatch.undo() would also remove the autouse audit boundary.
+    armed[0] = False
+    assert not path.exists()
+    rotated = [entry.name for entry in path.parent.glob("audit.log.*")]
+    assert len(rotated) == 1 and rotated[0].endswith(".gz")
+    with pytest.raises(PrivateFSError, match="audit_active_missing"):
+        survivor.append({"n": 2})
+    with pytest.raises(c.CustodyError, match="poison"):
+        survivor.append({"n": 3})
+    assert not path.exists()
+    p.writer(path).append({"n": 4})
+    entries = []
+    for candidate in [path, *path.parent.glob("audit.log.*")]:
+        entries += decrypt(a, candidate, home, backend)
+    assert sorted(event["n"] for event in entries) == [0, 4]
 
 
 def test_decrypt_callback_explicit_custody_reuses_loan_after_audit_unlock(fs):
@@ -852,17 +888,32 @@ def test_native_home_case_alias_uses_same_owned_role_and_default_loan(fs):
 
 # --- independent writer processes over real lifecycle locks -----------------------
 
-# Three writers contend for real locks; slow Windows runners (2 vCPU, Defender)
-# need well over the old 30 s per child. A stalled writer still fails, with the
-# faulthandler stacks each child prints to stderr after STACK_DUMP_SECONDS.
-CHILDREN_DEADLINE_SECONDS = 120.0
-STACK_DUMP_SECONDS = 60
+# Three writers contend for real locks; healthy children take up to 79 s on slow
+# Windows runners (2 vCPU, Defender), so the deadline only bounds a hang. Each
+# child prints its stacks shortly before it, from a Python timer thread:
+# faulthandler.dump_traceback_later reads the running main thread's frames
+# without the GIL, and healthy Windows children died with 0xC0000005 as it fired.
+CHILDREN_DEADLINE_SECONDS = 180.0
+STACK_DUMP_SECONDS = 150
 
 _CHILD = f"""
-import faulthandler
+import os
 import sys
+import threading
+import traceback
 
-faulthandler.dump_traceback_later({STACK_DUMP_SECONDS})
+
+def dump_stacks():
+    lines = []
+    for ident, frame in sys._current_frames().items():
+        lines += [f"--- thread {{ident}} after {STACK_DUMP_SECONDS} s\\n", *traceback.format_stack(frame)]
+    # Unbuffered: a dump during interpreter exit never holds the sys.stderr lock.
+    os.write(2, "".join(lines).encode("ascii", "backslashreplace"))
+
+
+watchdog = threading.Timer({STACK_DUMP_SECONDS}, dump_stacks)
+watchdog.daemon = True
+watchdog.start()
 from pathlib import Path
 from tests._windows_audit_process_fakes import ProcessBackend, install_boundaries
 from hermes_mordred.keyvault._windows_custody import windows_custody_session
@@ -877,6 +928,33 @@ for n in range(8): writer.append({{'worker':sys.argv[2], 'n':n}})
 writer.close()
 print('committed', flush=True)
 """
+
+
+def _finish_child(child, deadline):
+    try:
+        out, err = child.communicate(timeout=max(1.0, deadline - time.monotonic()))
+        return child.returncode, False, out, err
+    except subprocess.TimeoutExpired:
+        child.kill()
+        try:
+            out, err = child.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            out, err = "", "no output: pipes still open 10 s after kill"
+        return child.returncode, True, out, err
+
+
+def _children_report(results, directory):
+    lines = ["audit writer children failed"]
+    for index, (code, stalled, out, err) in enumerate(results):
+        status = "none" if code is None else f"{code} (0x{code & 0xFFFFFFFF:08X})"
+        lines.append(f"child {index}: returncode={status} stalled={stalled} stdout={out!r}")
+        lines.append(err)
+    try:
+        names = sorted(f"{entry.name}:{entry.stat().st_size}" for entry in directory.iterdir())
+        lines.append("audit directory: " + ", ".join(names))
+    except OSError as error:
+        lines.append(f"audit directory unreadable: {error}")
+    return "\n".join(lines)
 
 
 def test_multiprocess_append_rotation_format_and_custody_serialization(fs):
@@ -896,17 +974,11 @@ def test_multiprocess_append_rotation_format_and_custody_serialization(fs):
     ]
     deadline = time.monotonic() + CHILDREN_DEADLINE_SECONDS
     try:
-        for index, child in enumerate(children):
-            try:
-                out, err = child.communicate(timeout=max(1.0, deadline - time.monotonic()))
-            except subprocess.TimeoutExpired:
-                stalled = []
-                for other in children[index:]:
-                    other.kill()
-                    stalled.append(other.communicate(timeout=10)[1])
-                pytest.fail("stalled audit writer children; stderr (faulthandler stacks):\n" + "\n---\n".join(stalled))
-            assert child.returncode == 0, err
-            assert out.strip() == "committed"
+        # Every pipe is drained at once, so no child blocks on its own output.
+        with ThreadPoolExecutor(len(children)) as pool:
+            results = list(pool.map(lambda child: _finish_child(child, deadline), children))
+        committed = all(code == 0 and not stalled and out.strip() == "committed" for code, stalled, out, _ in results)
+        assert committed, _children_report(results, home / "mordred")
     finally:
         for child in children:
             if child.poll() is None:
