@@ -710,29 +710,6 @@ imports at once (10,000 messages or 5 MiB), stays in place.
 | Wallet command says the extra is missing | Install `ethereum` in the same Hermes environment and restart the server. |
 | Background server cannot open sealed secrets | The vault key is attended; see the unattended-key note in [First run](#first-run). |
 
-### Gmail: sign in with Google
-
-The extension can import Gmail after a Google sign-in instead of an app
-password. Hermes needs a Google Cloud OAuth client of type **Desktop app**:
-
-1. In Google Cloud Console, create a project and enable the **Gmail API**.
-2. Configure the OAuth consent screen (External, your account as a test user)
-   with the scopes `https://mail.google.com/`, `openid` and `email`.
-3. Create an OAuth client ID of type *Desktop app*.
-4. Give its ID and secret to Hermes as `MORDRED_GMAIL_CLIENT_ID` /
-   `MORDRED_GMAIL_CLIENT_SECRET`, or in `config.yaml`:
-
-```yaml
-plugins:
-  mordred_mail:
-    gmail_client_id: 1234-abc.apps.googleusercontent.com
-    gmail_client_secret: GOCSPX-...
-```
-
-While the consent screen is in *Testing*, Google expires the refresh token
-after 7 days; a fetch then fails with `gmail_oauth_expired`: remove the mail
-setup and sign in again. Tor (a SOCKS-only route) is refused.
-
 ## Direct tool calls
 
 Hermes defers plugin tools behind its `tool_search` / `tool_call` bridge,
