@@ -615,7 +615,8 @@ class TestPlan:
 
 def _assert_restart_hint(pkg: Pkg, err: str) -> None:
     """The stopped login services are named, with the commands that start them now; none was started."""
-    assert "Mordred's login services are stopped. They start again at your next login, or now with:" in err
+    assert "are stopped" not in err  # launchd may still run one
+    assert "Those that stopped start again at your next login, or now with:" in err
     for plist in pkg.agents.values():
         assert f"launchctl bootstrap gui/{os.getuid()} {plist}" in err
     assert pkg.mac.did("bootstrap") == []
@@ -701,6 +702,30 @@ class TestUninstall:
 
         assert "the Mordred installer is running" in capsys.readouterr().err
         assert _tree(pkg.tmp) == before and pkg.prompt.asked == [] and pkg.mac.did("bootout") == []
+
+    @pytest.mark.parametrize("status", [127, -9])
+    def test_an_installer_launchctl_gives_no_answer_for_is_refused(
+        self, pkg: Pkg, capsys: pytest.CaptureFixture[str], status: int
+    ) -> None:
+        pkg.mac.unanswered, pkg.mac.no_answer_rc = {standalone.INSTALLER_JOB}, status
+        before = _tree(pkg.tmp)
+
+        assert run_uninstall(pkg.context(), UninstallOptions()) == 1
+
+        err = capsys.readouterr().err
+        assert "could not ask launchd whether the Mordred installer is running (launchctl gave no answer)" in err
+        assert "try again in a minute. Nothing was changed." in err
+        assert _tree(pkg.tmp) == before and pkg.prompt.asked == [] and pkg.mac.did("bootout") == []
+
+    def test_a_session_without_a_gui_domain_is_not_refused(self, pkg: Pkg) -> None:
+        """Over SSH launchctl answers 112 for every service: the domain is not there."""
+        pkg.mac.unanswered, pkg.mac.no_answer_rc = (
+            {standalone.INSTALLER_JOB, *(p.stem for p in pkg.agents.values())},
+            112,
+        )
+
+        assert _plan(pkg).blockers == []
+        assert run_uninstall(pkg.context(), UninstallOptions()) == 0
 
     def test_another_program_from_the_folder_stops_it(self, pkg: Pkg, capsys: pytest.CaptureFixture[str]) -> None:
         pkg.mac.processes = {_OTHER_PID: f"{pkg.home}/hermes-agent/venv/bin/python -m hermes chat --token=abc"}
@@ -1336,7 +1361,8 @@ class TestStopServices:
 
         err = capsys.readouterr().err
         assert f"could not confirm that launchd stopped {label} (launchctl gave no answer); try again" in err
-        assert "launchd did not stop" not in err
+        assert "launchd did not stop" not in err and "are stopped" not in err
+        assert f"  launchctl bootstrap gui/{os.getuid()} {pkg.agents['extension']}\n" in err
         TestUninstall._assert_install_intact(pkg)
         # One call may take minutes to time out: it is not repeated.
         assert len([call for call in pkg.mac.did("print") if call[2].endswith(label)]) == 1

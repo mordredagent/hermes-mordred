@@ -203,10 +203,12 @@ def _apply(agent: Agent, action: Action, run: launch_agent.Runner) -> None:
     if shown.loaded:
         try:
             launch_agent._unload(agent.label, run)
+        except launch_agent.StillLoadedError:
+            raise
         except launch_agent.AgentError:
-            # A bootout can work without an answer in time; a restart that ends there leaves the job down.
-            if _status(agent, run).loaded:
-                raise
+            # A bootout can work without an answer in time, and the job then takes a while to end: a
+            # restart that gives up there leaves it down.
+            launch_agent._wait_unloaded(agent.label, run)
     if action == "stop":
         return
     try:

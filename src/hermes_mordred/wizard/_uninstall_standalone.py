@@ -295,13 +295,14 @@ class StandalonePlan:
     payload: Path | None = None
     package_dir: Path | None = None
     receipt: bool = False
-    installer_job: bool = False
+    #: What launchd says about the installer's job.
+    installer_job: _JobState = "gone"
     installer_pid: int | None = None
     #: Links inside the folder that the database check refuses, with what each points to.
     links: list[tuple[Path, str]] = field(default_factory=list)
     kept: list[tuple[Path, str]] = field(default_factory=list)
     shared: list[str] = field(default_factory=list)
-    #: Login services :func:`stop_services` stopped (they start again at the next login).
+    #: Login services :func:`stop_services` told launchd to stop (a stopped one starts again at the next login).
     stopped: list[LoginAgent] = field(default_factory=list)
 
     @property
@@ -310,6 +311,11 @@ class StandalonePlan:
         reasons = []
         if self.installer_pid is not None:
             reasons.append(f"the Mordred installer is running (pid {self.installer_pid}); wait until it finished")
+        if self.installer_job == "unknown":
+            reasons.append(
+                "could not ask launchd whether the Mordred installer is running (launchctl gave no answer); "
+                "try again in a minute"
+            )
         reasons += [
             f"{link} is a link (to {target}), and the database check refuses links inside the folder: remove the "
             f"link (rm {shlex.quote(str(link))}; what it points to stays) and run again"
@@ -441,16 +447,31 @@ def _backup(home: Path, kept: list[tuple[Path, str]]) -> tuple[Path | None, byte
     return owned
 
 
-def _launchctl_pid(ctx: UninstallContext, uid: int, label: str) -> tuple[bool, int | None]:
-    """Whether launchd knows ``label`` in this login session, and its running pid."""
-    shown = ctx.runner([LAUNCHCTL, "print", f"gui/{uid}/{label}"])
-    if shown.returncode != 0:
-        return False, None
-    for line in (shown.stdout or "").splitlines():
+def _ask_launchd(ctx: UninstallContext, target: str) -> tuple[_JobState, str]:
+    """Whether launchd knows ``target``, and what ``launchctl print`` shows of it.
+
+    Launchctl answers for an unknown service, or in a session without a login
+    window (SSH), with a nonzero exit status. A call that could not run or timed
+    out (the runner's 127), or that a signal ended (negative), is no answer.
+    """
+    shown = ctx.runner([LAUNCHCTL, "print", target])
+    if shown.returncode == 0:
+        return "loaded", shown.stdout or ""
+    return ("unknown" if shown.returncode == 127 or shown.returncode < 0 else "gone"), ""
+
+
+def _job_state(ctx: UninstallContext, target: str) -> _JobState:
+    return _ask_launchd(ctx, target)[0]
+
+
+def _launchctl_pid(ctx: UninstallContext, uid: int, label: str) -> tuple[_JobState, int | None]:
+    """What launchd says about ``label`` in this login session, and its running pid."""
+    state, shown = _ask_launchd(ctx, f"gui/{uid}/{label}")
+    for line in shown.splitlines():
         name, _, value = line.strip().partition(" = ")
         if name == "pid" and value.strip().isdigit():
-            return True, int(value.strip())
-    return True, None
+            return state, int(value.strip())
+    return state, None
 
 
 def _package_items(ctx: UninstallContext, plan: StandalonePlan) -> None:
@@ -552,7 +573,7 @@ def render(plan: StandalonePlan) -> list[str]:
     lines += [f"rename {old} -> {new} (your earlier install's command gets its name back)" for old, new in plan.renames]
     lines += [f"remove the browser registration {path}" for path in plan.manifests]
     lines += [f"remove {path}" for path in plan.user_dirs]
-    if plan.install.package_scope and plan.installer_job:
+    if plan.install.package_scope and plan.installer_job == "loaded":
         lines.append(f"remove the finished installer job {INSTALLER_JOB}")
     if plan.backup is not None:
         verb = "keep" if plan.keep_backup else "remove"
@@ -657,19 +678,6 @@ def _describe(processes: Iterable[tuple[int, str]], prefixes: Sequence[str]) -> 
     return ", ".join(f"pid {pid}: {program(command)}" for pid, command in processes)
 
 
-def _job_state(ctx: UninstallContext, target: str) -> _JobState:
-    """Whether launchd still knows ``target``.
-
-    Launchctl answers for an unknown service with a nonzero exit status. A call
-    that could not run or timed out (the runner's 127), or that a signal ended
-    (negative), is no answer.
-    """
-    status = ctx.runner([LAUNCHCTL, "print", target]).returncode
-    if status == 0:
-        return "loaded"
-    return "unknown" if status == 127 or status < 0 else "gone"
-
-
 def _target(plan: StandalonePlan, agent: LoginAgent) -> str:
     return f"gui/{plan.uid}/{agent.label}"
 
@@ -733,11 +741,15 @@ def stop_services(ctx: UninstallContext, plan: StandalonePlan) -> str | None:
 
 
 def restart_lines(plan: StandalonePlan) -> list[str]:
-    """After a refusal: the login services :func:`stop_services` stopped, and how to start them now."""
+    """After a refusal: how to start the login services :func:`stop_services` told launchd to stop.
+
+    Launchd may still run the last one: the refusal can be that it did not stop.
+    """
     if not plan.stopped:
         return []
     return [
-        "Mordred's login services are stopped. They start again at your next login, or now with:",
+        "The uninstall told launchd to stop Mordred's login services. "
+        "Those that stopped start again at your next login, or now with:",
         *(
             f"  launchctl bootstrap gui/{plan.uid} {shlex.quote(str(agent.plist))}"
             for agent in plan.stopped
@@ -820,7 +832,7 @@ def _remove_agents(ctx: UninstallContext, plan: StandalonePlan) -> None:
             print(f"launchd did not stop {agent.label}.", file=sys.stderr)
         elif state == "unknown":
             print(f"Could not confirm that launchd stopped {agent.label}: launchctl gave no answer.", file=sys.stderr)
-    if plan.install.package_scope and plan.installer_job:
+    if plan.install.package_scope and plan.installer_job == "loaded":
         target = f"gui/{plan.uid}/{INSTALLER_JOB}"
         ctx.runner([LAUNCHCTL, "bootout", target])
         state = _job_state(ctx, target)
@@ -934,7 +946,7 @@ def _receipt_left(ctx: UninstallContext, plan: StandalonePlan) -> _Verdict:
 
 def _installer_job_left(ctx: UninstallContext, plan: StandalonePlan) -> _Verdict:
     target = f"gui/{plan.uid}/{INSTALLER_JOB}"
-    if plan.install.package_scope and plan.installer_job and _job_state(ctx, target) != "gone":
+    if plan.install.package_scope and plan.installer_job == "loaded" and _job_state(ctx, target) != "gone":
         return "run", f"launchctl bootout {target}"
     return None
 

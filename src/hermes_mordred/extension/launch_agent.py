@@ -72,6 +72,10 @@ class AgentError(Exception):
     """A refusal with a one-line, content-free message for the CLI."""
 
 
+class StillLoadedError(AgentError):
+    """launchd still knew a job after the whole wait for it."""
+
+
 def _platform() -> str:
     """Platform admission seam; never patch process-global ``sys.platform``."""
     return sys.platform
@@ -311,10 +315,14 @@ def _unload(label: str, run: Runner) -> None:
     label meanwhile fails (launchctl exit 5).
     """
     run(["bootout", f"{_domain()}/{label}"])
+    _wait_unloaded(label, run)
+
+
+def _wait_unloaded(label: str, run: Runner) -> None:
     waited = 0.0
     while run(["print", f"{_domain()}/{label}"]).returncode == 0:
         if waited >= UNLOAD_WAIT_SECONDS:
-            raise AgentError(f"launchd did not stop {label}; try again in a minute.")
+            raise StillLoadedError(f"launchd did not stop {label}; try again in a minute.")
         time.sleep(_UNLOAD_POLL_SECONDS)
         waited += _UNLOAD_POLL_SECONDS
 
@@ -331,7 +339,7 @@ def uninstall(label: str, *, agents_dir: Path | None = None, run: Runner = _laun
         path.unlink()
     try:
         _unload(label, run)
-    except AgentError as exc:
+    except StillLoadedError as exc:
         raise AgentError(
             f"the login service's file {path} {'was removed' if installed else 'is already gone'}, but launchd "
             f"still runs {label}. Stop it with:\n  launchctl bootout {_domain()}/{label}"

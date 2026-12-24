@@ -495,11 +495,53 @@ def test_a_server_launchd_never_lets_go_of_is_a_failure(mac: Mac, action: str) -
     assert ("bootstrap", mac.server) not in mac.launchd.writes
 
 
+def test_a_job_that_stays_is_waited_for_once(bare: Mac) -> None:
+    """A second wait would use up the time of the action."""
+    bare.launchd.jobs = {bare.server: 11}
+    bare.launchd.sticky = {bare.server}
+    assert bare.control("stop") == {"ok": False, "error": "launchd_failed"}
+    looks = sum(argv[0] == "print" and argv[1].endswith(bare.server) for argv in bare.launchd.calls)
+    assert looks <= launch_agent.UNLOAD_WAIT_SECONDS / launch_agent._UNLOAD_POLL_SECONDS + 3
+
+
+def test_after_a_bootout_without_an_answer_a_launchctl_that_stays_silent_is_asked_once(bare: Mac) -> None:
+    """Each call may take ten seconds."""
+    bare.launchd.jobs = {bare.server: 11}
+
+    def run(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        if args[0] == "bootout":
+            bare.launchd.silent = {"print", "bootout", "bootstrap"}
+        return bare.launchd(args)
+
+    assert control(bare.home, "restart", agents_dir=bare.agents, run=run) == {"ok": False, "error": "launchd_failed"}
+    verbs = [argv[0] for argv in bare.launchd.calls]
+    assert verbs[verbs.index("bootout") :] == ["bootout", "print"]
+
+
+@pytest.mark.parametrize("verb", ["bootout", "print"])
+def test_a_job_that_does_not_go_after_a_call_without_an_answer_is_a_failure(bare: Mac, verb: str) -> None:
+    bare.launchd.jobs = {bare.server: 11}
+    bare.launchd.sticky = {bare.server}
+    failed: list[str] = []
+
+    def run(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        done = bare.launchd(args)
+        if args[0] == verb and bare.launchd.writes and not failed:
+            failed.append(verb)
+            raise AgentError("launchctl did not answer in time.")
+        return done
+
+    assert control(bare.home, "restart", agents_dir=bare.agents, run=run) == {"ok": False, "error": "launchd_failed"}
+    assert failed == [verb] and bare.launchd.writes == [("bootout", bare.server)]
+
+
+@pytest.mark.parametrize("linger", [0, 5])  # polls that still find the job as it shuts down
 @pytest.mark.parametrize(("action", "jobs"), [("restart", {"server": 99, "model": 99}), ("stop", {})])
 def test_a_bootout_that_worked_without_an_answer_does_not_end_the_action(
-    mac: Mac, action: str, jobs: dict[str, int]
+    mac: Mac, action: str, jobs: dict[str, int], linger: int
 ) -> None:
     """Ending a restart there would leave the server down."""
+    mac.launchd.linger = linger
 
     def run(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
         done = mac.launchd(args)
