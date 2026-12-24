@@ -135,8 +135,11 @@ def execute(  # noqa: C901, PLR0912, PLR0915 - explicit ordered platform lifecyc
     for target, item in targets:
         if restoration_fingerprint(target) != item.file_observation:
             raise DatabaseRefused("restoration targets changed after confirmation; review a new plan")
-        if (target.gateways or cli._default_gateways)(target.home):
-            raise DatabaseRefused(f"Hermes is running for {target.home}; stop it before uninstall")
+        gateways = (target.gateways or cli._default_gateways)(target.home)
+        if gateways:
+            raise DatabaseRefused(
+                f"a Hermes gateway is running ({', '.join(gateways)}); stop it before you uninstall {target.home}"
+            )
     if _uninstall_databases.needed(ctx.home):
         from ..dbcrypt import database_status
 

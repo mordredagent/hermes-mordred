@@ -55,3 +55,21 @@ def _fresh_trust_store():
     trust.set_store(None)
     yield
     trust.set_store(None)
+
+
+@pytest.fixture(autouse=True)
+def _reader_record_in_the_test_home(tmp_path, monkeypatch):
+    """Deletes and imports of chat sessions touch the durable reader record: keep it in the test's home."""
+    from hermes_mordred.privacy_check import hooks
+
+    monkeypatch.setattr(hooks, "_reader_home", lambda state: tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_sessions():
+    """Each test opens the chat sessions' state.db under its own home."""
+    from hermes_mordred.extension import sessions
+
+    sessions.close()
+    yield
+    sessions.close()

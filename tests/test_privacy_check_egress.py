@@ -480,6 +480,31 @@ def test_cli_edits_only_the_tool_egress_section(tmp_path: Path):
     assert "evil.example" not in egress.load_policy(config).blocklist
 
 
+def test_cli_set_accepts_every_level_including_the_default():
+    import argparse
+
+    from hermes_mordred.wizard import cli
+
+    parser = argparse.ArgumentParser()
+    cli._setup_subparser(parser)
+    egress_sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction)).choices["egress"]
+    set_parser = next(a for a in egress_sub._actions if isinstance(a, argparse._SubParsersAction)).choices["set"]
+    level_action = next(a for a in set_parser._actions if a.dest == "level")
+    assert tuple(level_action.choices or ()) == egress.LEVELS
+    args = parser.parse_args(["egress", "set", egress.DEFAULT_LEVEL])
+    assert (args.egress_command, args.level, args.func) == ("set", egress.DEFAULT_LEVEL, cli._handle_egress)
+
+
+def test_cli_set_restores_the_default_level(tmp_path: Path):
+    from hermes_mordred.wizard import egress_cli
+
+    config = tmp_path / "config.yaml"
+    config.write_text("plugins:\n  mordred_privacy_check:\n    tool_egress:\n      level: lockdown\n")
+    assert egress.load_policy(config).level == "lockdown"
+    assert egress_cli.egress_set(egress.DEFAULT_LEVEL, config_path=config) == 0
+    assert egress.load_policy(config).level == egress.DEFAULT_LEVEL
+
+
 def test_tainted_session_cannot_write_private_data_to_disk():
     policy = egress.EgressPolicy(level="search")
     egress.mark_tainted("tainted-3")

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Install the Hermes Agent commit the standalone installer ships, then Mordred.
 
-PyPI's hermes-agent releases that carry Mordred's current host surface declare
+PyPI's hermes-agent 0.19.0, Mordred's minimum, declares
 ``requires_python <3.14``, so a plain ``pip install -e .`` on Python 3.14
-resolves an old release that no shipped install runs. The macOS installer
+finds no release that satisfies the requirement. The macOS installer
 (``scripts/install-standalone.sh``) instead runs Python 3.14 against a pinned
 upstream source commit. This tool reproduces that combination for the CI 3.14
 worker, in the order ``scripts/install.sh`` uses:
@@ -12,7 +12,7 @@ worker, in the order ``scripts/install.sh`` uses:
    and install it editable -- upstream refuses wheel builds, so a
    ``pip install git+...`` requirement cannot work;
 2. install this checkout editable with ``--no-deps`` -- a source Hermes reports
-   version 0.0.0, which can never satisfy ``hermes-agent>=0.13.0``;
+   version 0.0.0, which can never satisfy ``hermes-agent>=0.19.0``;
 3. install Mordred's remaining requirements for the chosen extras with every
    package Hermes installed pinned as a constraint.
 

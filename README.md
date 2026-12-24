@@ -1,6 +1,6 @@
 # hermes-mordred
 
-[![Latest release (including pre-releases)](https://img.shields.io/github/v/release/mordredagent/hermes-mordred?include_prereleases&sort=date&label=release&color=orange)](https://github.com/mordredagent/hermes-mordred/releases)
+[![Latest release (including pre-releases)](https://img.shields.io/github/v/release/mordredagent/hermes-mordred?include_prereleases&sort=date&filter=v*&label=release&color=orange)](https://github.com/mordredagent/hermes-mordred/releases)
 [![PyPI](https://img.shields.io/pypi/v/hermes-mordred)](https://pypi.org/project/hermes-mordred/)
 [![CI](https://github.com/mordredagent/hermes-mordred/actions/workflows/ci.yml/badge.svg)](https://github.com/mordredagent/hermes-mordred/actions/workflows/ci.yml)
 
@@ -30,6 +30,7 @@ The package registers one Hermes plugin, `mordred` (a single
 | `dbcrypt` | SQLCipher encryption of Hermes's SQLite databases |
 | `e2e` | Read-only Telegram tools for the Hermes agent |
 | `activity` | Encrypted record of browser activity for Hermes (preview) |
+| `recall` | Searches the encrypted `mordred.db` and adds matching events to chats |
 | `wizard` | The `hermes-mordred` CLI |
 
 Enabling or disabling `mordred` turns every component on or off together.
@@ -38,19 +39,20 @@ to 0.1.0a20 (`mordred_network`, ...) with `mordred`.
 
 ## Requirements
 
-- Python 3.11 or newer and `hermes-agent>=0.13.0`.
+- Python 3.11 or newer and `hermes-agent>=0.19.0`.
 - macOS or Linux with TPM 2.0; scoped native Windows support.
   What each platform supports is in
   [Platform limits](https://github.com/mordredagent/hermes-mordred/blob/main/docs/USAGE.md#platform-limits).
 
 ## Install on a Mac (recommended): Mordred.pkg
 
-On a Mac with Apple silicon, download **Mordred.pkg** from the
-[latest release](https://github.com/mordredagent/hermes-mordred/releases),
-open it and follow the installer. It installs a pinned Hermes Agent and
-Mordred together into `~/.hermes-mordred`, creates the keys and encrypts
-`.env`, memory and the databases; nothing is typed, and you confirm with
-Touch ID twice. An existing `~/.hermes` or Hermes Desktop is left alone.
+On a Mac with Apple silicon, download
+[**Mordred.pkg**](https://github.com/mordredagent/hermes-mordred/releases/download/mac-latest/Mordred.pkg)
+(this link always gives the newest one), open it and follow the installer. It
+installs a pinned Hermes Agent and Mordred together into `~/.hermes-mordred`,
+creates the keys and encrypts `.env`, memory and the databases; nothing is
+typed, and you confirm with Touch ID twice. An existing `~/.hermes` or Hermes
+Desktop is left alone.
 
 ```sh
 hermes-mordred status        # check the result
@@ -59,7 +61,7 @@ hermes-mordred hermes chat   # run Hermes through the package
 
 Keep the keyvault backup that setup saves to
 `~/Downloads/mordred-keyvault-backup.mrkv` somewhere other than the Mac. To
-update, open a newer Mordred.pkg. Details:
+update, download it again from the same link and open it. Details:
 [Mac package (Mordred.pkg)](https://github.com/mordredagent/hermes-mordred/blob/main/docs/USAGE.md#mac-package-mordredpkg).
 
 ## Install into an existing Hermes (from PyPI)
@@ -119,8 +121,9 @@ Hermes versions omit package entry points from `hermes plugins list`.
 
 The [usage guide](https://github.com/mordredagent/hermes-mordred/blob/main/docs/USAGE.md)
 covers installation, first run, recovery, destructive commands, upgrades,
-removal, the preview features and the security boundary. Contributors start
-with [AGENTS.md](https://github.com/mordredagent/hermes-mordred/blob/main/AGENTS.md).
+removal, the Telegram, mail and browser extension previews and the security
+boundary. Contributors start with
+[AGENTS.md](https://github.com/mordredagent/hermes-mordred/blob/main/AGENTS.md).
 
 ## License
 

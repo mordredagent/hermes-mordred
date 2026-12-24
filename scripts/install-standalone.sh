@@ -22,9 +22,9 @@ readonly HERMES_AGENT_REPO="NousResearch/hermes-agent"
 readonly HERMES_AGENT_COMMIT="620ceb86fc753ef538fac5151c13edc0623ef1f6"
 readonly MORDRED_REPO="mordredagent/hermes-mordred"
 readonly MORDRED_REF="main"
-# A small Bonsai model (translation, recommendations; always running) and a
-# larger Gemma 4 E4B (headlines, topics; started only while it has work).
-# Both are always installed.
+# A small Bonsai model (recommendations; always running) and a larger Gemma 4
+# E4B (headlines, topics; started only while it has work). Translation runs on
+# either one, as the user chooses in the extension. Both are always installed.
 readonly SMALL_MODEL_REPO="prism-ml/Ternary-Bonsai-2-2B-mlx-2bit"
 readonly SMALL_MODEL_REVISION="1c6cbae21f8c38830ce337972b46fdae7b18eaaa"
 readonly LARGE_MODEL_REPO="mlx-community/gemma-4-E4B-it-qat-4bit"

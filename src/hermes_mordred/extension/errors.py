@@ -102,6 +102,9 @@ _SAFE_EXCEPTION_CODES = {
     # published; the subclass comes first in each MRO walk.
     "ExtensionStorageUncertain": "storage_uncertain",
     "ExtensionStorageError": "storage_unavailable",
+    # extension.sessions: the chat turn's session (Hermes's state.db).
+    "SessionsUnavailable": "sessions_unavailable",
+    "SessionNotFound": "session_not_found",
     "WalletConfigError": "wallet_config_invalid",
     "WalletNotConfigured": "wallet_not_configured",
     "TransactionFieldsMissing": "transaction_fields_missing",

@@ -123,15 +123,12 @@ def hardware_backend(home: Path | None = None) -> Any:
 
 
 def _audit_sink(entry: dict[str, Any]) -> None:
-    try:
-        import logging
+    """Best-effort and silent: the audit sink must never break the TEE call path."""
+    import logging
 
-        from ..._core._audit_support import build_audit_writer, safe_audit_append
+    from ..._core._audit_support import append_profile_audit
 
-        writer = build_audit_writer(_home() / "mordred" / "audit.log")
-        safe_audit_append(writer, entry, logger=logging.getLogger(__name__))
-    except Exception:  # noqa: S110 - audit sink must never break the TEE call path
-        pass
+    append_profile_audit(entry, logger=logging.getLogger(__name__), home=_home, level=None)
 
 
 class TeeSecretStore:

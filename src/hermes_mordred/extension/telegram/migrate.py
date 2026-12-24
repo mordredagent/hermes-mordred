@@ -557,17 +557,12 @@ def error_code(exc: BaseException) -> str:
 
 def audit_event(decision: str, counts: Mapping[str, int], *, mode: str, error: str | None = None) -> None:
     """One best-effort ``telegram.migrate_store`` entry through the shared audit writer (counts and codes only)."""
-    try:
-        from ..._core._audit_support import build_audit_writer, safe_audit_append
-        from ..._core._home import hermes_home
+    from ..._core._audit_support import append_profile_audit
 
-        entry: dict[str, Any] = {"event": AUDIT_EVENT, "decision": decision, "reason": None, "mode": mode, **counts}
-        if error is not None:
-            entry["error"] = error
-        writer = build_audit_writer(hermes_home() / "mordred" / "audit.log")
-        safe_audit_append(writer, entry, logger=_log)
-    except Exception as exc:
-        _log.debug("telegram migrate-store audit append failed (%s)", type(exc).__name__)
+    entry: dict[str, Any] = {"event": AUDIT_EVENT, "decision": decision, "reason": None, "mode": mode, **counts}
+    if error is not None:
+        entry["error"] = error
+    append_profile_audit(entry, logger=_log, message="telegram migrate-store audit append failed (%s)")
 
 
 def _dry_run(archive: ArchiveStore, store: ImportStore) -> Outcome:

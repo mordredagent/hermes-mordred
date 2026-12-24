@@ -412,6 +412,31 @@ def test_full_record_refuses_new_sessions_and_evicts_nothing(tmp_path: Path) -> 
     assert _reader_sessions.load(tmp_path) == full
 
 
+def test_forget_removes_one_digest_and_keeps_the_rest(tmp_path: Path) -> None:
+    assert _reader_sessions.forget(tmp_path, "a") is False  # no record at all
+    assert not (tmp_path / "mordred").exists()
+    for name in ("a", "b", "c"):
+        _reader_sessions.record(tmp_path, name)
+    assert _reader_sessions.forget(tmp_path, "b") is True
+    assert _reader_sessions.load(tmp_path) == (_reader_sessions.digest("a"), _reader_sessions.digest("c"))
+    assert _reader_sessions.forget(tmp_path, "b") is False
+
+
+def test_forget_frees_a_slot_in_a_full_record(tmp_path: Path) -> None:
+    ids = [_sid() for _ in range(_reader_sessions.MAX_ENTRIES)]
+    _seed_record(tmp_path, _reader_sessions._encode([_reader_sessions.digest(i) for i in ids]))
+    assert _reader_sessions.forget(tmp_path, ids[7])
+    _reader_sessions.record(tmp_path, "one-more")
+    assert len(_reader_sessions.load(tmp_path)) == _reader_sessions.MAX_ENTRIES
+
+
+def test_contains_sees_a_forgotten_session_as_absent(tmp_path: Path) -> None:
+    _reader_sessions.record(tmp_path, "a")
+    assert _reader_sessions.contains(tmp_path, "a")  # cached from here on
+    _reader_sessions.forget(tmp_path, "a")
+    assert not _reader_sessions.contains(tmp_path, "a")
+
+
 def test_full_record_blocks_new_reader_sessions_in_the_hook(hook: _Hook) -> None:
     ids = [_sid() for _ in range(_reader_sessions.MAX_ENTRIES)]
     full = tuple(_reader_sessions.digest(i) for i in ids)

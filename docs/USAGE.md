@@ -10,7 +10,10 @@ the `hermes-mordred` command; it works before Mordred is configured.
 
 ### Mac package (Mordred.pkg)
 
-On a Mac with Apple silicon, open **Mordred.pkg** and follow the installer.
+On a Mac with Apple silicon, download
+[**Mordred.pkg**](https://github.com/mordredagent/hermes-mordred/releases/download/mac-latest/Mordred.pkg),
+open it and follow the installer. The link stays the same for every version
+and always gives the newest package.
 Nothing is installed first and nothing is typed: you confirm with Touch ID
 twice, near the end. Setup then continues in the background with a progress
 window; if it stops (for example after a restart), open Mordred.pkg again and
@@ -29,8 +32,8 @@ keep a private copy somewhere other than the Mac.
 Hermes runs through the package's command: `hermes-mordred hermes chat`,
 `hermes-mordred hermes setup model`, and every other Hermes command after
 `hermes-mordred hermes`. `hermes-mordred hermes update` is refused because
-this Hermes is pinned; open Mordred.pkg again to update. If macOS refuses an
-unsigned package, allow it once in System Settings > Privacy & Security
+this Hermes is pinned; to update, download Mordred.pkg again and open it. If
+macOS refuses an unsigned package, allow it once in System Settings > Privacy & Security
 ("Open Anyway"). An earlier `scripts/install.sh` install stays as it is; its
 `~/.local/bin/hermes-mordred` is renamed `hermes-mordred-previously-installed`
 until the package is uninstalled. Build, contents and safe trial runs:
@@ -295,8 +298,8 @@ Policy modes (`hermes-mordred configure`; `policy show` prints the result):
 - `off` disables policy enforcement.
 
 `hermes-mordred egress set LEVEL` separately limits what the agent's tools may
-send out (`lockdown`, `search`, `blocklist`, `off`). The default level,
-when none is set, is `ask`.
+send out (`lockdown`, `search`, `ask`, `blocklist`, `off`). The default level,
+when none is set, is `ask`; `hermes-mordred egress set ask` restores it.
 
 ## Platform limits
 
@@ -366,8 +369,9 @@ This release registers `com.mordred.hermes_mordred`, which the browser
 extension asks for, and leaves the earlier file in place; browser extension
 0.3.x asks only for `com.mordred.hermes`. `update` and **Update Mordred** do
 not register the host. After upgrading such an install with either of them,
-run `hermes-mordred extension browsers install` (the installer does this
-itself), then delete the earlier files:
+run `hermes-mordred extension browsers install` (opening Mordred.pkg again
+does this itself; `scripts/install.sh` does not), then delete the earlier
+files:
 
 ```sh
 rm -f ~/Library/Application\ Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.mordred.hermes.json \
@@ -379,7 +383,9 @@ Those releases also named their login services
 `com.mordred.hermes.model-small.<hash>`; this release names them
 `com.mordred.hermes_mordred.*`. Neither the upgrade, the installer,
 `extension agent uninstall` nor `hermes-mordred uninstall` stops or removes
-the earlier ones, and an earlier one keeps its port while the new one starts.
+the earlier ones, and an earlier one keeps holding its port: Mordred.pkg then
+starts the new one on another free port, and `extension agent install` (which
+binds 47711 or its `--port`) cannot start the new one at all.
 Before upgrading such an install, stop and delete them, then re-run the
 installer (or, for a Hermes Desktop or `~/.hermes` home,
 `hermes-mordred extension agent install`):
@@ -450,9 +456,12 @@ deletes keys and data as with `--erase-encrypted`, and removes the `/Library`
 files and package receipt (`sudo` asks for your password), login services,
 browser registrations, installer caches and logs, the keyvault backup file,
 the command and finally the folder. Another program running from the folder
-stops it before anything is removed. The backup file alone restores the
-keyvault on another Mac: copy it first or pass `--keep-backup-file` (a file of
-another keyvault, or one changed after the plan, is kept). Shared items stay:
+stops it before anything is removed. For the default folder, a Hermes gateway
+of another home does not stop it: only a gateway recorded in the
+`gateway_state.json` of this folder or of its profiles does. The backup file
+alone restores the keyvault on another Mac: copy it first or pass
+`--keep-backup-file` (a file of another keyvault, or one changed after the
+plan, is kept). Shared items stay:
 the PATH lines Hermes Agent's installer added, uv and Hugging Face caches,
 `~/models` and macOS privacy permissions. Status 0 means everything in the
 plan is gone; status 1 (for example after a declined password) prints the
@@ -669,6 +678,32 @@ which macOS keeps login services out of. At start the server asks once for
 Touch ID to open the vault; if nobody answers, it runs with the vault locked
 and refuses browsers with `vault_locked` until the extension's **Unlock**
 button is approved.
+
+The extension's chat conversations are Hermes sessions with source
+`extension` in `state.db`. The extension lists them and continues any of
+them; it reaches only its own sessions, never those of the CLI, a gateway or
+another client. A conversation that another client continued until Hermes
+compressed it belongs to that client, and the extension no longer lists it.
+Clearing the history in the extension deletes the session. Titles are unique
+across all Hermes sessions, so a title that another client's session has is
+refused.
+
+A session holds the questions as they were sent, with the page address, the
+selection and the search results added to them, and the answers as they were
+shown. Tool calls, tool results, reasoning and the memory added to a turn are
+not stored. Other Hermes clients can find these sessions with their
+`session_search` tool, which the extension chat itself is never offered. The
+sessions are encrypted at rest only when Hermes's databases are encrypted
+(see [Encrypt conversation databases](#encrypt-conversation-databases)); then
+a server process that did not load SQLCipher refuses to open them. Reader mode
+lasts until a new session.
+
+The single conversation that older versions kept in
+`<HERMES_HOME>/extension/history.enc` is imported as one session when the
+server first opens the sessions, and the file is removed once the import reads
+back. The imported conversation stays in reader mode if it was in it. A file
+that no longer decrypts (after a re-pairing), or that holds more than Hermes
+imports at once (10,000 messages or 5 MiB), stays in place.
 
 | Symptom | Resolution |
 |---|---|

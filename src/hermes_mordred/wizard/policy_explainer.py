@@ -224,7 +224,7 @@ def reload(*, out: Any = sys.stdout) -> int:
     """Reset the cached privacy_check PluginState in this process.
 
     Note: live sessions in OTHER processes are unaffected; users must
-    restart those. This is documented in the wizard README.
+    restart those.
 
     The poison flag is intentionally NOT cleared by reload (it is a
     process-lifetime invariant). If the calling process is poisoned the

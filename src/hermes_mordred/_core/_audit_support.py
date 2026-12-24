@@ -23,6 +23,9 @@ Single-sources the following audit-log concerns:
   wrappers remain useful as cheap references and preserve their test
   ``cache_clear()`` API, but clearing one never closes or replaces the shared
   writer that another plugin may still be using.
+* :func:`append_profile_audit` -- the never-raising "one entry to
+  ``<home>/mordred/audit.log``" call used by CLI, Telegram and import code
+  that has no long-lived writer of its own.
 
 The registry deliberately retains writers until process shutdown. In
 particular, policy reloads must not wipe an ``EncryptedWriter``'s active DEK
@@ -42,7 +45,7 @@ import atexit
 import logging
 import os
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -144,6 +147,39 @@ def build_audit_writer(path: Path, *, keyvault_home: Path | None = None) -> Writ
                 )
             _warn_if_plaintext_restart_required(normalized, normalized_home, writer)
         return writer
+
+
+def append_profile_audit(
+    entry: Mapping[str, Any],
+    *,
+    logger: logging.Logger,
+    home: Callable[[], Path] | None = None,
+    level: int | None = logging.DEBUG,
+    message: str = "audit append failed (%s)",
+) -> None:
+    """Best-effort append of ``entry`` to ``<home>/mordred/audit.log``; never raises ``Exception``.
+
+    ``home`` is a zero-argument callable resolved inside the guard, so a
+    failing home lookup is swallowed like a failing write; ``None`` means
+    :func:`hermes_mordred._core._home.hermes_home`. Callers pass their own
+    module-level ``_home`` (looked up at call time) so tests that patch it
+    keep working.
+
+    A failure is logged on ``logger`` as ``message % type(exc).__name__`` at
+    ``level``, or not at all when ``level`` is ``None``. Only the class name is
+    logged: callers can run inside transport exception handlers whose chain
+    may carry response bytes or credential-bearing paths.
+    """
+    try:
+        if home is None:
+            from ._home import hermes_home
+
+            home = hermes_home
+        writer = build_audit_writer(home() / "mordred" / "audit.log")
+        safe_audit_append(writer, entry, logger=logger)
+    except Exception as exc:
+        if level is not None:
+            logger.log(level, message, type(exc).__name__)
 
 
 def _warn_if_plaintext_restart_required(path: Path, keyvault_home: Path, writer: Writer) -> None:

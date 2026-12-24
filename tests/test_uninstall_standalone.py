@@ -1095,6 +1095,70 @@ class TestUninstall:
         assert pkg.mac.removed_trees == []
 
 
+class TestGatewaysOfOtherHomes:
+    """The default package home is dedicated to the bundled Hermes, so only its own gateways stop the uninstall."""
+
+    @staticmethod
+    def _set_gateways(
+        monkeypatch: pytest.MonkeyPatch, *, scanned: Sequence[int] = (), recorded: dict[Path, int] | None = None
+    ) -> None:
+        """Fake the process-table scan (any home) and the gateway each home's ``gateway_state.json`` records."""
+        by_home = recorded or {}
+
+        def describe(pid: int) -> _runtime_probe.GatewayRuntime:
+            return _runtime_probe.GatewayRuntime(pid=pid, python=Path(f"/python-{pid}"))
+
+        monkeypatch.setattr(
+            _runtime_probe, "discover_running_gateway_runtimes", lambda **_kw: [describe(pid) for pid in scanned]
+        )
+        monkeypatch.setattr(
+            _runtime_probe,
+            "discover_state_file_gateway_runtimes",
+            lambda home: [describe(by_home[home])] if home in by_home else [],
+        )
+
+    @pytest.mark.parametrize("with_profile", [False, True])
+    def test_a_gateway_of_another_home_does_not_stop_the_uninstall(
+        self, pkg: Pkg, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], with_profile: bool
+    ) -> None:
+        if with_profile:
+            seed_private_directory(pkg.home / "profiles")
+            seed_private_directory(pkg.home / "profiles" / "work")
+        self._set_gateways(monkeypatch, scanned=[_OTHER_PID])
+        ctx = pkg.context(gateways=None)
+
+        rc = run_uninstall(ctx, UninstallOptions())
+
+        out, err = capsys.readouterr()
+        assert rc == 0, out + err
+        assert "gateway is running" not in out
+        assert ctx.home_removed and not pkg.home.exists()
+
+    @pytest.mark.parametrize("owner", [".", "profiles/work"])
+    def test_a_gateway_recorded_in_the_home_or_a_profile_stops_it_by_pid(
+        self, pkg: Pkg, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], owner: str
+    ) -> None:
+        seed_private_directory(pkg.home / "profiles")
+        seed_private_directory(pkg.home / "profiles" / "work")
+        self._set_gateways(monkeypatch, recorded={pkg.home / owner: _OTHER_PID})
+
+        assert run_uninstall(pkg.context(gateways=None), UninstallOptions()) == 1
+
+        assert "a Hermes gateway is running (pid 4343 (/python-4343)); stop it" in capsys.readouterr().err
+        assert pkg.home.is_dir() and pkg.mac.removed_trees == []
+
+    def test_a_custom_package_home_still_stops_for_any_gateway(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        pkg = _make(tmp_path, home_name="mordred-test", record=True, home_created="1")
+        self._set_gateways(monkeypatch, scanned=[_OTHER_PID])
+
+        assert run_uninstall(pkg.context(gateways=None), UninstallOptions()) == 1
+
+        assert "a Hermes gateway is running (pid 4343 (/python-4343)); stop it" in capsys.readouterr().err
+        assert pkg.home.is_dir()
+
+
 class _Exited(Exception):
     pass
 

@@ -261,8 +261,6 @@ shows English.
 
 ## Signing and notarization
 
-> Not exercised yet: the package has only been built unsigned.
-
 An unsigned package is rejected by Gatekeeper. The person installing has to
 allow it once in **System Settings → Privacy & Security → Open Anyway**. To hand
 the package to people, Apple's usual path is:
@@ -273,6 +271,31 @@ the package to people, Apple's usual path is:
 3. `xcrun notarytool submit dist/Mordred.pkg --keychain-profile PROFILE --wait`
 4. `xcrun stapler staple dist/Mordred.pkg`
 5. `spctl -a -vv -t install dist/Mordred.pkg` should then say `accepted`.
+
+## Publishing
+
+The download link is the same for every version:
+<https://github.com/mordredagent/hermes-mordred/releases/download/mac-latest/Mordred.pkg>.
+It is the asset of one permanent GitHub Release, tagged `mac-latest`; only the file in
+it is replaced. The `v<version>` Release keeps its own copy, for that version.
+GitHub's `releases/latest/download/` link does not work here: it skips
+prereleases, and every alpha is one.
+
+Upload the signed, notarized and stapled package, and only after the `spctl`
+check above says `accepted`:
+
+```bash
+gh release upload "v<version>" dist/Mordred.pkg --repo mordredagent/hermes-mordred
+gh release upload mac-latest dist/Mordred.pkg --clobber --repo mordredagent/hermes-mordred
+curl -fsSL https://github.com/mordredagent/hermes-mordred/releases/download/mac-latest/Mordred.pkg | shasum -a 256
+shasum -a 256 dist/Mordred.pkg    # the same hash
+```
+
+`--clobber` deletes the old file before it uploads the new one, so the link
+gives a 404 for a moment. The `mac-latest` tag stays on its original commit and says
+nothing about the version of the package.
+
+## The Secure Enclave helper
 
 The Secure Enclave helper is built on the user's Mac, which is why the Command
 Line Tools are needed. A helper built and signed ahead of time, shipped in the

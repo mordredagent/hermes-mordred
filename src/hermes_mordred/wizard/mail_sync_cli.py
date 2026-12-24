@@ -153,13 +153,9 @@ def _lock(home: Path) -> contextlib.AbstractContextManager[None]:
 
 
 def _audit(entry: Mapping[str, Any]) -> None:
-    try:
-        from .._core._audit_support import build_audit_writer, safe_audit_append
+    from .._core._audit_support import append_profile_audit
 
-        writer = build_audit_writer(_home() / "mordred" / "audit.log")
-        safe_audit_append(writer, entry, logger=_LOG)
-    except Exception as exc:
-        _LOG.debug("mail audit append failed (%s)", type(exc).__name__)
+    append_profile_audit(entry, logger=_LOG, home=_home, message="mail audit append failed (%s)")
 
 
 #: The explicit repair of a native key without sealed credentials (or credentials without their key).

@@ -56,7 +56,7 @@ HISTORY_MAX_TOOL_BYTES: Final = 4096
 #: Hermes platforms (the ``platform`` of ``pre_llm_call``) whose turns are the user's own words by default: the
 #: local interactive surfaces. ``cli`` is the classic CLI, ``hermes -z``, ``/background`` and a gateway session on
 #: the local platform; ``tui`` is ``hermes --tui`` (also inside the desktop app's terminal pane); ``desktop`` is
-#: the desktop app's chat panel (hermes-agent 0.19.0; the 0.13.0 floor has ``cli`` and ``tui`` only).
+#: the desktop app's chat panel (hermes-agent 0.19.0).
 DEFAULT_HUMAN_PLATFORMS: Final[frozenset[str]] = frozenset({"cli", "tui", "desktop"})
 #: Platforms Hermes gives turns that are never a person's message: a delegated task, a scheduled job, the skill
 #: curator. ``history_human_platforms`` may not name them.

@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from hermes_mordred.extension import extension_api, extension_history, extension_pairing
+from hermes_mordred.extension import extension_api, extension_pairing, sessions
 
 
 @pytest.fixture(autouse=True)
@@ -118,20 +118,22 @@ class _FakeWS:
         self.raw.append(data)
 
 
-def test_serving_a_suffix_does_not_modify_encrypted_history(
+def test_serving_a_suffix_does_not_modify_the_stored_session(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     messages = [
         {"role": "user", "content": "old" * 80},
         {"role": "assistant", "content": "newest"},
     ]
-    extension_history.save_messages(messages)
+    sid = sessions.active_session()
+    sessions.append_messages(sid, messages)
     expected_suffix = {
         "id": "persist",
         "type": "history_result",
         "status": "ok",
         "turns": [messages[-1]],
         "truncated": True,
+        "session_id": sid,
     }
     monkeypatch.setattr(extension_api, "MAX_WS_FRAME_CHARS", len(_frame(expected_suffix)))
     ws = _FakeWS()
@@ -141,7 +143,7 @@ def test_serving_a_suffix_does_not_modify_encrypted_history(
 
     assert json.loads(ws.raw[-1]) == expected_suffix
     assert len(ws.raw[-1]) <= extension_api.MAX_WS_FRAME_CHARS
-    assert extension_history.load_messages() == messages
+    assert [{"role": m["role"], "content": m["content"]} for m in sessions.load_messages(sid)] == messages
 
 
 def test_undecryptable_history_is_flagged_additively() -> None:
@@ -156,3 +158,15 @@ def test_undecryptable_history_is_flagged_additively() -> None:
         "turns": [],
         "truncated": False,
     }
+
+
+def test_the_session_id_is_additive_and_counted_in_the_bound() -> None:
+    turns = [{"role": "user", "content": "a" * 50}, {"role": "assistant", "content": "b"}]
+    complete = extension_api._bounded_history_result("s", turns, session_id="20261221_120000_cafebabe")
+    assert complete["session_id"] == "20261221_120000_cafebabe" and complete["truncated"] is False
+
+    limit = len(_frame(complete)) - 1
+    bounded = extension_api._bounded_history_result("s", turns, max_chars=limit, session_id="20261221_120000_cafebabe")
+    assert bounded["truncated"] is True and bounded["session_id"] == "20261221_120000_cafebabe"
+    assert len(_frame(bounded)) <= limit
+    assert "session_id" not in extension_api._bounded_history_result("s", turns)

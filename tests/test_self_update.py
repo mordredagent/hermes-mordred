@@ -53,7 +53,7 @@ class FakeRunner:
         freeze: str = "",
         requirements: str = "",
         closure: str | None = "aiohttp\nhermes-agent\nruamel-yaml\n",
-        floor: str = ">=0.13.0\t0.22.0",
+        floor: str = ">=0.19.0\t0.22.0",
         fail: str | None = None,
         check_codes: list[int] | None = None,
         rollback_code: int = 0,
@@ -921,20 +921,22 @@ class TestApply:
     @pytest.mark.parametrize(
         ("line", "unmet"),
         [
-            (">=0.13.0\t0.22.0", False),
-            (">=0.13.0\t0.0.0", True),
-            (">=0.13.0\t", True),
+            (">=0.19.0\t0.22.0", False),
+            (">=0.19.0\t0.19.0", False),
+            (">=0.19.0\t0.18.2", True),
+            (">=0.19.0\t0.0.0", True),
+            (">=0.19.0\t", True),
             ("\t0.22.0", False),
             (">=0.30.0a1\t0.30.0a2", False),
             ("garbage\t0.22.0", False),
-            (">=0.13.0\tunknown", True),
+            (">=0.19.0\tunknown", True),
         ],
     )
     def test_hermes_floor_rule(self, line: str, unmet: bool) -> None:
         assert (core._hermes_floor_unmet(line) is not None) is unmet
 
     def test_hermes_floor_placeholder_version_is_undetermined_not_too_old(self) -> None:
-        message = core._hermes_floor_unmet(">=0.13.0\t0.0.0")
+        message = core._hermes_floor_unmet(">=0.19.0\t0.0.0")
         assert message is not None and "no Hermes version could be determined" in message
         assert "update Hermes first" not in message
 
@@ -947,7 +949,7 @@ class TestApply:
             "class _Info:\n    base_version = '0.22.0'\n\ndef get_version_info():\n    return _Info()\n",
             encoding="utf-8",
         )
-        dists = (("hermes_agent-0.0.0", ""), ("hermes_mordred-0.3.0a2", "Requires-Dist: hermes-agent>=0.13.0\n"))
+        dists = (("hermes_agent-0.0.0", ""), ("hermes_mordred-0.3.0a2", "Requires-Dist: hermes-agent>=0.19.0\n"))
         for name, requires in dists:
             info = site / f"{name}.dist-info"
             info.mkdir()
@@ -957,7 +959,7 @@ class TestApply:
         script = f"import sys; sys.path.insert(0, {str(site)!r})\n" + core._HERMES_FLOOR_SCRIPT
         done = subprocess.run([sys.executable, "-I", "-c", script, "hermes-mordred"], capture_output=True, text=True)
         assert done.returncode == 0, done.stderr
-        assert done.stdout == ">=0.13.0\t0.22.0\n"
+        assert done.stdout == ">=0.19.0\t0.22.0\n"
         assert core._hermes_floor_unmet(done.stdout) is None
 
     def test_new_conflict_is_a_warning_only_when_it_was_clean_before(self, tmp_path: Path) -> None:

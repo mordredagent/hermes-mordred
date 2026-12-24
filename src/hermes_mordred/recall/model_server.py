@@ -58,6 +58,8 @@ STOP_TIMEOUT_SECONDS: Final = 30.0
 #: Added to the idle time before a scheduled idle check, so the check never runs just short of it.
 IDLE_RELEASE_MARGIN_SECONDS: Final = 1.0
 _POLL_SECONDS: Final = 1.0
+#: How often a caller waiting for another's load checks whether it was cancelled.
+_LOCK_POLL_SECONDS: Final = 0.2
 
 #: What the server gets from Hermes's environment: what any process needs (its user,
 #: locale, temporary folder and ``PATH``) and the model libraries' own settings.
@@ -201,6 +203,9 @@ class OnDemandServer:
         self._ready = False
         self._busy = 0
         self._loading = False
+        #: When the process now loading was started: the start timeout runs from it, whoever waits.
+        self._load_started: float | None = None
+        #: Last time a caller got the server (or it was started); a caller that gave up does not count.
         self._last_used = clock()
         if stop_at_exit:
             atexit.register(self.stop)
@@ -209,22 +214,36 @@ class OnDemandServer:
     def owned(self) -> bool:
         return self._pid is not None
 
-    def ensure(self, on_loading: Callable[[], None] = lambda: None) -> bool:
+    def ensure(
+        self, on_loading: Callable[[], None] = lambda: None, cancelled: Callable[[], bool] = lambda: False
+    ) -> bool:
         """A server answering at the endpoint, started (and waited for) when none is; ``False`` if none came up.
 
-        ``on_loading`` is called once when the caller has to wait for the model to load.
+        ``on_loading`` is called once when the caller has to wait for the model to load. A caller for whom
+        ``cancelled`` turns true gets ``False`` without waiting further, while it waits for another caller's
+        load or for its own; it never starts the server. A load it began goes on: the next caller waits for
+        the same process, until the start timeout counted from when the process started, and the idle check
+        (counted from then too, as such a caller never used the server) stops it when no caller comes.
         """
+        if cancelled():
+            return False
         told_loading = self._loading
         if told_loading:
             on_loading()  # another request is loading it; this one waits for the lock below
-        with self._lock:
-            self._last_used = self._clock()
+        if not self._acquire(cancelled):
+            return False
+        try:
+            if cancelled():
+                return False
             if self._ready and self._running():
+                self._last_used = self._clock()
                 return True
             self._ready = False
             if self._probe(self.base_url):
                 self._adopt()
                 self._ready = True
+                self._load_started = None
+                self._last_used = self._clock()
                 return True
             if not self._running():
                 self._start()
@@ -232,13 +251,17 @@ class OnDemandServer:
                 on_loading()
             self._loading = True
             try:
-                return self._wait_ready()
+                return self._wait_ready(cancelled)
             finally:
                 self._loading = False
+        finally:
+            self._lock.release()
 
-    def using(self, on_loading: Callable[[], None] = lambda: None) -> contextlib.AbstractContextManager[bool]:
-        """``with server.using() as up:`` around one request, so an idle stop never cuts it."""
-        return _Using(self, on_loading)
+    def using(
+        self, on_loading: Callable[[], None] = lambda: None, cancelled: Callable[[], bool] = lambda: False
+    ) -> contextlib.AbstractContextManager[bool]:
+        """``with server.using() as up:`` around one request, so an idle stop never cuts it (see :meth:`ensure`)."""
+        return _Using(self, on_loading, cancelled)
 
     def release_if_idle(self) -> bool:
         """Stop a server Hermes runs once nothing has used it for ``idle_s``; whether it was stopped."""
@@ -291,22 +314,36 @@ class OnDemandServer:
                 start_new_session=True,
             )
         self._pid = int(self._proc.pid)
+        self._load_started = self._last_used = self._clock()
         self._pid_path.write_text(f"{self._pid}\n")
         _log.info("recall model: started (pid %d), waiting for it to load", self._pid)
 
-    def _wait_ready(self) -> bool:
+    def _acquire(self, cancelled: Callable[[], bool]) -> bool:
+        """Takes the lock, which a load holds for minutes; ``False`` (lock not taken) once ``cancelled``."""
+        while not self._lock.acquire(timeout=_LOCK_POLL_SECONDS):
+            if cancelled():
+                return False
+        return True
+
+    def _wait_ready(self, cancelled: Callable[[], bool]) -> bool:
         if not self._running():
             return False
-        started = self._clock()
+        if self._load_started is None:  # a server that stopped answering: its timeout runs from now
+            self._load_started = self._clock()
+        started = self._load_started
         while self._clock() - started < self._start_timeout:
             if self._probe(self.base_url):
                 self._ready = True
-                self._last_used = self._clock()
+                self._load_started = None
+                self._last_used = self._clock()  # before the caller counts as busy: no idle stop in between
                 _log.info("recall model: ready after %ds", int(self._clock() - started))
                 return True
             if not self._running():
                 _log.info("recall model: exited while loading (see %s)", self._log_path.name)
                 self._forget()
+                return False
+            if cancelled():
+                _log.info("recall model: request cancelled while the model loads; the load goes on")
                 return False
             self._sleep(_POLL_SECONDS)
         _log.info("recall model: not ready after %ds, stopping it", int(self._start_timeout))
@@ -343,22 +380,32 @@ class OnDemandServer:
         self._proc = None
         self._pid = None
         self._ready = False
+        self._load_started = None
         with contextlib.suppress(OSError):
             self._pid_path.unlink()
 
 
 class _Using:
-    def __init__(self, server: OnDemandServer, on_loading: Callable[[], None]) -> None:
+    """Counts the request as busy only when the server came up: a caller that got ``False`` (perhaps cancelled
+    while another load holds the lock) neither uses the server nor waits for the lock again."""
+
+    def __init__(self, server: OnDemandServer, on_loading: Callable[[], None], cancelled: Callable[[], bool]) -> None:
         self._server = server
         self._on_loading = on_loading
+        self._cancelled = cancelled
+        self._held = False
 
     def __enter__(self) -> bool:
-        up = self._server.ensure(self._on_loading)
-        with self._server._lock:
-            self._server._busy += 1
+        up = self._server.ensure(self._on_loading, self._cancelled)
+        if up:
+            with self._server._lock:
+                self._server._busy += 1
+        self._held = up
         return up
 
     def __exit__(self, *_exc: object) -> None:
+        if not self._held:
+            return
         with self._server._lock:
             self._server._busy -= 1
             self._server._last_used = self._server._clock()

@@ -86,6 +86,7 @@ from ._uninstall_hermes_env import (
 
 if TYPE_CHECKING:
     from .._core._database_lifecycle import ExclusiveLease
+    from ..keyvault._runtime_probe import GatewayRuntime
     from ..keyvault.anchor import AnchorStore
     from ..keyvault.wrap import NativeBackend
     from ._flow_session import FlowSession
@@ -334,10 +335,22 @@ def _workspace_note() -> str | None:
     return None
 
 
+def _describe_gateways(gateways: Sequence[GatewayRuntime]) -> list[str]:
+    """The pid (when known) and interpreter of each gateway, for the plan's note and the refusal."""
+    return [f"pid {g.pid} ({g.python})" if g.pid is not None else str(g.python) for g in gateways]
+
+
 def _default_gateways(home: Path) -> list[str]:
     from .memory_cli import _running_gateways
 
-    return [f"pid {g.pid} ({g.python})" if g.pid is not None else str(g.python) for g in _running_gateways(home)]
+    return _describe_gateways(_running_gateways(home))
+
+
+def _list_recorded_gateways(home: Path) -> list[str]:
+    """Only the gateway recorded in ``home``'s ``gateway_state.json``, for a home dedicated to the bundled Hermes."""
+    from ..keyvault._runtime_probe import discover_state_file_gateway_runtimes
+
+    return _describe_gateways(discover_state_file_gateway_runtimes(home))
 
 
 def _plan_standalone(
@@ -967,6 +980,9 @@ def run_uninstall(ctx: UninstallContext, opts: UninstallOptions) -> int:
         return _uninstall_windows.erase_refusal()
     standalone = _uninstall_standalone.detect(ctx) if ctx.mac_package else None
     opts = _effective_options(opts, standalone)
+    if standalone is not None and standalone.package_scope and ctx.gateways is None:
+        # Set in place: profile contexts copy it, and the caller reads ``home_removed`` from this same object.
+        ctx.gateways = _list_recorded_gateways
     try:
         plan = build_plan(ctx, opts, standalone=standalone)
     except (OSError, RuntimeError) as exc:
