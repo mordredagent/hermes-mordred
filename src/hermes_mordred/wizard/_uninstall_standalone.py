@@ -48,7 +48,6 @@ from __future__ import annotations
 import contextlib
 import functools
 import os
-import plistlib
 import shlex
 import shutil
 import signal
@@ -59,6 +58,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
+from ..extension.launch_agent import EXTENSION_PREFIX, MODEL_PREFIX
+from ..extension.launch_agent import agent_owner as _agent_owner
+from ..extension.launch_agent import resolved as _resolved
+from ..extension.launch_agent import same_path as _same_path
 from ..keyvault._backup_file import HEAD_BYTES, embedded_digest
 from ._uninstall_hermes_env import _first_lines, _has_installer_marker
 
@@ -88,8 +91,6 @@ PREVIOUS_SUFFIX: Final = "-previously-installed"
 #: The record ``install-standalone.sh`` leaves in the folder (``version=1``, ``bin_dir=...``, ``home_created=0|1``).
 RECORD_NAME: Final = ".mordred-standalone"
 DEFAULT_HOME_NAME: Final = ".hermes-mordred"
-EXTENSION_PREFIX: Final = "com.mordred.hermes_mordred.extension."
-MODEL_PREFIX: Final = "com.mordred.hermes_mordred.model-small."
 INSTALLER_JOB: Final = "com.mordred.installer.run"
 RECEIPT: Final = "com.mordred.installer"
 #: The package's files, below the system root.
@@ -175,16 +176,6 @@ def home_is_removable(home: Path, user_home: Path) -> bool:
     if user.is_relative_to(resolved):
         return False
     return not any(path.is_relative_to(resolved) for path in held)
-
-
-def _same_path(text: str, home: Path) -> bool:
-    if text == str(home):
-        return True
-    candidate = Path(text)
-    try:
-        return candidate.is_absolute() and candidate.resolve() == home.resolve()
-    except (OSError, RuntimeError):
-        return False
 
 
 def is_wrapper(path: Path, home: Path) -> bool:
@@ -334,45 +325,6 @@ class StandalonePlan:
         if self.receipt:
             commands.append([PKGUTIL, "--forget", RECEIPT])
         return commands
-
-
-def _load_plist(path: Path) -> dict[str, object] | None:
-    try:
-        with path.open("rb") as handle:
-            data = plistlib.load(handle)
-    except Exception:  # an untrusted file: plistlib also raises ExpatError, AttributeError, ...
-        return None
-    return data if isinstance(data, dict) else None
-
-
-def _agent_owner(path: Path, home: Path) -> tuple[bool, str]:
-    """Whether the login service ``path`` belongs to ``home``, and why not."""
-    if path.is_symlink() or not path.is_file():
-        return False, "not a regular file"
-    data = _load_plist(path)
-    if data is None or data.get("Label") != path.stem:
-        return False, "its label does not match its file name"
-    label = path.stem
-    if label.startswith(EXTENSION_PREFIX):
-        env = data.get("EnvironmentVariables")
-        where = env.get("HERMES_HOME") if isinstance(env, dict) else None
-        where = where if isinstance(where, str) else data.get("WorkingDirectory")
-        if isinstance(where, str) and _same_path(where, home):
-            return True, ""
-        return False, "the extension server of another Hermes home"
-    arguments = data.get("ProgramArguments")
-    program = arguments[0] if isinstance(arguments, list) and arguments else None
-    runtime = home / "models" / "runtime"
-    if isinstance(program, str) and (program.startswith(f"{runtime}/") or program.startswith(f"{_resolved(runtime)}/")):
-        return True, ""
-    return False, "the model server of another Mordred folder"
-
-
-def _resolved(path: Path) -> Path:
-    try:
-        return path.resolve()
-    except (OSError, RuntimeError):
-        return path
 
 
 def _owned_agents(home: Path, agents_dir: Path, kept: list[tuple[Path, str]]) -> list[LoginAgent]:

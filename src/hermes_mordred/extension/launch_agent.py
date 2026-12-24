@@ -41,6 +41,9 @@ from typing import Final
 from ..config import launchers
 
 BASE_LABEL: Final = "com.mordred.hermes_mordred.extension"
+#: The labels of any other home's server, and of the small model's service (one per Mordred folder).
+EXTENSION_PREFIX: Final = "com.mordred.hermes_mordred.extension."
+MODEL_PREFIX: Final = "com.mordred.hermes_mordred.model-small."
 #: The console script the agent runs. Hermes's runtime bootstrap (the ``.pth``
 #: that installs database encryption into the process) recognises a process by
 #: this name; ``python -m hermes_mordred.extension`` would run without it, and
@@ -95,6 +98,57 @@ def label_for(home: Path) -> str:
 
 def plist_path(label: str, agents_dir: Path | None = None) -> Path:
     return (agents_dir or Path.home() / "Library" / "LaunchAgents") / f"{label}.plist"
+
+
+def same_path(text: str, home: Path) -> bool:
+    """Whether the absolute path ``text`` names ``home``."""
+    if text == str(home):
+        return True
+    candidate = Path(text)
+    try:
+        return candidate.is_absolute() and candidate.resolve() == home.resolve()
+    except (OSError, RuntimeError):
+        return False
+
+
+def load_plist(path: Path) -> dict[str, object] | None:
+    """The property list in ``path``, or ``None`` when it does not hold one."""
+    try:
+        with path.open("rb") as handle:
+            data = plistlib.load(handle)
+    except Exception:  # an untrusted file: plistlib also raises ExpatError, AttributeError, ...
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def agent_owner(path: Path, home: Path) -> tuple[bool, str]:
+    """Whether the login service ``path`` belongs to ``home``, and why not."""
+    if path.is_symlink() or not path.is_file():
+        return False, "not a regular file"
+    data = load_plist(path)
+    if data is None or data.get("Label") != path.stem:
+        return False, "its label does not match its file name"
+    label = path.stem
+    if label == BASE_LABEL or label.startswith(EXTENSION_PREFIX):
+        env = data.get("EnvironmentVariables")
+        where = env.get("HERMES_HOME") if isinstance(env, dict) else None
+        where = where if isinstance(where, str) else data.get("WorkingDirectory")
+        if isinstance(where, str) and same_path(where, home):
+            return True, ""
+        return False, "the extension server of another Hermes home"
+    arguments = data.get("ProgramArguments")
+    program = arguments[0] if isinstance(arguments, list) and arguments else None
+    runtime = home / "models" / "runtime"
+    if isinstance(program, str) and (program.startswith(f"{runtime}/") or program.startswith(f"{resolved(runtime)}/")):
+        return True, ""
+    return False, "the model server of another Mordred folder"
+
+
+def resolved(path: Path) -> Path:
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError):
+        return path
 
 
 def copied_environment(environ: Mapping[str, str], home: Path) -> dict[str, str]:
