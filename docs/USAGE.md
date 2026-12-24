@@ -10,7 +10,10 @@ the `hermes-mordred` command; it works before Mordred is configured.
 
 ### Mac package (Mordred.pkg)
 
-On a Mac with Apple silicon, open **Mordred.pkg** and follow the installer.
+On a Mac with Apple silicon, download
+[**Mordred.pkg**](https://github.com/mordredagent/hermes-mordred/releases/download/mac-latest/Mordred.pkg),
+open it and follow the installer. The link stays the same for every version
+and always gives the newest package.
 Nothing is installed first and nothing is typed: you confirm with Touch ID
 twice, near the end. Setup then continues in the background with a progress
 window; if it stops (for example after a restart), open Mordred.pkg again and
@@ -29,8 +32,8 @@ keep a private copy somewhere other than the Mac.
 Hermes runs through the package's command: `hermes-mordred hermes chat`,
 `hermes-mordred hermes setup model`, and every other Hermes command after
 `hermes-mordred hermes`. `hermes-mordred hermes update` is refused because
-this Hermes is pinned; open Mordred.pkg again to update. If macOS refuses an
-unsigned package, allow it once in System Settings > Privacy & Security
+this Hermes is pinned; to update, download Mordred.pkg again and open it. If
+macOS refuses an unsigned package, allow it once in System Settings > Privacy & Security
 ("Open Anyway"). An earlier `scripts/install.sh` install stays as it is; its
 `~/.local/bin/hermes-mordred` is renamed `hermes-mordred-previously-installed`
 until the package is uninstalled. Build, contents and safe trial runs:
