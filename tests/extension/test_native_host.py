@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import plistlib
 import stat
 import subprocess
@@ -388,7 +389,37 @@ def test_install_registers_the_browsers_when_the_uninstall_script_cannot_be_writ
     (home / "bin" / "mordred-uninstall.command").mkdir(parents=True)
     written = native_host.install(home, tmp_path / "hermes-mordred", support=support, uninstall_command=tmp_path / "w")
     assert sorted(written) == sorted([brave, chrome])
-    assert "cannot offer the uninstall" in capsys.readouterr().err
+    script = home / "bin" / "mordred-uninstall.command"
+    assert capsys.readouterr().err == f"warning: the extension cannot offer the uninstall: {script}: File exists\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the Mac package installs on macOS only")
+@pytest.mark.parametrize("mode", [0o775, 0o757, 0o755])
+def test_install_warns_when_others_can_write_to_the_uninstall_scripts_folder(home, tmp_path, capsys, mode):
+    """The host refuses such a script, so the button would be missing without a word."""
+    folder = home / "bin"
+    folder.mkdir()
+    folder.chmod(mode)
+    native_host.install(home, tmp_path / "hermes-mordred", support=tmp_path / "s", uninstall_command=tmp_path / "w")
+    assert (folder / "mordred-uninstall.command").exists()
+    assert folder.stat().st_mode & 0o777 == mode
+    # Nothing for 0755, although Terminal.app is absent here.
+    expected = f"warning: the extension cannot offer the uninstall: others can write to {folder}\n"
+    assert capsys.readouterr().err == ("" if mode == 0o755 else expected)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the Mac package installs on macOS only")
+def test_install_warns_when_the_uninstall_scripts_folder_is_a_link(home, tmp_path, capsys):
+    (tmp_path / "real-bin").mkdir(mode=0o755)
+    previous = os.umask(0)  # a link's own mode is no reason to say that others can write to the folder
+    try:
+        (home / "bin").symlink_to(tmp_path / "real-bin")
+    finally:
+        os.umask(previous)
+    native_host.install(home, tmp_path / "hermes-mordred", support=tmp_path / "s", uninstall_command=tmp_path / "w")
+    script = home / "bin" / "mordred-uninstall.command"
+    problem = f"{script} is not a private file in a folder of yours"
+    assert capsys.readouterr().err == f"warning: the extension cannot offer the uninstall: {problem}\n"
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the Mac package installs on macOS only")

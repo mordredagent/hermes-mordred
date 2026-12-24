@@ -47,7 +47,7 @@ _OPEN_ENV: Final = ("HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "SSH_AUTH_SOCK
 _OPEN_PATH: Final = "/usr/bin:/bin:/usr/sbin:/sbin"
 
 
-def _script(home: Path) -> Path:
+def script_path(home: Path) -> Path:
     return home / "bin" / SCRIPT_NAME
 
 
@@ -57,7 +57,7 @@ def script_text(command: Path) -> str:
 
 def write_script(home: Path, command: Path) -> Path:
     """Write the script that runs ``command uninstall`` (mode 0700); an ``OSError`` when a link is in its place."""
-    path = _script(home)
+    path = script_path(home)
     path.parent.mkdir(parents=True, exist_ok=True)
     remove_script(home)
     # O_EXCL: whatever is still at this path is not ours, and a link is never followed.
@@ -69,7 +69,7 @@ def write_script(home: Path, command: Path) -> Path:
 
 def remove_script(home: Path) -> None:
     """Remove the script; anything but a regular file stays."""
-    path = _script(home)
+    path = script_path(home)
     if path.is_file() and not path.is_symlink():
         path.unlink()
 
@@ -90,7 +90,7 @@ def _only_ours(found: os.stat_result) -> bool:
 
 def _script_is_sound(home: Path) -> bool:
     """Whether the script is a generated one that only this user can change or replace."""
-    path = _script(home)
+    path = script_path(home)
     folder = path.parent.lstat()
     if not stat.S_ISDIR(folder.st_mode) or not _only_ours(folder):
         return False
@@ -101,6 +101,17 @@ def _script_is_sound(home: Path) -> bool:
     head = _SCRIPT_HEAD.encode()
     with path.open("rb") as handle:
         return handle.read(len(head)) == head
+
+
+def refusal(home: Path) -> str | None:
+    """Why the script in ``home`` is not safe to offer, or ``None``; the platform and Terminal.app do not count."""
+    if _script_is_sound(home):
+        return None
+    path = script_path(home)
+    folder = path.parent.lstat()
+    if stat.S_ISDIR(folder.st_mode) and folder.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        return f"others can write to {path.parent}"
+    return f"{path} is not a private file in a folder of yours"
 
 
 def _open_env() -> dict[str, str]:
@@ -144,7 +155,7 @@ def _open_once(home: Path, run: OpenRunner) -> dict[str, Any]:
     atomic_write(stamp, b"")
     opened = False
     try:
-        opened = run([OPEN, "-a", str(TERMINAL), str(_script(home))]) == 0
+        opened = run([OPEN, "-a", str(TERMINAL), str(script_path(home))]) == 0
     finally:
         if not opened:
             stamp.unlink(missing_ok=True)

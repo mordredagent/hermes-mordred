@@ -226,10 +226,13 @@ def _set_uninstall_script(home: Path, command: Path | None) -> None:
     try:
         if command is None:
             uninstall_terminal.remove_script(home)
-        else:
-            uninstall_terminal.write_script(home, command)
+            return
+        uninstall_terminal.write_script(home, command)
+        problem = uninstall_terminal.refusal(home)
     except OSError as exc:
-        print(f"warning: the extension cannot offer the uninstall: {exc.strerror or exc}", file=sys.stderr)
+        problem = f"{uninstall_terminal.script_path(home)}: {exc.strerror or exc}"
+    if problem is not None:
+        print(f"warning: the extension cannot offer the uninstall: {problem}", file=sys.stderr)
 
 
 def _manifest_owner(path: Path) -> str | None:
