@@ -21,6 +21,8 @@ import pytest
 from ruamel.yaml import YAML
 
 from hermes_mordred.desktop import install as desktop_install
+from hermes_mordred.extension import launch_agent
+from hermes_mordred.extension.server_control import LOCK_FILE as SERVER_CONTROL_LOCK
 from hermes_mordred.keyvault import _identity, _runtime_probe
 from hermes_mordred.keyvault._config_bootstrap import _marker_path
 from hermes_mordred.keyvault._memory_hook import memory_marker_path
@@ -28,6 +30,7 @@ from hermes_mordred.keyvault._seckey_errors import _application_tag
 from hermes_mordred.keyvault.memory_crypto import is_sealed
 from hermes_mordred.wizard import (
     _runtime_gate,
+    _uninstall_coordinator,
     _uninstall_standalone,
     config_decrypt_cli,
     encryption_cli,
@@ -44,7 +47,7 @@ from hermes_mordred.wizard._uninstall_hermes_env import (
 )
 from hermes_mordred.wizard.env_file_writer import DotEnvFileWriter
 from hermes_mordred.wizard.policy_writer import PolicySnapshot, PolicyWriter
-from hermes_mordred.wizard.uninstall_cli import UninstallContext, UninstallOptions, run_uninstall
+from hermes_mordred.wizard.uninstall_cli import UninstallContext, UninstallOptions, UninstallPlan, run_uninstall
 from tests._checked_fixture_helpers import file_symlink as file_symlink
 from tests._platform_test_helpers import posix_modes as posix_modes
 from tests._platform_test_helpers import require_legacy_encrypted_database_custody, require_legacy_sealed_install
@@ -53,6 +56,7 @@ from ._checked_fixture_helpers import seed_private_directory, seed_private_text
 from ._checked_fixture_helpers import tmp_path as tmp_path
 from ._helpers import _init_empty_vault
 from ._keyvault_fakes import FakeAnchorStore, FakeBackend
+from ._server_control_probe import BUSY, FAILED, Browser, held, lock_path
 from ._wizard_vault_cli_helpers import _native_backend
 
 # Written the way Mordred's round-trip writer serializes YAML, so the restored
@@ -141,6 +145,10 @@ def _snapshot(home: Path) -> dict[str, bytes]:
     for name in _MEMORIES:
         files[f"memories/{name}"] = (home / "memories" / name).read_bytes()
     return files
+
+
+def _names(folder: Path) -> list[str]:
+    return sorted(child.name for child in folder.iterdir())
 
 
 def _yaml(path: Path) -> object:
@@ -252,6 +260,17 @@ class TestFullUninstall:
         # e. data is kept and listed.
         assert installed.root.is_dir()
         assert "Kept (not deleted)" in out and str(installed.root) in out
+
+    def test_the_server_control_lock_is_not_listed_as_data(
+        self, installed: Installed, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        lock_path(installed.home).touch(mode=0o600)
+
+        assert run_uninstall(installed.context(), UninstallOptions(dry_run=True)) == 0
+        assert SERVER_CONTROL_LOCK not in capsys.readouterr().out
+
+        assert run_uninstall(installed.context(), UninstallOptions(yes=True)) == 0
+        assert SERVER_CONTROL_LOCK not in capsys.readouterr().out
 
     def test_config_yaml_is_byte_identical(self, installed: Installed) -> None:
         assert run_uninstall(installed.context(), UninstallOptions(yes=True)) == 0
@@ -404,8 +423,8 @@ class TestEraseEncrypted:
         assert len([call for call in installed.backend.calls if call[0] == "ecdh"]) == 1
         assert not (home / ".env").exists() and not (home / "config.yaml").exists()
         assert not any((home / "memories" / name).exists() for name in _MEMORIES)
-        # User data is gone; the database coordination inode stays available.
-        assert list((home / "mordred").iterdir()) == [home / "mordred" / "db-encryption.lock"]
+        # User data is gone; the coordination inodes stay available.
+        assert _names(home / "mordred") == ["db-encryption.lock", SERVER_CONTROL_LOCK]
         assert not installed.root.exists()
         assert not (home / "plugins" / "mordred").exists()
         assert installed.runner.uninstalls
@@ -441,7 +460,7 @@ class TestPurge:
         assert rc == 0
         assert events == ["telegram", "keyvault"]
         assert len(prompt.asked) == 1  # --yes skips the plain question, never the typed one
-        assert list((installed.home / "mordred").iterdir()) == [installed.home / "mordred" / "db-encryption.lock"]
+        assert _names(installed.home / "mordred") == ["db-encryption.lock", SERVER_CONTROL_LOCK]
         assert not installed.root.exists()
         label = _identity.vault_identity(installed.root)
         assert installed.store.read(label) is None
@@ -872,6 +891,7 @@ class TestDatabaseUninstall:
         _migrate.journal_path(installed.home).write_text(
             json.dumps({"direction": direction, "swaps": [{"path": str(database.path), "prepared": str(prepared)}]})
         )
+        lock_path(installed.home).touch(mode=0o600)  # a confirmed uninstall makes it
         before = _tree(installed.home)
         assert run_uninstall(installed.context(), UninstallOptions(yes=True)) == 1
         assert _tree(installed.home) == before
@@ -1200,10 +1220,113 @@ finally:
     assert lock.stat().st_ino == original_inode
     assert probe() == 0
     assert lock.stat().st_ino == original_inode
-    assert list(lock.parent.iterdir()) == [lock]
+    assert set(_names(lock.parent)) - {SERVER_CONTROL_LOCK} == {lock.name}
     plan = uninstall_cli.build_plan(ctx, UninstallOptions())
     assert plan.nothing_to_do
     assert lock not in [path for path, _description in plan.data]
+
+
+class TestServerControlLock:
+    """The browser extension cannot start or stop the server while the uninstall runs."""
+
+    @pytest.fixture
+    def browser(self, installed: Installed, monkeypatch: pytest.MonkeyPatch) -> Browser:
+        monkeypatch.setattr(launch_agent, "_platform", lambda: "darwin")
+        return Browser(installed.home, installed.user_home / "Library" / "LaunchAgents")
+
+    def _starting(self, installed: Installed, browser: Browser, monkeypatch: pytest.MonkeyPatch) -> UninstallContext:
+        """A context where the browser presses Start before the guarded steps and after the purge."""
+        execute = _uninstall_coordinator.execute
+
+        def guarded(ctx: UninstallContext, plan: UninstallPlan, opts: UninstallOptions) -> int:
+            browser.start()
+            return execute(ctx, plan, opts)
+
+        def runner(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+            if list(argv)[1:3] == ["pip", "uninstall"]:
+                browser.start()
+            return installed.runner(argv)
+
+        monkeypatch.setattr(_uninstall_coordinator, "execute", guarded)
+        return installed.context(runner=runner, prompt_io=_TypedPrompt(uninstall_cli.PURGE_PHRASE))
+
+    @pytest.mark.parametrize("purge", [False, True])
+    def test_the_browser_gets_busy_until_the_uninstall_returns(
+        self, installed: Installed, browser: Browser, monkeypatch: pytest.MonkeyPatch, purge: bool
+    ) -> None:
+        lock = lock_path(installed.home)
+        lock.touch(mode=0o600)
+        inode = lock.stat().st_ino
+        ctx = self._starting(installed, browser, monkeypatch)
+
+        assert run_uninstall(ctx, UninstallOptions(yes=True, purge_data=purge)) == 0
+
+        assert browser.replies == [BUSY, BUSY] and browser.launchctl == []
+        assert (installed.home / "config.yaml").read_bytes() == installed.before["config.yaml"]
+        assert lock.stat().st_ino == inode
+        with held(lock):
+            pass
+
+    def test_a_lock_file_made_after_the_plan_changes_nothing_else(
+        self, installed: Installed, browser: Browser, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert not lock_path(installed.home).exists()
+        ctx = installed.context(prompt_io=_TypedPrompt(uninstall_cli.PURGE_PHRASE))
+
+        assert run_uninstall(ctx, UninstallOptions(yes=True, purge_data=True)) == 0
+
+        assert SERVER_CONTROL_LOCK not in capsys.readouterr().out
+        assert _names(installed.home / "mordred") == ["db-encryption.lock", SERVER_CONTROL_LOCK]
+        assert uninstall_cli.build_plan(ctx, UninstallOptions()).nothing_to_do
+
+    def test_a_held_lock_refuses_with_nothing_changed(
+        self, installed: Installed, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with held(lock_path(installed.home)):
+            before = _tree(installed.home)
+            assert run_uninstall(installed.context(), UninstallOptions(yes=True)) == 1
+            assert _tree(installed.home) == before
+
+        err = capsys.readouterr().err
+        assert "the browser extension is starting or stopping the server" in err
+        assert "Try again in a minute. Nothing was changed." in err
+        assert installed.runner.uninstalls == []
+
+    @pytest.mark.parametrize("entry", ["readable by others", "symlink", "folder"])
+    def test_a_lock_nobody_can_take_does_not_stop_the_uninstall(
+        self, installed: Installed, browser: Browser, monkeypatch: pytest.MonkeyPatch, entry: str
+    ) -> None:
+        """The entry survives the purge: without it the browser could make a lock and take that."""
+        lock = lock_path(installed.home)
+        if entry == "symlink":
+            lock.symlink_to(installed.user_home / "elsewhere")
+        elif entry == "folder":
+            lock.mkdir()
+        else:
+            lock.touch()
+            lock.chmod(0o644)
+        ctx = self._starting(installed, browser, monkeypatch)
+
+        assert run_uninstall(ctx, UninstallOptions(yes=True, purge_data=True)) == 0
+
+        assert browser.replies == [FAILED, FAILED] and browser.launchctl == []
+        assert _names(installed.home / "mordred") == ["db-encryption.lock", SERVER_CONTROL_LOCK]
+        assert not (installed.user_home / "elsewhere").exists()
+
+    def test_a_purge_keeps_the_lock_of_a_folder_without_a_database_lock(self, installed: Installed) -> None:
+        lock = lock_path(installed.home)
+        (lock.parent / "db-encryption.lock").unlink()
+        ctx = installed.context()
+        plan = uninstall_cli.build_plan(ctx, UninstallOptions(purge_data=True))
+        with held(lock):
+            inode = lock.stat().st_ino
+            assert uninstall_cli._purge_data(ctx, plan) == 0
+            assert _names(lock.parent) == [SERVER_CONTROL_LOCK] and lock.stat().st_ino == inode
+
+    def test_only_macos_has_the_lock(self, installed: Installed, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(uninstall_cli, "_execute", lambda *_args: 0)
+        assert run_uninstall(installed.context(platform="linux"), UninstallOptions(yes=True)) == 0
+        assert not lock_path(installed.home).exists()
 
 
 @pytest.fixture
@@ -1678,6 +1801,7 @@ def test_package_problem_refuses_before_restoration(installed, monkeypatch):
     monkeypatch.setattr(
         uninstall_cli, "detect_hermes_env", lambda *a, **k: HermesEnv(None, None, None, (), "unknown environment")
     )
+    lock_path(installed.home).touch(mode=0o600)  # a confirmed uninstall makes it
     before = _tree(installed.home)
     assert run_uninstall(installed.context(), UninstallOptions(yes=True)) == 1
     assert _tree(installed.home) == before

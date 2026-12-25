@@ -3,14 +3,21 @@
 The installer registers ``com.mordred.hermes_mordred`` with each Chromium
 browser it finds (Brave, Chrome). Its manifest names the only extension IDs the
 browser lets launch it, so only the Mordred extension can reach it. The host
-answers two questions:
+answers four questions:
 
 - ``discover``: the extension server's address (its port is chosen at install
-  time, so the extension never asks the user for it);
+  time, so the extension never asks the user for it), whether the server
+  runs when this host can control it, and whether this host can open the
+  uninstall;
 - ``attest``: a ticket for one pending approval. The extension server accepts
   a new browser only with a ticket for that connection's check code, so another
   program (another extension, or a process on the Mac that forges an
-  extension's ``Origin``) cannot raise the Touch ID approval by itself.
+  extension's ``Origin``) cannot raise the Touch ID approval by itself;
+- ``control``: start, restart or stop the server and the small model, when they
+  run as this home's login services (:mod:`.server_control`) and this home has
+  a list of allowed extension IDs;
+- ``open_uninstall``: open Terminal at ``hermes-mordred uninstall``, for a Mac
+  package install with that list (:mod:`.uninstall_terminal`).
 
 The ticket is an HMAC under a per-home secret (``mordred/native-host.key``,
 mode 0600) over the calling extension's origin and the check code. The host
@@ -37,9 +44,12 @@ import subprocess
 import sys
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import IO, Any, Final
+from typing import IO, TYPE_CHECKING, Any, Final
 
 from ..keyvault._storage import atomic_write
+
+if TYPE_CHECKING:
+    from . import launch_agent, uninstall_terminal
 
 HOST_NAME: Final = "com.mordred.hermes_mordred"
 #: The Chrome Web Store ID of the Mordred extension (from its manifest key).
@@ -175,10 +185,14 @@ def manifest(executable: Path, extension_ids: Iterable[str]) -> dict[str, Any]:
     }
 
 
-def install(home: Path, launcher: Path, *, support: Path | None = None) -> list[Path]:
+def install(
+    home: Path, launcher: Path, *, support: Path | None = None, uninstall_command: Path | None = None
+) -> list[Path]:
     """Write the host's start script and register it with each installed browser.
 
-    ``launcher`` is this home's ``hermes-mordred`` command. Returns the browser
+    ``launcher`` is this home's ``hermes-mordred`` command. ``uninstall_command``
+    is the command whose ``uninstall`` the extension may open in Terminal; without
+    one, a script an earlier run wrote for it is removed. Returns the browser
     manifests written (none when no supported browser is installed yet).
     """
     ids = allowed_extension_ids(home) or allow_extension_ids(home, [STORE_EXTENSION_ID])
@@ -201,7 +215,24 @@ def install(home: Path, launcher: Path, *, support: Path | None = None) -> list[
         target.parent.mkdir(exist_ok=True)
         target.write_text(json.dumps(manifest(script, ids), indent=2) + "\n", encoding="utf-8")
         written.append(target)
+    _set_uninstall_script(home, uninstall_command)
     return written
+
+
+def _set_uninstall_script(home: Path, command: Path | None) -> None:
+    """Write or remove the uninstall script; a failure costs the extension that button, not the registration."""
+    from . import uninstall_terminal
+
+    try:
+        if command is None:
+            uninstall_terminal.remove_script(home)
+            return
+        uninstall_terminal.write_script(home, command)
+        problem = uninstall_terminal.refusal(home)
+    except OSError as exc:
+        problem = f"{uninstall_terminal.script_path(home)}: {exc.strerror or exc}"
+    if problem is not None:
+        print(f"warning: the extension cannot offer the uninstall: {problem}", file=sys.stderr)
 
 
 def _manifest_owner(path: Path) -> str | None:
@@ -255,11 +286,13 @@ def plan_uninstall(home: Path, *, support: Path | None = None) -> tuple[list[Pat
 
 
 def uninstall(home: Path, *, support: Path | None = None) -> tuple[list[Path], list[tuple[Path, str]]]:
-    """Remove this home's registration from each browser, and its start script.
+    """Remove this home's registration from each browser, its start script and its uninstall script.
 
     Removes what :func:`plan_uninstall` finds owned. Returns the manifests
     removed and those kept, each with the reason.
     """
+    from . import uninstall_terminal
+
     owned, kept = plan_uninstall(home, support=support)
     removed: list[Path] = []
     for target in owned:
@@ -268,6 +301,7 @@ def uninstall(home: Path, *, support: Path | None = None) -> tuple[list[Path], l
     script = home / "bin" / "mordred-native-host"
     if script.is_file() and not script.is_symlink():
         script.unlink()
+    uninstall_terminal.remove_script(home)
     return removed, kept
 
 
@@ -308,7 +342,36 @@ def _write_message(stream: IO[bytes], message: Mapping[str, Any]) -> None:
     stream.flush()
 
 
-def answer(message: Mapping[str, Any], *, home: Path, extension_id: str | None, parent_ok: bool) -> dict[str, Any]:
+def _discover(
+    home: Path, *, controllable: bool, agents_dir: Path | None, run: launch_agent.Runner | None
+) -> dict[str, Any]:
+    """The server's address and, when ``controllable``, whether it runs and which uninstall can be opened."""
+    url = read_endpoint(home)
+    if not url:
+        return {"ok": False, "error": "server_not_installed"}
+    reply: dict[str, Any] = {"ok": True, "url": url}
+    if controllable:
+        from . import server_control, uninstall_terminal
+
+        state = server_control.server_state(home, agents_dir=agents_dir, run=run)
+        if state is not None:
+            reply["control"] = {"server": state}
+        kind = uninstall_terminal.offered(home)
+        if kind is not None:
+            reply["uninstall"] = {"kind": kind}
+    return reply
+
+
+def answer(
+    message: Mapping[str, Any],
+    *,
+    home: Path,
+    extension_id: str | None,
+    parent_ok: bool,
+    agents_dir: Path | None = None,
+    run: launch_agent.Runner | None = None,
+    open_run: uninstall_terminal.OpenRunner | None = None,
+) -> dict[str, Any]:
     """The reply to one message from the extension named by ``extension_id``."""
     allowed = allowed_extension_ids(home)
     if extension_id is None or (allowed is not None and extension_id not in allowed):
@@ -317,8 +380,18 @@ def answer(message: Mapping[str, Any], *, home: Path, extension_id: str | None, 
         return {"ok": False, "error": "browser_not_verified"}
     kind = message.get("type")
     if kind == "discover":
-        url = read_endpoint(home)
-        return {"ok": True, "url": url} if url else {"ok": False, "error": "server_not_installed"}
+        # Without the ID list ``control`` and ``open_uninstall`` are refused, so they are not offered either.
+        return _discover(home, controllable=allowed is not None, agents_dir=agents_dir, run=run)
+    if kind in ("control", "open_uninstall") and allowed is None:
+        return {"ok": False, "error": "extension_not_allowed"}
+    if kind == "control":
+        from . import server_control
+
+        return server_control.control(home, message.get("action"), agents_dir=agents_dir, run=run)
+    if kind == "open_uninstall":
+        from . import uninstall_terminal
+
+        return uninstall_terminal.open_terminal(home, run=open_run)
     if kind == "attest":
         code = message.get("code")
         secret = read_secret(home)

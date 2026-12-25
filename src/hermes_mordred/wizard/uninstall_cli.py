@@ -61,6 +61,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ..extension.server_control import LOCK_FILE as SERVER_CONTROL_LOCK
+from ..extension.server_control import ControlError, one_at_a_time
 from ..keyvault._anchor_keychain import DEFAULT_SERVICE, HELPER_SERVICE
 from ..keyvault._uninstall_authority import UninstallAuthorization
 from . import _term, _uninstall_databases, _uninstall_standalone, _uninstall_windows
@@ -101,8 +103,9 @@ PURGE_PHRASE = "delete my data"
 #: one and the legacy one. ``resolve_store(...).delete`` removes both.
 _ANCHOR_SERVICES = (HELPER_SERVICE, DEFAULT_SERVICE)
 
-# The lock pathname must keep its inode even after purge releases its lease.
-_DATABASE_LOCK_NAME = "db-encryption.lock"
+#: Lock files in ``<home>/mordred``: coordination files, not user data. Each
+#: pathname must keep its inode even after the uninstall releases the lock.
+_LOCK_NAMES = ("db-encryption.lock", SERVER_CONTROL_LOCK)
 
 #: Human descriptions of what lives under ``<home>/mordred``.
 _DATA_DESCRIPTIONS: dict[str, str] = {
@@ -271,7 +274,7 @@ def _data_inventory(ctx: UninstallContext) -> list[tuple[Path, str]]:
     if mordred.is_dir():
         for child in sorted(mordred.iterdir()):
             name = child.name
-            if name.startswith(".") or name == _DATABASE_LOCK_NAME:
+            if name.startswith(".") or name in _LOCK_NAMES:
                 continue  # coordination files are not retained user data
             description = "audit log" if name.startswith("audit.log") else _DATA_DESCRIPTIONS.get(name, "Mordred state")
             data.append((child, description))
@@ -888,10 +891,14 @@ def _forget_telegram_for_uninstall(ctx: UninstallContext) -> None:
         raise DatabaseRefused("Telegram collaborator did not confirm local cleanup")
 
 
-def _purge_except_database_lock(path: Path) -> None:
-    """Remove data while preserving the inode that serializes database access."""
+def _purge_except_locks(path: Path) -> None:
+    """Remove data while preserving the inodes that serialize database access and server control.
+
+    A lock entry is kept by name, whatever it is: where the uninstall could not
+    take the server-control lock, the browser cannot take it either.
+    """
     for child in path.iterdir():
-        if child.name == _DATABASE_LOCK_NAME:
+        if child.name in _LOCK_NAMES:
             continue
         if child.is_dir() and not child.is_symlink():
             shutil.rmtree(child)
@@ -903,12 +910,11 @@ def _purge_data(ctx: UninstallContext, plan: UninstallPlan) -> int:
     """Remove neighboring data after guarded sources and config cleanup."""
     for path in (ctx.home / "mordred", ctx.home / "extension"):
         if path.is_dir() and not path.is_symlink():
-            lock = path / _DATABASE_LOCK_NAME
-            if path.name == "mordred" and lock.is_file():
+            if path.name == "mordred" and any(os.path.lexists(path / name) for name in _LOCK_NAMES):
                 # Unlinking a held lock allows another process to acquire a
                 # different inode before this uninstall finishes. Keep the
-                # pathname permanently; only its neighboring data is purged.
-                _purge_except_database_lock(path)
+                # pathnames permanently; only their neighboring data is purged.
+                _purge_except_locks(path)
                 print(f"Deleted Mordred data from {path}.")
             else:
                 shutil.rmtree(path)
@@ -1006,9 +1012,35 @@ def run_uninstall(ctx: UninstallContext, opts: UninstallOptions) -> int:
     if not _confirm(ctx, opts, plan):
         print("Uninstall cancelled; nothing was changed.")
         return 1
-    if standalone is not None:
-        return _run_standalone(ctx, opts, plan, standalone)
-    return _execute(ctx, plan, opts)
+    return _run_confirmed(ctx, opts, plan, standalone)
+
+
+def _run_confirmed(
+    ctx: UninstallContext,
+    opts: UninstallOptions,
+    plan: UninstallPlan,
+    standalone: _uninstall_standalone.StandaloneInstall | None,
+) -> int:
+    """Run the confirmed plan; on macOS the browser extension cannot start or stop the server meanwhile.
+
+    A server that starts while ``config.yaml`` is restored can seal it again as
+    it exits, into the vault a purge then deletes. Only a held lock refuses: a
+    lock file that cannot be opened stops the browser's control as well.
+    """
+    with contextlib.ExitStack() as held:
+        if ctx.platform == "darwin":
+            try:
+                held.enter_context(one_at_a_time(ctx.home))
+            except ControlError as exc:
+                if exc.code == "busy":
+                    _term.emit_error(
+                        "uninstall cannot start: the browser extension is starting or stopping the server, "
+                        "or another uninstall is running. Try again in a minute. Nothing was changed."
+                    )
+                    return 1
+        if standalone is not None:
+            return _run_standalone(ctx, opts, plan, standalone)
+        return _execute(ctx, plan, opts)
 
 
 def _execute(ctx: UninstallContext, plan: UninstallPlan, opts: UninstallOptions) -> int:

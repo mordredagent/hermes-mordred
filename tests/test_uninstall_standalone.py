@@ -24,15 +24,17 @@ from pathlib import Path
 
 import pytest
 
+from hermes_mordred.extension import launch_agent
 from hermes_mordred.keyvault import _runtime_probe
 from hermes_mordred.keyvault._backup_file import MAGIC, pack
 from hermes_mordred.wizard import _runtime_gate, _uninstall_coordinator, encryption_cli, uninstall_cli
 from hermes_mordred.wizard import _uninstall_standalone as standalone
 from hermes_mordred.wizard.policy_writer import PolicySnapshot, PolicyWriter
-from hermes_mordred.wizard.uninstall_cli import UninstallContext, UninstallOptions, run_uninstall
+from hermes_mordred.wizard.uninstall_cli import UninstallContext, UninstallOptions, UninstallPlan, run_uninstall
 
 from ._checked_fixture_helpers import seed_private_directory, seed_private_text
 from ._checked_fixture_helpers import tmp_path as tmp_path
+from ._server_control_probe import BUSY, Browser, held, lock_path
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the Mac package installs on macOS only")
 
@@ -69,6 +71,9 @@ class FakeMac:
     processes: dict[int, str] = field(default_factory=dict)
     elevate_rc: int = 0
     ps_rc: int = 0
+    #: Labels ``launchctl print`` gives no answer for, and the exit status the runner reports then.
+    unanswered: set[str] = field(default_factory=set)
+    no_answer_rc: int = 127
     #: Model servers keep running after SIGTERM.
     ignore_term: bool = False
     calls: list[list[str]] = field(default_factory=list)
@@ -86,6 +91,8 @@ class FakeMac:
                 if label not in self.sticky:
                     self.loaded.discard(label)
                 rc = 0
+            elif label in self.unanswered:
+                rc = self.no_answer_rc
             elif label == standalone.INSTALLER_JOB and self.installer_pid is not None:
                 rc, out = 0, f"{label} = {{\n\tstate = running\n\tpid = {self.installer_pid}\n}}\n"
             else:
@@ -608,7 +615,8 @@ class TestPlan:
 
 def _assert_restart_hint(pkg: Pkg, err: str) -> None:
     """The stopped login services are named, with the commands that start them now; none was started."""
-    assert "Mordred's login services are stopped. They start again at your next login, or now with:" in err
+    assert "are stopped" not in err  # launchd may still run one
+    assert "Those that stopped start again at your next login, or now with:" in err
     for plist in pkg.agents.values():
         assert f"launchctl bootstrap gui/{os.getuid()} {plist}" in err
     assert pkg.mac.did("bootstrap") == []
@@ -645,8 +653,9 @@ class TestUninstall:
         assert not earlier.exists()
         assert helper.read_text() == "helper"
         assert pkg.mac.killed == [_RUNTIME_PID]
+        # Each once before the guarded removal and once after its plist is gone.
         assert sorted(call[2].rsplit("/", 1)[1] for call in pkg.mac.did("bootout")) == sorted(
-            path.stem for path in pkg.agents.values()
+            2 * [path.stem for path in pkg.agents.values()]
         )
         assert pkg.prompt.asked[-1] == f"Type '{uninstall_cli.PURGE_PHRASE}' to delete it"
         assert "6. Mac package install -- removed last:" in out
@@ -693,6 +702,30 @@ class TestUninstall:
 
         assert "the Mordred installer is running" in capsys.readouterr().err
         assert _tree(pkg.tmp) == before and pkg.prompt.asked == [] and pkg.mac.did("bootout") == []
+
+    @pytest.mark.parametrize("status", [127, -9])
+    def test_an_installer_launchctl_gives_no_answer_for_is_refused(
+        self, pkg: Pkg, capsys: pytest.CaptureFixture[str], status: int
+    ) -> None:
+        pkg.mac.unanswered, pkg.mac.no_answer_rc = {standalone.INSTALLER_JOB}, status
+        before = _tree(pkg.tmp)
+
+        assert run_uninstall(pkg.context(), UninstallOptions()) == 1
+
+        err = capsys.readouterr().err
+        assert "could not ask launchd whether the Mordred installer is running (launchctl gave no answer)" in err
+        assert "try again in a minute. Nothing was changed." in err
+        assert _tree(pkg.tmp) == before and pkg.prompt.asked == [] and pkg.mac.did("bootout") == []
+
+    def test_a_session_without_a_gui_domain_is_not_refused(self, pkg: Pkg) -> None:
+        """Over SSH launchctl answers 112 for every service: the domain is not there."""
+        pkg.mac.unanswered, pkg.mac.no_answer_rc = (
+            {standalone.INSTALLER_JOB, *(p.stem for p in pkg.agents.values())},
+            112,
+        )
+
+        assert _plan(pkg).blockers == []
+        assert run_uninstall(pkg.context(), UninstallOptions()) == 0
 
     def test_another_program_from_the_folder_stops_it(self, pkg: Pkg, capsys: pytest.CaptureFixture[str]) -> None:
         pkg.mac.processes = {_OTHER_PID: f"{pkg.home}/hermes-agent/venv/bin/python -m hermes chat --token=abc"}
@@ -923,6 +956,85 @@ class TestUninstall:
         out, err = capsys.readouterr()
         assert "Removed the finished installer job" not in out
         assert f"launchctl bootout gui/{os.getuid()}/{standalone.INSTALLER_JOB}" in err
+
+    def test_an_installer_job_launchctl_gives_no_answer_for_is_reported(
+        self, pkg: Pkg, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        pkg.mac.loaded.add(standalone.INSTALLER_JOB)
+        plan = _plan(pkg)
+        pkg.mac.unanswered = {standalone.INSTALLER_JOB}
+
+        assert standalone.finish(pkg.context(), plan) == 1
+
+        out, err = capsys.readouterr()
+        assert "Removed the finished installer job" not in out and "Mordred is uninstalled." not in out
+        assert f"Could not confirm that launchd removed the installer job {standalone.INSTALLER_JOB}" in err
+        assert f"  launchctl bootout gui/{os.getuid()}/{standalone.INSTALLER_JOB}\n" in err
+
+    def test_services_started_again_during_the_uninstall_are_stopped(
+        self, pkg: Pkg, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``launchctl bootstrap`` can start them until their plists are gone."""
+        labels = {path.stem for path in pkg.agents.values()}
+        plist_at_bootout: list[tuple[str, bool]] = []
+
+        def start_again(argv: Sequence[str]) -> int:
+            pkg.mac.loaded |= labels
+            return pkg.mac.elevate(argv)
+
+        def runner(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+            label = argv[-1].rsplit("/", 1)[-1]
+            if pkg.mac.elevated and argv[1] == "bootout":
+                plist_at_bootout.append(
+                    (label, any(path.stem == label for path in pkg.agents.values() if path.exists()))
+                )
+            return pkg.mac.runner(argv)
+
+        assert run_uninstall(pkg.context(elevate=start_again, runner=runner), UninstallOptions()) == 0
+
+        assert pkg.mac.loaded == set() and not pkg.home.exists()
+        assert sorted(plist_at_bootout) == sorted((label, False) for label in labels)  # the plist goes first
+        assert "Mordred is uninstalled." in capsys.readouterr().out
+
+    def test_a_service_launchd_keeps_after_its_plist_is_gone_is_reported(
+        self, pkg: Pkg, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        plan = _plan(pkg)
+        label = pkg.agents["extension"].stem
+        pkg.mac.sticky = {label}
+
+        assert standalone.finish(pkg.context(), plan) == 1
+
+        err = capsys.readouterr().err
+        assert not pkg.agents["extension"].exists()
+        assert f"  launchctl bootout gui/{os.getuid()}/{label}\n" in err
+        assert pkg.agents["model"].stem not in err
+
+    def test_a_service_launchctl_gives_no_answer_for_is_not_reported_as_gone(
+        self, pkg: Pkg, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        plan = _plan(pkg)
+        label = pkg.agents["extension"].stem
+        pkg.mac.unanswered = {label}
+
+        assert standalone.finish(pkg.context(), plan) == 1
+
+        out, err = capsys.readouterr()
+        assert "Mordred is uninstalled." not in out and "launchd did not stop" not in err
+        assert f"Could not confirm that launchd stopped {label}: launchctl gave no answer." in err
+        assert f"  launchctl bootout gui/{os.getuid()}/{label}\n" in err
+        assert pkg.agents["model"].stem not in err
+
+    def test_a_plist_that_changed_keeps_its_service(self, pkg: Pkg, capsys: pytest.CaptureFixture[str]) -> None:
+        """The label may be another folder's by now."""
+        plan = _plan(pkg)
+        path = pkg.agents["extension"]
+        _extension_plist(path.parent, path.stem, pkg.tmp / "other")
+
+        assert standalone.finish(pkg.context(), plan) == 1
+
+        assert path.exists() and path.stem in pkg.mac.loaded
+        assert f"{path} no longer names {pkg.home}" in capsys.readouterr().err
 
     def test_ctrl_c_at_the_password_prompt_skips_only_the_administrator_step(
         self, pkg: Pkg, capsys: pytest.CaptureFixture[str]
@@ -1238,6 +1350,58 @@ class TestStopServices:
         assert "launchd did not stop" in capsys.readouterr().err
         TestUninstall._assert_install_intact(pkg)
 
+    @pytest.mark.parametrize("status", [127, -9])  # not run or timed out; ended by a signal
+    def test_a_launchctl_that_gives_no_answer_stops_it(
+        self, pkg: Pkg, capsys: pytest.CaptureFixture[str], status: int
+    ) -> None:
+        label = pkg.agents["extension"].stem
+        pkg.mac.unanswered, pkg.mac.no_answer_rc = {label}, status
+
+        assert run_uninstall(pkg.context(), UninstallOptions()) == 1
+
+        err = capsys.readouterr().err
+        assert f"could not confirm that launchd stopped {label} (launchctl gave no answer); try again" in err
+        assert "launchd did not stop" not in err and "are stopped" not in err
+        assert f"  launchctl bootstrap gui/{os.getuid()} {pkg.agents['extension']}\n" in err
+        TestUninstall._assert_install_intact(pkg)
+        # One call may take minutes to time out: it is not repeated.
+        assert len([call for call in pkg.mac.did("print") if call[2].endswith(label)]) == 1
+
+    def test_a_program_that_ends_by_itself_does_not_stop_it(self, pkg: Pkg) -> None:
+        """The browser starts the native host for a moment to ask for the server's address."""
+        host = f"{pkg.home}/hermes-agent/venv/bin/python {pkg.home}/bin/mordred-native-host"
+        old, new = f"{pkg.home}/models/runtime/bin/python -m old", f"{pkg.home}/models/runtime/bin/python -m new"
+        pkg.mac.processes = {_OTHER_PID: host, _RUNTIME_PID: old}
+        naps: list[float] = []
+
+        def sleep(seconds: float) -> None:
+            naps.append(seconds)
+            if len(naps) == 2:
+                pkg.mac.processes = {_RUNTIME_PID + 1: new}  # the programs of now are stopped, not those of before
+
+        assert standalone.stop_services(pkg.context(sleep=sleep), _plan(pkg)) is None
+        assert len(naps) == 2 and pkg.mac.killed == [_RUNTIME_PID + 1]
+
+    def test_a_program_that_stays_is_refused_after_a_few_seconds(self, pkg: Pkg) -> None:
+        pkg.mac.processes = {
+            _OTHER_PID: f"{pkg.home}/hermes-agent/venv/bin/python -m hermes gateway",
+            _RUNTIME_PID: f"{pkg.home}/models/runtime/bin/python -m mlx_vlm.server",
+        }
+        naps: list[float] = []
+
+        refusal = standalone.stop_services(pkg.context(sleep=naps.append), _plan(pkg))
+
+        program = f"pid {_OTHER_PID}: {pkg.home}/hermes-agent/venv/bin/python"
+        assert refusal == f"programs from {pkg.home} are still running ({program}); quit them"
+        assert sum(naps) == standalone.EXIT_WAIT_SECONDS and pkg.mac.killed == []
+
+    def test_only_model_servers_are_not_waited_for(self, pkg: Pkg) -> None:
+        pkg.mac.processes = {_RUNTIME_PID: f"{pkg.home}/models/runtime/bin/python -m mlx_vlm.server"}
+        naps: list[float] = []
+
+        assert standalone.stop_services(pkg.context(sleep=naps.append), _plan(pkg)) is None
+        assert naps == [] and pkg.mac.killed == [_RUNTIME_PID]
+
     def test_a_failing_ps_stops_it(self, pkg: Pkg, capsys: pytest.CaptureFixture[str]) -> None:
         pkg.mac.ps_rc = 1
 
@@ -1377,3 +1541,143 @@ def test_search_dirs_ignore_relative_inside_and_repeated_folders(pkg: Pkg, monke
 
     assert standalone._search_dirs(pkg.home, pkg.user_home, Path("relative/recorded")) == [pkg.bin_dir, other]
     assert standalone._search_dirs(pkg.home, pkg.user_home, pkg.home / "bin") == [pkg.bin_dir, other]
+
+
+# -----------------------------------------------------------------------------
+# The browser extension's server control
+# -----------------------------------------------------------------------------
+class TestServerControlLock:
+    """The browser extension cannot start or stop the folder's server while the uninstall runs."""
+
+    @pytest.fixture
+    def browser(self, pkg: Pkg, monkeypatch: pytest.MonkeyPatch) -> Browser:
+        monkeypatch.setattr(launch_agent, "_platform", lambda: "darwin")
+        browser = Browser(pkg.home, pkg.agents["extension"].parent)
+        pkg.agents["browser"] = browser.plist
+        pkg.mac.loaded.add(browser.plist.stem)
+        return browser
+
+    def test_the_browser_gets_busy_from_the_first_stopped_service_to_the_password(
+        self, pkg: Pkg, browser: Browser, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stop_services, execute = standalone.stop_services, _uninstall_coordinator.execute
+        steps: list[str] = []
+
+        def stopping(ctx: UninstallContext, plan: standalone.StandalonePlan) -> str | None:
+            steps.append("stop")
+            browser.start()
+            return stop_services(ctx, plan)
+
+        def guarded(ctx: UninstallContext, plan: UninstallPlan, opts: UninstallOptions) -> int:
+            steps.append("before the guarded steps")
+            browser.start()
+            rc = execute(ctx, plan, opts)
+            steps.append("after the purge")
+            browser.start()
+            return rc
+
+        def elevate(argv: Sequence[str]) -> int:
+            steps.append("password")
+            browser.start()
+            return pkg.mac.elevate(argv)
+
+        monkeypatch.setattr(standalone, "stop_services", stopping)
+        monkeypatch.setattr(_uninstall_coordinator, "execute", guarded)
+        ctx = pkg.context(elevate=elevate)
+
+        assert run_uninstall(ctx, UninstallOptions()) == 0
+
+        assert steps[:4] == ["stop", "before the guarded steps", "after the purge", "password"]
+        assert browser.replies == [BUSY] * len(steps) and browser.launchctl == []
+        assert ctx.home_removed and not pkg.home.exists()
+
+    def test_the_folder_is_deleted_while_its_lock_is_held(self, pkg: Pkg, browser: Browser) -> None:
+        taken: list[bool] = []
+
+        def remove_tree(path: Path) -> int:
+            try:
+                with held(lock_path(path)):
+                    taken.append(True)
+            except BlockingIOError:
+                taken.append(False)
+            return pkg.mac.remove_tree(path)
+
+        assert run_uninstall(pkg.context(remove_tree=remove_tree), UninstallOptions()) == 0
+        assert taken == [False] and not pkg.home.exists()
+
+    def test_a_held_lock_refuses_with_nothing_changed(self, pkg: Pkg, capsys: pytest.CaptureFixture[str]) -> None:
+        with held(lock_path(pkg.home)):
+            before = _tree(pkg.tmp)
+            assert run_uninstall(pkg.context(), UninstallOptions()) == 1
+            assert _tree(pkg.tmp) == before
+
+        err = capsys.readouterr().err
+        assert "the browser extension is starting or stopping the server" in err
+        assert "Try again in a minute. Nothing was changed." in err
+        assert pkg.mac.did("bootout") == [] and pkg.mac.killed == [] and pkg.mac.elevated == []
+
+    def test_the_lock_does_not_make_the_mordred_folder(self, pkg: Pkg, monkeypatch: pytest.MonkeyPatch) -> None:
+        shutil.rmtree(pkg.home / "mordred")
+        seen: list[bool] = []
+
+        def execute(*_args: object) -> int:
+            seen.append((pkg.home / "mordred").exists())
+            return 1
+
+        monkeypatch.setattr(_uninstall_coordinator, "execute", execute)
+        assert run_uninstall(pkg.context(), UninstallOptions()) == 1
+        assert seen == [False]
+
+    @pytest.mark.parametrize("case", ["dry run", "cancelled", "blocked", "nothing to do"])
+    def test_a_run_that_changes_nothing_never_touches_the_lock(
+        self, pkg: Pkg, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], case: str
+    ) -> None:
+        def refuse(_home: Path) -> None:
+            raise AssertionError("the lock was touched")
+
+        monkeypatch.setattr(uninstall_cli, "one_at_a_time", refuse)
+        ctx, opts, rc, text = pkg.context(), UninstallOptions(), 1, "nothing was changed"
+        if case == "dry run":
+            opts, rc = UninstallOptions(dry_run=True), 0
+        elif case == "cancelled":
+            ctx = pkg.context(prompt_io=_TypedPrompt("no"))
+        elif case == "blocked":
+            pkg.mac.installer_pid = 4711
+            text = "uninstall cannot start"
+        else:
+            empty = pkg.tmp / "empty"
+            seed_private_directory(empty)
+            ctx, rc, text = pkg.context(home=empty, vault_root=empty / "mordred" / "vault"), 0, "nothing to do"
+
+        assert run_uninstall(ctx, opts) == rc
+
+        out, err = capsys.readouterr()
+        assert text in out + err
+        assert not lock_path(ctx.home).exists()
+
+    @pytest.mark.parametrize("failure", [RuntimeError("no"), KeyboardInterrupt()])
+    def test_the_lock_is_free_after_the_guarded_steps_failed(
+        self, pkg: Pkg, monkeypatch: pytest.MonkeyPatch, failure: BaseException
+    ) -> None:
+        def execute(*_args: object) -> int:
+            raise failure
+
+        monkeypatch.setattr(_uninstall_coordinator, "execute", execute)
+        if isinstance(failure, KeyboardInterrupt):
+            with pytest.raises(KeyboardInterrupt):
+                run_uninstall(pkg.context(), UninstallOptions())
+        else:
+            assert run_uninstall(pkg.context(), UninstallOptions()) == 1
+        assert lock_path(pkg.home).is_file()
+        with held(lock_path(pkg.home)):
+            pass
+
+    def test_the_lock_is_free_after_ctrl_c_in_the_last_part(self, pkg: Pkg, monkeypatch: pytest.MonkeyPatch) -> None:
+        def interrupt(*_args: object) -> None:
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(standalone, "_remove_user_dirs", interrupt)
+        assert run_uninstall(pkg.context(), UninstallOptions()) == 130
+        assert lock_path(pkg.home).is_file()
+        with held(lock_path(pkg.home)):
+            pass

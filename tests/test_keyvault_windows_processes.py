@@ -14,6 +14,7 @@ import hermes_mordred._private_fs as fs
 from hermes_mordred._private_fs import FileIdentity, FileMetadata, PrivateFSError
 from hermes_mordred._private_fs._types import Reason
 from hermes_mordred.keyvault import _runtime_probe as runtime
+from tests.test_private_fs_processes import _line
 
 
 class Process:
@@ -226,25 +227,47 @@ def test_windows_valid_override_uses_shared_validation(monkeypatch, tmp_path):
     assert runtime.discover_runtime_python(tmp_path, explicit=exe) == exe
 
 
+def _marked_processes(marker):
+    return [
+        process
+        for process in psutil.process_iter(["pid", "ppid", "exe", "cmdline"])
+        if marker in (process.info["cmdline"] or ())
+    ]
+
+
 @pytest.mark.skipif(os.name != "nt", reason="ordinary-user Windows process acceptance")
 def test_native_gateway_child_is_discovered_without_cim(tmp_path):
     import subprocess
     import sys
+    import uuid
 
     from hermes_mordred.keyvault import _windows_processes as win
 
+    marker = "mordred-test-" + uuid.uuid4().hex
     # The child only sleeps: its argv models a gateway without starting one.
-    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "hermes_cli.main", "gateway", "run"])
-    try:
-        inventory = win.inspect_windows_gateway_runtimes(tmp_path)
-        assert child.pid in [p.pid for p in inventory.runtimes], inventory
-        with pytest.raises(runtime.GatewayDiscoveryUnavailable):
-            runtime.require_stopped_windows_gateways(tmp_path)
-    finally:
-        child.terminate()
-        child.wait(timeout=10)
+    code = "import time; print('ready', flush=True); time.sleep(60)"
+    argv = [sys.executable, "-c", code, marker, "hermes_cli.main", "gateway", "run"]
+    with subprocess.Popen(argv, stdout=subprocess.PIPE, text=True) as child:
+        try:
+            assert _line(child) == "ready"
+            # A venv python.exe is a launcher: the interpreter that prints
+            # "ready" is another process with the same argv.
+            marked = _marked_processes(marker)
+            seen = [process.info for process in marked]
+            assert child.pid in [process.pid for process in marked], seen
+            inventory = win.inspect_windows_gateway_runtimes(tmp_path)
+            assert child.pid in [p.pid for p in inventory.runtimes], (inventory, seen)
+            with pytest.raises(runtime.GatewayDiscoveryUnavailable):
+                runtime.require_stopped_windows_gateways(tmp_path)
+        finally:
+            child.terminate()
+            child.wait(timeout=10)
+    # terminate() stops the launcher; the interpreter exits a moment later.
+    _, alive = psutil.wait_procs(marked, timeout=10)
+    left = [process.info for process in alive]
+    assert not left, f"gateway model still running 10 s after terminate: launcher={child.pid} left={left}"
     stopped = win.inspect_windows_gateway_runtimes(tmp_path)
-    assert stopped.state == "known" and not stopped.runtimes, stopped
+    assert stopped.state == "known" and not stopped.runtimes, (stopped, f"launcher={child.pid}", seen)
     runtime.require_stopped_windows_gateways(tmp_path)
 
 

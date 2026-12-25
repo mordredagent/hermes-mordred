@@ -73,3 +73,23 @@ def _fresh_sessions():
     sessions.close()
     yield
     sessions.close()
+
+
+@pytest.fixture(autouse=True)
+def _no_real_launchctl(tmp_path, monkeypatch):
+    """The native host's server control never reaches this Mac's launchd from a test."""
+    from hermes_mordred.extension import server_control
+
+    monkeypatch.setattr(server_control, "LAUNCHCTL", str(tmp_path / "no-launchctl-in-tests"))
+
+
+@pytest.fixture(autouse=True)
+def _no_real_open(tmp_path, monkeypatch):
+    """No test opens a Terminal window: the default runner refuses, and there is no Terminal.app to offer."""
+    from hermes_mordred.extension import uninstall_terminal
+
+    def refuse(argv):
+        raise AssertionError(f"a test reached the real open: {argv}")
+
+    monkeypatch.setattr(uninstall_terminal, "_run_open", refuse)
+    monkeypatch.setattr(uninstall_terminal, "TERMINAL", tmp_path / "no-terminal-in-tests.app")

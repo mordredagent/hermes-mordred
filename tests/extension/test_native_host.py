@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import plistlib
+import shlex
 import stat
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from hermes_mordred.extension import api as extension_api
-from hermes_mordred.extension import native_host
+from hermes_mordred.extension import launch_agent, native_host, uninstall_terminal
 
 STORE = native_host.STORE_EXTENSION_ID
 DEV = "bglmcglbgfdookbdidoopgcpghdclpki"
@@ -70,6 +75,176 @@ def test_the_host_answers_only_the_allowed_extension_from_a_verified_browser(hom
     assert not native_host.ticket_valid(secret, OTHER, "ABCDE", attested["ticket"])  # another extension
     bad = native_host.answer({"type": "attest", "code": ""}, home=home, extension_id=STORE, parent_ok=True)
     assert bad["error"] == "invalid_request"
+
+
+class _Launchd:
+    """launchctl for one server job: loaded with a pid after ``bootstrap``, unknown after ``bootout``."""
+
+    def __init__(self) -> None:
+        self.loaded = False
+        self.calls: list[list[str]] = []
+
+    def __call__(self, args):
+        self.calls.append(list(args))
+        known = self.loaded and args[-1].rsplit("/", 1)[-1].startswith(launch_agent.EXTENSION_PREFIX)
+        if args[0] in ("bootstrap", "bootout"):
+            self.loaded = args[0] == "bootstrap"
+        code = 113 if args[0] == "print" and not known else 0
+        return subprocess.CompletedProcess(list(args), code, "\tpid = 11\n" if known else "", "")
+
+
+@pytest.fixture
+def served(home, tmp_path, monkeypatch):
+    """This home with the server's login service, on macOS: ``ask(message, **gates)`` and the fake launchctl."""
+    if sys.platform == "win32":
+        pytest.skip("launchd services exist on macOS only")
+    monkeypatch.setattr(launch_agent, "_platform", lambda: "darwin")
+    native_host.allow_extension_ids(home, [STORE])
+    native_host.write_endpoint(home, "127.0.0.1", 47711)
+    agents, launchd = tmp_path / "agents", _Launchd()
+    agents.mkdir()
+    label = launch_agent.label_for(home)
+    (agents / f"{label}.plist").write_bytes(
+        plistlib.dumps({"Label": label, "EnvironmentVariables": {"HERMES_HOME": str(home)}})
+    )
+
+    def ask(message, *, extension_id=STORE, parent_ok=True):
+        return native_host.answer(
+            message, home=home, extension_id=extension_id, parent_ok=parent_ok, agents_dir=agents, run=launchd
+        )
+
+    return ask, launchd
+
+
+def test_discover_says_whether_the_server_this_host_can_control_runs(served, tmp_path):
+    ask, launchd = served
+    url = "ws://127.0.0.1:47711/ext"
+    assert ask({"type": "discover"}) == {"ok": True, "url": url, "control": {"server": "stopped"}}
+    launchd.loaded = True
+    assert ask({"type": "discover"}) == {"ok": True, "url": url, "control": {"server": "running"}}
+    for plist in (tmp_path / "agents").iterdir():
+        plist.unlink()
+    assert ask({"type": "discover"}) == {"ok": True, "url": url}  # a server run by hand: no control
+
+
+def test_discover_answers_when_the_control_lookup_fails(served, monkeypatch):
+    ask, _launchd = served
+
+    def refuse(*_args, **_kwargs):
+        raise RuntimeError("no home")
+
+    monkeypatch.setattr(launch_agent, "label_for", refuse)
+    assert ask({"type": "discover"}) == {"ok": True, "url": "ws://127.0.0.1:47711/ext"}
+
+
+def test_control_starts_and_stops_the_server_and_its_reply_fits_the_frames(served):
+    ask, _launchd = served
+    stream = io.BytesIO()
+    for action in ("start", "stop", "reboot"):
+        native_host._write_message(stream, ask({"type": "control", "action": action}))
+    native_host._write_message(stream, ask({"type": "control"}))
+    stream.seek(0)
+    assert native_host._read_message(stream) == {"ok": True, "server": "running", "model": "absent"}
+    assert native_host._read_message(stream) == {"ok": True, "server": "stopped", "model": "absent"}
+    assert native_host._read_message(stream) == {"ok": False, "error": "invalid_request"}
+    assert native_host._read_message(stream) == {"ok": False, "error": "invalid_request"}
+
+
+def test_control_is_behind_the_extension_and_browser_checks(served):
+    ask, launchd = served
+    message = {"type": "control", "action": "stop"}
+    assert ask(message, extension_id=OTHER) == {"ok": False, "error": "extension_not_allowed"}
+    assert ask(message, extension_id=None) == {"ok": False, "error": "extension_not_allowed"}
+    assert ask(message, parent_ok=False) == {"ok": False, "error": "browser_not_verified"}
+    assert launchd.calls == []
+
+
+def test_without_an_id_list_the_server_is_not_controlled_or_offered(served, home):
+    ask, launchd = served
+    native_host.ensure_secret(home)
+    (home / "mordred" / "extension-ids").unlink()
+    assert ask({"type": "control", "action": "stop"}) == {"ok": False, "error": "extension_not_allowed"}
+    assert ask({"type": "discover"}) == {"ok": True, "url": "ws://127.0.0.1:47711/ext"}
+    assert ask({"type": "attest", "code": "ABCDE"})["ok"] is True
+    assert launchd.calls == []
+
+
+@pytest.fixture
+def uninstallable(served, home, monkeypatch):
+    """``served`` for a Mac package install: ``ask`` and the commands the host gave to a fake ``open``."""
+    ask, _launchd = served
+    opened: list[list[str]] = []
+
+    def fake_open(argv):
+        opened.append(list(argv))
+        return 0
+
+    monkeypatch.setattr(uninstall_terminal, "_run_open", fake_open)
+    uninstall_terminal.TERMINAL.mkdir()  # the stand-in of conftest.py
+    uninstall_terminal.write_script(home, Path("/u/.local/bin/hermes-mordred"))
+    return ask, opened
+
+
+def _open_argv(home: Path) -> list[str]:
+    return ["/usr/bin/open", "-a", str(uninstall_terminal.TERMINAL), str(home / "bin" / "mordred-uninstall.command")]
+
+
+def test_discover_offers_the_uninstall_of_a_package_install(uninstallable, home, tmp_path):
+    ask, opened = uninstallable
+    base = {"ok": True, "url": "ws://127.0.0.1:47711/ext"}
+    offer = {"uninstall": {"kind": "package"}}
+    assert ask({"type": "discover"}) == base | {"control": {"server": "stopped"}} | offer
+    for plist in (tmp_path / "agents").iterdir():
+        plist.unlink()
+    assert ask({"type": "discover"}) == base | offer  # it does not depend on the login service
+    uninstall_terminal.remove_script(home)
+    assert ask({"type": "discover"}) == base
+    assert opened == []  # asking opens nothing
+
+
+def test_open_uninstall_opens_the_same_command_whatever_the_message_carries(uninstallable, home):
+    ask, opened = uninstallable
+    message = {"type": "open_uninstall", "command": "/bin/evil", "args": ["--yes"], "home": "/", "kind": "x"}
+    stream = io.BytesIO()
+    native_host._write_message(stream, ask(message))
+    native_host._write_message(stream, ask(message))
+    stream.seek(0)
+    assert native_host._read_message(stream) == {"ok": True}
+    assert native_host._read_message(stream) == {"ok": False, "error": "already_open"}
+    assert opened == [_open_argv(home)]
+
+
+def test_answer_hands_open_uninstall_the_given_runner(uninstallable, home):
+    _ask, opened = uninstallable
+    given: list[list[str]] = []
+    reply = native_host.answer(
+        {"type": "open_uninstall"},
+        home=home,
+        extension_id=STORE,
+        parent_ok=True,
+        open_run=lambda argv: given.append(list(argv)) or 0,
+    )
+    assert reply == {"ok": True}
+    assert given == [_open_argv(home)] and opened == []
+
+
+def test_open_uninstall_is_behind_the_extension_and_browser_checks(uninstallable, home):
+    ask, opened = uninstallable
+    message = {"type": "open_uninstall"}
+    assert ask(message, extension_id=OTHER) == {"ok": False, "error": "extension_not_allowed"}
+    assert ask(message, extension_id=None) == {"ok": False, "error": "extension_not_allowed"}
+    assert ask(message, parent_ok=False) == {"ok": False, "error": "browser_not_verified"}
+    (home / "mordred" / "extension-ids").unlink()
+    assert ask(message) == {"ok": False, "error": "extension_not_allowed"}
+    assert ask({"type": "discover"}) == {"ok": True, "url": "ws://127.0.0.1:47711/ext"}
+    assert opened == []
+
+
+def test_server_control_imports_without_fcntl():
+    """Windows has none, and the host and the uninstaller import this module there."""
+    code = "import sys; sys.modules['fcntl'] = None; from hermes_mordred.extension import server_control"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
 
 
 def test_messages_use_the_browsers_length_prefixed_frames():
@@ -195,6 +370,113 @@ def test_plan_uninstall_changes_nothing_and_matches_uninstall(home, tmp_path):
     assert {path: path.read_bytes() for path in (brave, chrome)} == before
     assert (home / "bin" / "mordred-native-host").exists()
     assert native_host.uninstall(home, support=support) == (owned, kept)
+
+
+def test_install_writes_the_uninstall_script_only_for_a_given_command(home, tmp_path):
+    support, launcher = tmp_path / "support", tmp_path / "hermes-mordred"
+    script = home / "bin" / "mordred-uninstall.command"
+    native_host.install(home, launcher, support=support, uninstall_command=tmp_path / "wrapper")
+    assert script.read_text() == uninstall_terminal.script_text(tmp_path / "wrapper")
+    native_host.install(home, launcher, support=support)
+    assert not script.exists()  # no longer a package install
+    native_host.install(home, launcher, support=support, uninstall_command=tmp_path / "wrapper")
+    native_host.uninstall(home, support=support)
+    assert list((home / "bin").iterdir()) == []
+
+
+def test_install_registers_the_browsers_when_the_uninstall_script_cannot_be_written(home, tmp_path, capsys):
+    support = tmp_path / "support"
+    brave, chrome = _browsers(support)
+    (home / "bin" / "mordred-uninstall.command").mkdir(parents=True)
+    written = native_host.install(home, tmp_path / "hermes-mordred", support=support, uninstall_command=tmp_path / "w")
+    assert sorted(written) == sorted([brave, chrome])
+    script = home / "bin" / "mordred-uninstall.command"
+    assert capsys.readouterr().err == f"warning: the extension cannot offer the uninstall: {script}: File exists\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the Mac package installs on macOS only")
+@pytest.mark.parametrize("mode", [0o775, 0o757, 0o755])
+def test_install_warns_when_others_can_write_to_the_uninstall_scripts_folder(tmp_path, capsys, mode):
+    """The host refuses such a script, so the button would be missing without a word."""
+    home = tmp_path / "it's a home"
+    (home / "mordred").mkdir(parents=True)
+    folder = home / "bin"
+    folder.mkdir()
+    folder.chmod(mode)
+    native_host.install(home, tmp_path / "hermes-mordred", support=tmp_path / "s", uninstall_command=tmp_path / "w")
+    assert (folder / "mordred-uninstall.command").exists()
+    assert folder.stat().st_mode & 0o777 == mode
+    # Nothing for 0755, although Terminal.app is absent here.
+    err = capsys.readouterr().err
+    if mode == 0o755:
+        assert err == ""
+        return
+    fix = f"chmod go-w {shlex.quote(str(folder))}"
+    assert err == (
+        f"warning: the extension cannot offer the uninstall: others can write to {folder}; "
+        f"run `{fix}`, then `hermes-mordred extension browsers install` again\n"
+    )
+    subprocess.run(["/bin/sh", "-c", fix], check=True)
+    native_host.install(home, tmp_path / "hermes-mordred", support=tmp_path / "s", uninstall_command=tmp_path / "w")
+    assert capsys.readouterr().err == ""
+
+
+def test_install_does_not_judge_the_uninstall_script_without_user_ids(home, tmp_path, monkeypatch, capsys):
+    """Windows has no ``os.getuid``."""
+    monkeypatch.delattr(os, "getuid", raising=False)
+    monkeypatch.setattr(launch_agent, "_platform", lambda: "darwin")
+    uninstall_terminal.TERMINAL.mkdir()  # the stand-in of conftest.py
+    native_host.install(home, tmp_path / "hermes-mordred", support=tmp_path / "s", uninstall_command=tmp_path / "w")
+    assert (home / "bin" / "mordred-uninstall.command").exists()
+    assert capsys.readouterr().err == ""
+    assert uninstall_terminal.offered(home) is None  # nor offers it
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the Mac package installs on macOS only")
+def test_install_warns_when_the_uninstall_scripts_folder_is_a_link(home, tmp_path, capsys):
+    (tmp_path / "real-bin").mkdir(mode=0o755)
+    previous = os.umask(0)  # a link's own mode is no reason to say that others can write to the folder
+    try:
+        (home / "bin").symlink_to(tmp_path / "real-bin")
+    finally:
+        os.umask(previous)
+    native_host.install(home, tmp_path / "hermes-mordred", support=tmp_path / "s", uninstall_command=tmp_path / "w")
+    script = home / "bin" / "mordred-uninstall.command"
+    problem = f"{script} is not a private file in a folder of yours"
+    assert capsys.readouterr().err == f"warning: the extension cannot offer the uninstall: {problem}\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the Mac package installs on macOS only")
+@pytest.mark.parametrize("install", ["package", "no-command", "other", "unreadable"])
+def test_browsers_install_command_offers_the_uninstall_of_a_package_install(home, tmp_path, monkeypatch, install):
+    from hermes_mordred.wizard import _cli_parsers, _uninstall_standalone
+
+    commands = tmp_path / "commands"
+    commands.mkdir()
+    (commands / "hermes-mordred").write_text("#!/bin/sh\n")
+    (commands / "hermes-mordred").chmod(0o755)
+    monkeypatch.setenv("PATH", str(commands))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "user"))
+    wrapper = tmp_path / "user" / ".local" / "bin" / "hermes-mordred"
+
+    def detect(ctx):
+        assert ctx.home == home and ctx.mac_package
+        if install == "unreadable":
+            raise RuntimeError("no answer")
+        if install == "other":
+            return None
+        wrappers = (wrapper,) if install == "package" else ()
+        return _uninstall_standalone.StandaloneInstall(home, True, wrappers, ())
+
+    monkeypatch.setattr(_uninstall_standalone, "detect", detect)
+    args = _cli_parsers.argparse.Namespace(action="install", extension_id=[])
+    assert _cli_parsers._handle_extension_browsers(args) == 0
+    script = home / "bin" / "mordred-uninstall.command"
+    if install == "package":
+        assert script.read_text() == uninstall_terminal.script_text(wrapper)
+    else:
+        assert not script.exists()
+    assert (home / "bin" / "mordred-native-host").exists()
 
 
 def test_browsers_uninstall_command_reports_an_error(home, monkeypatch, capsys):

@@ -475,6 +475,13 @@ again); the Telegram or mail sign-in key and the administrator password are
 asked for separately. On other homes, Touch ID is asked each time the vault is
 opened.
 
+The browser extension offers this uninstall under **Settings > This Mac** as
+**Uninstall Mordred…**. The button opens Terminal at `hermes-mordred uninstall`
+and removes nothing itself: the plan, the confirmation and the passwords stay
+in Terminal, and the extension stays in the browser. Only a Mac package install
+that `hermes-mordred extension browsers install` registered (the installer runs
+it) has the button.
+
 #### Retained database recovery
 
 Run `hermes-mordred uninstall --dry-run` from the root Hermes home first. The
@@ -653,11 +660,13 @@ Tor's SOCKS proxy.
 
 ## Browser extension (preview)
 
-Install with `--with-extension` (see [Into an existing Hermes](#into-an-existing-hermes)).
-The browser client is a separate Chromium Manifest V3 bundle: run
-`git clone https://github.com/mordredagent/mordred-extension-dist.git`, open
-`chrome://extensions` (or the same page in Brave, Arc or Edge), enable
-Developer mode, choose **Load unpacked** and select the cloned `dist/` folder.
+Add [Mordred from the Chrome Web Store](https://chromewebstore.google.com/detail/mordred/hjdjaknfdfcmlndipbcoflplecpofdbl)
+to Chrome or Brave. [Mordred.pkg](#mac-package-mordredpkg) already sets up and
+starts the server, and the extension finds it by itself.
+
+In an existing Hermes, install Mordred with `--with-extension` (see
+[Into an existing Hermes](#into-an-existing-hermes)), then run the server
+yourself:
 
 ```sh
 hermes-mordred extension browsers install   # macOS: let the extension find this Mac (Brave, Chrome)
@@ -679,6 +688,13 @@ which macOS keeps login services out of. At start the server asks once for
 Touch ID to open the vault; if nobody answers, it runs with the vault locked
 and refuses browsers with `vault_locked` until the extension's **Unlock**
 button is approved.
+
+On macOS the extension can start, restart and stop the server and the small
+model through the native host that `extension browsers install` registers. This
+works only for a home whose server runs as a login service (`extension agent
+install`), not for a server started with `extension serve`. **Stop** lasts
+until **Start** or the next login. A service disabled with `launchctl disable`
+is not started, and nothing changes while the Mac package's installer runs.
 
 The extension's chat conversations are Hermes sessions with source
 `extension` in `state.db`. The extension lists them and continues any of
@@ -710,6 +726,8 @@ imports at once (10,000 messages or 5 MiB), stays in place.
 |---|---|
 | `address already in use` | Inspect the port owner (`lsof -nP -iTCP:47711 -sTCP:LISTEN`); reuse only a known Mordred server. |
 | The popup waits but no prompt appears | Run the server on the Mac where you are signed in, and run `extension browsers install`. |
+| The extension shows no **Start** button | The native host is not registered or the server is not a login service: run `extension browsers install` and `extension agent install`. |
+| The extension shows no **Uninstall Mordred…** button | On a Mac package install, run `hermes-mordred extension browsers install`. Other installs have no button: run `hermes-mordred uninstall` in a terminal or use Hermes Desktop. |
 | A browser stopped connecting after a new vault | The extension refuses a changed approval key; remove the agent in the popup and connect again. |
 | Wallet command says the extra is missing | Install `ethereum` in the same Hermes environment and restart the server. |
 | Background server cannot open sealed secrets | The vault key is attended; see the unattended-key note in [First run](#first-run). |

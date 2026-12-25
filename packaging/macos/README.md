@@ -42,7 +42,9 @@ Mordred.pkg
    - the Bonsai runtime and models;
    - the setup (keys and encryption);
    - the login agents;
-   - the browsers' native messaging host.
+   - the browsers' native messaging host, which also starts and stops the two
+     login services for the extension, and opens Terminal at
+     `hermes-mordred uninstall` through `~/.hermes-mordred/bin/mordred-uninstall.command`.
 
    Its log is `~/Library/Logs/Mordred/install.log`.
 
