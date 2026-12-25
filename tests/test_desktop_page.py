@@ -818,11 +818,15 @@ console.log(JSON.stringify({
         )
     )
     assert result["hinted"].startswith("A Gmail app password is exactly 16 letters")
-    assert result["unknown"] == result["plain"] == "The login was refused. Nothing was stored."
+    assert result["unknown"] == result["plain"]
+    assert result["plain"].startswith("The login was refused. Nothing was stored.")
     assert "mailbox" in result["mail"] and "Telegram" not in result["mail"]
     assert result["shared"].startswith("The server could not be reached")
     for (answer, phrase), message in zip(MAIL_FAILURES, result["mailFailures"], strict=True):
         assert phrase in message, answer
+        if answer["error"] in {"imap_auth_failed", "invalid_password"} and answer.get("hint") != "login_disabled":
+            assert "https://myaccount.google.com/apppasswords" in message, answer
+            assert "create a 16-character app password" in message, answer
     direct_phrases = {
         "config_unreadable": "could not be read (or is not a YAML mapping)",
         "config_vault_managed": "sealed in Mordred\u2019s vault",
@@ -2851,6 +2855,7 @@ def field_value(tree: Any, label: str) -> Any:
 def test_mail_last_attempt_failure_is_the_step_attention():
     result = component(mail_step(mac(**v4(mail=MAIL_FAILED)), "attention", "imap_auth_failed"), [], FAST)
     assert "The fetch stopped: the mail server refused the login." in result["text"]
+    assert "https://myaccount.google.com/apppasswords" in result["text"]
     assert "Nothing was stored" not in result["text"]
     assert "Last successful fetch: 2 hours ago." in result["text"]
     assert "Last attempt: 1 minute ago (imap_auth_failed)." in result["text"]

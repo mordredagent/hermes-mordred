@@ -42,6 +42,9 @@ const jobListeners = new Set()
 const STATUS_PATH = '/status?client_version=4'
 const STARTUP_STATUS_PATH = '/status?client_version=3'
 
+const GMAIL_APP_PASSWORD_STEPS = 'Turn on 2-Step Verification for the Google account you want to connect. Open https://myaccount.google.com/apppasswords with that account and create a 16-character app password for Mordred.'
+const GMAIL_APP_PASSWORD_HELP = `For Gmail, use an app password. ${GMAIL_APP_PASSWORD_STEPS}`
+
 const MESSAGES = {
   telegram_session_revoked:
     'Telegram ended this login (for example it was terminated in Telegram → Settings → Devices, or Telegram signed it out). Log in again in the Telegram step — your imported messages are kept.',
@@ -148,9 +151,9 @@ const MESSAGES = {
   invalid_address: 'Enter a mail address such as name@example.com.',
   invalid_host: 'Enter the IMAP server name, for example imap.gmail.com.',
   invalid_account: 'The account label must start with a lowercase letter and use only lowercase letters, digits and underscores (at most 32 characters).',
-  invalid_password: 'The app password must be 1 to 256 printable characters.',
+  invalid_password: `The app password must be 1 to 256 printable characters. ${GMAIL_APP_PASSWORD_HELP}`,
   too_many_addresses: 'List at most 20 other addresses.',
-  imap_auth_failed: 'The login was refused. Nothing was stored.',
+  imap_auth_failed: `The login was refused. Nothing was stored. ${GMAIL_APP_PASSWORD_HELP}`,
   imap_unreachable: 'The server could not be reached (network, Tor or VPN path). Nothing was stored.',
   imap_protocol: 'The mail server answered in a way Mordred does not accept. Try again later.',
   imap_command_refused: 'The mail server refused a read-only command. Try again later.',
@@ -196,7 +199,7 @@ const MESSAGES = {
   mail_secrets_corrupt: 'The sealed mailbox credentials cannot be opened with this Mac’s key. Remove the mailbox and set it up again.',
   mail_store_path_unsafe: 'A Mordred mail file or folder is not private to this account. Nothing was changed.',
   // A fetch that stopped (the setup wording says "Nothing was stored"; see fetchError).
-  fetch_imap_auth_failed: 'The fetch stopped: the mail server refused the login. If you changed or revoked the app password, remove the mailbox and set it up again with a new one.',
+  fetch_imap_auth_failed: `The fetch stopped: the mail server refused the login. If you changed or revoked the app password, remove the mailbox and set it up again with a new one. ${GMAIL_APP_PASSWORD_HELP}`,
   fetch_imap_unreachable: 'The fetch stopped: the mail server could not be reached (network, Tor or VPN path). Fetch again later.',
   // Hermes's direct tool calls (`/tools/direct`, the Tool calls card).
   config_unreadable: 'Hermes’s config.yaml could not be read (or is not a YAML mapping), so this setting cannot be shown or changed here. Nothing was changed. Run hermes-mordred direct-tools status in Terminal.',
@@ -213,10 +216,10 @@ const MESSAGES = {
 
 // `imap_auth_failed` refined by the server's response code (never its text).
 const IMAP_HINTS = {
-  authentication_failed: 'The server rejected the address or the app password. Check that the app password was created while signed in to the same Google account as this address, that the address is the account’s primary sign-in address (not an alias or a “send as” address), and that 2-Step Verification is on. A Workspace administrator can turn off IMAP or app passwords for the organisation, and Advanced Protection disables app passwords. Nothing was stored.',
-  server_alert: 'The server refused the login with an alert. For Gmail this usually means an app password is required (not the account password) or that Google wants a sign-in in the browser first. Open https://myaccount.google.com/apppasswords, create a new app password and try again. Nothing was stored.',
+  authentication_failed: `The server rejected the address or the app password. Nothing was stored. Use the primary sign-in address, not an alias. ${GMAIL_APP_PASSWORD_HELP} A Workspace administrator can disable IMAP or app passwords. Advanced Protection blocks app passwords.`,
+  server_alert: `The server refused the login with an alert. Nothing was stored. ${GMAIL_APP_PASSWORD_HELP} Google may ask you to sign in through your browser first.`,
   login_disabled: 'This server does not allow password login over IMAP. Nothing was stored.',
-  gmail_app_password_length: 'A Gmail app password is exactly 16 letters. What you pasted has a different length, so it is probably the account password or incomplete. Nothing was sent to the server.',
+  gmail_app_password_length: `A Gmail app password is exactly 16 letters. The length did not match, so nothing was sent to the server. ${GMAIL_APP_PASSWORD_STEPS}`,
 }
 
 // The stale vault anchor when the API sends no command to run (by `anchor_store`). The
@@ -2405,7 +2408,7 @@ function DatabasesStep({ id, n, state, blocker = null, goto = null, code = null,
 
 const MAIL_INTRO = 'Mordred can fetch your mail read-only over IMAP and add it to the same encrypted store as Telegram, so Hermes can answer questions about it.'
 const MAIL_PRIVACY = 'The address and app password you type here never reach the chat, the model, the tools, plugin or browser storage, or logs: the Secure Enclave on this Mac seals them. A mail fetch gives Hermes counts only. When you ask Hermes about your mail, it reads the matching messages through mordred_history_search, and that chat then runs in reader mode.'
-const APP_PASSWORD_GUIDE = 'Create an app password: turn on 2-Step Verification for your Google account, then open https://myaccount.google.com/apppasswords and create one for “Mordred”. Google shows it as four groups of four letters; paste it with or without the spaces. Mordred never needs your Google account password, and you can revoke the app password at any time in the same place. Other providers call this an app-specific password.'
+const APP_PASSWORD_GUIDE = `Create an app password. ${GMAIL_APP_PASSWORD_STEPS} Google shows it as four groups of four letters. Paste it with or without the spaces. Mordred never needs your Google account password. You can revoke the app password on the same page. Other providers call this an app-specific password.`
 const FETCH_PROGRESS = 'Fetching new mail… this may take up to about 10 minutes and continues where it stopped if interrupted. Approve the Touch ID prompt if it appears.'
 const MAIL_PROGRESS = {
   setup: 'Connecting to the mail server… it logs in once, read-only. Approve a Touch ID prompt if one appears.',
@@ -2882,7 +2885,6 @@ function MailStep({ id, n, state, blocker = null, goto = null, code = null, stat
   const form = [
     jsx('p', { key: 'intro', children: MAIL_INTRO }),
     jsx('p', { key: 'privacy', style: { fontSize: 12, color: MUTED_TEXT }, children: MAIL_PRIVACY }),
-    jsxs('p', { key: 'guide', children: [jsx('strong', { key: 'lead', children: 'Before you start (Gmail). ' }), APP_PASSWORD_GUIDE] }),
     jsx(Row, { key: 'address', children: field({ placeholder: 'Mail address', 'aria-label': 'Mail address', value: address, onChange: (e) => onAddress(e.target.value) }) }),
     jsx(Row, {
       key: 'others',
@@ -2912,6 +2914,7 @@ function MailStep({ id, n, state, blocker = null, goto = null, code = null, stat
       ],
     }),
     jsx(Row, { key: 'password', children: field({ type: 'password', placeholder: 'App password', 'aria-label': 'App password', value: password, onChange: (e) => setPassword(e.target.value) }) }),
+    jsxs('p', { key: 'guide', children: [jsx('strong', { key: 'lead', children: 'Before you start (Gmail). ' }), APP_PASSWORD_GUIDE] }),
     jsx(Checked, {
       key: 'unattended',
       checked: unattended,
